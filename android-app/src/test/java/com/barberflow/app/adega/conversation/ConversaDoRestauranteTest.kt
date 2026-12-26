@@ -1037,6 +1037,13 @@ class ConversaDoRestauranteTest {
         // "Chefe" e "patrão" também são jeito de chamar: agradecer não toca.
         for ((passo, abre) in ondeGuarda()) for (fala in listOf("obrigado chefe", "valeu patrão")) tenta { val q = abre().diz(fala); assertTrue("$passo | $fala", q.s.step != OrderStep.HANDOFF); assertEquals("$passo | $fala", "", q.s.pedido.observacao) }
     }
+    @Test fun dinheiroNaoVaiAoPapelEDividirAComidaVai() {
+        naoGuarda(listOf("racha a conta em três", "quero parcelar isso", "me passa o pix aí", "vou acertar em dinheiro", "divide o valor em duas vezes"))
+        guarda(listOf("divide a marmita em dois potinhos", "o molho em duas vasilhas", "separa o feijão em outro copo", "corta o bife em quatro", "parte a carne em pedacinhos"), ondeGuarda() - listOf("bairro", "confere o endereco"))
+        guarda(listOf("divide em duas embalagens", "a chave do portão fica com o porteiro"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+        // A restrição vale mais que o dinheiro, com as palavras de quem não come.
+        guarda(listOf("pago no pix, e não como carne vermelha", "vou pagar em dinheiro, nada de porco", "parcela pra mim, evito glúten", "no cartão, sou vegana"), ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "resumo") })
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")

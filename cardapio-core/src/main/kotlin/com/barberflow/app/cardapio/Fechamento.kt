@@ -527,16 +527,18 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /** Frase com conteúdo, e nada do que tem outro caminho: pergunta pura, dinheiro, outro dia, escolha mal digitada, nome de item. */
     private fun guardavel(p: Pedido, escrito: String): Boolean {
         val dito = nomeSimples(escrito)
-        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito))) return false
-        if (FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) || pedeParaOutroDia(escrito) || QUER_FECHAR.matches(dito) || SO_O_SABOR.matches(dito)) return false
+        val cuidado = pedeCuidado(TEM_COMO_PAGAR.replace(dito, " "))
+        if (!ehFrase(escrito) || !(pareceRecado(escrito) || afirmaEPergunta(escrito) || (cuidado && !perguntaSemResposta(escrito) && !COMECA_PERGUNTANDO.containsMatchIn(dito)))) return false
+        // Papel sujo é melhor que restrição perdida: "pago no pix, minha avó tem refluxo" vai inteira.
+        if (!cuidado && (falaSoDeDinheiro(escrito, dito) || pedeParaOutroDia(escrito) || QUER_FECHAR.matches(dito) || SO_O_SABOR.matches(dito))) return false
         val doCardapio = loja.casa.cardapio.let { c -> (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome } + SEMPRE_ITEM).flatMap { palavras(nomeSimples(it)) } }.toSet() - NEGA
         if (palavras(dito).all { it in SO_ESCOLHA || it in doCardapio || it.all(Char::isDigit) }) return false
         return when (p.parte) {
             // "Santa Mônica" é o bairro que ele não achou na lista, e "tá errado o número" é da conferência.
-            Parte.BAIRRO -> contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
-            Parte.CONFERE_ENDERECO -> contaDeAlguem(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
-            Parte.RECEBER -> contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
-            Parte.TROCO -> !VALOR_POR_EXTENSO.containsMatchIn(dito)
+            Parte.BAIRRO -> cuidado || contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.CONFERE_ENDERECO -> cuidado || contaDeAlguem(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
+            Parte.RECEBER -> cuidado || contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
+            Parte.TROCO -> cuidado || !VALOR_POR_EXTENSO.containsMatchIn(dito)
             else -> true
         }
     }
@@ -994,6 +996,21 @@ private val FALA_DE_SI = Regex("\\b(meus?|minhas?|tenho|sou|estou|to|nao|sem|nad
 private val SAUDE_DE_ALGUEM = Regex(
     "\\b(tenho(?! (que|de)\\b)|temos(?! que\\b)|sou|somos|tive|(nao|n) (pode|podem|posso|podemos)|por causa|medic[oa]s?|remedios?|doencas?|operad[oa]|operei|gravid\\w*|internad[oa]|alerg\\w*|(faz|fazem|fez) mal|hospital)\\b",
 )
+private val CUIDADO = Regex(
+    "\\bsem (?!(?:mais|problemas?|pressa|querer|duvidas?|falta|troco|juros|taxa|fome|numero|chave|pix)\\b)\\w|\\b(?:bebes?|nenems?|criancas?|filh[oa]s?|net[oa]s?|idos[oa]s?|bichos?|insetos?|baratas?|moscas?|larvas?)\\b" +
+        "|\\b(?:mastig|engol|engasg)\\w*|\\b(?:nao|n|so|ninguem) (?:(?:me|se) )?(?:come|comem|como|comemos|toma|tomam|tolera|digere|aguenta)\\b|\\b(?:evit|proib|vegan|vegetarian|cirurgi)\\w*|\\b(?:opera|operou|operar|dieta|pressao)\\b|\\bnada d[eao] (?!(?:mais|pix|troco|dinheiro|cartao|notas?)\\b)|\\bzero (?:acucar|lactose|gluten|sal)\\b",
+)
+/** Restrição, saúde, bicho, criança, "não posso" ou "sem": a frase vai ao papel mesmo que também cumprimente, pague ou troque um item. [dito] em [nomeSimples]. */
+fun pedeCuidado(dito: String): Boolean = SAUDE_DE_ALGUEM.containsMatchIn(dito) || CUIDADO.containsMatchIn(dito) || ALERGIA_DITA.containsMatchIn(dito) || falaDeRestricao(dito)
+/** "Tenho só dinheiro" e "não posso pagar no pix" não são da saúde de ninguém. */
+private val TEM_COMO_PAGAR = Regex("\\b(?:tenho|temos|tive|sou|posso|pode|podem|podemos)(?: \\w+){0,2} (?:pix|dinheiro|cartao|troco|trocado|notas?|reais|pagar|parcelar|dividir|rachar|conta)\\b")
+/** Reparte a conta, sem dizer a forma: "racha a conta", "parcela em 3x". Sem dizer que é a conta ("divide em duas embalagens"), é da cozinha. */
+private val REPARTE_A_CONTA = Regex(
+    "\\bparcel\\w*|\\b(?:divi[dr]\\w*|rach\\w*|part(?:e|ir|imos))(?: (?:em|no|na|o|a|os|as|pra|por|entre|meu|minha|nossa|tudo|isso|dois|duas|tres|\\d+))* (?:contas?|valor|total|pagamentos?|cartao|cartoes|pix)\\b" +
+        "|\\b(?:com|sem) juros\\b",
+)
+private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
+    pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
@@ -1021,7 +1038,9 @@ private val SO_RESPOSTA = setOf(
     "oi", "ola", "opa", "bom", "boa", "dia", "tarde", "noite", "ok", "okay", "obrigado", "obrigada", "obg", "brigado", "brigada", "valeu", "vlw", "blz",
     "beleza", "certo", "ta", "show", "joia", "pronto", "isso", "sim", "nao", "muito", "voltar", "volta",
 )
-private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem(?! (que|q|de) )|voces|vcs)\\b")
+private const val COMECO_DE_PERGUNTA = "^(quanto|qual|quais|que horas|onde|como|demora|vai demorar|cade|tem(?! (que|q|de) )|voces|vcs)\\b"
+private val COMECA_PERGUNTANDO = Regex(COMECO_DE_PERGUNTA)
+private val NAO_E_RECADO = Regex("\\b(cancel\\w*|desist\\w*|pix|dinheiro|cartao|credito|debito)\\b|$COMECO_DE_PERGUNTA")
 
 /** "Quero mais uma coca" como recado não entra na conta: é a tela de mudar o pedido. Vale o que vem depois da quantidade. */
 private val PEDE_MAIS = Regex(
