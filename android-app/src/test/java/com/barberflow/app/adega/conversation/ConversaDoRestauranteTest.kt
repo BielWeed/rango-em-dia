@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.adega.domain.CustomerProfile
 import com.barberflow.app.adega.domain.Order
@@ -924,6 +925,17 @@ class ConversaDoRestauranteTest {
             assertTrue("$passo: ${p.fala}", p.fala!!.startsWith("Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}"))
         }
     }
+
+    /** A casa lê "passou mal" pela palavra do corpo; quem escreveu lê do SAMU junto, qualquer que seja a regra que chamou. */
+    @Test fun quemACasaLeQuePassouMalLeDoSamu() {
+        val doente = listOf("desde que almoçamos aí minha mãe não segura nada no estômago", "minha barriga não é mais a mesma depois de domingo", "o estômago dele não tá aceitando nem água")
+        for (fala in doente) {
+            assertTrue(fala, AssuntoGrave.PASSOU_MAL in assuntosGraves(normalizeCommand(fala)))
+            val p = entregueHa(60).diz(fala); chamouACasa(fala, p); assertEquals(fala, TextosDaCasa.PASSOU_MAL, p.fala)
+        }
+        for (fala in listOf("camarão sempre me dá coceira", "a sacola veio rasgada")) assertFalse(fala, "192" in entregueHa(60).diz(fala).fala!!)
+    }
+    private fun entregueHa(minutos: Long) = Papo("12:00").apply { entregue = AdegaTestFixture.sampleOrder(orderNumber = 31, status = OrderStatus.DELIVERED, createdAt = MEIO_DIA - 9_000_000L).copy(deliveredAt = MEIO_DIA - minutos * 60_000L) }
 
     @Test fun reconhecidaContinuaChamandoEVaiAoPapelENaoViraRua() {
         for (fala in listOf("se tiver amendoim ele morre, serio", "alguma coisa ai tem soja? me faz muito mal")) for (passo in listOf("carrinho", "endereco", "resumo")) {

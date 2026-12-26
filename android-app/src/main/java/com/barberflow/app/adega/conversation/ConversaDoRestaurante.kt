@@ -104,6 +104,7 @@ import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.citaComida
+import com.barberflow.app.cardapio.citaOCorpo
 import com.barberflow.app.cardapio.esperaPronto
 import com.barberflow.app.cardapio.comoMarmita
 import com.barberflow.app.cardapio.dizQuePagou
@@ -133,7 +134,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         return when (val d = turno(antes, input, ctx)) {
-            is OrderDecision.Reply -> comANoticia(antes, d, input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
+            is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
         }
@@ -144,6 +145,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (TextosDaCasa.PIX_A_DEVOLVER in (d.reply as? OrderReply.Texto)?.corpo.orEmpty()) true
         else if (d.reply == null || d.antesDoMenu || semItemAinda(d.next) || (input.mediaKind == MediaKind.TEXT && (pedeAChavePix(input.text) || perguntaOValor(normalizeCommand(input.text))) && d.next.convidouPix)) d.next.convidouPix
         else false
+
+    /**
+     * A casa foi chamada por outra regra, e a frase cita o corpo: "ele não segura nada no estômago" entra como queixa da entrega. O aviso da casa já diz
+     * "passou mal" ([assuntosGraves] olha só a palavra); quem escreveu precisa ler do SAMU também. O costume com a comida continua com o texto da alergia.
+     */
+    private fun comOSamu(d: OrderDecision.Reply, input: OrderInput): OrderDecision.Reply {
+        val texto = d.reply as? OrderReply.Texto ?: return d
+        if (d.next.step != OrderStep.HANDOFF || input.mediaKind != MediaKind.TEXT || !citaOCorpo(input.text) || contaOCostume(input.text)) return d
+        val corpo = when {
+            texto.corpo == TextosDaCasa.PESSOA || texto.corpo.startsWith(TextosDaCasa.recado(null).substringBefore('.')) -> TextosDaCasa.PASSOU_MAL
+            else -> texto.corpo.replace(TextosDaCasa.PESSOA.removePrefix("Certo! "), TextosDaCasa.PASSOU_MAL)
+        }
+        return if (corpo == texto.corpo) d else d.copy(reply = texto.copy(corpo = corpo))
+    }
 
     /**
      * Quem só diz "oi" não sabe que a casa cancelou: o recado sai pelo aplicativo, e quem envia é ela. A notícia vai uma vez, em cima da primeira

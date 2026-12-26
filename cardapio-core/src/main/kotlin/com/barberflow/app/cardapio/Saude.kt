@@ -184,8 +184,11 @@ fun passouMal(texto: String): Boolean {
     return (leve && !PEDE_COMIDA.containsMatchIn(limpo)) || ((leve || CITA_O_ORGAO.containsMatchIn(limpo)) && COMIDA_CULPADA.containsMatchIn(limpo))
 }
 
-/** A mesma pergunta para quem já espera a casa: ali o engano custa um toque, e basta a palavra. */
-fun passouMalNaEspera(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) || LUGAR.containsMatchIn(it) }
+/** Basta a palavra do corpo: serve quando a casa já foi chamada, e o engano custa um toque ou uma linha a mais. */
+fun citaOCorpo(texto: String): Boolean = DERRUBA.replace(dito(texto), " ").let { grave(it) || LEVE.containsMatchIn(it) || CITA_O_ORGAO.containsMatchIn(it) }
+
+/** A mesma pergunta de [passouMal] para quem já espera a casa. */
+fun passouMalNaEspera(texto: String): Boolean = citaOCorpo(texto) || LUGAR.containsMatchIn(DERRUBA.replace(dito(texto), " "))
 
 /** Diz o que a comida faz nele sempre: "fica", "me dá", "se comer". */
 private val DE_COSTUME = Regex(
