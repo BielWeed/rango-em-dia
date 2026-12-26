@@ -289,6 +289,18 @@ class EstiloDasTelasTest {
         assertFalse("🔢" in Estilo.semEmoji(carrinho.texto))
         assertFalse("❌" in Estilo.naSaida(carrinho.texto, comEmojis = false))
 
+        val comIngrediente = Fechando(marmita()).comeca().faz("Marmita", "M,", "Bife", "1 2 4")
+        assertTrue(
+            comIngrediente.texto,
+            comIngrediente.texto.contains(
+                "*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  ➖ Tirar ingrediente\n*6*  🔁 Repetir com mudança\n\n*0*  Menu principal",
+            ),
+        )
+        assertEquals(5, copiaDaTela(comIngrediente.p, "*5*  ➖ Tirar ingrediente", comIngrediente.habitual, comIngrediente.loja))
+        assertTrue(pareceLinhaDeOpcao("5 ➖ Tirar ingrediente"))
+        assertFalse("➖" in Estilo.semEmoji(comIngrediente.texto))
+        assertFalse("➖" in Estilo.naSaida(comIngrediente.texto, comEmojis = false))
+
         val resumo = noResumo()
         assertTrue(
             resumo.texto,

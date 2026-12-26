@@ -16,6 +16,7 @@ object Estilo {
     const val CONFIRA = "📋"
     const val CERTO = "✅"
     const val MAIS_UM = "➕"
+    const val MENOS_UM = "➖"
     const val ESCREVER = "📝"
     const val DE_NOVO = "🔁"
     const val QUANTIDADE = "🔢"
@@ -52,7 +53,7 @@ object Estilo {
         "🍰" to "sobremesa doce bolo torta pudim brownie brigadeiro docinho confeitaria mousse",
     ).flatMap { (emoji, nomes) -> nomes.split(' ').map { it to emoji } }.toMap()
 
-    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
+    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, MENOS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
     /** Todos os que o robô usa. Outro emoji no texto é do nome que a casa cadastrou, ou do que o cliente escreveu. */
     val EMOJIS: Set<String> = DA_CASA + PRATO.values
 
