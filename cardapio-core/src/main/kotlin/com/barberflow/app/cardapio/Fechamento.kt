@@ -565,7 +565,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             Parte.BAIRRO -> cuidado || contaDeAlguem(escrito) || (dito.split(' ').size >= 4 && !daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
             Parte.CONFERE_ENDERECO -> cuidado || contaDeAlguem(escrito) || (!daUmLugar(escrito) && !DIZ_ONDE.containsMatchIn(dito))
             Parte.RECEBER -> cuidado || contaDeAlguem(escrito) || !DIZ_ONDE.containsMatchIn(dito)
-            Parte.TROCO -> cuidado || !VALOR_POR_EXTENSO.containsMatchIn(dito)
+            // "Vou dar uma de 100" responde a pergunta do troco, mesmo que o robô não tenha lido o valor.
+            Parte.TROCO -> cuidado || (dito.none(Char::isDigit) && !VALOR_POR_EXTENSO.containsMatchIn(dito))
             else -> true
         }
     }
@@ -1041,7 +1042,20 @@ private val REPARTE_A_CONTA = Regex(
     "\\bparcel\\w*|\\b(?:divi[dr]\\w*|rach\\w*|part(?:e|ir|imos))(?: (?:em|no|na|o|a|os|as|pra|por|entre|meu|minha|nossa|tudo|isso|dois|duas|tres|\\d+))* (?:contas?|valor|total|pagamentos?|cartao|cartoes|pix)\\b" +
         "|\\b(?:com|sem) juros\\b",
 )
-private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
+/** Maquininha, devolução, cobrança e valor que não bateu: a cozinha não faz nada com isto, e no papel pareceria outra forma de pagar. */
+private val FALA_DO_DINHEIRO = Regex(
+    "\\b(?:maquininhas?|picpay|grana|estorn\\w*|reembols\\w*|ressarc\\w*|devolu\\w*|debit\\w*|cobr(?:a|ar|ou|aram|ando|ad[oa]|anca\\w*)|de volta)\\b" +
+        "|\\bdevolv\\w*\\b(?! (?:[ao]s? |minhas? |meus? )?(?:vasilh|pote|marmit|travess|tupper|garraf|casco))|\\b(?:o|do|meu|pelo) banco\\b(?! d[aeo] )" +
+        "|\\b(?:dei|deram|voltou|voltaram|passou|passaram|tiraram|tirou|sairam|saiu|era|eram|foi) (?:r\\$ ?)?\\d{2,}(?:[.,]\\d{2})?(?= (?:reais|real|contos?|pila|e|mas|d[ao])\\b|[ ,.;!]*$)",
+)
+/** "A chave tá dando erro", "mandei pra chave errada", "já mandei, manda a chave de novo": pagamento feito, ou que falhou. "A chave do portão" é da entrega. */
+fun chaveQueFalhou(texto: String): Boolean = nomeSimples(texto).let {
+    dizChavePix(texto) && !CHAVE_DE_ABRIR.containsMatchIn(it) && (FALHOU.containsMatchIn(it) || JA_MANDOU.containsMatchIn(it))
+}
+private val CHAVE_DE_ABRIR = Regex("\\b(?:portao|porta|portaria|porteiro|vizinh[oa]|casa|predio|cadeado|carro|moto|interfone)\\b")
+private val FALHOU = Regex("\\b(?:erro|errad[oa]|errei|invalid[oa]|recusad[oa]|nao (?:\\w+ )?(?:funciona|funcionou|existe|deu|da|vai|foi|aceita|aceitou|encontra|encontrou|acha|achou|passa|passou|entra|entrou|pega|pegou|abre|abriu))\\b")
+private val JA_MANDOU = Regex("\\bja (?:\\w+ )?(?:mandei|fiz|paguei|enviei|transferi|passei)\\b|\\b(?:mandei|paguei|transferi|enviei)\\b")
+private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_DINHEIRO.containsMatchIn(dito) || chaveQueFalhou(escrito) || FALA_DE_PAGAR.containsMatchIn(dito) || falaEmPagar(dito) || dizQuePagou(dito) || citaTroco(escrito) ||
     pedeAChavePix(escrito) || repartePagamento(escrito) || REPARTE_A_CONTA.containsMatchIn(dito)
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")

@@ -1106,6 +1106,15 @@ class ConversaDoRestauranteTest {
             val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", fala, p.s.pedido.observacao); assertTrue("$passo | $fala | ${p.fala}", TextosDaCasa.FALTA_PEDIR in p.fala!! || "Para mudar o pedido" in p.fala!!)
         }
     }
+    private fun noFechamento() = ondeGuarda().filterKeys { it in listOf("carrinho", "pagamento", "troco", "resumo") }
+    @Test fun dinheiroQueNaoBateuNaoViraRecadoNemPagamentoDividido() {
+        naoGuarda(listOf("traz a maquininha", "esqueceu a maquininha", "no picpay", "devolve minha grana", "me devolve", "quero o resto de volta", "debitou da minha conta", "o banco debitou e nada", "tiraram 30 da minha conta", "dei 100 e voltou 20", "era 40 e cobraram 50", "passou 50 e era 40",
+            "o motoboy veio sem maquininha", "quero reembolso", "cobraram a taxa e eu fui buscar", "meu banco bloqueou", "passaram 80 e era 60"), noFechamento())
+        for (fala in listOf("traz a maquininha", "esqueceu a maquininha", "vou dar uma de 100", "levo uma de 50", "leva a maquininha por favor", "te dou uma de cem")) tenta {
+            val p = ondeGuarda().getValue("troco")().diz(fala); assertEquals("$fala | ${p.fala}", Parte.TROCO, p.s.pedido.parte); assertEquals(fala, "", p.s.pedido.observacao)
+        }
+        guarda(listOf("a chave do portão tá com o vizinho", "devolvo o pote depois", "põe o molho no pote de vidro", "foi caprichado da outra vez, faz igual", "passa a carne no ponto pra mais"), noFechamento())
+    }
     @Test fun oRecadoGuardadoChegaACozinhaESoSaiQuandoDeve() {
         val fala = "minha avó só come coisa mole"
         val p = Papo("13:50").diz("oi", fala, "1", "1", "2", "1", "1", "pronto", "1", "1", "1", "Rua das Flores, 120", "1", "1")
