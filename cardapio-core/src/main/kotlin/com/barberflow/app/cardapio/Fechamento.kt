@@ -292,6 +292,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             val unico = loja.pagamentos.singleOrNull()?.takeIf { it != Pagamento.DINHEIRO } ?: return pergunta(q.copy(parte = Parte.PAGAMENTO))
             q = q.copy(pagamento = unico, comTroco = false, trocoCents = null)
         }
+        if (!conferido) {
+            val passo = reconferir(q.montagem, loja.casa.copy(parada = loja.casa.momento.estado == EstadoDaCasa.FECHADA_PELA_CASA))
+            if (passo !is Passo.Conferido) return daMontagem(p, passo).lida()
+            if (passo.mudancas.isNotEmpty() || passo.montagem.carrinho != q.montagem.carrinho) {
+                return seguir(p.copy(montagem = passo.montagem), avisos + passo.mudancas.map(Avisos::mudanca), refeita = refeita || passo.mudancas.isNotEmpty(), conferido = true)
+            }
+        }
         // Troco só existe em dinheiro, e só quando sobra.
         if (q.pagamento != Pagamento.DINHEIRO || q.trocoCents == total) q = q.copy(comTroco = false, trocoCents = null)
         if (q.comTroco && !divideAConta(q)) {
@@ -300,13 +307,6 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             // Tirou itens depois de dizer o troco: a sobra cresceu, e a conferência vale de novo.
             if (troco != null && trocoAlto(troco, total)) ditos += telas.trocoAlto(troco, total)
             if (troco == null || troco <= total || trocoAlto(troco, total)) return pergunta(q.copy(parte = Parte.TROCO, trocoCents = null))
-        }
-        if (!conferido) {
-            val passo = reconferir(q.montagem, loja.casa.copy(parada = loja.casa.momento.estado == EstadoDaCasa.FECHADA_PELA_CASA))
-            if (passo !is Passo.Conferido) return daMontagem(q, passo).lida()
-            if (passo.mudancas.isNotEmpty() || passo.montagem.carrinho != q.montagem.carrinho) {
-                return seguir(q.copy(montagem = passo.montagem), ditos + passo.mudancas.map(Avisos::mudanca), refeita = refeita || passo.mudancas.isNotEmpty(), conferido = true)
-            }
         }
         val antes = q.visto
         if (antes != null && antes.taxaCents != taxa) ditos += telas.taxaMudou(bairro(q), taxa)
@@ -1171,14 +1171,10 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 private fun LojaNoTurno.falaDeRetirar(nome: String): Boolean =
     PARA_RETIRAR.matches(nome) && (retirada != null || (temEntrega && SEM_O_OK.replace(nome, "") != "retiro"))
 
-private val CARTAO_DE_PAPEL = Regex(
-    "\\b(?:escrev(?:e|a|er|am|endo)|escrit[oa]) (?:(?:um|uma|o|a|no|em) ){0,2}cart(?:ao|oes)\\b" +
-        "|\\bcart(?:ao|oes) (?:(?:de|do|da|pro|pra|para|com) ){0,2}(?:feliz )?(?:aniversario|visita|presente|natal|fidelidade|felicitacoes|parabens|recado|mensagem|bilhete)\\b",
-)
 private val FALA_DE_PAGAR = Regex(
     "\\b(pix|cartao|cartoes|dinheiro|debito|credito|pag(o|a|ar|amento)|metade (?:d[ao] (?:conta|valor|total|pagamento)|agora|depois|n[ao] (?:entrega|porta|portao|ato|chegada|hora))|troco|trocado|notas?|real|reais)\\b",
 )
-private fun falaDePagar(dito: String): Boolean = FALA_DE_PAGAR.containsMatchIn(CARTAO_DE_PAPEL.replace(dito, " "))
+private fun falaDePagar(dito: String): Boolean = FALA_DE_PAGAR.containsMatchIn(CARTAO_DE_PAPEL_REGEX.replace(dito, " "))
 private val FALA_DE_NOTA = Regex("\\b(nota|notas|real|reais|troco|trocado|moedas?|centavos)\\b")
 
 /** Duas palavras ou mais, fora os números: é frase, e não uma escolha mal digitada. */
@@ -1240,7 +1236,8 @@ private val PEDIDO_DE_MESA = Regex(
 )
 private val TROCO_SEM_ENDERECO = Regex("\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d")
 private val PEDIDO_DE_TROCO_NO_ENDERECO = Regex(
-    "\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d|\\b(?:precis(?:o|a|ando|amos) de|lev(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|mand(?:a|ar|e|em)|com) troco\\b",
+    "\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d" +
+        "|(?<!\\bnao )(?<!\\bnem )(?<!\\bn )(?<!\\bnao precisa )(?<!\\bnao preciso )\\b(?:precis(?:o|a|ando|amos) de|lev(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|mand(?:a|ar|e|em)|com) troco\\b",
 )
 
 /** Endereço real que também pede troco: avisa na conferência sem gravar troco na observação. "Rua do Troco, 50" não dispara. */
@@ -1338,8 +1335,13 @@ private val NAO_E_SAUDE = Regex(
         "|\\b(?:veio|vieram|chegou|chegaram|ta|tava|esta|estava|mandaram|entregaram)(?: \\w+){0,2} sem \\w+" +
         "|\\b(?:pra|para|pro|d[oa]) (?:(?:o|a|os|as) )?(?:meus?|minhas?|nossos?|nossas?) (?:filh[oa]s?|net[oa]s?|bebes?)(?=\\W*$| ?[,.;!]| (?:veio|chegou|ta|esta|estava|nao veio|nao chegou)\\b)",
 )
-/** "Minha sogra tem crohn" e "minha esposa tá com gota" contam de alguém. "Tem marmita?" pergunta da casa. */
-private val ALGUEM_TEM = Regex("\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix)\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b")
+/** "Minha sogra tem crohn" e "minha esposa tá com gota" contam de alguém. Objetos/lugares comuns e "Tem marmita?" ficam fora. */
+private val ALGUEM_TEM = Regex(
+    "\\b(?:meus?|minhas?|noss[oa]s?) (?!(?:pedido|endereco|nome|numero|bairro|cartao|pix|" +
+        "entrega|rua|avenida|casa|portao|porta|interfone|campainha|celular|telefone|" +
+        "marmita|marmitex|comida|pizza|lanche|bebida|prato|troco|dinheiro|nota|pagamento|" +
+        "maquininha|banco|app|aplicativo|internet|sinal|carro|moto|trabalho|servico|obra)s?\\b)\\w+ (?:\\w+ ){0,2}(?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b",
+)
 private val DEIXA_EM = Regex("\\bdeix(?:a|e|ar|em) (?:(?:la|ai) )?(?:n[ao]|com [oa]) (?!pix\\b|cartao|dinheiro|credito|debito|maquin|conta\\b)\\w+")
 /** "Chegou sem o refri" é [queixa] do que já veio, e não um jeito de preparar o próximo. Com outro trecho que ninguém entende ("minha vó tem refluxo"), a frase é da cozinha. */
 fun soFalaDoQueVeio(escrito: String, loja: LojaNoTurno, queixa: (String) -> Boolean): Boolean {

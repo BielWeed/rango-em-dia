@@ -79,7 +79,9 @@ class LembreteNoResumoTest {
 
     /** O resumo de quem escreveu [dita] e tirou [tirados] pelos números. */
     private fun comTirados(dita: String, vararg tirados: String, recado: String = ""): Fechando = comFrase(dita, recado).also { c ->
-        val tiraveis = listOf("Cebola", "Tomate", "Cebola roxa").map { Retiravel("item/$it", it, null) }
+        val nomes = listOf("Cebola", "Tomate", "Cebola roxa")
+        val tiraveis = nomes.map { Retiravel("item/$it", it, null) }
+        c.muda { it.item("marmita") { item -> item.copy(retiraveis = nomes.map { n -> Ingrediente(n, n) }) } }
         c.p = c.p.copy(montagem = c.p.montagem.copy(carrinho = c.p.montagem.carrinho.map {
             it.copy(retrato = it.retrato.copy(retiraveis = tiraveis), escolhas = it.escolhas.copy(semIngredientes = tirados.map { nome -> "item/$nome" }.toSet()))
         }))

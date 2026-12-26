@@ -649,7 +649,7 @@ fun ehPedidoNoLugarDoNome(nome: String): Boolean = semHifen(nomeSimples(nome)).l
 /** Saúde ou restrição dita no lugar do nome ("minha sogra tem lúpus", "sou vegana", "tô no hospital", "sem fermento"). */
 private val SAUDE_NO_LUGAR_DO_NOME = Regex(
     "\\b(?:meus?|minhas?|noss[oa]s?) \\w+(?: \\w+){0,2} (?:tem|tinha|teve|(?:es)?ta(?:va)? com)\\b" +
-        "|^(?:tenho|temos|tive|nada de) \\S|^(?:estou|to|tou) (?:com|no|na|em|passando|mal|gravid|internad|operad|alergic|celiac|diabet|hipertens|de dieta)\\b" +
+        "|^(?:tenho|temos|tive|nada de) \\S|^(?:estou|to|tou) (?:com|no|na|em|passando|mal|de dieta)\\b" +
         "|^sem (?:lactose|gluten|glutem|acucar|sal|leite|carne|porco|cebola|tomate|alface|pimenta|maionese|queijo|alho|molho|salada|feijao|arroz|talher|talheres|troco|gelo|milho|ovo|bacon|azeitona|picles|fermento|trigo|soja|camarao|amendoim|peixe|gordura|fritura|tempero)\\b" +
         "|\\b(?:hospital|vegan[oa]s?|vegetarian[oa]s?|gravid[oa]s?|gestantes?|bariatric[oa]s?|transplantad[oa]s?|operad[oa]s?|internad[oa]s?|cirurgia|dieta|lupus|anemia|autis\\w*|enxaqueca)\\b",
 )

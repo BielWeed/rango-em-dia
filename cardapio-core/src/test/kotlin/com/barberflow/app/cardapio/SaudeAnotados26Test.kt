@@ -56,9 +56,29 @@ class SaudeAnotados26Test {
             assertTrue("contaSaudeOuRestricao: $fala", contaSaudeOuRestricao(nomeSimples(fala)))
             assertTrue("contaAlgoAlem: $fala", contaAlgoAlem(fala, marmitaPronta().loja))
         }
-        for (naoSaude in listOf("meu pedido ta com erro", "meu endereco esta com erro", "meu cartao tava com problema")) {
+        for (naoSaude in listOf(
+            "meu pedido ta com erro",
+            "meu endereco esta com erro",
+            "meu cartao tava com problema",
+            "minha rua ta com obra, entrega amanha",
+            "meu celular ta com problema, troco pra 50",
+            "minha entrega ta com atraso",
+        )) {
             assertFalse("não é saúde de alguém: $naoSaude", contaSaudeOuRestricao(nomeSimples(naoSaude)))
         }
+    }
+
+    @Test fun objetosComunsComTaComNaoFuramOutroDiaNemTroco() {
+        val obra = escrevendo("Pix").diz("minha rua ta com obra, entrega amanha")
+        assertEquals(Parte.OBSERVACAO, obra.parte)
+        assertEquals("", obra.p.observacao)
+        assertTrue(obra.avisos, TextosDaCasa.OUTRA_HORA in obra.avisos)
+
+        val celular = escrevendo("Pix").diz("meu celular ta com problema, troco pra 50")
+        assertEquals(Parte.RESUMO, celular.parte)
+        assertEquals("", celular.p.observacao)
+        assertTrue(celular.avisos, "não tem troco" in celular.avisos)
+        assertTrue(celular.avisos, "recado não foi anotado" in celular.avisos)
     }
 
     @Test fun frasesDeSaudeNuncaPassamPorNome() {
@@ -75,10 +95,13 @@ class SaudeAnotados26Test {
             "minha mae ta com anemia",
             "sou vegana",
             "sem fermento",
+            "estou gravida",
+            "to internado",
+            "estou de dieta",
         )) {
             assertTrue("não pode ser nome: $frase", ehPedidoNoLugarDoNome(frase))
         }
-        for (nome in listOf("Ana Paula", "Pedro Leite", "João Pimenta", "Mel", "Sem Hung", "Maria das Dores", "Clara Dias", "Socorro Silva")) {
+        for (nome in listOf("Ana Paula", "Pedro Leite", "João Pimenta", "Mel", "Sem Hung", "Maria das Dores", "Clara Dias", "Socorro Silva", "Tó")) {
             assertFalse("nome real continua aceito: $nome", ehPedidoNoLugarDoNome(nome))
         }
     }
@@ -156,7 +179,15 @@ class SaudeAnotados26Test {
             assertTrue("$fala | ${c.texto}", TelasDoFechamento.TROCO_NAO_ANOTADO in c.texto)
             assertEquals(fala, Parte.PAGAMENTO, c.faz("Está certo").parte)
         }
-        for (ruaSemTroco in listOf("Rua do Troco, 50", "Rua das Flores, 120", "Rua das Flores, 120, sem troco")) {
+        for (ruaSemTroco in listOf(
+            "Rua do Troco, 50",
+            "Rua das Flores, 120",
+            "Rua das Flores, 120, sem troco",
+            "Rua das Flores, 120, não preciso de troco",
+            "Rua das Flores, 120, não precisa levar troco",
+            "Rua das Flores, 120, nem precisa de troco",
+            "Rua das Flores, 120, n preciso de troco",
+        )) {
             val c = noEndereco().diz(ruaSemTroco)
             assertEquals(ruaSemTroco, Parte.CONFERE_ENDERECO, c.parte)
             assertFalse("$ruaSemTroco | ${c.texto}", TelasDoFechamento.TROCO_NAO_ANOTADO in c.texto)
@@ -193,6 +224,32 @@ class SaudeAnotados26Test {
         // Casa em pausa: reexibir mantém o resumo (pausa só para ao confirmar, §4.5).
         val pausada = noResumo().apply { casaAgora = CasaAgora(pausa = Pausa.AteEuVoltar) }.deNovo()
         assertEquals(Parte.RESUMO, pausada.parte)
+    }
+
+    @Test fun reexibirComTaxaEPrecoOuEntregaDesligadaEItemAcabadoNaoPerdeTrocoNemAviso() {
+        // Taxa sobe R$ 5 -> R$ 8 (22 + 8 = 30 == troco velho!) e item cai R$ 22 -> R$ 20 (total novo = 28 < 30):
+        // reconferir ANTES da checagem de troco preserva o troco para R$ 30,00.
+        val c = marmitaPronta()
+            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30")
+            .casa { l -> l.copy(bairros = l.bairros.map { if (it.id == "centro") it.copy(taxaCents = 800) else it }) }
+            .muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_000) } }
+            .deNovo()
+        assertEquals(Parte.RESUMO, c.parte)
+        assertEquals(2_800L, c.p.visto?.totalCents)
+        assertEquals(3_000L, c.p.trocoCents)
+        assertTrue(c.avisos, "Marmita M mudou de R$ 22,00 para R$ 20,00." in c.avisos)
+        assertTrue(c.avisos, "Entrega para Centro: R$ 8,00." in c.avisos)
+
+        // Entrega desligada + mistura acabou juntos: ao voltar da troca da mistura, o aviso de entrega desligada não some.
+        val d = noResumo()
+            .casa { it.copy(entrega = null) }
+            .muda { it.acabou("frango") }
+            .deNovo()
+        assertEquals(Parte.MONTANDO, d.parte)
+        assertEquals(Tela.ETAPA, d.p.montagem.tela)
+        d.faz("Bife")
+        assertEquals(Parte.RESUMO, d.parte)
+        assertTrue(d.avisos, "A casa não está entregando agora." in d.avisos)
     }
 
     // ---- 5. Dois falsos positivos reais
@@ -250,5 +307,32 @@ class SaudeAnotados26Test {
         )) {
             assertEquals("deve marcar pagamento: $paga", "$paga $PAGAMENTO_A_CONFERIR", paraOPapel(paga))
         }
+    }
+
+    @Test fun cartaoDeAniversarioERecadoNaObservacaoNaoDivideContaNemZeraTroco() {
+        for (fala in listOf(
+            "manda um cartao de feliz aniversario",
+            "coloca um cartao de recado",
+            "escreve um cartao de feliz aniversario",
+            "escreve no cartao feliz aniversario",
+            "cartao de presente",
+            "cartao com mensagem",
+            "cartao pra presente",
+        )) {
+            val noPix = escrevendo("Pix").diz(fala)
+            assertEquals(fala, Parte.RESUMO, noPix.parte)
+            assertEquals(fala, fala, noPix.p.observacao)
+            assertFalse("não divide no Pix: $fala", divideAConta(noPix.p))
+            assertFalse("resumo sem pagamento dividido: $fala", "Pagamento dividido" in noPix.texto)
+
+            val noDinheiro = escrevendo("Dinheiro, com").diz(fala)
+            assertEquals(fala, Parte.RESUMO, noDinheiro.parte)
+            assertEquals(fala, fala, noDinheiro.p.observacao)
+            assertFalse("não divide no dinheiro: $fala", divideAConta(noDinheiro.p))
+            assertEquals("troco preservado: $fala", 5_000L, noDinheiro.p.trocoDoPedido)
+            assertFalse("resumo sem pagamento dividido: $fala", "Pagamento dividido" in noDinheiro.texto)
+        }
+        val pagaNoCartao = escrevendo("Pix").diz("escreve um cartao de aniversario, pago no cartao")
+        assertTrue("segundo cartão é pagamento e divide no Pix", divideAConta(pagaNoCartao.p))
     }
 }
