@@ -793,7 +793,8 @@ class OperationalNotificationParserTest {
 
     /** Quem começa o recado com 🚫 escreveu texto: antes a alergia sumia como mensagem apagada. */
     @Test fun `client text starting with the forbidden sign is TEXT while deleted markers and own messages stay DELETED`() {
-        val typed = listOf("🚫 sem camarão, tenho alergia", "🚫\uFE0F sem camarão", "🚫camarão", "🚫 Não posso comer amendoim.", "🚫 1")
+        val typed = listOf("🚫 sem camarão, tenho alergia", "🚫\uFE0F sem camarão", "🚫camarão", "🚫 Não posso comer amendoim.", "🚫 1",
+            "🚫 a moça apagou minha alergia, não posso comer camarão", "🚫 minha alergia foi apagada do pedido")
         typed.forEachIndexed { idx, text ->
             val event = requireBatch(notification(listOf(message(text, 6200L + idx)))).events.single()
             assertFalse("Recado '$text' não pode virar mídia", event.media)
@@ -803,7 +804,7 @@ class OperationalNotificationParserTest {
 
         val deleted = listOf(
             "🚫", "🚫 ", "🚫 Mensagem apagada", "🚫 Esta mensagem foi apagada.", "🚫 Esta mensagem foi apagada pelo admin Bia", "🚫 Você apagou esta mensagem",
-            "🚫 Você apagou esta mensagem para todos", "🚫 Bia apagou esta mensagem",
+            "🚫 Você apagou esta mensagem para todos", "🚫 Bia apagou esta mensagem", "🚫 Mensaje eliminado por el admin Bia", "🚫 Bia eliminó este mensaje",
             "🚫 This message was deleted by admin Bia", "🚫 Se eliminó este mensaje", "🚫 Eliminaste este mensaje", "🚫 Esta mensagem foi eliminada pelo admin Bia",
         )
         deleted.forEachIndexed { idx, text ->
