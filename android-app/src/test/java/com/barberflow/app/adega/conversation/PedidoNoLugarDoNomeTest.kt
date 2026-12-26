@@ -147,7 +147,7 @@ class PedidoNoLugarDoNomeTest {
     fun comecoComQuantidadeOuArtigoDeCompraEhRecusado() {
         val frases = listOf(
             "Um pastel", "Uma pizza", "Uns salgados", "Umas esfirras",
-            "Dois sucos", "Duas marmitas", "Três coxinhas", "Quatro queijos",
+            "Kibe", "Quibe", "Me vê uma pizza", "Vou querer uma pizza", "Por favor uma pizza", "Moça uma marmita", "Estou com fome", "Delivery", "Dois sucos", "Duas marmitas", "Três coxinhas", "Quatro queijos",
             "Cinco esfirras", "Seis brigadeiros", "Sete salgados", "Oito peças",
             "Nove esfirras", "Dez coxinhas", "Meia calabresa", "Mais uma",
             "Outro sabor", "Outra marmita",

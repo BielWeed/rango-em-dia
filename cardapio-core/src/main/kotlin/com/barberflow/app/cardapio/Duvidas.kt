@@ -621,14 +621,14 @@ fun ehNomeDoCardapio(nome: String, loja: LojaNoTurno): Boolean =
     semHifen(nomeSimples(nome)).let { dito -> nomesDoPedido(loja).any { dito == it || dito.startsWith("$it com ") || dito.startsWith("$it sem ") || dito.startsWith("$it de ") } }
 
 /** Comida que não é nome de ninguém. Margarida, Romeu, Leite, Pimenta e Oliveira ficam de fora: são. */
-private const val COMIDA_QUE_NAO_E_GENTE = "marmitas?|marmitex|quentinhas?|pizzas?|lanches?|hamburguer(es)?|burger|sanduiches?|past(el|eis)|esfi(rra|ha)s?|coxinhas?|[kq]uibes?|" +
+private const val COMIDA_QUE_NAO_E_GENTE = "marmitas?|marmitex|quentinhas?|pizzas?|lanches?|hamburguer(es)?|burger|sanduiches?|past(el|eis)|esfi(rra|ha)s?|coxinhas?|(k|ku|qu)ibes?|" +
     "empad(a|ao|inha)s?|salgad(o|inho)s?|espet(o|inho)s?|churrasco|sushi|temaki|sashimi|yakiss?oba|acai|sorvetes?|bolos?|pudim|sobremesas?|porc(ao|oes)|combos?|pratos?|comida|almoco|" +
     "janta|macarrao|lasanha|feijoada|parmegiana|[se]?strogonoff?e?|caldos?|sopas?|omelete|mistura|calabresa|muc?s?s?arela|portuguesa|catupiry|cheddar|requeijao|presunto|bacon|queijos?|" +
     "frango|carnes?|bifes?|picanha|costela|linguica|arroz|feijao|salada|farofa|batatas? fritas?|bordas?|grande|media|pequen[oa]|broto|bebidas?|refris?|refrigerantes?|cocas?( cola)?|" +
     "guarana|sucos?|agua|cervejas?|x ?(tudo|bacon|salada|egg|burguer|frango|calabresa)"
 private val NAO_E_NOME = Regex(
     "^(e )?(so )?([oa] )?((uma?|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|mei[ao]|mais|outr[oa]s?) \\S|(clientes?|mesm[oa]|de sempre|$COMIDA_QUE_NAO_E_GENTE)\\b)|" +
-        "^(eu|ja|pode|da (pra|para)|hoje|amanha|agora|(segunda|terca|quarta|quinta|sexta) feira|(na|no) (segunda|terca|quarta|quinta|sexta|sabado|domingo)|mais tarde|(de|a|pela) (manha|tarde|noite)|" +
+        "^(eu|me|vou|por favor|moc[ao]|(estou|to) com|delivery|pf|ja|pode|da (pra|para)|hoje|amanha|agora|(segunda|terca|quarta|quinta|sexta) feira|(na|no) (segunda|terca|quarta|quinta|sexta|sabado|domingo)|mais tarde|(de|a|pela) (manha|tarde|noite)|" +
         "quando|onde|que|como|aceitam?|precos?|valor|endereco|fala (ai|mano|irmao|chefe|parceiro|amigo|meu)|salve|tudo|beleza|blz|vlw|o+i+e*|k{2,}|ta)\\b",
 )
 
