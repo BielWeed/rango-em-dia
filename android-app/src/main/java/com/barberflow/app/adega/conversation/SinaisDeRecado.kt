@@ -34,68 +34,66 @@ private val EMOJI_SERIO = EMOJI_DE_QUEIXA + setOf(0x1F62D, 0x1F912, 0x1F915, 0x1
 /** "Bom dia" e "bom fim de semana" não falam de tempo. */
 private val VOTO_DE_BOM_DIA = Regex("\\b(bom|boa|otim[oa]|feliz) (dia|tarde|noite|madrugada|(fim|final) de semana|semana|fds|domingo|sabado|natal|ano novo|feriado)\\b")
 
-private fun sinal(palavras: String) = Regex("\\b(?:$palavras)\\b")
+/** Quantidade por extenso. */
+private val QUANTIDADE = Regex("\\b(?:dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|cem|meia|metade|outr[oa]s?|mais uma?|so uma?|uma? so|primeir[oa]|segund[oa]|ultim[oa])\\b")
+/** Diz que não. */
+private val DIZ_QUE_NAO = Regex("\\b(?:nao|n|num|sem|nem|nunca|nada|ninguem|nenhum|nenhuma)\\b")
+/** Lugar e como se entra nele. */
+private val LUGAR = Regex(
+    "\\b(?:portao|portoes|porta|portas|portaria|rua|r|av|avenida|travessa|beco|praca|rodovia|estrada|quadra|qd|lote|bloco|bl|torre|predio|condominio|apto|apt|ap|apartamento|casa|kitnet|sobrado|fundos?|frente|lado|esquina|" +
+        "andar|terreo|elevador|escadas?|campainha|interfone|garagem|muro|grade|corredor|entrada|saida|bairro|vila|centro|endereco|cep|ponto|referencia|perto|proximo|atras|embaixo|em cima|dentro|fora|aqui|ali|la|" +
+        "trabalho|servico|escritorio|empresa|loja|obra|hospital|escola|faculdade|igreja|mercado|padaria|farmacia|posto|balcao|recepcao|localizacao|mapa|gps|cachorr[oa]s?)\\b",
+)
+/** Quem recebe, ou de quem ele fala. */
+private val QUEM_RECEBE = Regex(
+    "\\b(?:mae|mamae|pai|papai|avo|vo|vovo|marido|esposa|esposo|mulher|namorad[oa]|noiv[oa]|filh[oa]s?|irma|irmao|ti[oa]|prim[oa]|sogr[oa]|cunhad[oa]|sobrinh[oa]|net[oa]|vizinh[oa]s?|porteir[oa]|zeladora?|seguranca|" +
+        "amig[oa]s?|colegas?|chefe|secretaria|funcionari[oa]|empregada|baba|motoboy|moto boy|motoqueiro|entregadora?|menin[oa]s?|rapaz|alguem|criancas?|bebe|ele|ela|eles|elas|dele|dela|presente)\\b",
+)
+/** Ordem ou vontade. */
+private val ORDEM = Regex(
+    "\\b(?:mand(?:a|e|ar|em|a ai)|troc(?:a|ar|ue|o|ou)|tir(?:a|e|ar|em)|lig(?:a|ue|ar|uem)|deix(?:a|e|ar|em)|quer(?:o|ia|em|er|emos|iamos)?|pod(?:e|em|ia|eria|er)|poe|por favor|por gentileza|favor|pf|pfv|bot(?:a|e|ar)|coloc(?:a|ar|que)|" +
+        "acrescent(?:a|ar|e)|aument(?:a|ar|e)|diminu(?:i|ir|a)|mud(?:a|ar|e|ou)|bat(?:e|er|a)|toc(?:a|ar|que)|buzin(?:a|ar|e)|cham(?:a|ar|e|em)|avis(?:a|ar|e|em)|esper(?:a|ar|e|em)|tra(?:z|zer|ga|gam)|lev(?:a|ar|e|em))\\b",
+)
+private val MAIS_ORDEM = Regex(
+    "\\b(?:entreg(?:a|ar|ue|uem)|anot(?:a|ar|e)|separ(?:a|ar|e)|cort(?:a|ar|e)|faz|faca|fazer|facam|fal(?:a|ar|e|em)|confirm(?:a|ar|e)|segur(?:a|ar|e)|adiant(?:a|ar|e|em)|pass(?:a|ar|e|em)|caprich(?:a|ar|e|em)|precis(?:o|a|ava|amos)|" +
+        "volt(?:a|ar|e|em)|vem|venha|vir|esquec(?:e|a|er)|ignor(?:a|ar|e)|desconsider(?:a|ar|e)|tem|teria|gostaria|prefiro|cuida|cuidado|olha|olhar|ve|ver|vejam|junt(?:a|ar|o)|embal(?:a|ar|e))\\b",
+)
+/** Conta algo dele. */
+private val CONTA_DELE = Regex(
+    "\\b(?:to|tou|estou|tamo|estamos|vou|vamos|mudei|esqueci|errei|fui|sai|saindo|saimos|cheguei|chegando|moro|tenho|coloquei|escrevi|mandei|pedi|achei|anotei|confundi|lembrei|sou|fico|fiquei|marquei|digitei|" +
+        "passei|perdi|quebrei|tive|tava|estava|dei|falei|avisei|deixei|botei|comprei|combinei|tranquei|desci|descendo|subindo|indo|voltando|esperando|aguardando|era)\\b",
+)
+/** Quando. */
+private val QUANDO = Regex(
+    "\\b(?:hoje|amanha|ontem|agora|horas?|hr|hrs|minut(?:o|os|inho|inhos)|min|cedo|tarde|noite|manha|meio dia|depois|antes|ja|ainda|logo|rapid[oa]|demor\\w*|atras(?:o|a|ar|ado|ada|ou|ando)|segunda|terca|quarta|quinta|sexta|sabado|domingo|" +
+        "semana|mes|quando|enquanto|daqui|pressa)\\b",
+)
+/** Dinheiro. */
+private val DINHEIRO = Regex("\\b(?:pix|dinheiro|troco|trocad[oa]|cartao|maquin\\w+|credito|debito|especie|nota|notinha|recibo|reais|real|conta|pag\\w+|valor|preco|taxa|desconto|chave|banco|comprovante|cobr\\w+|car[oa]|barat[oa]|cupom|vale|moedas?|cpf|cnpj|devo|devendo)\\b")
+/** Comida, e o que vai com ela. */
+private val COMIDA_PEDIDA = Regex(
+    "\\b(?:marmitas?|bebidas?|frango|grelhado|carne|panela|bife|acebolado|arroz|feijao|macarrao|salada|farofa|ovo|ovos|refrigerante|agua|suco|" +
+        "comidas?|quentinhas?|pizzas?|lanches?|pratos?|porcao|porcoes|mistura|misturas|almoco|janta|jantar|sobremesa|doce|coca|cocas|guarana|refri|refris|cerveja|gelo|gelad[oa]s?|quentes?|quentinh[oa]s?|" +
+        "fri[oa]s?|morn[oa]|peixe|porco|linguica|batatas?|pure|queijo|presunto|bacon|calabresa|borda|massa|recheio|molhos?|caldo|sal|acucar|adocante|pimentas?|tempero|cebolas?|alho|tomates?|alface|azeitonas?|milho|ervilha)\\b",
+)
+private val ACOMPANHA_A_COMIDA = Regex(
+    "\\b(?:coentro|cheiro verde|limao|vinagre|azeite|ketchup|maionese|mostarda|talher(?:es)?|garfos?|facas?|colher(?:es)?|guardanapos?|copos?|canudos?|sacolas?|embalagem|pote|potes|isopor|grandes?|pequen[oa]s?|medi[oa]s?|tamanho|" +
+        "passad[oa]|assad[oa]|frit[oa]|cozid[oa]|crocante|pedido|pedidos)\\b",
+)
+/** Palavra solta que pode ser séria. */
+private val PALAVRA_SOLTA_SERIA = Regex("\\b(?:fechad[oa]s?|fechou|abert[oa]s?|errad[oa]s?|erro|engano|diret[oa]|trancad[oa]|quebrad[oa]|perdid[oa]|sozinh[oa]|parad[oa]|sumiu|estragad[oa]|problemas?|urgente|urgencia|socorro|ajuda|atencao|duvida|cancel\\w*)\\b")
+/** Não se consegue falar com ele. */
+private val SEM_CONTATO = Regex("\\b(?:celular|cel|telefone|fone|bateria|carregador|internet|wifi|wi fi|sinal|creditos?|ligacao|whats\\w*|zap|mensagem|msg|audio|chip)\\b")
+/** Imprevisto. */
+private val IMPREVISTO = Regex(
+    "\\b(?:alag\\w*|enchente|chuva|chovendo|chov\\w+|temporal|luz|energia|apagao|caiu|bateu|acidente|fogo|incendio|policia|assalt\\w*|roub\\w*|briga|quebrou|entupi\\w*|vaz(?:ou|ando)|preso|presa|travad[oa]|travou|emperr\\w*|" +
+        "interditad[oa]|bloquead[oa])\\b",
+)
+/** O corpo: quem o reconhecedor de saúde não pegou ainda é da casa ("azia que tá queimando tudo"). */
+private val DO_CORPO = Regex(
+    "\\b(?:alergi\\w*|azia|barriga|boca|cabeca|coca(?:ndo|ndu)|coceira|desmai\\w*|diarr?\\w*|do(?:i|ia|eu|endo|res?)|enjo\\w*|engasg\\w*|estomago|falta de ar|febre|garganta|hospital|inch\\w*|intoxic\\w*|lingua|mal|medic[oa]|morr\\w*|" +
+        "nausea\\w*|pele|queim\\w*|reacao|remedio|respir\\w*|sangue|sintomas?|sufoc\\w*|tont\\w*|upa|vomit\\w*)\\b",
+)
 private val SINAIS = listOf(
-    // Quantidade por extenso.
-    sinal("dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|quinze|vinte|trinta|quarenta|cinquenta|cem|meia|metade|outr[oa]s?|mais uma?|primeir[oa]|segund[oa]|ultim[oa]"),
-    // Diz que não.
-    sinal("nao|n|num|sem|nem|nunca|nada|ninguem|nenhum|nenhuma"),
-    // Lugar e como se entra nele.
-    sinal(
-        "portao|portoes|porta|portas|portaria|rua|r|av|avenida|travessa|beco|praca|rodovia|estrada|quadra|qd|lote|bloco|bl|torre|predio|condominio|apto|apt|ap|apartamento|casa|kitnet|sobrado|fundos?|frente|lado|esquina|" +
-            "andar|terreo|elevador|escadas?|campainha|interfone|garagem|muro|grade|corredor|entrada|saida|bairro|vila|centro|endereco|cep|ponto|referencia|perto|proximo|atras|embaixo|em cima|dentro|fora|aqui|ali|la|" +
-            "trabalho|servico|escritorio|empresa|loja|obra|hospital|escola|faculdade|igreja|mercado|padaria|farmacia|posto|balcao|recepcao|localizacao|mapa|gps|cachorr[oa]s?",
-    ),
-    // Quem recebe, ou de quem ele fala.
-    sinal(
-        "mae|mamae|pai|papai|avo|vo|vovo|marido|esposa|esposo|mulher|namorad[oa]|noiv[oa]|filh[oa]s?|irma|irmao|ti[oa]|prim[oa]|sogr[oa]|cunhad[oa]|sobrinh[oa]|net[oa]|vizinh[oa]s?|porteir[oa]|zeladora?|seguranca|" +
-            "amig[oa]s?|colegas?|chefe|secretaria|funcionari[oa]|empregada|baba|motoboy|moto boy|motoqueiro|entregadora?|menin[oa]s?|rapaz|alguem|criancas?|bebe|ele|ela|eles|elas|dele|dela",
-    ),
-    // Ordem ou vontade.
-    sinal(
-        "mand(?:a|e|ar|em|a ai)|troc(?:a|ar|ue|o|ou)|tir(?:a|e|ar|em)|lig(?:a|ue|ar|uem)|deix(?:a|e|ar|em)|quer(?:o|ia|em|er|emos|iamos)?|pod(?:e|em|ia|eria|er)|poe|por favor|por gentileza|favor|pf|pfv|bot(?:a|e|ar)|coloc(?:a|ar|que)|" +
-            "acrescent(?:a|ar|e)|aument(?:a|ar|e)|diminu(?:i|ir|a)|mud(?:a|ar|e|ou)|bat(?:e|er|a)|toc(?:a|ar|que)|buzin(?:a|ar|e)|cham(?:a|ar|e|em)|avis(?:a|ar|e|em)|esper(?:a|ar|e|em)|tra(?:z|zer|ga|gam)|lev(?:a|ar|e|em)",
-    ),
-    sinal(
-        "entreg(?:a|ar|ue|uem)|anot(?:a|ar|e)|separ(?:a|ar|e)|cort(?:a|ar|e)|faz|faca|fazer|facam|fal(?:a|ar|e|em)|confirm(?:a|ar|e)|segur(?:a|ar|e)|adiant(?:a|ar|e|em)|pass(?:a|ar|e|em)|caprich(?:a|ar|e|em)|precis(?:o|a|ava|amos)|" +
-            "volt(?:a|ar|e|em)|vem|venha|vir|esquec(?:e|a|er)|ignor(?:a|ar|e)|desconsider(?:a|ar|e)|tem|teria|gostaria|prefiro|cuida|cuidado|olha|olhar|ve|ver|vejam|junt(?:a|ar|o)|embal(?:a|ar|e)",
-    ),
-    // Conta algo dele.
-    sinal(
-        "to|tou|estou|tamo|estamos|vou|vamos|mudei|esqueci|errei|fui|sai|saindo|saimos|cheguei|chegando|moro|tenho|coloquei|escrevi|mandei|pedi|achei|anotei|confundi|lembrei|sou|fico|fiquei|marquei|digitei|" +
-            "passei|perdi|quebrei|tive|tava|estava|dei|falei|avisei|deixei|botei|comprei|combinei|tranquei|desci|descendo|subindo|indo|voltando|esperando|aguardando|era",
-    ),
-    // Quando.
-    sinal(
-        "hoje|amanha|ontem|agora|horas?|hr|hrs|minut(?:o|os|inho|inhos)|min|cedo|tarde|noite|manha|meio dia|depois|antes|ja|ainda|logo|rapid[oa]|demor\\w*|atras(?:o|a|ar|ado|ada|ou|ando)|segunda|terca|quarta|quinta|sexta|sabado|domingo|" +
-            "semana|mes|quando|enquanto|daqui|pressa",
-    ),
-    // Dinheiro.
-    sinal(
-        "pix|dinheiro|troco|trocad[oa]|cartao|maquin\\w+|credito|debito|especie|nota|notinha|recibo|reais|real|conta|pag\\w+|valor|preco|taxa|desconto|chave|banco|comprovante|cobr\\w+|car[oa]|barat[oa]|cupom|vale|moedas?|cpf|cnpj|devo|devendo",
-    ),
-    // Comida, e o que vai com ela.
-    sinal(
-        "marmitas?|bebidas?|frango|grelhado|carne|panela|bife|acebolado|arroz|feijao|macarrao|salada|farofa|ovo|ovos|refrigerante|agua|suco|" +
-            "comidas?|quentinhas?|pizzas?|lanches?|pratos?|porcao|porcoes|mistura|misturas|almoco|janta|jantar|sobremesa|doce|coca|cocas|guarana|refri|refris|cerveja|gelo|gelad[oa]s?|quentes?|quentinh[oa]s?|" +
-            "fri[oa]s?|morn[oa]|peixe|porco|linguica|batatas?|pure|queijo|presunto|bacon|calabresa|borda|massa|recheio|molhos?|caldo|sal|acucar|adocante|pimentas?|tempero|cebolas?|alho|tomates?|alface|azeitonas?|milho|ervilha",
-    ),
-    sinal(
-        "coentro|cheiro verde|limao|vinagre|azeite|ketchup|maionese|mostarda|talher(?:es)?|garfos?|facas?|colher(?:es)?|guardanapos?|copos?|canudos?|sacolas?|embalagem|pote|potes|isopor|grandes?|pequen[oa]s?|medi[oa]s?|tamanho|" +
-            "passad[oa]|assad[oa]|frit[oa]|cozid[oa]|crocante|pedido|pedidos",
-    ),
-    // Palavra solta que pode ser séria.
-    sinal("fechad[oa]s?|fechou|abert[oa]s?|errad[oa]s?|erro|engano|diret[oa]|trancad[oa]|quebrad[oa]|perdid[oa]|sozinh[oa]|parad[oa]|sumiu|estragad[oa]|problemas?|urgente|urgencia|socorro|ajuda|atencao|duvida|cancel\\w*"),
-    // Não se consegue falar com ele.
-    sinal("celular|cel|telefone|fone|bateria|carregador|internet|wifi|wi fi|sinal|creditos?|ligacao|whats\\w*|zap|mensagem|msg|audio|chip"),
-    // Imprevisto.
-    sinal(
-        "alag\\w*|enchente|chuva|chovendo|chov\\w+|temporal|luz|energia|apagao|caiu|bateu|acidente|fogo|incendio|policia|assalt\\w*|roub\\w*|briga|quebrou|entupi\\w*|vaz(?:ou|ando)|preso|presa|travad[oa]|travou|emperr\\w*|" +
-            "interditad[oa]|bloquead[oa]",
-    ),
-    // O corpo: quem o reconhecedor de saúde não pegou ainda é da casa ("azia que tá queimando tudo").
-    sinal(
-        "alergi\\w*|azia|barriga|boca|cabeca|coca(?:ndo|ndu)|coceira|desmai\\w*|diarr?\\w*|do(?:i|ia|eu|endo|res?)|enjo\\w*|engasg\\w*|estomago|falta de ar|febre|garganta|hospital|inch\\w*|intoxic\\w*|lingua|mal|medic[oa]|morr\\w*|" +
-            "nausea\\w*|pele|queim\\w*|reacao|remedio|respir\\w*|sangue|sintomas?|sufoc\\w*|tont\\w*|upa|vomit\\w*",
-    ),
+    QUANTIDADE, DIZ_QUE_NAO, LUGAR, QUEM_RECEBE, ORDEM, MAIS_ORDEM, CONTA_DELE, QUANDO, DINHEIRO, COMIDA_PEDIDA, ACOMPANHA_A_COMIDA, PALAVRA_SOLTA_SERIA, SEM_CONTATO, IMPREVISTO, DO_CORPO,
 )

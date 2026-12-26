@@ -13,7 +13,7 @@ class SinaisDeRecadoTest {
     @Test fun cadaMarcaSozinhaChamaACasa() = assertEquals(
         emptyList<String>(),
         listOf(
-            "é 120", "são duas", "sério?", "num gostei", "sem", "portão azul", "nos fundos", "minha sogra recebe", "porteiro", "troca", "bota mais", "caprichem", "embala direito", "mudei de ideia", "tranquei tudo",
+            "é 120", "são duas", "só uma", "uma só", "é presente", "sério?", "num gostei", "sem", "portão azul", "nos fundos", "minha sogra recebe", "porteiro", "troca", "bota mais", "caprichem", "embala direito", "mudei de ideia", "tranquei tudo",
             "amanhã", "com pressa", "pagamento", "trocado", "coentro", "talher", "sorvete gelado", "fechado", "errado", "passou direto", "bateria acabando", "me liga no zap", "alagou tudo", "elevador parado", "quebrou", "azia", "sangue",
             "naaaaao", "portaaaao", "arrasou 😡", "arrasou 🆘", "olha https://maps.app.goo.gl/AbCdEf", "спасибо", "um dois três quatro cinco seis sete oito nove", "que coisa boa boa boa boa boa boa boa",
         ).filterNot { tem(it) },

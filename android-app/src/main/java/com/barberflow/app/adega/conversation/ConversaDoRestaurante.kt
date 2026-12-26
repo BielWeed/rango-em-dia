@@ -474,7 +474,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 ERA_OUTRA_CONTA.matches(dito) -> pessoa(s, TextosDaCasa.PESSOA)
                 !recadoDepoisDaEntrega(dito, loja) -> null
                 // Quem já recebeu a comida e conta algo é da casa, reconheça o robô ou não do que ele fala.
-                soParaABandeja(escrito, dito, ctx, loja) && (soElogia(dito) || dito.split(CADA_FRASE).none { contaOQueHouve(comoMarmita(it, loja)) }) -> naBandeja(s)
+                !temMotivoProprio(s, dito, ctx, loja) && soParaABandeja(escrito, dito, ctx, loja) && (soElogia(dito) || dito.split(CADA_FRASE).none { contaOQueHouve(comoMarmita(it, loja)) }) -> naBandeja(s)
                 else -> pessoa(s, TextosDaCasa.PESSOA)
             }
             // Num pedido no Pix, quem confere o dinheiro é a casa. O robô diz a situação do pedido, e nunca que o pagamento caiu.
@@ -531,9 +531,27 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             eOutraCoisa(s, escrito, dito, ctx, loja) ->
                 if (!atende(s, loja) && perguntaDeHorario(dito, loja) && respostaDaCasa(dito, loja) == null) fechada(s.copy(closedNoticeUntil = null), ctx, loja) else null
             podeSerAResposta(s, dito, ctx, loja) -> avisaDoPixADevolver(s, ctx)
-            !passou && soParaABandeja(escrito, dito, ctx, loja) -> naBandeja(s)
+            // A bandeja é a última parada: o que tem motivo próprio, ou marca de recado, já tocou.
+            passou || temMotivoProprio(s, dito, ctx, loja) -> recado(s, ctx)
+            soParaABandeja(escrito, dito, ctx, loja) -> naBandeja(s)
             else -> recado(s, ctx)
         }
+    }
+
+    /**
+     * Uma das leituras que já existem manda isto à casa por um motivo dela: pede socorro ou uma pessoa, se queixa, fala do dinheiro ou de um
+     * alimento, corrige a quantidade, diz onde ou quando, ou responde. "Sim" sem pergunta do robô responde a quem perguntou: a casa. Com um pedido
+     * cancelado há pouco ou um Pix a devolver, tudo pode ser disso.
+     */
+    private fun temMotivoProprio(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
+        ctx.pixCancelado != null || ctx.cancelado?.let { canceladoHaPouco(it, ctx.now) } == true || DIZ_QUE_FEZ.matches(dito) ||
+            pedeGente(dito) || queixaOuPagamento(comoMarmita(dito, loja)) || DEFEITO.containsMatchIn(dito) || citaAlimento(dito) ||
+            juntasDizemAlgo(dito) || corrigeAQuantidade(s, dito) || dito.split(CADA_FRASE).any { corrigeAQuantidade(s, it.trim()) }
+
+    /** "Só uma", "é essa", "é pro moço": a frase inteira é do pedido feito. */
+    private fun corrigeAQuantidade(s: OrderConversationState, dito: String): Boolean {
+        val semSaudar = COMECA_SAUDANDO.replace(dito, ""); val semOi = VOCATIVO.replace(semSaudar, " ").trim()
+        return SO_A_QUANTIDADE.matches(semOi) || (s.step == OrderStep.COMPLETE && UMA.matches(semOi)) || E_PARA_ALGUEM.matches(semSaudar)
     }
 
     /**
@@ -579,7 +597,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun eOutraCoisa(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean {
         val semOi = VOCATIVO.replace(COMECA_SAUDANDO.replace(dito, ""), " ").trim()
         return when {
-            SO_A_QUANTIDADE.matches(semOi) || (s.step == OrderStep.COMPLETE && UMA.matches(semOi)) || E_PARA_ALGUEM.matches(COMECA_SAUDANDO.replace(dito, "")) -> false
+            corrigeAQuantidade(s, dito) -> false
             // "Só isso?" estranha o que pediu.
             '?' in dito && SEM_RECADO.matches(semOi) -> false
             // O 5 só é opção com o menu na tela.

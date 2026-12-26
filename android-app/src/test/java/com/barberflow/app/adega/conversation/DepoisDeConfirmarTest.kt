@@ -79,12 +79,12 @@ class DepoisDeConfirmarTest {
     private fun diz(fala: String, lugar: OrderStep, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null, leu: Boolean = false) =
         diz(fala, OrderConversationState(step = lugar, orderKey = "k0"), casa, abertos, novo, entregue, ultimo, leu)
 
-    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null, leu: Boolean = false): OrderDecision.Reply {
+    private fun diz(fala: String, estado: OrderConversationState, casa: Casa = Casa(), abertos: List<Order> = listOf(pedido(casa)), novo: Boolean = false, entregue: Order? = null, ultimo: UltimoPedido? = null, leu: Boolean = false, cancelado: Order? = null, pixCancelado: Order? = null): OrderDecision.Reply {
         val cardapio = SampleRestaurante.cardapio(casa.modelo)
         val agora = em(casa.hora)
         val turnos = cardapio.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }.flatMap { c -> (1..7).map { Turno("${c.id}-$it", c.id, it, 660, 660, 840) } }
         val loja = SampleRestaurante.loja(cardapio, agora).copy(casa = casaNoTurno(cardapio, turnos, casa.agora, agora, SampleRestaurante.FUSO))
-        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja, ultimo = ultimo, leuQueDeixei = leu)
+        val ctx = AdegaTestFixture.context(openOrders = abertos, isNewCustomer = novo, now = agora.toEpochMilli(), lastOrder = entregue?.let { OrderWithItems(it, emptyList()) }).copy(loja = loja, ultimo = ultimo, leuQueDeixei = leu, cancelado = cancelado, pixCancelado = pixCancelado)
         return ConversaDoRestaurante { "k1" }.responder(estado, OrderInput(fala, MediaKind.TEXT), ctx) as OrderDecision.Reply
     }
 
@@ -432,7 +432,7 @@ class DepoisDeConfirmarTest {
     private fun calou(r: OrderDecision.Reply) = r.reply == null && r.effects.isEmpty() && r.next.step != OrderStep.HANDOFF
 
     private fun atrasado(casa: Casa = Casa()) = pedido(casa).copy(previsaoAte = em(casa.hora).toEpochMilli() - 600_000L)
-    private val semMarca = listOf("arrasou hein", "caraca que felicidade", "que Deus prospere o negócio de vocês", "partiu comer", "aí sim", "égua, vocês são é o bicho", "saudade de vocês", "que povo arretado de bom")
+    private val semMarca = listOf("arrasou hein", "caraca que felicidade", "que Deus prospere o negócio de vocês", "partiu comer", "aí sim", "saudade de vocês", "que povo arretado de bom")
     private fun soNaBandeja(r: OrderDecision.Reply, lugar: OrderStep) = r.fala == TextosDaCasa.DEIXEI && r.effects == listOf(OrderEffect.DeixaNaBandeja) && r.next.step == lugar
 
     /** Nada reconhecido e nenhuma marca de recado: a casa lê quando puder, e o robô continua. Com o pedido atrasado, ou insistindo, chama. */
@@ -461,6 +461,28 @@ class DepoisDeConfirmarTest {
         for (lugar in lugares) for (fala in serias) assertTrue("$lugar $fala", diz(fala, lugar).chamou)
         for (lugar in lugares) for (fala in listOf("a sacola rasgou no caminho", "o rapaz deixou no vizinho", "que dor de barriga", "falta de ar", "intoxicação braba", "ele surtou", "fulano estragou tudo"))
             assertTrue("entregue: $lugar $fala", diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco()).chamou)
+    }
+
+    /** A bandeja é a última parada: o que outra leitura já manda à casa por um motivo dela toca, tenha ou não marca de recado. */
+    @Test fun oQueTemMotivoProprioNuncaVaiParaABandeja() {
+        val erradas = mutableListOf<String>()
+        val motivos = listOf("me acode", "moça, me acuda", "égua, vocês são é o bicho", "murcho", "x-tudo amassado", "horrível", "sim", "sim, moça", "já fiz", "uhum", "camarão", "só uma", "tá bom, é essa", "é pro moço", "tô aqui")
+        for ((nome, casa) in casas) for (lugar in lugares) for (estado in estados) for (fala in motivos) {
+            diz(fala, lugar, casa, listOf(pedido(casa, estado))).let { if (!it.chamou) erradas += "$fala [$nome $lugar $estado] ${it.fala.take(60)}" }
+        }
+        for (lugar in lugares) for (fala in listOf("me acode", "x-tudo amassado", "murcho", "égua, vocês são é o bicho")) diz(fala, lugar, abertos = emptyList(), entregue = entregueHaPouco()).let { if (!it.chamou) erradas += "$fala [entregue $lugar] ${it.fala.take(60)}" }
+        assertTrue("${erradas.size}:\n" + erradas.distinctBy { it.substringBefore(" [") }.joinToString("\n"), erradas.isEmpty())
+    }
+
+    /** A casa cancelou um pedido há pouco, ou tem um Pix a devolver, e há outro aberto: até a frase sem marca nenhuma pode ser do dinheiro dele. */
+    @Test fun comPedidoCanceladoHaPoucoOuPixADevolverNadaVaiParaABandeja() {
+        val recusado = pedido(Casa(), OrderStatus.CANCELLED, PaymentMethod.PIX, numero = 13).copy(cancelledAt = em("11:50").toEpochMilli())
+        for (lugar in listOf(OrderStep.COMPLETE, OrderStep.MAIN_MENU)) for (fala in semMarca) {
+            val s = OrderConversationState(step = lugar, orderKey = "k0")
+            diz(fala, s, cancelado = recusado).let { assertTrue("cancelado: $lugar $fala ${it.fala}", it.chamou) }
+            diz(fala, s, pixCancelado = recusado).let { assertTrue("Pix: $lugar $fala ${it.fala}", it.chamou) }
+            diz(fala, s).let { assertTrue("sem nada a devolver: $lugar $fala ${it.fala}", soNaBandeja(it, lugar)) }
+        }
     }
 
     /** Festa conhecida, só como a mensagem inteira. Atrasado também: quem elogia não está cobrando. */

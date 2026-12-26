@@ -1333,8 +1333,10 @@ class RestauranteWhatsAppTest {
         assertEquals(SendResult.Sent, say("1"))
         assertEquals(SendResult.Sent, say("📷 Foto", mediaKind = MediaKind.IMAGE))
         assertEquals(listOf(AttentionReason.MEDIA, AttentionReason.PIX_RECEIPT), motivos())
-        // Com pedido na casa, o que o robô não entendeu pode ser do pedido, e chama a casa de primeira.
+        // Com pedido na casa, a palavra sem marca de recado fica na bandeja, sem som, e a insistência chama a casa.
         say("0"); say("abacate")
+        assertEquals(TextosDaCasa.DEIXEI, fake.sent.last().second); assertTrue("a casa tem o que ler", avisos.last() is OwnerNotice.DeixouMensagem)
+        say("abacate")
         assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("a casa foi chamada", avisos.last() is OwnerNotice.StoreRequested)
         // Sem pedido, só no terceiro erro.
         seedClient(otherChat, "c-bia", "Bia")
@@ -2119,6 +2121,8 @@ class RestauranteWhatsAppTest {
         avisos.clear(); baloes("tira o arroz também", "0"); assertEquals(1, porLer().single().pedido); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
         // O robô não entendeu, o cliente explicou com ele já calado e mandou o 0: também ficou por ler.
         avisos.clear(); assertEquals("o cliente nunca fica sem resposta", SendResult.Sent, say("qwe"))
+        assertEquals("sem marca de recado, só na bandeja", TextosDaCasa.DEIXEI, fake.sent.last().second); assertTrue(avisos.none { it is OwnerNotice.StoreRequested })
+        assertEquals("insistiu", SendResult.Sent, say("qwe"))
         assertEquals(TextosDaCasa.recado(1), fake.sent.last().second); assertTrue("e o celular da casa toca", avisos.any { it is OwnerNotice.StoreRequested })
         assertTrue(isWaitingForStoreNow(db, chat)); say("o meu veio sem o refrigerante"); avisos.clear(); say("0"); assertEquals(1, porLer().single().pedido)
         // Alergia avisa mesmo sem pedido; "atendente" sem pedido nenhum é desistência.
@@ -3561,7 +3565,7 @@ class RestauranteWhatsAppTest {
         suspend fun confere(quando: String, casa: Boolean, vararg falas: String) { for (fala in falas) if (oiE(fala) != casa) erros += "$quando, $fala: a casa ${if (casa) "não " else ""}foi chamada | ${fake.sent.last().second.take(120)}" }
         confere("entregue há 10 min", true, "não mandaram o talher", "o rapaz deixou no vizinho", "ele levou meu troco")
         confere("entregue há 10 min", false, "quero uma marmita", "aceita cartão?", "obrigada")
-        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("*1*  🍽️ Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
+        now += 5 * 3_600_000L; confere("entregue há 5 h", false, "não mandaram o talher"); if ("*1*  Fazer pedido" !in fake.sent.last().second) erros += "sem o menu: ${fake.sent.last().second.take(200)}"
         // Quem já pediu ouve "igual à última vez?", e o caminho até o resumo é mais curto.
         reachCart(); repeat(4) { if (pedido().parte != Parte.RESUMO) say("1") }; assertEquals(Parte.RESUMO, pedido().parte); say("1")
         assertEquals(2, allOrders().size); val outro = allOrders().maxBy { it.order.orderNumber }.order
