@@ -283,7 +283,7 @@ class RespostasComunsNaMontagemTest {
         assertFalse(doisL.falar.entendeu)
         assertTrue(doisL.p.montagem.carrinho.isEmpty())
 
-        val duplicado = acaiComTamanhos("2 L", "2L")
+        val duplicado = acaiComTamanhos("2 L", "2-L")
         val amb = Fechando(duplicado).comeca().faz("Açaí").diz("2l")
         assertFalse(amb.falar.entendeu)
         assertEquals("tam", amb.p.montagem.etapaId)
