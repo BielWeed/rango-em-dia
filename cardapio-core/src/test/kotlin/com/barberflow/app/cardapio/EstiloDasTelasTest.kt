@@ -1,6 +1,7 @@
 package com.barberflow.app.cardapio
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -240,5 +241,75 @@ class EstiloDasTelasTest {
         for (m in listOf(menu, "Olá, Ana!\n$menu", "Olá, Ana!\nOs itens que você escolheu estão guardados: mande 1 para continuar.\n$menu", TextosDaCasa.menu("Ana"), TextosDaCasa.menu("Ana", guardado = true), Estilo.semEmoji(TextosDaCasa.menu("Ana")))) { assertTrue(m, TextosDaCasa.soMenu(m)); assertTrue(m, TextosDaCasa.trazOMenu(m)) }
         for (m in listOf("Pronto, cancelei.\n\n$menu", TextosDaCasa.menu("Ana", listOf("Pronto, cancelei.")))) { assertTrue(m, !TextosDaCasa.soMenu(m)); assertTrue(m, TextosDaCasa.trazOMenu(m)) }
         assertEquals(TextosDaCasa.menu("Ana").substringAfter("\n\n"), TextosDaCasa.semOla(TextosDaCasa.menu("Ana"), "Ana"))
+    }
+
+    /** Grupos de sabores (Tradicionais, Especiais, Premium, Doces) têm uma linha em branco entre eles e antes das ações finais, e o próximo grupo não gruda em linhasEscritas. */
+    @Test fun gruposSeparadosPorLinhaEmBrancoENaoGrudamNaOpcaoAnterior() {
+        val cardapio = pizza()
+            .opcao("sab.calabresa") { it.copy(grupo = "Tradicionais", ordem = 0) }
+            .opcao("sab.portuguesa") { it.copy(grupo = "Especiais", ordem = 1) }
+            .opcao("sab.frangoc") { it.copy(grupo = "Premium", ordem = 2) }
+            .opcao("sab.dacasa") { it.copy(grupo = "Doces", ordem = 3) }
+        val c = Conversa(cardapio).comeca().dizTudo("1", "2").diz("1")
+        assertTrue(
+            c.texto,
+            c.texto.contains(
+                "*1*  Calabresa · R$ 48,00 ✓\n\n" +
+                    "_Especiais_\n*2*  Portuguesa · R$ 56,00\n\n" +
+                    "_Premium_\n*3*  Frango com catupiry · R$ 54,00\n\n" +
+                    "_Doces_\n*4*  Da casa · R$ 70,00 (só sozinho)\n\n" +
+                    "*5*  Pronto, pode seguir\n*6*  Escolher de novo",
+            ),
+        )
+        assertTrue("sem linha em branco extra antes do primeiro grupo:\n${c.texto}", "*Pode escolher mais 1 sabor*\n\n_Tradicionais_\n*1*  " in c.texto)
+        val escritas = linhasEscritas(c.fala)
+        assertEquals(listOf("*1*  Calabresa · R$ 48,00 ✓"), escritas[1])
+        assertEquals(listOf("*2*  Portuguesa · R$ 56,00"), escritas[2])
+        assertEquals(listOf("*3*  Frango com catupiry · R$ 54,00"), escritas[3])
+        assertEquals(listOf("*4*  Da casa · R$ 70,00 (só sozinho)"), escritas[4])
+
+        val semGrupo = texto(Fala(titulo = "Escolha", opcoes = listOf(OpcaoDaFala("Um"), OpcaoDaFala("Dois"))))
+        assertEquals("*Escolha*\n\n*1*  Um\n*2*  Dois\n\n*0*  Menu principal", semGrupo)
+    }
+
+    /** Carrinho, resumo e "O que quer mudar?" trazem emoji em todas as opções de ação, e desligar ou copiar continua funcionando. */
+    @Test fun opcoesDeAcaoNoCarrinhoEResumoComEmoji() {
+        val carrinho = marmitaPronta()
+        assertTrue(
+            carrinho.texto,
+            carrinho.texto.contains(
+                "*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
+            ),
+        )
+        assertEquals(3, copiaDaTela(carrinho.p, "*3*  🔢 Mudar quantidade", carrinho.habitual, carrinho.loja))
+        assertEquals(4, copiaDaTela(carrinho.p, "*4*  ❌ Tirar um item", carrinho.habitual, carrinho.loja))
+        assertEquals(5, copiaDaTela(carrinho.p, "*5*  🔁 Repetir com mudança", carrinho.habitual, carrinho.loja))
+        assertTrue(pareceLinhaDeOpcao("3 🔢 Mudar quantidade"))
+        assertTrue(pareceLinhaDeOpcao("4 ❌ Tirar um item"))
+        assertFalse("🔢" in Estilo.semEmoji(carrinho.texto))
+        assertFalse("❌" in Estilo.naSaida(carrinho.texto, comEmojis = false))
+
+        val resumo = noResumo()
+        assertTrue(
+            resumo.texto,
+            resumo.texto.contains(
+                "*1*  ✅ Confirmar\n*2*  📝 Escrever uma observação\n*3*  🛒 Mudar o pedido\n*4*  🔁 Mudar entrega ou pagamento\n\n*0*  Menu principal",
+            ),
+        )
+        assertEquals(3, copiaDaTela(resumo.p, "*3*  🛒 Mudar o pedido", resumo.habitual, resumo.loja))
+        assertEquals(4, copiaDaTela(resumo.p, "*4*  🔁 Mudar entrega ou pagamento", resumo.habitual, resumo.loja))
+
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix")
+        assertTrue(soRetira.texto, "*4*  💳 Mudar pagamento" in soRetira.texto)
+        assertEquals(4, copiaDaTela(soRetira.p, "*4*  💳 Mudar pagamento", soRetira.habitual, soRetira.loja))
+
+        val soPix = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar", "Retirar")
+        assertTrue(soPix.texto, "*4*  🛵 Mudar entrega" in soPix.texto)
+        assertEquals(4, copiaDaTela(soPix.p, "*4*  🛵 Mudar entrega", soPix.habitual, soPix.loja))
+
+        val mudar = resumo.faz("Mudar entrega ou pagamento")
+        assertTrue(mudar.texto, "*1*  🛵 Entrega ou retirada\n*2*  💳 Pagamento\n\n*3*  Voltar" in mudar.texto)
+        assertEquals(1, copiaDaTela(mudar.p, "*1*  🛵 Entrega ou retirada", mudar.habitual, mudar.loja))
+        assertEquals(2, copiaDaTela(mudar.p, "*2*  💳 Pagamento", mudar.habitual, mudar.loja))
     }
 }

@@ -18,6 +18,8 @@ object Estilo {
     const val MAIS_UM = "➕"
     const val ESCREVER = "📝"
     const val DE_NOVO = "🔁"
+    const val QUANTIDADE = "🔢"
+    const val REMOVER = "❌"
     const val PEDIDO = "📦"
     const val CONVERSA = "💬"
     /** Só DENTRO da mensagem: no começo dela o 📍 é como o WhatsApp anuncia um pino, e a resposta do robô voltaria lida como fala da casa (18/12). */
@@ -50,7 +52,7 @@ object Estilo {
         "🍰" to "sobremesa doce bolo torta pudim brownie brigadeiro docinho confeitaria mousse",
     ).flatMap { (emoji, nomes) -> nomes.split(' ').map { it to emoji } }.toMap()
 
-    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, ESCREVER, DE_NOVO, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
+    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
     /** Todos os que o robô usa. Outro emoji no texto é do nome que a casa cadastrou, ou do que o cliente escreveu. */
     val EMOJIS: Set<String> = DA_CASA + PRATO.values
 

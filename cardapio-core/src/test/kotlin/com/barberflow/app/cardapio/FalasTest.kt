@@ -25,7 +25,7 @@ class FalasTest {
             c.diz("2").texto.also { assertTrue(it, it.startsWith(MONTANDO_COM_FRANGO)) }.removePrefix(MONTANDO_COM_FRANGO),
         )
         assertEquals(
-            "🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  Mudar quantidade\n*4*  Tirar um item\n*5*  Repetir com mudança\n\n*0*  Menu principal",
+            "🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
             c.diz("1 2 4").texto,
         )
     }
@@ -140,7 +140,7 @@ class FalasTest {
     @Test fun gruposComNumeroSeguido() {
         val c = Conversa(pizza().opcao("sab.calabresa") { it.copy(grupo = "Tradicionais", ordem = 0) }.opcao("sab.portuguesa") { it.copy(grupo = "Tradicionais", ordem = 1) }
             .opcao("sab.frangoc") { it.copy(grupo = "Especiais", ordem = 2) }.opcao("sab.dacasa") { it.copy(grupo = "Especiais", ordem = 3) }).comeca().dizTudo("1", "2")
-        assertTrue(c.texto, c.texto.contains("_Tradicionais_\n*1*  Calabresa · R$ 48,00\n*2*  Portuguesa · R$ 56,00\n_Especiais_\n*3*  Frango com catupiry · R$ 54,00\n*4*  Da casa"))
+        assertTrue(c.texto, c.texto.contains("_Tradicionais_\n*1*  Calabresa · R$ 48,00\n*2*  Portuguesa · R$ 56,00\n\n_Especiais_\n*3*  Frango com catupiry · R$ 54,00\n*4*  Da casa"))
     }
 
     @Test fun aPerguntaSaiDoLimite() {

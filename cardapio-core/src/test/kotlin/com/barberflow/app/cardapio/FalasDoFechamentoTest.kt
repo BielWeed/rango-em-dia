@@ -18,7 +18,7 @@ class FalasDoFechamentoTest {
         assertTrue(TextosDaCasa.citaOPedido("*Pedido #1*", 1)); assertFalse(TextosDaCasa.citaOPedido("*Pedido #14*", 1))
     }
 
-    private val opcoesDoResumo = "*1*  ✅ Confirmar\n*2*  📝 Escrever uma observação\n*3*  Mudar o pedido\n*4*  Mudar entrega ou pagamento\n\n*0*  Menu principal"
+    private val opcoesDoResumo = "*1*  ✅ Confirmar\n*2*  📝 Escrever uma observação\n*3*  🛒 Mudar o pedido\n*4*  🔁 Mudar entrega ou pagamento\n\n*0*  Menu principal"
 
     @Test fun marmitaClienteNovo() {
         val c = marmitaPronta()

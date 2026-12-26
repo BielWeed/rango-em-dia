@@ -59,8 +59,12 @@ internal data class Desenho(
     )
 }
 
-/** Só nas ações principais: emoji em toda opção não destaca nenhuma. */
-private val EMOJI_DA_ACAO = mapOf(FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER)
+/** Um emoji por ação do carrinho, do resumo e de mudança, para nenhuma opção da lista destoar sem ele. */
+private val EMOJI_DA_ACAO = mapOf(
+    FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, MUDAR_QUANTIDADE to Estilo.QUANTIDADE, TIRAR to Estilo.REMOVER, REPETIR to Estilo.DE_NOVO,
+    "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER, "itens" to Estilo.CARRINHO, "mudar-entrega" to Estilo.DE_NOVO,
+    "mudar:entrega" to Estilo.ENTREGA, "mudar:pagamento" to Estilo.PAGAR,
+)
 /** Quem repete o último não tem de onde voltar: ali [VOLTAR] é "Mudar o pedido", uma escolha como as outras. */
 private val NAVEGA = setOf(MAIS, ANTES, VER_CARRINHO, VOLTAR)
 

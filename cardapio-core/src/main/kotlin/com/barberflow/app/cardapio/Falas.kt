@@ -88,8 +88,12 @@ private fun montarTexto(fala: Fala, avisos: List<String>): String {
         var grupo: String? = null
         for (i in quais) {
             val opcao = fala.opcoes[i]
-            if (opcao.grupo != grupo) opcao.grupo?.let { g -> Estilo.detalhe(g)?.let { add(it) } }
-            grupo = opcao.grupo
+            val g = opcao.grupo?.let(Estilo::detalhe)
+            if (g != grupo) {
+                if (isNotEmpty()) add("")
+                if (g != null) add(g)
+            }
+            grupo = g
             add(Estilo.opcao(i + 1, opcao.texto, opcao.emoji, marca))
         }
     }
