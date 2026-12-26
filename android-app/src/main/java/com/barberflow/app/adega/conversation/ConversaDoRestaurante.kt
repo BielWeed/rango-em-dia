@@ -1210,10 +1210,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun falaDeSaude(escrito: String, loja: LojaNoTurno): String =
         if (adoeceu(normalizeCommand(escrito), loja.casa.cardapio) && !contaOCostume(escrito)) TextosDaCasa.PASSOU_MAL else TextosDaCasa.ALERGIA
 
-    /** Quem passou mal. Montando o pedido e citando a comida ("ovo me dá bolinhas na pele"), a frase também fica no recado, como a alergia. */
+    /**
+     * Quem passou mal. Montando o pedido, o que chama a casa por saúde vai também ao papel, cite ou não a comida: "vovó engasga fácil" é da cozinha. Só a
+     * frase de dinheiro sem comida fica de fora, e ele lê que não foi anotada.
+     */
     private fun doente(s: OrderConversationState, escrito: String, loja: LojaNoTurno): OrderDecision.Reply {
         val fala = falaDeSaude(escrito, loja)
-        return if (s.step == OrderStep.PEDIDO && citaComida(normalizeCommand(escrito))) passouMalNaObservacao(s, escrito, loja, fala) else pessoa(s, fala)
+        if (s.step != OrderStep.PEDIDO) return pessoa(s, fala)
+        return if (citaComida(normalizeCommand(escrito)) || !falaDeDinheiro(s, escrito, loja)) passouMalNaObservacao(s, escrito, loja, fala) else pessoaSemAnotar(s, escrito, fala)
     }
 
     /** A frase de saúde que cita comida nunca é cortada nem deixada de fora: perder a restrição é pior do que o papel falar de dinheiro. */

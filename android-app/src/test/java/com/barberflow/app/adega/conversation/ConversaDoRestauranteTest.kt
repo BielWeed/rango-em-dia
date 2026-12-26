@@ -749,7 +749,8 @@ class ConversaDoRestauranteTest {
         // Com uma ordem junto, a frase não vai inteira para a cozinha, e o cliente fica sabendo.
         val ordem = Papo("13:50").diz("oi", "1", "1", "2", "1", "1", "pronto").diz("quero mais uma marmita, ovo me dá bolinhas na pele")
         chamouACasa("ordem junto", ordem); assertTrue(ordem.fala, ordem.fala!!.startsWith("Não anotei esse recado. ")); assertEquals("", ordem.s.pedido.observacao)
-        assertEquals("sem comida citada não há o que gravar", "", naEntrega().diz("vomitei tudo").s.pedido.observacao)
+        assertEquals("montando, vai ao papel também sem citar comida", "vomitei tudo", naEntrega().diz("vomitei tudo").s.pedido.observacao)
+        assertEquals("fora do pedido não há papel", "", Papo("13:50").diz("oi", "vomitei tudo").s.pedido.observacao)
     }
 
     @Test fun alergiaForaDaMontagemChamaACasaEANaFotoValeComoEscrita() {
@@ -911,6 +912,17 @@ class ConversaDoRestauranteTest {
     /** Com pedido na casa ou entregue há pouco, a frase no menu pode ser dele: não entra calada no próximo. */
     @Test fun noMenuComOutroPedidoAFraseNaoEntraNoProximo() {
         val p = depoisDoPedido().diz("0", "minha avó só come coisa mole"); assertEquals("", p.s.pedido.observacao)
+    }
+
+    /** Chamou por saúde montando, vai ao papel, cite ou não a comida. Dinheiro sem comida é que fica de fora, e ele lê isso. */
+    @Test fun oQueChamaPorSaudeMontandoVaiAoPapelTambemSemCitarComida() {
+        for (fala in listOf("vovó não consegue mastigar direito, engasga fácil", "meu tio engasga com qualquer pedaço grande", "minha irmã desmaia se ficar sem comer")) for (passo in listOf("carrinho", "endereco", "pagamento", "resumo")) {
+            val p = emCadaPasso().getValue(passo)(); val rua = p.s.pedido.endereco; chamouACasa("$passo | $fala", p.diz(fala)); assertEquals("$passo | $fala", fala, p.s.pedido.observacao); assertEquals(rua, p.s.pedido.endereco)
+        }
+        for (passo in listOf("lista", "carrinho", "resumo")) {
+            val p = emCadaPasso().getValue(passo)().diz("passei mal da outra vez, a Maria paga em dinheiro"); chamouACasa(passo, p); assertEquals(passo, "", p.s.pedido.observacao)
+            assertTrue("$passo: ${p.fala}", p.fala!!.startsWith("Não anotei esse recado. ${TextosDaCasa.PASSOU_MAL}"))
+        }
     }
 
     @Test fun reconhecidaContinuaChamandoEVaiAoPapelENaoViraRua() {
@@ -2947,15 +2959,19 @@ class ConversaDoRestauranteTest {
             "fechada" to Papo("20:00"), "fechada, depois do oi" to Papo("20:00").diz("oi"), "pausa" to Papo("12:00").apply { casa = CasaAgora(pausa = Pausa.AteEuVoltar) }.diz("oi"),
             "aberto" to depoisDoPedido(), "cancelado" to canceladoPelaCasa(), "entregue há dias" to recemEntregue(haMinutos = 3_000),
         ) + recemEntregueEmQualquerCasa(OrderStep.MAIN_MENU).map { (casa, p) -> "entregue, $casa" to p }) {
-            p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$onde $fala", p)
+            p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, if (onde == "montagem" || onde == "endereço") p.fala!!.semOAviso() else p.fala); chamouACasa("$onde $fala", p)
         }
     }
 
     /** O grave conta mesmo no meio de uma compra: o texto é condicional, e quem decide é a casa. */
     @Test fun compraJuntoNaoEscondeQuemPassouMal() {
         for (fala in listOf("passei mal ontem, quero uma marmita leve", "a marmita de ontem me fez mal, quero 2 marmitas", "o remédio me fez mal, quero algo leve", "pimenta me fez mal, vem com pimenta?"))
-            for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"))) { p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, p.fala); chamouACasa("$onde $fala", p) }
+            for ((onde, p) in listOf("primeira" to Papo("12:00"), "menu" to Papo("12:00").diz("oi"), "montagem" to Papo("12:00").diz("oi", "1"))) {
+                // Montando, a compra ou o dinheiro da mesma frase não vai ao papel, e ele lê isso antes do 192.
+                p.diz(fala); assertEquals("$onde $fala", TextosDaCasa.PASSOU_MAL, p.fala!!.semOAviso()); chamouACasa("$onde $fala", p)
+            }
     }
+    private fun String.semOAviso() = if (startsWith("Não anotei esse recado. ")) removePrefix("Não anotei esse recado. ").substringBefore("\n\nSe tem algo que você não pode comer") else this
 
     @Test fun jeitoDeFalarNaoEDoenca() {
         for (fala in listOf(
