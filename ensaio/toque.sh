@@ -154,7 +154,8 @@ cicloP() {
   cena "P, copia $N0, vez $c: fechado a forca 3 vezes antes da hora, sem abrir o app"
   if ! preparado 190; then registro $desde; return; fi
   AP=$MS; AV=$MSV; EV=$EMV
-  for k in 96 66 36; do dormeate $((DEVIDO-k)); olhada "$k s antes"; done
+  # O ouvinte reconecta uns 10 s depois de fechar a forca, e ali o app ja da o toque que vence em ate 30 s (FOLGA_MS): a ultima vez fica longe disso.
+  for k in 120 90 60; do dormeate $((DEVIDO-k)); olhada "$k s antes"; done
   conta "P copia $N0 vez $c" $DEVIDO $desde $((DEVIDO+120)) -5; registro $desde
 }
 # Muitas olhadas seguidas, para a corrida entre o Android apagar e o app remarcar aparecer: perto de 30 por toque.
