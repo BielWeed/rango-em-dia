@@ -32,48 +32,79 @@ object Estilo {
     const val HORA = "🕐"
     const val ENTREGA = "🛵"
 
-    /** A primeira palavra do nome da categoria, no singular e sem acento. O cadastro não guarda o tipo do produto: na dúvida, sem emoji, porque errado é pior que nenhum. */
-    private val PRATO = listOf(
+    /** A primeira palavra do nome da categoria, no singular e sem acento (ou plural irregular explícito). */
+    private val PARES_PRATO = listOf(
         "🍱" to "marmita marmitex quentinha prato refeicao refeicoes executivo comercial almoco janta jantar pf",
-        "🍕" to "pizza",
+        "🍕" to "pizza calzone broto brotinho esfihao",
         "🍔" to "hamburguer burger burguer lanche sanduiche artesanal smash",
         "🌭" to "hot cachorro",
-        "🥟" to "pastel pasteis esfirra esfiha salgado salgadinho coxinha empada kibe quibe",
-        "🍝" to "macarrao massa espaguete lasanha nhoque panqueca",
-        "🍣" to "sushi temaki japonesa japones japa sashimi combinado poke yakisoba",
-        "🍖" to "churrasco espetinho espeto carne picanha costela assado grelhado",
-        "🍟" to "batata porcao porcoes petisco fritas acompanhamento",
-        "🥗" to "salada fit saudavel leve bowl",
-        "🍲" to "sopa caldo canja feijoada",
-        "🥤" to "bebida refrigerante refri suco agua vitamina cha",
+        "🥟" to "pastel pasteis esfirra esfiha salgado salgadinho coxinha empada kibe quibe empadao bolinha bolinho risole enroladinho croquete folhado guioza gyoza pastelao",
+        "🍝" to "macarrao massa espaguete lasanha nhoque panqueca ravioli rondelli canelone talharim fettuccine penne fusilli capeletti ramen lamen",
+        "🍣" to "sushi temaki japonesa japones japa sashimi combinado poke yakisoba oriental niguiri uramaki hossomaki harumaki sunomono ceviche",
+        "🍖" to "churrasco espetinho espeto carne picanha costela assado grelhado churrasquinho alcatra cupim linguica maminha contrafile bife bisteca bacon pernil leitao",
+        "🍟" to "batata porcao porcoes petisco fritas acompanhamento mandioca aipim polenta anel aneis onion aperitivo tiragosto guarnicao guarnicoes molho extra adicional adicionais",
+        "🥗" to "salada fit saudavel leve bowl vegetariano vegetariana vegano vegana fitness natural naturais detox entrada",
+        "🍲" to "sopa caldo canja feijoada creme ensopado dobradinha rabada mocoto sarapatel caldinho",
+        "🥤" to "bebida refrigerante refri suco agua vitamina cha energetico isotonico limonada mate smoothie iogurte achocolatado coca guarana",
         "🍺" to "cerveja chope chopp",
-        "🍷" to "vinho drink drinque coquetel",
-        "☕" to "cafe cafeteria cappuccino",
-        "🍨" to "acai sorvete picole gelado milkshake",
-        "🍰" to "sobremesa doce bolo torta pudim brownie brigadeiro docinho confeitaria mousse",
-    ).flatMap { (emoji, nomes) -> nomes.split(' ').map { it to emoji } }.toMap()
+        "🍷" to "vinho drink drinque coquetel destilado whisky uisque vodka gin gim caipirinha caipiroska espumante licor cachaca dose batida",
+        "☕" to "cafe cafeteria cappuccino expresso espresso capuccino mocha pingado",
+        "🍨" to "acai sorvete picole gelado milkshake gelato paleta sundae frozen casquinha",
+        "🍰" to "sobremesa doce bolo torta pudim brownie brigadeiro docinho confeitaria mousse churro waffle pave tiramisu cheesecake cookie cupcake trufa bombom alfajor donut sonho rocambole beijinho cajuzinho banoffee manjar curau pamonha canjica cocada",
+        CARDAPIO to "combo kit menu cardapio monte item itens tamanho peso opcao opcoes outro outros tradicional tradicionais classico classicos casa",
+        "🔥" to "promocao promocoes promo oferta ofertas destaque especial especiais novidade lancamento imperdivel",
+        "🍗" to "frango galeto galinha asa asinha tulipa nuggets parmegiana file",
+        "🐟" to "peixe tilapia salmao bacalhau moqueca",
+        "🍤" to "camarao camaroes frutos marisco lula polvo",
+        "🌮" to "tapioca crepe wrap taco burrito nacho quesadilla shawarma kebab",
+        "🥖" to "pao paes baguete padaria torrada bruschetta focaccia croissant beirute panini misto bauru",
+        "🧀" to "queijo",
+        "🍛" to "risoto arroz feijao tropeiro baiao carreteiro virado strogonoff estrogonofe",
+    ).flatMap { (emoji, nomes) -> nomes.split(' ').map { it to emoji } }
+    internal val PRATO_DUPLICADOS: List<String> = PARES_PRATO.groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys.toList()
+    private val PRATO = PARES_PRATO.toMap()
 
     private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, MENOS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
     /** Todos os que o robô usa. Outro emoji no texto é do nome que a casa cadastrou, ou do que o cliente escreveu. */
     val EMOJIS: Set<String> = DA_CASA + PRATO.values
 
-    /** "Pizzas", "Mini pizzas", "Pizzas doces": 🍕. "Pizzas e bebidas", "Combo pizza", "Combos": nenhum. */
+    /**
+     * "Pizzas", "Mini pizzas", "Pizzas doces": 🍕. "Combos", "Combo pizza": 🍽️. "Promoções": 🔥.
+     * Misturas de grupos ("Pizzas e bebidas", "Marmitas, pizzas"): 🍽️; todas no mesmo grupo ("Açaí e sorvetes"): 🍨.
+     * Genéricos ("Doces", "Tradicionais", "Caixas") ou nomes próprios da casa ("Da Vovó") herdam do [cardapio] pai, quando houver.
+     */
     fun daCategoria(nome: String, cardapio: String? = null): String? {
-        val palavras = semHifen(nomeSimples(nome)).split(NAO_E_LETRA_NEM_NUMERO).filter { it.isNotEmpty() }
+        val limpo = semHifen(nomeSimples(nome))
+        val palavras = limpo.split(NAO_E_LETRA_NEM_NUMERO).filter { it.isNotEmpty() }
         val nomes = palavras.dropWhile { it in ANTES_DO_PRATO }
         val primeira = nomes.firstOrNull() ?: return null
         val juntaOutro = nomes.any { it == "e" } || JUNTA.containsMatchIn(nome)
-        // "Doces" num cardápio de pizzas são as pizzas doces; "Peças avulsas" e "Caixas" herdam do cardápio pai.
-        if (!juntaOutro && primeira.removeSuffix("s") in HERDA_DO_CARDAPIO && cardapio != null) daCategoria(cardapio, null)?.let { return it }
-        val emoji = prato(primeira) ?: return null
-        return emoji.takeIf { !juntaOutro || nomes.drop(1).filter { it != "e" && it !in ANTES_DO_PRATO }.let { r -> r.isNotEmpty() && r.all { prato(it) == emoji } } }
+        // "Doces" num cardápio de pizzas são as pizzas doces; "Tradicionais", "Peças avulsas", "Caixas" e "Mais opções" herdam do cardápio pai.
+        if (!juntaOutro) {
+            if ((primeira in HERDA_DO_CARDAPIO || primeira.removeSuffix("s") in HERDA_DO_CARDAPIO) && cardapio != null) {
+                daCategoria(cardapio, null)?.let { return it }
+            }
+            return prato(primeira) ?: cardapio?.let { daCategoria(it, null) }
+        }
+        val partes = limpo.split(SEPARA_JUNTO).mapNotNull { parte ->
+            parte.split(NAO_E_LETRA_NEM_NUMERO).dropWhile { it.isEmpty() || it in ANTES_DO_PRATO }.firstOrNull()?.let(::prato)
+        }.distinct()
+        return when {
+            partes.size == 1 -> partes.single()
+            partes.size > 1 -> CARDAPIO
+            else -> cardapio?.let { daCategoria(it, null) }
+        }
     }
 
     private fun prato(nome: String): String? = nomeSimples(nome).substringBefore(' ').let { p -> PRATO[p] ?: PRATO[p.removeSuffix("s")] ?: PRATO[p.removeSuffix("es")] }
-    private val HERDA_DO_CARDAPIO = setOf("doce", "peca", "caixa")
+    private val HERDA_DO_CARDAPIO = setOf(
+        "doce", "peca", "caixa", "tradicional", "tradicionais", "especial", "especiais",
+        "classico", "classicos", "broto", "brotinho", "mais", "outro", "item", "itens", "monte", "tamanho", "por",
+    )
     private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super", "comida", "cento", "de")
     private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
     private val JUNTA = Regex("[,/&+]")
+    private val SEPARA_JUNTO = Regex("[,/&+]|\\be\\b")
 
     // ---- As peças
 

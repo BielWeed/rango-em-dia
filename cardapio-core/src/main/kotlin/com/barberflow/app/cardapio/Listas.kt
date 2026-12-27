@@ -295,9 +295,9 @@ internal class Listas(private val casa: CasaNoTurno) {
     /** O do título. Na idade e no "10 vezes mesmo?", nenhum: são perguntas para ler com calma. */
     private fun emoji(m: Montagem): String? = if (m.aConfirmar.isNotEmpty()) null else when (m.tela) {
         Tela.INICIO -> Estilo.CARDAPIO
-        Tela.CATEGORIAS -> c.cardapios.firstOrNull { it.id == m.cardapioId }?.let { Estilo.daCategoria(it.nome) }
-        Tela.ITENS -> if (atalho() == m.categoriaId) Estilo.CARDAPIO else daCategoria(m.categoriaId)
-        Tela.VARIOS, Tela.QUANTAS -> daCategoria(m.categoriaId)
+        Tela.CATEGORIAS -> c.cardapios.firstOrNull { it.id == m.cardapioId }?.let { Estilo.daCategoria(it.nome) } ?: Estilo.CARDAPIO
+        Tela.ITENS -> (if (atalho() == m.categoriaId) Estilo.CARDAPIO else daCategoria(m.categoriaId)) ?: Estilo.CARDAPIO
+        Tela.VARIOS, Tela.QUANTAS -> daCategoria(m.categoriaId) ?: Estilo.CARDAPIO
         Tela.CARRINHO, Tela.QUAL_LINHA -> Estilo.CARRINHO
         Tela.IDADE -> null
         Tela.COMO_QUER, Tela.ETAPA, Tela.QUANTIDADE, Tela.INGREDIENTES, Tela.QUAL_ETAPA -> {
@@ -333,7 +333,11 @@ internal class Listas(private val casa: CasaNoTurno) {
     private fun entrada(token: String): Opcao {
         val id = token.substringAfter(':')
         val doCardapio = token.startsWith("cardapio:")
-        return Opcao(token, if (doCardapio) nomeCardapio(id) else c.categorias.first { it.id == id }.nome, emoji = if (doCardapio) Estilo.daCategoria(nomeCardapio(id)) else daCategoria(id))
+        return Opcao(
+            token,
+            if (doCardapio) nomeCardapio(id) else c.categorias.first { it.id == id }.nome,
+            emoji = (if (doCardapio) Estilo.daCategoria(nomeCardapio(id)) else daCategoria(id)) ?: Estilo.CARDAPIO,
+        )
     }
 
     /** Só o que terá algo à venda. O turno da madrugada é do dia da casa de hoje, mas às 20h "hoje às 0h30" já teria passado. */

@@ -124,21 +124,105 @@ class EstiloDasTelasTest {
             "Doces" to "🍰", "Sobremesas" to "🍰", "Bolos" to "🍰", "Tortas" to "🍰",
             "Refrigerantes" to "🥤", "Sucos" to "🥤", "Bebida e refrigerante" to "🥤",
             "Cervejas" to "🍺", "Vinhos" to "🍷", "Cafés" to "☕", "Batatas" to "🍟", "Porções" to "🍟", "Saladas" to "🥗", "Sopas" to "🍲",
-            // Misturas de grupos diferentes e nomes genéricos continuam sem emoji
-            "Pizzas e bebidas" to null, "Marmitas, pizzas" to null, "Pizzas/Esfirras" to null, "Doces e bebidas" to null, "Bebidas e comida" to null,
-            "Peças avulsas" to null, "Caixas" to null, "Combos" to null, "Combo pizza" to null, "Outro" to null, "" to null, "Comida" to null, "Promoção da pizza" to null, "Pizzaria" to null,
+            // Misturas de grupos diferentes, novidades e novos pratos
+            "Pizzas e bebidas" to "🍽️", "Destilados e Combos" to "🍽️", "Marmitas, pizzas" to "🍽️", "Pizzas/Esfirras" to "🍽️", "Doces e bebidas" to "🍽️",
+            "Lanches e porções" to "🍽️", "Açaí e sorvetes" to "🍨",
+            "Combos" to "🍽️", "Combo pizza" to "🍽️", "Outro" to "🍽️", "Itens" to "🍽️", "Tradicionais" to "🍽️",
+            "Promoções" to "🔥", "Promoção da pizza" to "🔥", "Especiais" to "🔥",
+            "Frango" to "🍗", "Peixes" to "🐟", "Camarão" to "🍤", "Tapiocas" to "🌮", "Padaria" to "🥖", "Pães" to "🥖", "Queijos" to "🧀", "Risotos" to "🍛", "Strogonoff" to "🍛",
+            // Sem palavra de prato: ficam sem emoji sozinhos, e herdam/usam 🍽️ na lista
+            "Peças avulsas" to null, "Caixas" to null, "" to null, "Comida" to null, "Pizzaria" to null, "Da Vovó" to null, "Linha do Chef" to null,
         )
         confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
-        confere("modelo sem emoji", MODELOS.filter { it.id != "outro" && Estilo.daCategoria(it.nome) == null }.map { it.nome })
-        val subcategoriasSemEmoji = MODELOS.filter { it.id != "outro" }.flatMap { m ->
+        confere("modelo sem emoji", MODELOS.filter { Estilo.daCategoria(it.nome) == null }.map { it.nome })
+        val subcategoriasSemEmoji = MODELOS.flatMap { m ->
             var n = 0; val casa = montar(setOf(m.id)) { "id${n++}" }
             val cardapios = casa.cardapios.associate { it.id to it.nome }
             casa.categorias.filter { Estilo.daCategoria(it.nome, cardapios[it.cardapioId]) == null }.map { "${m.id}/${it.nome}" }
         }
         confere("subcategoria de modelo sem emoji", subcategoriasSemEmoji)
+        confere("tipo de produto sem emoji em daCategoria", TipoDeProduto.entries.filter { Estilo.daCategoria(it.categoria, "Pizzas") == null }.map { "${it.name}/${it.categoria}" })
         assertEquals("doces no cardápio de pizzas", "🍕", Estilo.daCategoria("Doces", "Pizzas")); assertEquals("🍰", Estilo.daCategoria("Doces", "Sobremesas"))
         assertEquals("🍣", Estilo.daCategoria("Peças avulsas", "Comida japonesa")); assertEquals("🍰", Estilo.daCategoria("Caixas", "Doces e bolos"))
+        assertEquals("🍕", Estilo.daCategoria("Tradicionais", "Pizzas")); assertEquals("🍕", Estilo.daCategoria("Especiais", "Pizzas"))
+        assertEquals("🥤", Estilo.daCategoria("Mais opções", "Bebidas")); assertEquals("🍖", Estilo.daCategoria("Por tamanho", "Churrasco"))
+        assertEquals("🍽️", Estilo.daCategoria("Combos", "Hambúrgueres e lanches")); assertEquals("🍔", Estilo.daCategoria("Da Vovó", "Hambúrgueres e lanches"))
+        assertEquals("🔥", Estilo.daCategoria("Especiais", "Linha do Chef")); assertNull(Estilo.daCategoria("Linha do Chef"))
+        assertEquals("chaves duplicadas em PRATO", emptyList<String>(), Estilo.PRATO_DUPLICADOS)
         assertTrue(telas.getValue("casa marmita MUDAR 1").texto.startsWith("🔁 *O que quer mudar?*"))
+    }
+
+    /** Reproduz o print real do WhatsApp (com "Combos" dentro de "Hambúrgueres e lanches") e garante 100% dos cardápios e categorias com emoji na lista. */
+    @Test fun printDoDonoTodasAsOpcoesDeCardapioECategoriaComEmoji() {
+        val hamburgueres = Cardapio("h", "Hambúrgueres e lanches", ordem = 0)
+        val catsH = listOf("Hambúrgueres", "Combos", "Cachorro-quente", "Porções", "Da Vovó")
+            .mapIndexed { i, nome -> Categoria("ch$i", hamburgueres.id, nome, ordem = i) }
+        val inventado = Cardapio("inv", "Linha do Chef", ordem = 1)
+        val catInv = listOf(Categoria("ci0", inventado.id, "Especialidade", ordem = 0), Categoria("ci1", inventado.id, "Outro jeito", ordem = 1))
+        val especial = Cardapio("esp", "Especial do Zé", ordem = 2)
+        val catEsp = listOf(Categoria("ce0", especial.id, "Combos", ordem = 0), Categoria("ce1", especial.id, "Da casa", ordem = 1))
+        val comEmoji = Cardapio("piz", "🍕 Pizzas", ordem = 3)
+        val catEmoji = listOf(Categoria("cp0", comEmoji.id, "🍕 Pizzas", ordem = 0), Categoria("cp1", comEmoji.id, "Tradicionais", ordem = 1))
+
+        val todasCats = catsH + catInv + catEsp + catEmoji
+        val itens = todasCats.mapIndexed { i, cat -> Item("it$i", cat.id, "Item $i", precoCents = 1_500L, ordem = 0) }
+        val casa = CardapioDaCasa(listOf(hamburgueres, inventado, especial, comEmoji), todasCats, itens)
+
+        val inicio = Fechando(casa).comeca()
+        assertTrue(
+            inicio.texto,
+            listOf("*1*  🍔 Hambúrgueres e lanches", "*2*  🍽️ Linha do Chef", "*3*  🔥 Especial do Zé", "*4*  🍕 Pizzas").all { it in inicio.texto },
+        )
+        for (i in 1..4) {
+            val linha = inicio.texto.lines().first { it.startsWith("*$i*  ") }
+            assertEquals(linha, i, copiaDaTela(inicio.p, linha, null, inicio.loja))
+        }
+        assertFalse("comEmojis = false tira emojis da lista", Regex(emoji).containsMatchIn(Estilo.naSaida(inicio.texto, comEmojis = false)))
+
+        val subH = Fechando(casa).comeca().diz("1")
+        assertTrue(
+            subH.texto,
+            subH.texto.contains("*1*  🍔 Hambúrgueres\n*2*  🍽️ Combos\n*3*  🌭 Cachorro-quente\n*4*  🍟 Porções\n*5*  🍔 Da Vovó"),
+        )
+        for (i in 1..5) {
+            val linha = subH.texto.lines().first { it.startsWith("*$i*  ") }
+            assertEquals(linha, i, copiaDaTela(subH.p, linha, null, subH.loja))
+        }
+
+        val subInv = Fechando(casa).comeca().diz("2")
+        assertTrue(subInv.texto, subInv.texto.startsWith("🍽️ *Linha do Chef*\n\n*1*  🍽️ Especialidade\n*2*  🍽️ Outro jeito"))
+
+        val subEmoji = Fechando(casa).comeca().diz("4")
+        assertTrue(subEmoji.texto, subEmoji.texto.startsWith("*🍕 Pizzas*\n\n*1*  🍕 Pizzas\n*2*  🍕 Tradicionais"))
+        assertFalse("não duplica emoji em nome que já tem emoji:\n${subEmoji.texto}", "🍕 🍕" in subEmoji.texto)
+
+        // ZERO TipoDeProduto e ZERO modelo (inclusive "outro") fica sem emoji na lista entrada().
+        val tiposCats = TipoDeProduto.entries.mapIndexed { i, t -> Categoria("tc$i", "m", t.categoria, ordem = i) }
+        val casaTipos = CardapioDaCasa(
+            listOf(Cardapio("m", "Linha do Chef")),
+            tiposCats,
+            tiposCats.mapIndexed { i, cat -> Item("ti$i", cat.id, "Prato $i", precoCents = 1_000L) },
+        )
+        val listaTipos = Fechando(casaTipos).comeca()
+        val linhaOpcao = Regex("^\\*(\\d+)\\*  ($emoji) \\S.*$")
+        val linhasTipos = listaTipos.texto.lines().filter {
+            Regex("^\\*\\d+\\*  ").containsMatchIn(it) && !it.endsWith("Menu principal")
+        }
+        assertEquals(tiposCats.size, linhasTipos.size)
+        confere("TipoDeProduto sem emoji na lista", linhasTipos.filter { !linhaOpcao.matches(it) })
+
+        val comTodosModelos = montar(MODELOS.map { it.id }.toSet()) { "m-${java.util.UUID.randomUUID()}" }.let { base ->
+            val existentes = base.itens.map { it.categoriaId }.toSet()
+            val extras = base.categorias.filter { it.id !in existentes }.mapIndexed { i, c -> Item("ex$i", c.id, "Item $i", precoCents = 1_000L) }
+            base.copy(itens = (base.itens + extras).map { it.copy(precoCents = it.precoCents ?: 1_000L) }).comTodosOsPrecos()
+        }
+        val p1 = Fechando(comTodosModelos).comeca()
+        val p2 = Fechando(comTodosModelos).comeca().diz("11") // Ver mais
+        val linhasModelos = (p1.texto.lines() + p2.texto.lines()).filter {
+            Regex("^\\*\\d+\\*  ").containsMatchIn(it) &&
+                !it.endsWith("Menu principal") && !it.endsWith("Ver mais") && !it.endsWith("Ver os anteriores")
+        }
+        confere("Modelo sem emoji na lista", linhasModelos.filter { !linhaOpcao.matches(it) })
     }
 
     // ---- A linha copiada de volta
