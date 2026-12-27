@@ -222,14 +222,14 @@ NACONFERENCIA="Está certo"; d "Rua do Ensaio, 27"; tem "Confira o endereço. Es
 segue "Confira seu pedido" Entregar; tem "📍 Entrega: Rua do Ensaio, 27, Centro /" "o resumo tem a rua certa"; nao "Entrega: $CINCO" "e a frase nao ficou na entrega"; tem "Observação: $HOSPITAL; $CINCO /" "as duas frases estao na observacao"
 confirma; gravado deliveryAddress "Rua do Ensaio, 27" "o endereco que a casa recebe"; gravado observacao "$HOSPITAL; $CINCO" "e as duas frases gravadas no pedido"
 
-CROHN="tenho crohn, nada de verdura crua"
+CROHN="tenho porfiria, nada de verdura crua"
 cena "2 [alergia]: alergia no meio do pedido, com o carrinho aberto"
 chega 171 Breno; itens; DESDE=$(agora); d "$CROHN"
 tem "Vai como recado junto com o seu pedido: \"$CROHN\" / Ele não muda os itens nem o preço$VAI" "a que o robo nao reconhece vai no recado, e ele le isso"; tem "Fechar pedido" "e o carrinho continua na tela"; naochamou $DESDE
 contaalergia "$CAMARAO" Breno; d "0"; tem "guardados" "o 0 volta ao menu, com a Coca guardada"
 segue "Confira seu pedido" Retirar; tem "Observação: $CROHN; $CAMARAO /" "as duas estao no resumo"; confirma; NBRENO=$NP; gravado observacao "$CROHN; $CAMARAO" "as duas gravadas no pedido"
 
-GENTE="tenho crohn, nada cru, quero falar com uma pessoa"
+GENTE="tenho porfiria, nada cru, quero falar com uma pessoa"
 cena "3 [alergia]: na observacao, alergia que o robo nao reconhece e pedido de uma pessoa"
 chega 172 Clara; itens; segue "Confira seu pedido" Retirar; e "observação"; DESDE=$(agora); d "$GENTE"
 tem "$AVISEI" "o robo chama a casa"; chamou $DESDE Clara
