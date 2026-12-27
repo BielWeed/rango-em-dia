@@ -289,19 +289,21 @@ private val COMIDA_ABERTA = Regex(
 /** "Como funciona a marmita?" é do cardápio. "Como funciona o horário?" continua com a palavra "horário". */
 private val COMO_FUNCIONA = Regex("\\bcomo (e que )?funciona\\w*(?= (o|a|os|as) )")
 /**
- * Portão, porta, embalagem, interfone ou pronome de objeto ("empurra devagar q ele abre", "a porta abre pra dentro", "o interfone não funciona")
- * não são pergunta sobre o horário da casa. Perguntas reais com "ele/ela" e tempo ("ele abre domingo?", "que horas abre?") ficam intactas.
+ * Portão, porta, embalagem, interfone ou ação física ("empurra devagar q ele abre", "a porta abre pra dentro", "o interfone não funciona")
+ * não são pergunta sobre o horário da casa. Pronomes soltos ("ela abre?", "eles funcionam?") e perguntas da loja na frase seguinte ficam intactas.
  */
 private const val OBJETO_FISICO =
     "portao|portoes|portas?|porteiras?|portinhas?|janelas?|cancelas?|grades?|cadeados?|fechaduras?|trincos?|muros?|" +
         "interfones?|campainhas?|elevador(?:es)?|controles?|motores?|botoes|botao|sensores?|trancas?|chaves?|" +
-        "$EMBALAGEM|caixas?|caixinhas?|pacotes?|links?|apps?|aplicativos?|sites?|celulares?|telefones?|maquininhas?"
+        "$EMBALAGEM|caixas?|caixinhas?|pacotes?|celulares?|telefones?|maquininhas?"
+private const val HORARIO_NO_MEIO =
+    "voces?\\b|vcs?\\b|loja\\b|casa\\b|restaurante\\b|horas?\\b|horarios?\\b|hoje\\b|amanha\\b|abert[oa]s?\\b|fechad[oa]s?\\b|fecham\\b|abre\\b|abrem\\b|funciona\\w*\\b"
 private val OBJETO_QUE_ABRE = Regex(
-    "\\b(?:$OBJETO_FISICO)(?: (?!voces?\\b|vcs?\\b|loja\\b|casa\\b|restaurante\\b|horas?\\b|horarios?\\b|hoje\\b|amanha\\b)[a-z0-9]+){0,4} (?:abert[oa]s?|fechad[oa]s|fecham|abre|abrem|funciona\\w*)\\b" +
+    "\\b(?:$OBJETO_FISICO)(?: (?!$HORARIO_NO_MEIO)[a-z0-9]+){0,4}? (?:abert[oa]s?|fechad[oa]s?|fecham|abre|abrem|funciona\\w*)\\b" +
+        "|\\b(?:$OBJETO_FISICO)(?: (?!$HORARIO_NO_MEIO)[a-z0-9]+){0,4}?,? nao (?:(?:ta|esta) )?(?:abre|abrem|funciona\\w*)\\b" +
+        "|\\b(?:links?|apps?|aplicativos?|sites?)(?: (?!$HORARIO_NO_MEIO)[a-z0-9]+){0,3}? nao (?:(?:ta|esta) )?(?:abre|abrem|funciona\\w*)\\b" +
         "|\\b(?:empurr|pux|bat|destrav|gir|forc|levant|abaix|solt|mex|apert|cham|toc|buzin|rasg|cort)\\w*(?: [a-z]+){0,3} (?:que|q) (?:el[ea]s? )?(?:nao )?(?:abre|abrem)\\b" +
-        "|\\b(?:abert[oa]s?|fechad[oa]s|abre|abrem) (?:pra|para) (?:dentro|fora|cima|baixo|o lado|esquerda|direita)\\b" +
-        "|\\b(?:el[ea] (?:(?:nao )?(?:ta|esta) )?(?:nao )?(?:abre|funciona\\w*)|el[ea]s (?:(?:nao )?(?:tao|estao) )?(?:nao )?(?:abrem|funciona\\w*))\\b" +
-        "(?! (?:que horas|hoje|amanha|agora|ainda|as \\d|depois|ate|no |na |aos? |domingos?|sabados?|segundas?|tercas?|quartas?|quintas?|sextas?|feriados?|natal|ano novo))",
+        "|\\b(?:abert[oa]s?|fechad[oa]s?|abre|abrem) (?:pra|para) (?:dentro|fora|cima|baixo|o lado|esquerda|direita)\\b",
 )
 /** Feriados, datas e dias futuros: o robô nunca responde sim nem não sobre outro dia. */
 private val OUTRO_DIA = Regex("\\b(amanha|natal|ano[ -]novo|reveillon|virada do ano|feriados?|vespera|dia (primeiro|0?[1-9]|[12][0-9]|3[01]))\\b")

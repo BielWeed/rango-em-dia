@@ -26,6 +26,7 @@ class RecadoEnderecoEDuvidaHorarioTest {
     @Test fun portaoPortaEAparelhoNaoDisparamDuvidaDeHorario() {
         val naoHorario = listOf(
             "o portao automatico ta no manual hoje empurra devagar q ele abre",
+            "o portao automatico ta no manual, nao abre sozinho",
             "o portao nao abre",
             "a porta abre pra dentro",
             "o portao abre pra fora",
@@ -40,6 +41,8 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "o portao automatico nao esta funcionando",
             "a embalagem nao abre",
             "a tampa do pote nao abre",
+            "o link nao abre",
+            "o app nao funciona",
         )
         for (fala in naoHorario) {
             assertFalse("perguntaDeHorario | $fala", perguntaDeHorario(fala, loja))
@@ -65,6 +68,27 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "ele abre domingo?",
             "ele abre hoje?",
             "o portao nao funciona, que horas voces abrem?",
+            // Contraexemplos BLOQUEIA #2: pronomes soltos, 2 cláusulas (objeto + loja), app/site dizendo status
+            "ela abre?",
+            "eles abrem?",
+            "eles tao funcionando?",
+            "ele ta funcionando?",
+            "eles funcionam?",
+            "quando ela abre?",
+            "quando eles abrem?",
+            "sera que eles abrem?",
+            "eles abrem de domingo?",
+            "eles abrem a noite?",
+            "ele abre pra almoco?",
+            "a pizzaria, ela abre de noite?",
+            "a porta ta fechada ta aberto?",
+            "a porta ta fechada ainda ta aberto?",
+            "o interfone nao funciona ta aberto?",
+            "o telefone nao funciona tao abertos?",
+            "no app diz que ta aberto?",
+            "no site fala que tao fechados?",
+            "no site fala que ta aberto?",
+            "o portao automatico ta no manual, ta aberto?",
         )
         for (fala in perguntas) {
             assertTrue("perguntaDeHorario | $fala", perguntaDeHorario(fala, loja))
@@ -96,6 +120,7 @@ class RecadoEnderecoEDuvidaHorarioTest {
     @Test fun familiaAPreparoCorteEPontoNoEnderecoVaoAoPapel() {
         val frases = listOf(
             "a pizza bem assada com a borda mais crocante e cortada em 12 pedacos pfv",
+            "corta a pizza em 8",
             "corta a pizza em 8 fatias por favor",
             "divide em 2 marmitas separadas",
             "manda 1 bife bem passado e 1 ao ponto",
@@ -144,6 +169,29 @@ class RecadoEnderecoEDuvidaHorarioTest {
         }
         assertFalse(recadoDeEntregaOuMesa("manda 2 copos de suco"))
         assertFalse(recadoDeEntregaOuMesa("manda 2 colheres de arroz"))
+        // Contraexemplos BLOQUEIA #4: comida vendida em potinho/pratinho não é recado de descartável.
+        assertFalse(recadoDeEntregaOuMesa("manda 3 potinhos de acai"))
+        assertFalse(recadoDeEntregaOuMesa("quero 2 potinhos de sorvete"))
+        assertFalse(recadoDeEntregaOuMesa("manda 2 pratinhos de feijoada"))
+        // Mas potinhos de condimento seguem reconhecidos.
+        assertTrue(recadoDeEntregaOuMesa("manda 2 potinhos de ketchup"))
+        assertTrue(recadoDeEntregaOuMesa("manda 2 potinhos de azeite"))
+    }
+
+    @Test fun trocaDeItemComPoteOuDescartavelEmOutraClausulaContinuaEnsinandoAMudarOPedido() {
+        for (fala in listOf(
+            "manda mais 2 potes de acai",
+            "coloca mais 1 pote de sorvete",
+            "aumenta pra 2 marmitas e manda 2 copinhos descartaveis",
+            "aumenta pra 2 marmitas e manda 2 garfinhos",
+        )) {
+            val r = noResumo().guarda(fala)
+            assertTrue("deveria avisar para mudar o pedido: $fala | ${r.avisos}", "Para mudar o pedido, mande 3." in r.avisos)
+        }
+        // Recado puro de descartável sem aumentar item do pedido continua indo ao papel sem avisar de troca.
+        val puro = noResumo().guarda("manda 2 copinhos descartaveis e 3 saches de azeite")
+        assertEquals("manda 2 copinhos descartaveis e 3 saches de azeite", puro.p.observacao)
+        assertFalse(puro.avisos, "Para mudar o pedido" in puro.avisos)
     }
 
     // ---- 4. Família C: chegada / contato / espera / portão / cachorro / travessa sem nome
@@ -162,6 +210,8 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "o interfone nao funciona, me liga quando estiver chegando",
             "a porta abre pra dentro, empurra forte que ela abre",
             "nao buzina por favor, chama pelo muro",
+            "toca no interfone 108 que eu ja desco",
+            "cuidado com o cachorro na porta, ele pula",
         )
         for (fala in frases) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -183,6 +233,8 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "deixa na recepcao com a dona ana e avisa que e pra sala 208",
             "sobe ate o 2 andar e deixa na porta do escritorio 201",
             "deixa pendurado no portao que to em reuniao",
+            "sou do 402, pode deixar no muro",
+            "sou do 402, pode deixar com o vizinho",
         )
         for (fala in frases) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -203,6 +255,7 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "chego do servico as 12h15, entrega so depois",
             "chego do servico as 12h15",
             "chego em casa as 19h, so entrega depois",
+            "chego em casa do servico as 19h, entrega so depois",
             "saio do trabalho as 18h30 pode entregar depois",
             "por volta das 20h por favor",
         )
@@ -260,6 +313,27 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "Rua 12 de Outubro, 12, salão da Ana",
             "Rua das Flores, 120, entrega só depois das 19h30",
             "Av. Brasil, 300, manda 2 copinhos descartáveis",
+            // Contraexemplos BLOQUEIA #1 e #4: endereços sem vírgula, Boa/Bom, data de rua, nome longo, abreviações, Travessa letra, parte/a parte
+            "Duque de Caxias 120, deixar na portaria",
+            "Sete de Setembro 45, deixar na portaria",
+            "Getulio Vargas 45, chama no portao",
+            "Tiradentes 450, o portao ta no manual",
+            "Dom Pedro II 300, espera 3 min na portaria",
+            "Centro 200, entregar ate 19h",
+            "Sete de Setembro 45 apto 201, deixar na portaria",
+            "Boa Vista, 80, deixar na portaria",
+            "Boa Esperança, 120, deixar na portaria",
+            "Bom Retiro, 100, deixar na portaria",
+            "15 de Novembro, 200, deixar na portaria",
+            "15 de Novembro 200, deixar na portaria",
+            "Nossa Senhora das Gracas do Carmo, 120, deixar na portaria",
+            "Rod. Anhanguera 500, deixar na portaria",
+            "Al. Santos 500, chama no portao",
+            "Pca da Matriz 30, o portao ta no manual",
+            "Estr. Velha 40, espera 2 min",
+            "Travessa E 12, chama no portao",
+            "Sete de Setembro 45, parte 2",
+            "Duque de Caxias 120, entrada a parte",
         )
         for (rua in enderecos) {
             assertTrue("pareceEndereco | $rua", TelasDoFechamento.pareceEndereco(rua))
