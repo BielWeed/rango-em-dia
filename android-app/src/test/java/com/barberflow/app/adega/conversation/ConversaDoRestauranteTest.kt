@@ -126,10 +126,14 @@ class ConversaDoRestauranteTest {
         val comPreco = CardapioDaCasa(listOf(principal), listOf(Categoria("beb", principal.id, "Bebidas")), listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Item("i$i", "beb", n, precoCents = 500, ordem = i) })
         // Categoria de um item só: a escolha já põe um no carrinho.
         val semPreco = CardapioDaCasa(listOf(principal), listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Categoria("c$i", principal.id, n, ordem = i) }, listOf("Água", "Coca", "Filé").mapIndexed { i, n -> Item("i$i", "c$i", n, precoCents = 500) })
-        val copias = mapOf(comPreco to listOf("*2*  Coca · R$ 5,00", "2  Coca · R$ 5,00", "2 Coca · R$ 5,00", "*2* Coca · R$ 5,00"), semPreco to listOf("*2*  Coca", "2  Coca", "*2* Coca"))
+        val copias = mapOf(
+            comPreco to listOf("*2*  Coca · R$ 5,00", "2  Coca · R$ 5,00", "2 Coca · R$ 5,00", "*2* Coca · R$ 5,00"),
+            semPreco to listOf("*2*  🥤 Coca", "2  🥤 Coca", "*2* 🥤 Coca", "2 🥤 Coca", "🥤 Coca", "*2*  Coca", "2  Coca", "*2* Coca"),
+        )
         val erradas = ArrayList<String>()
         for ((carta, certas) in copias) {
             val lista = Papo("12:00", carta).diz("oi", "1"); assertTrue(lista.fala!!, certas[0] in lista.fala!!.lines())
+            if (carta == semPreco) assertTrue("*2*  Coca" in Estilo.naSaida(lista.fala!!, comEmojis = false).lines())
             erradas += (enfeitadas("2 coca") + enfeitadas("2 Coca") + "2 coca" + "2 Coca" + "*2 cocas*" + "2 Coca · R$ 10,00" + "2 coca, R$ 5,00").mapNotNull { f ->
                 Papo("12:00", carta).diz("oi", "1", f).s.pedido.montagem.let { m -> if (m.carrinho.isEmpty() && m.mostrados == lista.s.pedido.montagem.mostrados) null else "$f: ${m.carrinho.map { "${it.quantidade}x ${it.retrato.nome}" }}" }
             }

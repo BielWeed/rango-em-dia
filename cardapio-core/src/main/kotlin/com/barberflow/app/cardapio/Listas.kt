@@ -302,7 +302,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         Tela.IDADE -> null
         Tela.COMO_QUER, Tela.ETAPA, Tela.QUANTIDADE, Tela.INGREDIENTES, Tela.QUAL_ETAPA -> {
             val itemId = m.rascunho?.itemId ?: (m.linha ?: linhaParaRepetir(m))?.let(m.carrinho::getOrNull)?.itemId
-            daCategoria(c.itens.firstOrNull { it.id == itemId }?.categoriaId)
+            daCategoria(c.itens.firstOrNull { it.id == itemId }?.categoriaId) ?: Estilo.CARDAPIO
         }
     }
 

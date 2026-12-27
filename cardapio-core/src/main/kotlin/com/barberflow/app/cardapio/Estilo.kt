@@ -43,8 +43,8 @@ object Estilo {
         "🍣" to "sushi temaki japonesa japones japa sashimi combinado poke yakisoba oriental niguiri uramaki hossomaki harumaki sunomono ceviche",
         "🍖" to "churrasco espetinho espeto carne picanha costela assado grelhado churrasquinho alcatra cupim linguica maminha contrafile bife bisteca bacon pernil leitao",
         "🍟" to "batata porcao porcoes petisco fritas acompanhamento mandioca aipim polenta anel aneis onion aperitivo tiragosto guarnicao guarnicoes molho extra adicional adicionais",
-        "🥗" to "salada fit saudavel leve bowl vegetariano vegetariana vegano vegana fitness natural naturais detox entrada",
-        "🍲" to "sopa caldo canja feijoada creme ensopado dobradinha rabada mocoto sarapatel caldinho",
+        "🥗" to "salada fit saudavel leve bowl vegetariano vegetariana vegano vegana fitness detox entrada",
+        "🍲" to "sopa caldo canja feijoada ensopado dobradinha rabada mocoto sarapatel caldinho",
         "🥤" to "bebida refrigerante refri suco agua vitamina cha energetico isotonico limonada mate smoothie iogurte achocolatado coca guarana",
         "🍺" to "cerveja chope chopp",
         "🍷" to "vinho drink drinque coquetel destilado whisky uisque vodka gin gim caipirinha caipiroska espumante licor cachaca dose batida",
@@ -79,32 +79,41 @@ object Estilo {
         val nomes = palavras.dropWhile { it in ANTES_DO_PRATO }
         val primeira = nomes.firstOrNull() ?: return null
         val juntaOutro = nomes.any { it == "e" } || JUNTA.containsMatchIn(nome)
-        // "Doces" num cardápio de pizzas são as pizzas doces; "Tradicionais", "Peças avulsas", "Caixas" e "Mais opções" herdam do cardápio pai.
+        // "Doces" num cardápio de pizzas são as pizzas doces; "Tradicionais", "Peças avulsas", "Caixas" e "Mais opções" herdam do cardápio pai quando específico.
         if (!juntaOutro) {
             if ((primeira in HERDA_DO_CARDAPIO || primeira.removeSuffix("s") in HERDA_DO_CARDAPIO) && cardapio != null) {
-                daCategoria(cardapio, null)?.let { return it }
+                daCategoria(cardapio, null)?.takeIf { it != CARDAPIO }?.let { return it }
             }
-            return prato(primeira) ?: cardapio?.let { daCategoria(it, null) }
+            return pratoDaParte(nomes) ?: cardapio?.let { daCategoria(it, null) }
         }
-        val partes = limpo.split(SEPARA_JUNTO).mapNotNull { parte ->
-            parte.split(NAO_E_LETRA_NEM_NUMERO).dropWhile { it.isEmpty() || it in ANTES_DO_PRATO }.firstOrNull()?.let(::prato)
-        }.distinct()
+        val partes = limpo.split(SEPARA_JUNTO)
+            .map { it.split(NAO_E_LETRA_NEM_NUMERO).filter(String::isNotEmpty) }
+            .filter { it.isNotEmpty() }
+            .map(::pratoDaParte)
         return when {
-            partes.size == 1 -> partes.single()
-            partes.size > 1 -> CARDAPIO
+            partes.isNotEmpty() && partes.all { it != null } && partes.distinct().size == 1 -> partes.first()
+            partes.any { it != null } -> CARDAPIO
             else -> cardapio?.let { daCategoria(it, null) }
         }
+    }
+
+    private fun pratoDaParte(palavras: List<String>): String? {
+        val nomes = palavras.dropWhile { it in ANTES_DO_PRATO }
+        val primeira = nomes.firstOrNull() ?: return null
+        if (primeira == "x" && nomes.size > 1) return "🍔"
+        return prato(primeira)
     }
 
     private fun prato(nome: String): String? = nomeSimples(nome).substringBefore(' ').let { p -> PRATO[p] ?: PRATO[p.removeSuffix("s")] ?: PRATO[p.removeSuffix("es")] }
     private val HERDA_DO_CARDAPIO = setOf(
         "doce", "peca", "caixa", "tradicional", "tradicionais", "especial", "especiais",
         "classico", "classicos", "broto", "brotinho", "mais", "outro", "item", "itens", "monte", "tamanho", "por",
+        "casa", "opcao", "opcoes",
     )
     private val ANTES_DO_PRATO = setOf("mini", "nossa", "nossas", "nosso", "nossos", "as", "os", "super", "comida", "cento", "de")
     private val NAO_E_LETRA_NEM_NUMERO = Regex("[^a-z0-9]+")
-    private val JUNTA = Regex("[,/&+]")
-    private val SEPARA_JUNTO = Regex("[,/&+]|\\be\\b")
+    private val JUNTA = Regex("(?<!\\d),(?!\\d)|[/&+]")
+    private val SEPARA_JUNTO = Regex("(?<!\\d),(?!\\d)|[/&+]|\\be\\b")
 
     // ---- As peças
 
@@ -205,7 +214,7 @@ private val MAIS_DE_UM_ESPACO = Regex("[ \\u00A0\\u202F]+")
  * escolhe nada ([numeroDaCopia] é que escolhe), só não é recado para a cozinha.
  */
 internal fun pareceLinhaDeOpcao(escrito: String): Boolean = LINHA_DE_OPCAO.containsMatchIn(escrito.trim())
-private val LINHA_DE_OPCAO = Regex("^(?:\\*\\d{1,2}\\)?\\*|\\d{1,2}\\)?(?: {2}| (?=" + Estilo.EMOJIS.joinToString("|", transform = Regex::escape) + "))) *\\S")
+private val LINHA_DE_OPCAO = Regex("^(?:\\*\\d{1,2}\\)?\\*|\\d{1,2}\\)?(?: {2}| (?=" + Estilo.EMOJIS.joinToString("|") { Regex.escape(it.removeSuffix("\uFE0F")) + "\uFE0F?" } + "))) *\\S")
 
 /** "*0*  Menu principal", copiado de qualquer tela. Roda em toda mensagem: a que não tem "menu" sai logo. */
 fun ehMenuPrincipal(escrito: String): Boolean = escrito.length <= 40 && escrito.contains("menu", ignoreCase = true) && nomeSimples(Estilo.semEnfeite(escrito)).replace(DEPOIS_DO_NUMERO, "$1 ") == "0 menu principal"

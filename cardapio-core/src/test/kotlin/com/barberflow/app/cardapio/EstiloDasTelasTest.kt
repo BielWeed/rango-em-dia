@@ -108,7 +108,7 @@ class EstiloDasTelasTest {
         for ((nome, t) in enormes) assertTrue("$nome: ${t.texto}", t.texto.contains("*20*  ") && t.texto.endsWith("*0*  Menu principal"))
     }
 
-    /** O tipo do produto não é gravado: o emoji sai do nome da categoria, e na dúvida não sai. */
+    /** O tipo do produto não é gravado: o emoji sai do nome da categoria, herda do cardápio pai nos genéricos ou vira 🍽️ nas misturas; e na lista nada fica sem emoji. */
     @Test fun emojiDaCategoria() {
         val certos = mapOf(
             // As 9 categorias do print real do WhatsApp
@@ -126,12 +126,13 @@ class EstiloDasTelasTest {
             "Cervejas" to "🍺", "Vinhos" to "🍷", "Cafés" to "☕", "Batatas" to "🍟", "Porções" to "🍟", "Saladas" to "🥗", "Sopas" to "🍲",
             // Misturas de grupos diferentes, novidades e novos pratos
             "Pizzas e bebidas" to "🍽️", "Destilados e Combos" to "🍽️", "Marmitas, pizzas" to "🍽️", "Pizzas/Esfirras" to "🍽️", "Doces e bebidas" to "🍽️",
-            "Lanches e porções" to "🍽️", "Açaí e sorvetes" to "🍨",
-            "Combos" to "🍽️", "Combo pizza" to "🍽️", "Outro" to "🍽️", "Itens" to "🍽️", "Tradicionais" to "🍽️",
+            "Lanches e porções" to "🍽️", "Bebidas e comida" to "🍽️", "Comida e bebidas" to "🍽️", "Doces e salgadas" to "🍽️", "Açaí e sorvetes" to "🍨",
+            "Combos" to "🍽️", "Combo pizza" to "🍽️", "Outro" to "🍽️", "Itens" to "🍽️", "Tradicionais" to "🍽️", "Casa" to "🍽️", "Opções" to "🍽️",
             "Promoções" to "🔥", "Promoção da pizza" to "🔥", "Especiais" to "🔥",
+            "X-burger" to "🍔", "X-salada" to "🍔", "X-tudo" to "🍔", "X-bacon" to "🍔", "X-salada e X-bacon" to "🍔", "Refrigerante 1,5L" to "🥤",
             "Frango" to "🍗", "Peixes" to "🐟", "Camarão" to "🍤", "Tapiocas" to "🌮", "Padaria" to "🥖", "Pães" to "🥖", "Queijos" to "🧀", "Risotos" to "🍛", "Strogonoff" to "🍛",
             // Sem palavra de prato: ficam sem emoji sozinhos, e herdam/usam 🍽️ na lista
-            "Peças avulsas" to null, "Caixas" to null, "" to null, "Comida" to null, "Pizzaria" to null, "Da Vovó" to null, "Linha do Chef" to null,
+            "Peças avulsas" to null, "Caixas" to null, "Cremes" to null, "Naturais" to null, "X" to null, "" to null, "Comida" to null, "Pizzaria" to null, "Da Vovó" to null, "Linha do Chef" to null,
         )
         confere("emoji da categoria", certos.mapNotNull { (nome, e) -> Estilo.daCategoria(nome).let { if (it == e) null else "$nome: esperado $e, saiu $it" } })
         confere("modelo sem emoji", MODELOS.filter { Estilo.daCategoria(it.nome) == null }.map { it.nome })
@@ -148,6 +149,17 @@ class EstiloDasTelasTest {
         assertEquals("🥤", Estilo.daCategoria("Mais opções", "Bebidas")); assertEquals("🍖", Estilo.daCategoria("Por tamanho", "Churrasco"))
         assertEquals("🍽️", Estilo.daCategoria("Combos", "Hambúrgueres e lanches")); assertEquals("🍔", Estilo.daCategoria("Da Vovó", "Hambúrgueres e lanches"))
         assertEquals("🔥", Estilo.daCategoria("Especiais", "Linha do Chef")); assertNull(Estilo.daCategoria("Linha do Chef"))
+        assertEquals("🍰", Estilo.daCategoria("Doces", "Pizzas e bebidas"))
+        assertEquals("🔥", Estilo.daCategoria("Especiais", "Pizzas e Pratos"))
+        assertEquals("🍕", Estilo.daCategoria("Brotos", "Pizzas e bebidas"))
+        assertEquals("🍰", Estilo.daCategoria("Doces", "Outro"))
+        assertEquals("🍕", Estilo.daCategoria("Casa", "Pizzas"))
+        assertEquals("🍕", Estilo.daCategoria("Opções", "Pizzas"))
+        assertEquals("🍽️", Estilo.daCategoria("Doces e salgadas", "Pizzas"))
+        assertEquals("🍨", Estilo.daCategoria("Cremes", "Sorvetes"))
+        assertEquals("🥤", Estilo.daCategoria("Naturais", "Sucos"))
+        assertTrue(pareceLinhaDeOpcao("2 🍽 Combos"))
+        assertTrue(pareceLinhaDeOpcao("2 🍽️ Combos"))
         assertEquals("chaves duplicadas em PRATO", emptyList<String>(), Estilo.PRATO_DUPLICADOS)
         assertTrue(telas.getValue("casa marmita MUDAR 1").texto.startsWith("🔁 *O que quer mudar?*"))
     }
@@ -191,6 +203,22 @@ class EstiloDasTelasTest {
 
         val subInv = Fechando(casa).comeca().diz("2")
         assertTrue(subInv.texto, subInv.texto.startsWith("🍽️ *Linha do Chef*\n\n*1*  🍽️ Especialidade\n*2*  🍽️ Outro jeito"))
+        val casaQuantas = CardapioDaCasa(
+            listOf(inventado),
+            listOf(catInv[0].copy(variosDeUmaVez = true)),
+            listOf(Item("iq0", catInv[0].id, "Prato da casa", precoCents = 2_000L)),
+        )
+        val quantasInv = Fechando(casaQuantas).comeca().diz("1")
+        assertTrue("QUANTAS sem emoji da categoria usa 🍽️:\n${quantasInv.texto}", quantasInv.texto.startsWith("🍽️ *Prato da casa: quantas unidades?*"))
+        val casaComoQuer = CardapioDaCasa(
+            listOf(inventado),
+            listOf(catInv[0]),
+            listOf(Item("iq", catInv[0].id, "Prato da casa", precoCents = 2_000L, retiraveis = listOf(Ingrediente("ing1", "Cebola")))),
+        )
+        val comoQuerInv = Fechando(casaComoQuer).comeca().diz("1")
+        assertTrue("COMO_QUER sem emoji da categoria usa 🍽️:\n${comoQuerInv.texto}", comoQuerInv.texto.startsWith("🍽️ *Prato da casa"))
+        val tirarInv = Fechando(casaComoQuer).comeca().faz("1", "2")
+        assertTrue("INGREDIENTES sem emoji da categoria usa 🍽️:\n${tirarInv.texto}", tirarInv.texto.startsWith("🍽️ *O que quer tirar?*"))
 
         val subEmoji = Fechando(casa).comeca().diz("4")
         assertTrue(subEmoji.texto, subEmoji.texto.startsWith("*🍕 Pizzas*\n\n*1*  🍕 Pizzas\n*2*  🍕 Tradicionais"))
