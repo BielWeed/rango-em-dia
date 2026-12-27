@@ -121,6 +121,11 @@ class RecadoEnderecoEDuvidaHorarioTest {
         val frases = listOf(
             "a pizza bem assada com a borda mais crocante e cortada em 12 pedacos pfv",
             "corta a pizza em 8",
+            "pizza cortada em 8",
+            "marmita dividida em 2",
+            "lanche partido em 2",
+            "pizza grande cortada em 8, borda recheada",
+            "bife bem passado e 1 ao ponto",
             "corta a pizza em 8 fatias por favor",
             "divide em 2 marmitas separadas",
             "manda 1 bife bem passado e 1 ao ponto",
@@ -211,6 +216,9 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "a porta abre pra dentro, empurra forte que ela abre",
             "nao buzina por favor, chama pelo muro",
             "toca no interfone 108 que eu ja desco",
+            "interfone 402 nao funciona, me liga",
+            "campainha 2 ta quebrada, chama no zap",
+            "portao 2 ta no manual, empurra devagar",
             "cuidado com o cachorro na porta, ele pula",
         )
         for (fala in frases) {
@@ -235,6 +243,10 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "deixa pendurado no portao que to em reuniao",
             "sou do 402, pode deixar no muro",
             "sou do 402, pode deixar com o vizinho",
+            "fala que e pro apto 402, pode deixar na portaria",
+            "favor deixar na portaria pro 402",
+            "moco deixa na portaria pro 402",
+            "tudo bem pode deixar pro 402 na portaria",
         )
         for (fala in frases) {
             assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
@@ -244,6 +256,28 @@ class RecadoEnderecoEDuvidaHorarioTest {
             assertEquals(fala, fala, c.p.observacao)
             assertTrue(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
             assertFalse(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
+        }
+    }
+
+    @Test fun trocoENotaSemEnderecoNaoViramEnderecoValido() {
+        val frases = listOf(
+            "leva troco pra 50",
+            "levar troco pra 100",
+            "tem troco pra 50",
+            "dinheiro troco pra 100",
+            "pagamento em dinheiro troco pra 100",
+            "pago em dinheiro troco pra 50",
+            "nota de 50",
+            "nota de 100, precisa de troco",
+        )
+        for (fala in frases) {
+            assertTrue("trocoSemEndereco | $fala", trocoSemEndereco(fala))
+            assertFalse("pareceEndereco | $fala", TelasDoFechamento.pareceEndereco(fala))
+            val c = noEndereco().guarda(fala)
+            assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)
+            assertEquals(fala, "", c.p.observacao)
+            assertTrue(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto)
+            assertFalse(c.texto, TextosDaCasa.ERA_RECADO in c.texto)
         }
     }
 
@@ -361,6 +395,9 @@ class RecadoEnderecoEDuvidaHorarioTest {
             "pode deixar na portaria ",
             "chego do servico as ",
             "espera uns 5 ",
+            "duque de caxias ",
+            "nota de 50 ",
+            "pizza cortada ",
         )
         for (pedaco in pedacos) {
             val texto = pedaco.repeat(200) + "#z"
