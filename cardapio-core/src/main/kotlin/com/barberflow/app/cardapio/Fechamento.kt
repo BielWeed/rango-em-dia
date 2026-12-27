@@ -1253,26 +1253,66 @@ private val RECADO_DE_COZINHA = Regex(
 )
 private val COMECA_COM_ENDERECO = Regex(
     "^\\s*(?:(?:loteamento|setor|parque|torre|shopping|sala|loja|ed\\.?|km)\\b" +
-        "|(?!esper(?:a|ar|e|em|ando)\\b|aguard(?:a|ar|e|em|ando)\\b|mand(?:a|ar|e|em)\\b|traz(?:er)?\\b|trag(?:a|am)\\b|coloc(?:a|ar|em)\\b|coloque\\b|poe\\b|ponha\\b|bot(?:a|ar|e|em)\\b|envi(?:a|ar|e|em)\\b|precis(?:o|a|amos)\\b|quer(?:o|ia|emos)\\b|so\\b|somente\\b|depois\\b|apos\\b|antes\\b|ate\\b|a partir\\b|partir\\b|chego\\b|chegamos\\b|saio\\b|sair\\b|saiam\\b|entreg\\w*\\b|receb\\w*\\b|troco\\b|nao\\b|o entregador\\b|entregador\\b|motoboy\\b|motoqueiro\\b|vou\\b|ja\\b|oi\\b|ola\\b|opa\\b|entao\\b|bom\\b|boa\\b|por\\b|pf\\b|pfv\\b|pfvr\\b|desculp\\w*\\b|obrigad\\w*\\b)" +
-        "[a-z]+(?: [a-z0-9.]+){0,4},\\s*(?:n[°ºo.]?\\s*)?\\d+[a-z]?(?![a-z0-9:])(?!\\s*(?:min|mins|minuto|minutos|seg|segs|segundo|segundos|h|hs|hrs?|horas?|guardanapos?|garfos?|facas?|colher(?:es)?|talher(?:es)?|canudos?|saches?|copos?|hashis?|sacolas?|sacolinhas?|palitos?|descartave(?:l|is))\\b))",
+        "|(?!esper(?:a|ar|e|em|ando)\\b|aguard(?:a|ar|e|em|ando)\\b|mand(?:a|ar|e|em)\\b|traz(?:er)?\\b|trag(?:a|am)\\b|coloc(?:a|ar|em)\\b|coloque\\b|poe\\b|ponha\\b|bot(?:a|ar|e|em)\\b|envi(?:a|ar|e|em)\\b|precis(?:o|a|amos)\\b|quer(?:o|ia|emos)\\b|so\\b|somente\\b|depois\\b|apos\\b|antes\\b|ate\\b|a partir\\b|partir\\b|chego\\b|chegamos\\b|saio\\b|sair\\b|saiam\\b|entreg\\w*\\b|receb\\w*\\b|troco\\b|nao\\b|o entregador\\b|entregador\\b|motoboy\\b|motoqueiro\\b|vou\\b|ja\\b|oi\\b|ola\\b|opa\\b|entao\\b|bom\\b|boa\\b|por\\b|pf\\b|pfv\\b|pfvr\\b|desculp\\w*\\b|obrigad\\w*\\b|me\\b|se\\b|quando\\b|pode\\b|deix(?:a|ar|e|em)\\b|sob(?:e|ir|a)\\b|cham(?:a|ar|e)\\b|avis(?:a|ar|e)\\b|cort(?:a|ar|e|ad[oa]s?)\\b|divid(?:e|ir|a)\\b)" +
+        "[a-z]+(?: [a-z0-9.]+){0,4},\\s*(?:n[°ºo.]?\\s*)?\\d+[a-z]?(?![a-z0-9:])(?!\\s*(?:min|mins|minutos?|minutinhos?|seg|segs|segundos?|h|hs|hrs?|horas?|guardanapos?|garfos?|facas?|colher(?:es)?|talher(?:es)?|canudos?|saches?|copos?|copinhos?|pratinhos?|hashis?|sacolas?|sacolinhas?|palitos?|descartave(?:l|is)|pedacos?|fatias?|partes?)\\b))",
 )
 internal fun temIndicioDeEndereco(dito: String): Boolean =
     PALAVRA_DE_ENDERECO.containsMatchIn(dito) || LUGAR_DE_ENDERECO.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)
 
+/**
+ * Logradouro, empreendimento ou imóvel numerado que caracteriza endereço real mesmo acompanhado de instrução
+ * ("Rua das Flores, 120, deixar na portaria", "Travessa São João, 18, fundos", "Condomínio Solar, bloco 2, apto 402").
+ * Palavras soltas de acesso ("portão", "porta", "fundos", "pela travessa pq...", "em casa") não blindam recados puros.
+ */
+private val LOGRADOURO_FORTE = Regex(
+    "\\b(?:rua|r(?!\\$)|avenida|av|alameda|praca|ladeira|estrada|rodovia|beco|viela|largo|servidao|tv" +
+        "|travessa (?!pq\\b|porque\\b|pois\\b|que\\b|q\\b|mas\\b|entao\\b|e\\b|ou\\b|pra\\b|para\\b|ali\\b|aqui\\b|la\\b|atras\\b|dos fundos\\b|do fundo\\b|de tras\\b)(?:(?:d[aeo]s? )?(?!fundos?\\b|tras\\b|frente\\b|lado\\b)[a-z0-9]+)" +
+        "|quadra|qd|lote|lt|condominio|cond|residencial|predio|edificio|ed\\.?|torre|loteamento|setor|jardim|jd|vila|parque|bairro|conjunto|sitio|chacara|fazenda|shopping|km" +
+        "|hospital|escola|salao|clinica" +
+        "|bloco [a-z0-9]+|bl [a-z0-9]+" +
+        "|(?<!\\b(?:em|de|pra|para) )casa (?:n[°ºo.]? )?(?:\\d+[a-z]?|[a-z](?=$|[ ,.;!]))" +
+        "|numero \\d+[a-z]?)\\b",
+)
+private fun temLogradouro(dito: String): Boolean =
+    LOGRADOURO_FORTE.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)
+
 private val HORA_DE_ENTREGA = Regex(
-    "\\b(?:depois|apos|antes|ate|a partir|partir|la pel[ao]s|so|somente|chego|chegamos|saio|sair|saiam|entreg\\w*|receb\\w*)(?: (?:a|as|da|das|de|o|os|eu|ai|aqui|ate|so|somente|sair|chegar|entregar|receber)){0,3}" +
+    "\\b(?:depois|apos|antes|ate|a partir|partir|la pel[ao]s|por volta|so|somente|cheg(?:o|a|amos|ar)|sai(?:o|mos|r|am)|volt(?:o|a|amos|ar)|larg(?:o|a|amos|ar)|entreg\\w*|receb\\w*|mand(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|portaria)" +
+        "(?: (?:a|as|da|das|de|do|dos|em|na|no|o|os|eu|ai|aqui|ate|so|somente|posso|pode|podem|sair|chegar|entregar|receber|casa|servico|trabalho|expediente|almoco|aula|faculdade|banho|reuniao|academia|plantao|turno|empresa|escritorio)){0,4}" +
         " (?:(?:[01]?\\d|2[0-3])(?: ?(?:h|hs|hrs?|horas?)|[:h][0-5]\\d))\\b",
 )
 private val ESPERA_DO_ENTREGADOR = Regex(
-    "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|vou descer|ja desco|desco|vou subir|subo)\\b[^.,;\\n]{0,30}" +
-        "\\b\\d{1,3} ?(?:min|mins|minuto|minutos|seg|segs|segundo|segundos)\\b" +
-        "|\\b\\d{1,3} ?(?:min|mins|minuto|minutos|seg|segs|segundo|segundos)\\b[^.,;\\n]{0,30}" +
-        "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|descer|desco|subir|subo|portaria|porteir[oa])\\b",
+    "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|vou descer|ja desco|desco|vou subir|subo|cheg(?:ar|ando|ada)|estiver|saindo|me avisa|avisa|me liga|manda um oi|manda zap|manda mensagem)\\b[^.,;\\n]{0,30}" +
+        "\\b\\d{1,3} ?(?:min|mins|minutos?|minutinhos?|seg|segs|segundos?)\\b" +
+        "|\\b\\d{1,3} ?(?:min|mins|minutos?|minutinhos?|seg|segs|segundos?)\\b[^.,;\\n]{0,30}" +
+        "\\b(?:entregador|motoboy|motoqueiro|esper(?:a|ar|e|em|ando)|aguard(?:a|ar|e|em|ando)|descer|desco|subir|subo|cheg(?:ar|ando|ada)|portaria|porteir[oa]|portao|me liga|me avisa|manda um oi|manda zap)\\b",
 )
+private const val ITEM_DE_MESA =
+    "talher(?:es)?|guardanapos?|guardanapinhos?|garfos?|garfinhos?|facas?|faquinhas?|colher(?:es)?(?! de )|colherzinhas?|colherinhas?|descartave(?:l|is)|canudos?|canudinhos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|palitinhos?|copos?(?! de )|copinhos?(?! de (?:suco|agua|refri|refrigerante|coca|guarana|cerveja|chopp?|vinho|vitamina|caldo|acai|sorvete|leite|cafe))|pratinhos?|pratos? descartave(?:l|is)|potinhos?|tampas?"
+private const val CONDIMENTO_DE_MESA =
+    "ketchup|catchup|maionese|mostarda|shoyu|shoyo|azeite|vinagrete|barbecue|tare|wasabi|gengibre|oregano|molhos?|molhinhos?|pimenta|limao|limoes"
 private val PEDIDO_DE_MESA = Regex(
     "\\b(?:mand(?:a|ar|e|em)|traz(?:er)?|trag(?:a|am)|coloc(?:a|ar|em)|coloque|poe|ponha|bot(?:a|ar|e|em)|envi(?:a|ar|e|em)|precis(?:o|a|amos)(?: de)?|quer(?:o|ia|emos))" +
-        " (?:mais |uns |umas |pelo menos |ai )?(?:\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)" +
-        " (?:talher(?:es)?|guardanapos?|garfos?|facas?|colher(?:es)?(?! de )|descartave(?:l|is)|canudos?|saches?|hashis?|sacolas?|sacolinhas?|palitos?|copos?(?! de ))\\b",
+        " (?:mais |uns |umas |pelo menos |ai |bastante )?(?:(?:\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) )?" +
+        "(?:$ITEM_DE_MESA|(?:saches?|potinhos?|pacotinhos?) de (?:$CONDIMENTO_DE_MESA)|(?:$CONDIMENTO_DE_MESA))\\b" +
+        "|\\b(?:\\d{1,2}|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez) " +
+        "(?:talher(?:es)?|guardanapos?|guardanapinhos?|garfos?|garfinhos?|facas?|faquinhas?|descartave(?:l|is)|canudos?|saches?|hashis?|sacolinhas?|palitos?|copinhos?(?! de (?:suco|agua|refri|refrigerante|coca|guarana|cerveja|chopp?|vinho|vitamina|caldo|acai|sorvete|leite|cafe))|copos? descartave(?:l|is)|pratinhos?|pratos? descartave(?:l|is)|potinhos?)\\b",
+)
+private val RECADO_DE_PREPARO = Regex(
+    "\\b(?:cort(?:a|ar|e|em|ad[oa]s?)|divid(?:e|ir|a|am|id[oa]s?)|part(?:e|ir|a|id[oa]s?)|fati(?:a|ar|e|ad[oa]s?)|separ(?:a|ar|e|em|ad[oa]s?))(?: (?:em|no|na|ela|ele|tudo|bem|ja)){0,2} (?:\\d{1,2}|meio|metade|dois|duas|tres|quatro|seis|oito|dez|doze|dezesseis)(?: (?:pedac(?:o|os|inhos?)|fatias?|partes?|potes?|potinhos?|embalagens?|bandejas?|marmitas?|caixas?|metades?))?\\b" +
+        "|\\b(?:\\d{1,2}|dois|duas|tres|quatro|seis|oito|dez|doze|dezesseis) (?:pedac(?:o|os|inhos?)|fatias?)\\b" +
+        "|\\b(?:bem|mal|mais|pouco|meio|super) (?:passad[oa]s?|assad[oa]s?|frit[oa]s?|fritinh[oa]s?|cozid[oa]s?|grelhad[oa]s?|molinh[oa]s?|crocantes?|quentes?|quentinh[oa]s?|gelad[oa]s?|geladinh[oa]s?|tostad[oa]s?|tostadinh[oa]s?|dourad[oa]s?|douradinh[oa]s?|sequinh[oa]s?|temperad[oa]s?|rechead[oa]s?|picad[oa]s?|picadinh[oa]s?|desfiad[oa]s?|derretid[oa]s?)\\b" +
+        "|\\b(?:ao ponto|crocantes?|fritinh[oa]s?|molinh[oa]s?|tostadinh[oa]s?|douradinh[oa]s?|sequinh[oa]s?|caprich\\w*|molho a parte|a parte|borda (?:mais )?(?:crocante|recheada|grossa|fina|assada|tostada|queimada)|(?:sem|pouco|pouca|mais) (?:gelo|tempero|molho|borda|recheio|calda|farofa|vinagrete|salada))\\b",
+)
+private val INSTRUCAO_DE_ENTREGA = Regex(
+    "\\b(?:se (?:eu )?nao atender|quando (?:estiver|chegar|tiver chegando)|antes de chegar|ao chegar|assim que chegar)\\b" +
+        "|\\b(?:me (?:liga|ligue|chama|chame|avisa|avise|manda)|manda (?:um )?(?:oi|zap|whats|whatsapp|mensagem|msg)|da um (?:toque|oi|alo)|chama (?:no|pelo) (?:portao|muro|zap|whats|whatsapp|interfone|campainha|telefone)|bate (?:palma|no portao|na porta)|toca (?:a campainha|o interfone|o sino)|nao toca(?:r)? (?:a campainha|o interfone|no interfone)|nao buzina(?:r)?|(?:ja )?fico no portao)\\b" +
+        "|\\b(?:cachorr[oa]s?|caes|cao|pitbull|rottweiler|dog|bicho)(?: [a-z]+){0,3} (?:solt[oa]s?|brav[oa]s?|morde\\w*|late\\w*|atac\\w*|na garagem|no quintal|no portao)\\b" +
+        "|\\bnao entr(?:a|e|ar|em) (?:no portao|na garagem|no quintal)\\b" +
+        "|\\b(?:portao|porta|campainha|interfone|fechadura|trinco|cancela)(?: [a-z]+){0,3} (?:no manual|manual|quebrad[oa]|emperrad[oa]|travad[oa]|estragad[oa]|com defeito|nao (?:abre|funciona|ta funcionando|esta funcionando|toca|pega|bate)|sem pilha|desligad[oa])\\b" +
+        "|\\b(?:empurr|pux|levant|destrav)(?:a|e|ar|em) (?:devagar|forte|firme|com forca|pra cima|pra dentro|pra fora)\\b" +
+        "|^(?:(?:oi|ola|opa|entao|pf|pfv|por favor),? ){0,3}(?:pode(?:m)? (?:deixar|entregar|subir|descer|passar|chamar|bater|tocar|ligar|avisar|pendurar|colocar)|deix(?:a|e|ar|em) (?:na|no|com|la|aqui|pendurad[oa])|sob(?:e|ir|a) (?:ate|no|pro|para|o)|entreg(?:a|ue|ar) (?:na portaria|na recepcao|pro|para o|para a|com o|com a)|cham(?:a|e|ar) (?:no|na|pelo|pela)|avisa(?:r)? (?:na|no|que|q|o|a)|toc(?:a|ar|ue) (?:no|na|o|a)|bat(?:e|er|a) (?:no|na|palma)|nao (?:entra|entre|toca|toque|buzina|buzine))\\b" +
+        "|\\b(?:deix(?:a|e|ar|em) (?:na portaria|na recepcao|na porta|no portao|com [oa] porteir[oa]|com [oa] recepcionista|com [oa] (?:seu|sr|dona|sra) )|sob(?:e|ir|a) ate o \\d{1,2}[°ºo]? andar|avisa(?:r)? (?:que|q) (?:e|eh) (?:pro|para o|para a|do|da) (?:apto|ap|apartamento|sala|consultorio|escritorio|andar))\\b",
 )
 private val TROCO_SEM_ENDERECO = Regex("\\btroco (?:para|pra|de|p/) ?(?:r\\$ ?)?\\d")
 private val PEDIDO_DE_TROCO_NO_ENDERECO = Regex(
@@ -1283,11 +1323,13 @@ private val PEDIDO_DE_TROCO_NO_ENDERECO = Regex(
 /** Endereço real que também pede troco: avisa na conferência sem gravar troco na observação. "Rua do Troco, 50" não dispara. */
 internal fun mencionaTrocoNoEndereco(escrito: String): Boolean = PEDIDO_DE_TROCO_NO_ENDERECO.containsMatchIn(nomeSimples(escrito))
 
-/** Recado com número no passo do endereço (hora, espera ou utensílio de mesa), só quando não há indício de endereço. */
+/** Recado operacional, de preparo, mesa, espera ou hora no passo do endereço, só quando não há logradouro/imóvel de endereço real. */
 internal fun recadoDeEntregaOuMesa(escrito: String): Boolean {
     val dito = nomeSimples(escrito)
-    if (dito.none(Char::isDigit) || temIndicioDeEndereco(dito)) return false
-    return HORA_DE_ENTREGA.containsMatchIn(dito) || ESPERA_DO_ENTREGADOR.containsMatchIn(dito) || PEDIDO_DE_MESA.containsMatchIn(dito)
+    if (temLogradouro(dito)) return false
+    val comNumero = dito.any(Char::isDigit)
+    return (comNumero && (HORA_DE_ENTREGA.containsMatchIn(dito) || ESPERA_DO_ENTREGADOR.containsMatchIn(dito))) ||
+        PEDIDO_DE_MESA.containsMatchIn(dito) || RECADO_DE_PREPARO.containsMatchIn(dito) || INSTRUCAO_DE_ENTREGA.containsMatchIn(dito)
 }
 
 /** Troco com número sem indício de endereço: avisa na conferência sem habilitar o papel (dinheiro segue barrado em [guardavel]). */
@@ -1488,7 +1530,7 @@ private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|o
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
 private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acrescent\\w+|adicion\\w+|inclu\\w+|som[ae]|aument\\w+|mand[ae]|traz|traga|quero|queria|vou querer|mais|faltou)(?: (?:mais|tambem|ai))* $QUANTAS_PEDE (?:(?:mais|outr[oa]) )?")
-private val MEDIDA_DE_COZINHA = Regex("\\b(pouc[oa]|pouquinho|colher\\w*|pedac\\w*|fatia\\w*|pitada|sache\\w*|copos?|talher\\w*)\\b")
+private val MEDIDA_DE_COZINHA = Regex("\\b(pouc[oa]|pouquinho|colher\\w*|pedac\\w*|fatia\\w*|pitada|sache\\w*|copos?|copinhos?|potinhos?|potes?|pratinhos?|guardanap\\w*|garfinhos?|faquinhas?|descartave(?:l|is)|talher\\w*)\\b")
 private val TIRA_UM = Regex("\\b(?:(?:re)?tir(?:a|ar|e|em)|remov(?:e|er|a|am)|esquec(?:e|er|a)|cancel(?:a|ar|e|em)|apag(?:a|ar|ue)|exclu(?:i|ir|a)|nao quero(?: mais)?|menos|deixa so|fica so|so quero|quero so) (?:mais )?(?:os?|as?|uma?|ess[ae]s?|aquel[ae]s?|\\d{1,2}) ")
 private val TROCA_UM = Regex("\\b(?:troc(?:a|ar|ando|aria|ue|uem)|substitu\\w+|mud(?:a|ar|e|em) (?:pra|para|por)|em vez d[eao]|ao inves d[eao]|no lugar d[eao]|na verdade (?:eu )?(?:quero|queria|era|e)|me enganei|errei|escolhi errado|era pra ser)\\b")
 private val TAMANHO_DITO = Regex("\\btamanhos?\\b|\\b(?:pra|para|pro|o|a|os|as|e|eh|um|uma|duas|dois|tres|quatro|\\d+) (?:p|m|g|gg)\\b")
