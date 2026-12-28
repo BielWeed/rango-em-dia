@@ -67,6 +67,7 @@ class BlindWindowTest {
 
     private val originalWatchdogClock = RobotWatchdog.clock
     private val originalWatchdogBackground = RobotWatchdog.background
+    private val originalListenerBackground = WhatsAppNotificationService.background
     private val originalLicense = robotLicenseProvider
     private val originalKeepAliveEnabled = KeepAlive.enabled
     private val originalKeepAliveStarter = KeepAlive.starter
@@ -169,6 +170,7 @@ class BlindWindowTest {
         KeepAlive.starter = { _, _ -> }
         robotLicenseProvider = { true }
         RobotWatchdog.background = { it.run() }
+        WhatsAppNotificationService.background = { it.run() }
         RobotWatchdog.clock = { clock }
         AppStartup.listenerRebinder = { }
         MessagingSettings(context, now = { clock }).apply {
@@ -208,6 +210,7 @@ class BlindWindowTest {
     fun teardown() {
         RobotWatchdog.clock = originalWatchdogClock
         RobotWatchdog.background = originalWatchdogBackground
+        WhatsAppNotificationService.background = originalListenerBackground
         robotLicenseProvider = originalLicense
         KeepAlive.enabled = originalKeepAliveEnabled
         KeepAlive.starter = originalKeepAliveStarter

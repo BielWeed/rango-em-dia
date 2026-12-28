@@ -66,8 +66,10 @@ class StuckConfirmationServiceTest {
     private val service: WhatsAppNotificationService get() = controller.get()
     private var now = 0L
     private var chatId = ""
+    private val originalListenerBackground = WhatsAppNotificationService.background
 
     @Before fun setup() = runBlocking<Unit> {
+        WhatsAppNotificationService.background = { it.run() }
         File(context.noBackupFilesDir, "activation.v1").delete()
         File(context.noBackupFilesDir, ActivationRuntime.CLOCK_FILE_NAME).delete()
         ActivationRuntime.resetForTest()
@@ -109,6 +111,7 @@ class StuckConfirmationServiceTest {
     }
 
     @After fun teardown() {
+        WhatsAppNotificationService.background = originalListenerBackground
         controller.destroy()
         db.close()
         settings.setListenerConnected(false)

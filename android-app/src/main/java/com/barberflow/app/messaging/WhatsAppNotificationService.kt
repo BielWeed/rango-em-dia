@@ -4,6 +4,7 @@ import android.app.Notification
 import android.content.ComponentName
 import android.os.PowerManager
 import android.os.Process
+import android.os.RemoteException
 import android.os.UserHandle
 import android.os.UserManager
 import android.service.notification.NotificationListenerService
@@ -33,7 +34,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.time.ZoneId
-import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 internal const val LISTENER_DISCONNECTED_DIAGNOSTIC =
@@ -56,10 +57,16 @@ internal data class QueuedOperationalWork(
     val receivedAt: Map<String, Long> = emptyMap(),
     /** Own events of snapshots this one replaced in the queue; not part of `batch.events`, which must match the live notification. */
     val carriedOwnEvents: List<OperationalEvent> = emptyList(),
+    /** Novas passadas por bandeja temporariamente ilegível/IPC transitório: orçamento próprio separado de `attempt`/`skewAttempt`. */
+    val trayAttempt: Int = 0,
 )
 
-/** [skew] = a nova tentativa é por relógio adiantado (conta em `skewAttempt`, não em `attempt`). */
-internal data class RetryDirective(val nextAttemptAt: Long, val skew: Boolean = false)
+/** [skew] = a nova tentativa é por relógio adiantado (conta em `skewAttempt`, não em `attempt`). [trayRetry] = falha transitória de bandeja/IPC (conta em `trayAttempt`). */
+internal data class RetryDirective(
+    val nextAttemptAt: Long,
+    val skew: Boolean = false,
+    val trayRetry: Boolean = false,
+)
 
 /**
  * Decouples operational notification consumption from per-conversation retry backoff so one
@@ -80,6 +87,7 @@ internal class OperationalEventDispatcher(
     private val maxReceipts: Int = MAX_RECEIPTS,
     private val onFatalError: (Exception) -> Unit = {},
     private val keepAwake: suspend (Long, suspend () -> Unit) -> Unit = { _, block -> block() },
+    private val cacheStore: DispatcherCacheStore? = null,
     private val processAttempt: suspend (QueuedOperationalWork) -> RetryDirective?,
 ) {
     private val lock = Any()
@@ -91,20 +99,33 @@ internal class OperationalEventDispatcher(
     // meanwhile supersedes it: its retry is stale (see scheduleRetry).
     private var inFlight: QueuedOperationalWork? = null
     private var inFlightSuperseded = false
+    private var inFlightRedeliverable = false
+    private var inFlightSameSnapshotSeen = false
     // Own events ("Você"/robot echo) of items the worker took, per conversation, until the conversation's next entry. The
     // worker may discard an item as stale (notification dismissed, replaced mid-processing) without ever recording the
     // owner's reply; the next notification no longer carries it, and without this memory the robot would answer after the owner.
     private val ownMemory = LinkedHashMap<String, RememberedOwn>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
-    private val pendingRetries = ConcurrentHashMap<String, Job>()
+    private val persistWake = Channel<Unit>(Channel.CONFLATED)
+    private var cacheLoaded = cacheStore == null
+    private var snapshotGeneration = 0L
+    private var persistedGeneration = 0L
+    // Guarded strictly by `lock` (never concurrent with `enqueue` redelivery checks or `requeueRetry`).
+    private val pendingRetries = HashMap<String, PendingRetry>()
     private val closed = AtomicBoolean(false)
     private val fatalHandled = AtomicBoolean(false)
     val isClosed: Boolean get() = closed.get()
     val isFatalHandled: Boolean get() = fatalHandled.get()
     /** Conversations waiting for the worker (the item being processed is not counted). */
     internal val pendingConversations: Int get() = synchronized(lock) { waiting.size }
+    internal fun hasWaitingForConversation(conversationId: String): Boolean = synchronized(lock) {
+        waiting.containsKey(conversationId)
+    }
     /** Events whose first sighting is remembered (tests only look at it). */
-    internal val trackedReceipts: Int get() = synchronized(lock) { firstSeenAt.size }
+    internal val trackedReceipts: Int get() = synchronized(lock) {
+        ensureCacheLoadedLocked(now())
+        firstSeenAt.size
+    }
 
     /** Há um retrato mais novo desta conversa esperando a vez: o que está pendente ainda pode sair por ele. */
     internal fun hasNewerSnapshot(conversationId: String): Boolean = synchronized(lock) {
@@ -117,25 +138,69 @@ internal class OperationalEventDispatcher(
             pendingRetries.containsKey(conversationId)
     }
 
+    private class PendingRetry(
+        val job: Job,
+        val work: QueuedOperationalWork,
+    )
+
     private class RememberedOwn(
         val events: List<OperationalEvent>,
         val receivedAt: Map<String, Long>,
         val rememberedAt: Long,
+        val displayLabel: String = "",
+        val identitySource: OperationalIdentitySource = OperationalIdentitySource.SHORTCUT,
+        val restoredFromDisk: Boolean = false,
     )
+
+    private fun QueuedOperationalWork.isSameSnapshot(
+        incomingBatch: OperationalBatch,
+        incomingKey: String,
+    ): Boolean = notificationKey == incomingKey && batch == incomingBatch
+
+    /**
+     * Marca se uma reentrega idêntica recebida durante `inFlight` deve ser reenfileirada caso `processAttempt`
+     * termine sem retry (ex.: ouvinte caído, notificação substituída ou ausente). Sucesso nunca marca `true`.
+     */
+    internal fun setInFlightRedeliverable(work: QueuedOperationalWork, allowed: Boolean) {
+        synchronized(lock) {
+            if (inFlight === work && !inFlightSuperseded && !closed.get()) {
+                inFlightRedeliverable = allowed
+            }
+        }
+    }
+
+    private val persistJob: Job? = if (cacheStore == null) {
+        null
+    } else {
+        scope.launch(Dispatchers.IO) {
+            while (true) {
+                val closedChannel = persistWake.receiveCatching().isClosed
+                flushPersistSnapshot()
+                if (closedChannel) break
+            }
+        }
+    }
 
     private val consumer: Job = scope.launch {
         while (true) {
             val work = nextWork() ?: break
+            var completedNoRetry = false
             try {
                 val retry = processAttempt(work)
                 if (retry != null && !closed.get()) {
-                    if (retry.skew) {
+                    if (retry.trayRetry) {
+                        if (work.trayAttempt < MAX_TRAY_RETRIES) {
+                            scheduleRetry(work.copy(trayAttempt = work.trayAttempt + 1), retry.nextAttemptAt)
+                        }
+                    } else if (retry.skew) {
                         if (work.skewAttempt < MAX_SKEW_RETRIES) {
                             scheduleRetry(work.copy(skewAttempt = work.skewAttempt + 1), retry.nextAttemptAt)
                         }
                     } else if (work.attempt < MAX_RETRIES) {
                         scheduleRetry(work.copy(attempt = work.attempt + 1), retry.nextAttemptAt)
                     }
+                } else if (retry == null) {
+                    completedNoRetry = true
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -148,10 +213,27 @@ internal class OperationalEventDispatcher(
                 }
                 break
             } finally {
+                var wakeForRedeliver = false
                 synchronized(lock) {
+                    if (completedNoRetry &&
+                        !closed.get() &&
+                        !inFlightSuperseded &&
+                        inFlight === work &&
+                        inFlightRedeliverable &&
+                        inFlightSameSnapshotSeen
+                    ) {
+                        val id = work.batch.identityHash
+                        if (!waiting.containsKey(id) && !pendingRetries.containsKey(id) && waiting.size < capacity) {
+                            waiting[id] = work.copy(attempt = 0, skewAttempt = 0, trayAttempt = 0)
+                            wakeForRedeliver = true
+                        }
+                    }
                     inFlight = null
                     inFlightSuperseded = false
+                    inFlightRedeliverable = false
+                    inFlightSameSnapshotSeen = false
                 }
+                if (wakeForRedeliver) wake.trySend(Unit)
             }
         }
     }
@@ -164,53 +246,305 @@ internal class OperationalEventDispatcher(
         }
     }
 
-    private fun takeFirst(): QueuedOperationalWork? = synchronized(lock) {
-        val iterator = waiting.entries.iterator()
-        if (!iterator.hasNext()) return null
-        val first = iterator.next()
-        iterator.remove()
-        val work = first.value
-        inFlight = work
-        inFlightSuperseded = false
-        rememberOwn(work)
-        work
+    private fun takeFirst(): QueuedOperationalWork? {
+        var shouldWakePersist = false
+        val taken = synchronized(lock) {
+            val iterator = waiting.entries.iterator()
+            if (!iterator.hasNext()) return null
+            val first = iterator.next()
+            iterator.remove()
+            val work = first.value
+            inFlight = work
+            inFlightSuperseded = false
+            inFlightRedeliverable = false
+            inFlightSameSnapshotSeen = false
+            if (rememberOwn(work) && cacheStore != null) {
+                snapshotGeneration += 1L
+                shouldWakePersist = true
+            }
+            work
+        }
+        if (shouldWakePersist) persistWake.trySend(Unit)
+        return taken
+    }
+
+    private fun ensureCacheLoadedLocked(currentTime: Long) {
+        if (cacheLoaded) return
+        cacheLoaded = true
+        val store = cacheStore ?: return
+        val snapshot = store.read()
+        for ((key, seenAt) in snapshot.firstSeenAt) {
+            if (seenAt > 0L &&
+                currentTime - seenAt <= OperationalEventAge.ANSWER_LIMIT_MS &&
+                seenAt - currentTime <= FUTURE_GENERATION_TOLERANCE_MS
+            ) {
+                firstSeenAt.putIfAbsent(key, seenAt)
+            }
+        }
+        for (entry in snapshot.ownConversations) {
+            if (entry.rememberedAt > 0L &&
+                currentTime - entry.rememberedAt <= OperationalEventAge.OWN_OBSERVABLE_MS &&
+                entry.rememberedAt - currentTime <= FUTURE_GENERATION_TOLERANCE_MS &&
+                entry.events.isNotEmpty()
+            ) {
+                val validEvents = entry.events
+                    .filter {
+                        it.own &&
+                            currentTime - it.timestamp <= OperationalEventAge.OWN_OBSERVABLE_MS + OperationalEventAge.BLIND_ANSWER_LIMIT_MS &&
+                            it.timestamp - currentTime <= FUTURE_GENERATION_TOLERANCE_MS
+                    }
+                    .distinctBy { it.eventKey }
+                    .sortedBy { it.timestamp }
+                    .takeLast(MAX_CARRIED_OWN_EVENTS)
+                if (validEvents.isNotEmpty()) {
+                    ownMemory[entry.id] = RememberedOwn(
+                        events = validEvents,
+                        receivedAt = entry.receivedAt,
+                        rememberedAt = entry.rememberedAt,
+                        displayLabel = entry.displayLabel,
+                        identitySource = entry.identitySource,
+                        restoredFromDisk = true,
+                    )
+                }
+            }
+        }
+    }
+
+    private fun buildPersistSnapshotLocked(currentTime: Long): DispatcherCacheSnapshot {
+        val validReceipts = ArrayList<Pair<String, Long>>(minOf(firstSeenAt.size, DispatcherCacheStore.MAX_PERSISTED_RECEIPTS))
+        for ((key, seenAt) in firstSeenAt) {
+            if (seenAt > 0L &&
+                currentTime - seenAt <= OperationalEventAge.ANSWER_LIMIT_MS &&
+                seenAt - currentTime <= FUTURE_GENERATION_TOLERANCE_MS
+            ) {
+                validReceipts.add(key to seenAt)
+            }
+        }
+        val trimmedReceipts = LinkedHashMap<String, Long>()
+        val receiptStart = (validReceipts.size - DispatcherCacheStore.MAX_PERSISTED_RECEIPTS).coerceAtLeast(0)
+        for (i in receiptStart until validReceipts.size) {
+            val pair = validReceipts[i]
+            trimmedReceipts[pair.first] = pair.second
+        }
+
+        val mergedOwn = LinkedHashMap<String, PersistedOwnConversation>()
+        fun mergeOwn(
+            id: String,
+            displayLabel: String,
+            identitySource: OperationalIdentitySource,
+            rememberedAt: Long,
+            receivedAt: Map<String, Long>,
+            events: List<OperationalEvent>,
+        ) {
+            if (rememberedAt <= 0L ||
+                currentTime - rememberedAt > OperationalEventAge.OWN_OBSERVABLE_MS ||
+                rememberedAt - currentTime > FUTURE_GENERATION_TOLERANCE_MS
+            ) {
+                return
+            }
+            val existing = mergedOwn.remove(id)
+            val combinedEvents = ((existing?.events ?: emptyList()) + events)
+                .asSequence()
+                .filter {
+                    it.own &&
+                        currentTime - it.timestamp <= OperationalEventAge.OWN_OBSERVABLE_MS + OperationalEventAge.BLIND_ANSWER_LIMIT_MS &&
+                        it.timestamp - currentTime <= FUTURE_GENERATION_TOLERANCE_MS
+                }
+                .distinctBy { it.eventKey }
+                .sortedBy { it.timestamp }
+                .toList()
+                .takeLast(DispatcherCacheStore.MAX_PERSISTED_OWN_EVENTS)
+            if (combinedEvents.isEmpty()) return
+            val ownKeys = combinedEvents.mapTo(HashSet()) { it.eventKey }
+            val combinedReceived = ((existing?.receivedAt ?: emptyMap()) + receivedAt)
+                .filterKeys { it in ownKeys }
+            val label = displayLabel.ifEmpty { existing?.displayLabel ?: "" }
+            val source = if (displayLabel.isNotEmpty()) identitySource else (existing?.identitySource ?: identitySource)
+            mergedOwn[id] = PersistedOwnConversation(
+                id = id,
+                displayLabel = label,
+                identitySource = source,
+                rememberedAt = maxOf(existing?.rememberedAt ?: 0L, rememberedAt),
+                receivedAt = combinedReceived,
+                events = combinedEvents,
+            )
+        }
+        fun mergeWork(work: QueuedOperationalWork) {
+            val own = (work.carriedOwnEvents + work.batch.events.filter { it.own })
+            if (own.isEmpty()) return
+            mergeOwn(
+                id = work.batch.identityHash,
+                displayLabel = work.batch.displayLabel,
+                identitySource = work.batch.identitySource,
+                rememberedAt = currentTime,
+                receivedAt = work.receivedAt,
+                events = own,
+            )
+        }
+
+        for ((id, entry) in ownMemory) {
+            mergeOwn(id, entry.displayLabel, entry.identitySource, entry.rememberedAt, entry.receivedAt, entry.events)
+        }
+        inFlight?.let(::mergeWork)
+        for (pending in pendingRetries.values) {
+            mergeWork(pending.work)
+        }
+        for (work in waiting.values) {
+            mergeWork(work)
+        }
+        while (mergedOwn.size > DispatcherCacheStore.MAX_PERSISTED_CONVERSATIONS) {
+            val oldest = mergedOwn.entries.iterator()
+            if (!oldest.hasNext()) break
+            oldest.next()
+            oldest.remove()
+        }
+        return DispatcherCacheSnapshot(
+            firstSeenAt = trimmedReceipts,
+            ownConversations = mergedOwn.values.toList(),
+        )
+    }
+
+    private fun flushPersistSnapshot() {
+        val store = cacheStore ?: return
+        val pending = synchronized(lock) {
+            if (!cacheLoaded || snapshotGeneration == persistedGeneration) {
+                null
+            } else {
+                val gen = snapshotGeneration
+                val epoch = store.currentClearEpoch()
+                val snapshot = buildPersistSnapshotLocked(now())
+                Triple(gen, epoch, snapshot)
+            }
+        } ?: return
+        val (gen, epoch, snapshot) = pending
+        if (store.write(snapshot, epoch)) {
+            synchronized(lock) {
+                if (persistedGeneration < gen) persistedGeneration = gen
+            }
+        }
+    }
+
+    /**
+     * Devolve conversas cujas falas próprias foram restauradas do disco após morte do processo e não apareceram na
+     * varredura inicial da bandeja, para que o serviço grave a pausa no banco antes mesmo de o cliente voltar a escrever.
+     */
+    internal fun takeRestoredOwnToFlush(seenConversationIds: Set<String>): List<QueuedOperationalWork> = synchronized(lock) {
+        val currentTime = now()
+        ensureCacheLoadedLocked(currentTime)
+        val result = ArrayList<QueuedOperationalWork>()
+        val updated = ArrayList<Pair<String, RememberedOwn>>()
+        for ((id, entry) in ownMemory) {
+            if (!entry.restoredFromDisk || id in seenConversationIds) continue
+            updated.add(
+                id to RememberedOwn(
+                    events = entry.events,
+                    receivedAt = entry.receivedAt,
+                    rememberedAt = entry.rememberedAt,
+                    displayLabel = entry.displayLabel,
+                    identitySource = entry.identitySource,
+                    restoredFromDisk = false,
+                ),
+            )
+            if (currentTime - entry.rememberedAt <= OperationalEventAge.OWN_OBSERVABLE_MS &&
+                entry.rememberedAt - currentTime <= FUTURE_GENERATION_TOLERANCE_MS
+            ) {
+                result.add(
+                    QueuedOperationalWork(
+                        batch = OperationalBatch(
+                            identityHash = id,
+                            identitySource = entry.identitySource,
+                            displayLabel = entry.displayLabel,
+                            events = emptyList(),
+                        ),
+                        notificationKey = "",
+                        receivedAt = entry.receivedAt,
+                        carriedOwnEvents = entry.events,
+                    ),
+                )
+            }
+        }
+        for ((id, cleared) in updated) {
+            ownMemory[id] = cleared
+        }
+        result
     }
 
     fun enqueue(batch: OperationalBatch, notificationKey: String): Boolean {
-        synchronized(lock) {
+        var cancelledRetry: Job? = null
+        var shouldWakePersist = false
+        val enqueued = synchronized(lock) {
             if (closed.get()) return false
             val arrivedAt = now()
-            val previous = waiting[batch.identityHash]
-            val remembered = forgetOwn(batch.identityHash, arrivedAt)
+            ensureCacheLoadedLocked(arrivedAt)
+            val id = batch.identityHash
+            val previous = waiting[id]
+            // Reentrega idêntica não cancela backoff nem zera attempt/skewAttempt/trayAttempt.
+            if (previous != null && previous.isSameSnapshot(batch, notificationKey)) {
+                return true
+            }
+            val sleeping = pendingRetries[id]
+            if (sleeping != null && sleeping.work.isSameSnapshot(batch, notificationKey)) {
+                return true
+            }
+            val active = inFlight
+            if (previous == null && !inFlightSuperseded && active != null &&
+                active.batch.identityHash == id && active.isSameSnapshot(batch, notificationKey)
+            ) {
+                inFlightSameSnapshotSeen = true
+                return true
+            }
+            val remembered = forgetOwn(id, arrivedAt)
             // Where an event was first seen when the global record already dropped it: the entries this one replaces know.
             val earlierReceipts = (remembered?.receivedAt ?: emptyMap()) + (previous?.receivedAt ?: emptyMap())
             // The first sighting of a notification the queue refuses is recorded too: it keeps a fresh message fresh
             // when it fits later. The record is bounded (age and size), so refusing does not make it grow.
-            val receipts = recordReceipts(batch.events, arrivedAt, earlierReceipts)
+            val (receipts, receiptAdded) = recordReceipts(batch.events, arrivedAt, earlierReceipts)
             // Conversations, not notifications, fill the queue. Over capacity the notification stays in the Android tray
             // and is picked up again by the next sweep (onListenerConnected) or by the conversation's next message.
             if (previous == null && waiting.size >= capacity) {
                 // Not queued: the own events stay remembered for the conversation's next entry.
-                if (remembered != null) ownMemory[batch.identityHash] = remembered
-                return false
+                if (remembered != null) ownMemory[id] = remembered
+                if (receiptAdded && cacheStore != null) {
+                    snapshotGeneration += 1L
+                    shouldWakePersist = true
+                }
+                return@synchronized false
             }
             val carried = carryOwnEvents(previous, remembered, batch, arrivedAt)
+            var carriedAdded = false
             for (event in carried) {
-                receipts[event.eventKey] = firstSeenAt.getOrPut(event.eventKey) { earlierReceipts[event.eventKey] ?: arrivedAt }
+                receipts[event.eventKey] = firstSeenAt.getOrPut(event.eventKey) {
+                    carriedAdded = true
+                    earlierReceipts[event.eventKey] ?: arrivedAt
+                }
             }
             // A newer notification snapshot supersedes any sleeping retry, and the retry of the item being processed.
-            pendingRetries.remove(batch.identityHash)?.cancel()
-            if (inFlight?.batch?.identityHash == batch.identityHash) inFlightSuperseded = true
-            waiting[batch.identityHash] = QueuedOperationalWork(
+            cancelledRetry = pendingRetries.remove(id)?.job
+            if (inFlight?.batch?.identityHash == id) inFlightSuperseded = true
+            val ownChanged = remembered != null ||
+                batch.events.any { it.own } ||
+                previous?.carriedOwnEvents?.isNotEmpty() == true ||
+                previous?.batch?.events?.any { it.own } == true ||
+                carried.isNotEmpty()
+            waiting[id] = QueuedOperationalWork(
                 batch = batch,
                 notificationKey = notificationKey,
                 attempt = 0,
+                skewAttempt = 0,
                 receivedAt = receipts,
                 carriedOwnEvents = carried,
+                trayAttempt = 0,
             )
+            if ((receiptAdded || carriedAdded || ownChanged) && cacheStore != null) {
+                snapshotGeneration += 1L
+                shouldWakePersist = true
+            }
+            true
         }
-        wake.trySend(Unit)
-        return true
+        cancelledRetry?.cancel()
+        if (shouldWakePersist) persistWake.trySend(Unit)
+        if (enqueued) wake.trySend(Unit)
+        return enqueued
     }
 
     /**
@@ -221,7 +555,7 @@ internal class OperationalEventDispatcher(
         events: List<OperationalEvent>,
         arrivedAt: Long,
         earlier: Map<String, Long>,
-    ): MutableMap<String, Long> {
+    ): Pair<MutableMap<String, Long>, Boolean> {
         // An entry older than the answer window can never change a decision again (the event would be too old either
         // way), so pruning by age is lossless and keeps the map small. The size cap is only a backstop for clock jumps.
         val iterator = firstSeenAt.entries.iterator()
@@ -234,23 +568,33 @@ internal class OperationalEventDispatcher(
             }
             // Otherwise it was written by a clock that was ahead: it stays and must not freeze the pruning behind it.
         }
+        var added = false
         val receipts = HashMap<String, Long>(events.size * 2)
         for (event in events) {
-            receipts[event.eventKey] = firstSeenAt.getOrPut(event.eventKey) { earlier[event.eventKey] ?: arrivedAt }
+            receipts[event.eventKey] = firstSeenAt.getOrPut(event.eventKey) {
+                added = true
+                earlier[event.eventKey] ?: arrivedAt
+            }
         }
-        return receipts
+        return receipts to added
     }
 
-    private fun rememberOwn(work: QueuedOperationalWork) {
+    private fun rememberOwn(work: QueuedOperationalWork): Boolean {
         val rememberedAt = now()
         // Fala com hora no futuro (relógio corrigido no meio) não é lembrada: ela recusaria todo lote da conversa.
         val own = (work.carriedOwnEvents + work.batch.events.filter { it.own })
             .filter { it.timestamp - rememberedAt <= FUTURE_GENERATION_TOLERANCE_MS }
             .distinctBy { it.eventKey }
-        if (own.isEmpty()) return
+        if (own.isEmpty()) return false
         val id = work.batch.identityHash
         ownMemory.remove(id)
-        ownMemory[id] = RememberedOwn(own, work.receivedAt, rememberedAt)
+        ownMemory[id] = RememberedOwn(
+            events = own,
+            receivedAt = work.receivedAt,
+            rememberedAt = rememberedAt,
+            displayLabel = work.batch.displayLabel,
+            identitySource = work.batch.identitySource,
+        )
         val iterator = ownMemory.entries.iterator()
         while (iterator.hasNext()) {
             val oldest = iterator.next().value
@@ -263,6 +607,7 @@ internal class OperationalEventDispatcher(
             }
             // Um pouco adiantada (dentro da tolerância): fica, sem travar a poda do que vem atrás.
         }
+        return true
     }
 
     private fun forgetOwn(conversationId: String, arrivedAt: Long): RememberedOwn? {
@@ -307,15 +652,17 @@ internal class OperationalEventDispatcher(
      * timer that had already passed its delay cannot put an old snapshot behind the new one.
      */
     private fun requeueRetry(work: QueuedOperationalWork, self: Job) {
-        synchronized(lock) {
+        val requeued = synchronized(lock) {
             if (closed.get()) return
             val id = work.batch.identityHash
-            if (pendingRetries[id] !== self) return
+            if (pendingRetries[id]?.job !== self) return
+            pendingRetries.remove(id)
             // Best effort: if the queue is saturated, drop the retry without pausing all clients.
             if (waiting.containsKey(id) || waiting.size >= capacity) return
             waiting[id] = work
+            true
         }
-        wake.trySend(Unit)
+        if (requeued) wake.trySend(Unit)
     }
 
     private fun scheduleRetry(nextWork: QueuedOperationalWork, retryAt: Long) {
@@ -332,20 +679,28 @@ internal class OperationalEventDispatcher(
                 }
                 if (!closed.get() && self != null) requeueRetry(nextWork, self)
             } finally {
-                if (self != null) pendingRetries.remove(conversationId, self)
+                if (self != null) {
+                    synchronized(lock) {
+                        if (pendingRetries[conversationId]?.job === self) {
+                            pendingRetries.remove(conversationId)
+                        }
+                    }
+                }
             }
         }
         // Registered under the lock, together with the checks that make it worth having: a newer snapshot of this
         // conversation (already waiting, or that arrived while this one was processed) makes this retry stale.
+        var previousJob: Job? = null
         val register = synchronized(lock) {
             val superseded = inFlightSuperseded && inFlight?.batch?.identityHash == conversationId
             if (closed.get() || superseded || waiting.containsKey(conversationId)) {
                 false
             } else {
-                pendingRetries.put(conversationId, retryJob)?.cancel()
+                previousJob = pendingRetries.put(conversationId, PendingRetry(retryJob, nextWork))?.job
                 true
             }
         }
+        previousJob?.cancel()
         if (register) retryJob.start() else retryJob.cancel()
     }
 
@@ -354,27 +709,36 @@ internal class OperationalEventDispatcher(
             waiting.clear()
             firstSeenAt.clear()
             ownMemory.clear()
+            cacheLoaded = true
+            snapshotGeneration = 0L
+            persistedGeneration = 0L
             if (inFlight != null) inFlightSuperseded = true
-            pendingRetries.values.toList().also { pendingRetries.clear() }
+            pendingRetries.values.map { it.job }.also { pendingRetries.clear() }
         }
         snapshot.forEach { it.cancel() }
+        cacheStore?.clear()
     }
 
     fun close() {
-        synchronized(lock) { closed.set(true) }
-        val snapshot = pendingRetries.values.toList()
-        pendingRetries.clear()
+        val snapshot = synchronized(lock) {
+            closed.set(true)
+            pendingRetries.values.map { it.job }.also { pendingRetries.clear() }
+        }
         snapshot.forEach { it.cancel() }
         wake.close()
+        persistWake.close()
     }
 
     suspend fun stopAndJoin() {
-        synchronized(lock) { closed.set(true) }
-        val snapshot = pendingRetries.values.toList()
-        pendingRetries.clear()
+        val snapshot = synchronized(lock) {
+            closed.set(true)
+            pendingRetries.values.map { it.job }.also { pendingRetries.clear() }
+        }
         snapshot.forEach { it.cancel() }
         wake.close()
+        persistWake.close()
         consumer.cancelAndJoin()
+        persistJob?.cancelAndJoin()
         snapshot.forEach { it.join() }
     }
 
@@ -384,6 +748,8 @@ internal class OperationalEventDispatcher(
         internal const val MAX_RETRIES = 2
         /** Teto próprio das novas passadas por relógio adiantado; não divide o orçamento de [MAX_RETRIES] (envio). */
         internal const val MAX_SKEW_RETRIES = 2
+        /** Teto próprio das novas passadas por bandeja ilegível ou falha transitória de IPC. */
+        internal const val MAX_TRAY_RETRIES = 2
         internal const val MAX_RETRY_DELAY_MS = 5_000L
         private const val RETRY_WAKE_LOCK_BUFFER_MS = 5_000L
         private const val MAX_CARRIED_OWN_EVENTS = 25
@@ -391,6 +757,20 @@ internal class OperationalEventDispatcher(
         /** Conversations whose own events are remembered after the worker took them; each is forgotten after 1 hour (OWN_OBSERVABLE_MS). */
         private const val MAX_REMEMBERED_CONVERSATIONS = 256
     }
+}
+
+internal fun isRedeliverableOperationalOutcome(
+    result: SendResult?,
+    snapshotMismatchSeen: Boolean,
+    trayUnreadableSeen: Boolean,
+    unreadableInSend: Boolean,
+): Boolean = when {
+    result == SendResult.Sent -> false
+    result is SendResult.Failed -> false
+    result is SendResult.Unavailable ->
+        !MessagingSettings.isQuotaUnavailable(result) &&
+            (MessagingSettings.isRaceUnavailable(result) || unreadableInSend || trayUnreadableSeen)
+    else -> snapshotMismatchSeen || trayUnreadableSeen
 }
 
 internal suspend fun deliverOperationalReply(
@@ -422,13 +802,15 @@ internal suspend fun deliverOperationalReply(
     )
     return when (quotaOutcome) {
         OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT -> {
-            bindings.pause(conversationId, needsAttention = true, now = now())
-            onQuotaPaused()
+            if (bindings.pauseIfCurrent(expected, needsAttention = true, now = now())) {
+                onQuotaPaused()
+            }
             SendResult.Unavailable(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON)
         }
         OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
-            bindings.pause(conversationId, needsAttention = true, now = now())
-            onQuotaPaused()
+            if (bindings.pauseIfCurrent(expected, needsAttention = true, now = now())) {
+                onQuotaPaused()
+            }
             SendResult.Unavailable(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON)
         }
         OperationalQuotaResult.GLOBAL_HOURLY_LIMIT ->
@@ -543,6 +925,9 @@ internal fun lookupTrayNotification(
     }
 } catch (cancelled: CancellationException) {
     throw cancelled
+} catch (_: RemoteException) {
+    onUnreadable()
+    TrayNotificationLookup.Unreadable
 } catch (_: RuntimeException) {
     onUnreadable()
     TrayNotificationLookup.Unreadable
@@ -627,6 +1012,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                         if (delayMs <= SWEEP_AWAKE_LIMIT_MS) withCpuAwake(delayMs + 5_000L) { delay(delayMs) } else delay(delayMs)
                         if (serviceDestroyed || !isCurrentConnectedInstance()) return@launch
                         var shouldCloseOrphans = false
+                        val seenConversationIds = HashSet<String>()
                         val retry = synchronized(trayOrderLock) {
                             readActiveNotificationsOrNull()?.also { read ->
                                 shouldCloseOrphans = synchronized(sweepLock) {
@@ -638,9 +1024,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
                                         false
                                     }
                                 }
-                                read.sortedBy { it.postTime }.forEach { handlePosted(it) }
+                                read.sortedBy { it.postTime }.forEach { sbn ->
+                                    handlePosted(sbn)?.let { seenConversationIds.add(it) }
+                                }
                             }
                         } ?: continue
+                        flushRestoredOwnNotIn(seenConversationIds)
                         if (shouldCloseOrphans) closeOrphanConfirmations(retry)
                         return@launch
                     }
@@ -671,6 +1060,10 @@ class WhatsAppNotificationService : NotificationListenerService() {
     private fun readActiveNotificationsOrNull(): Array<StatusBarNotification>? = try {
         val provider = activeNotificationsProvider
         if (provider != null) provider() else activeNotifications
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: RemoteException) {
+        null
     } catch (_: RuntimeException) {
         null
     }
@@ -700,8 +1093,14 @@ class WhatsAppNotificationService : NotificationListenerService() {
     }
 
     private fun serial(user: UserHandle): Long = profileSerialProvider?.invoke(user) ?: try {
-        getSystemService(UserManager::class.java).getSerialNumberForUser(user)
-    } catch (_: RuntimeException) { -1 }
+        getSystemService(UserManager::class.java)?.getSerialNumberForUser(user) ?: -1L
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: RemoteException) {
+        -1L
+    } catch (_: RuntimeException) {
+        -1L
+    }
     private suspend fun authorized(): Boolean {
         if (!isAndroidSupportedForRobot()) return false
         if (settings.paused || !settings.operationalEnabled || !settings.listenerConnected) return false
@@ -777,9 +1176,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
             return null
         }
         return try {
-            OperationalNotificationParser.parse(sbn.packageName, serial(sbn.user), sbn.notification)?.identityHash
+            val userSerial = serial(sbn.user)
+            if (userSerial < 0L) null
+            else OperationalNotificationParser.parse(sbn.packageName, userSerial, sbn.notification)?.identityHash
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: RemoteException) {
+            null
         } catch (_: RuntimeException) {
             null
         }
@@ -820,10 +1223,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
             offlineProcessor().closeUnsentConfirmations(work.batch.identityHash, replyOutboxIds(work.batch))
             return null
         }
+        val currentDispatcher = synchronized(dispatcherLock) { operationalDispatcher }
         // Android unbound the listener (rebind, service teardown): the tray is not readable, so recording the message as
         // "robô desligado" in inbound_events would burn it for good. Leave the database alone; onListenerConnected re-reads
         // the active notifications and they come back through the queue.
         if (!settings.listenerConnected) {
+            currentDispatcher?.setInFlightRedeliverable(work, true)
             // Só a fala da dona entra no banco, e nunca a mensagem do cliente (salvo a de antes do recado de cancelamento, que já a
             // respondeu): se a notificação já foi dispensada, a releitura
             // não a traz de volta e a fala se perderia (o robô responderia por cima da dona); se ela só ficou ilegível, a
@@ -837,81 +1242,125 @@ class WhatsAppNotificationService : NotificationListenerService() {
         }
         val batch = work.batch
         val notificationKey = work.notificationKey
-        // A bandeja que não pôde ser lida (nula/exceção) NÃO é notificação dispensada: a resposta ainda vale e tenta de novo.
+        // A bandeja que não pôde ser lida (nula/exceção/IPC) NÃO é notificação dispensada: a resposta ainda vale e tenta de novo.
         val trayUnreadableSeen = AtomicBoolean(false)
-        fun lookupCurrentNotification(): TrayNotificationLookup = lookupTrayNotification(
-            notificationKey = notificationKey,
-            readActiveNotifications = {
-                val provider = activeNotificationsProvider
-                if (provider != null) provider() else activeNotifications
-            },
-            onUnreadable = {
-                settings.diagnostic("Notificações do Android indisponíveis no momento.")
-            },
-        ).also { if (it === TrayNotificationLookup.Unreadable) trayUnreadableSeen.set(true) }
-        fun currentNotification(): StatusBarNotification? =
-            (lookupCurrentNotification() as? TrayNotificationLookup.Found)?.notification
-        fun currentMatches(): Boolean = try {
-            val current = currentNotification()
-            if (current == null || current.user != Process.myUserHandle()) {
-                false
-            } else {
-                val parsed = OperationalNotificationParser.parse(current.packageName, serial(current.user), current.notification)
-                parsed?.identityHash == batch.identityHash && parsed.events == batch.events
+        val trayUnreadableInSend = AtomicBoolean(false)
+        val snapshotMismatchSeen = AtomicBoolean(false)
+        fun lookupCurrentWithTray(): Pair<TrayNotificationLookup, Array<StatusBarNotification>?> {
+            var active: Array<StatusBarNotification>? = null
+            val lookup = lookupTrayNotification(
+                notificationKey = notificationKey,
+                readActiveNotifications = {
+                    val provider = activeNotificationsProvider
+                    (if (provider != null) provider() else activeNotifications).also { active = it }
+                },
+                onUnreadable = {
+                    settings.diagnostic("Notificações do Android indisponíveis no momento.")
+                },
+            ).also { if (it === TrayNotificationLookup.Unreadable) trayUnreadableSeen.set(true) }
+            return lookup to active
+        }
+        fun matchesLookup(lookup: TrayNotificationLookup, recordMismatch: Boolean = true): Boolean? = try {
+            when (lookup) {
+                TrayNotificationLookup.Unreadable -> null
+                TrayNotificationLookup.Missing -> {
+                    if (recordMismatch) snapshotMismatchSeen.set(true)
+                    false
+                }
+                is TrayNotificationLookup.Found -> {
+                    val current = lookup.notification
+                    if (current.user != Process.myUserHandle()) {
+                        if (recordMismatch) snapshotMismatchSeen.set(true)
+                        false
+                    } else {
+                        val userSerial = serial(current.user)
+                        if (userSerial < 0L) {
+                            trayUnreadableSeen.set(true)
+                            settings.diagnostic("Notificações do Android indisponíveis no momento.")
+                            null
+                        } else {
+                            val parsed = OperationalNotificationParser.parse(current.packageName, userSerial, current.notification)
+                            val matched = parsed?.identityHash == batch.identityHash && parsed.events == batch.events
+                            if (!matched && recordMismatch) snapshotMismatchSeen.set(true)
+                            matched
+                        }
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (_: RemoteException) {
+            trayUnreadableSeen.set(true)
+            settings.diagnostic(TRAY_UNREADABLE_EXHAUSTED_DIAGNOSTIC)
+            null
         } catch (_: RuntimeException) {
             trayUnreadableSeen.set(true)
             settings.diagnostic(TRAY_UNREADABLE_EXHAUSTED_DIAGNOSTIC)
-            false
+            null
         }
-        // Sumiu de verdade: a chave não está mais na bandeja e nenhuma outra notificação desta conversa está.
-        fun notificationGone(): Boolean {
-            if (lookupCurrentNotification() !== TrayNotificationLookup.Missing) return false
-            val active = readActiveNotificationsOrNull() ?: return false
-            return active.none { conversationOf(it) == batch.identityHash }
+        fun currentMatches(): Boolean = matchesLookup(lookupCurrentWithTray().first) == true
+        fun hasSameConversationInTray(active: Array<StatusBarNotification>?): Boolean =
+            active?.any { sbn -> conversationOf(sbn) == batch.identityHash } == true
+        // Sumiu de verdade (ou foi trocada para algo que o parser rejeita limpamente, ex.: > 25 msgs) sem outra
+        // notificação válida desta conversa na bandeja. Usa `matchesLookup(...) == false` (nunca `!hasSameConversationInTray`
+        // puro) para nunca confundir BadParcelableException/RemoteException/serial < 0 (`null`) com notificação dispensada.
+        fun goneFromTray(): Boolean {
+            val (lookup, active) = lookupCurrentWithTray()
+            return matchesLookup(lookup, recordMismatch = false) == false &&
+                active != null &&
+                !hasSameConversationInTray(active)
         }
         // Para avisar "não foi enviada", só vale se continuar sumida 1 s depois: o WhatsApp tira a notificação para pôr a
         // seguinte, e a confirmação ainda sai por ela.
         suspend fun stillGoneAfterRetry(): Boolean {
-            if (!notificationGone()) return false
+            if (!goneFromTray()) return false
             delay(TRAY_UNREADABLE_RETRY_MS)
-            return notificationGone()
+            return goneFromTray()
         }
         // Sem nova passada, a confirmação que ficou na fila e não tem mais por onde sair é encerrada e avisada. Retrato mais
         // novo na fila ainda a leva; com o ouvinte caído, quem decide é a varredura da reconexão. Devolve a nova passada
         // quando a notificação acabou de sumir num lote novo: só encerra depois de reler a bandeja.
-        suspend fun closeLostConfirmations(): RetryDirective? {
+        suspend fun closeLostConfirmations(initiallyAbsent: Boolean? = null): RetryDirective? {
             if (!settings.listenerConnected) return null
             val closer = offlineProcessor()
-            fun newerQueued() = operationalDispatcher?.hasNewerSnapshot(batch.identityHash) == true
+            fun newerQueued() = synchronized(dispatcherLock) { operationalDispatcher }
+                ?.hasNewerSnapshot(batch.identityHash) == true
             // O WhatsApp pode ter tirado a notificação só para pôr a seguinte. Nas novas tentativas espera aqui mesmo: elas são
             // contadas, e a última não ganha outra passada.
+            val absentNow = initiallyAbsent ?: goneFromTray()
             if (!trayUnreadableSeen.get() && !newerQueued() &&
-                closer.hasUnsentConfirmation(batch.identityHash, null) && notificationGone()
+                closer.hasUnsentConfirmation(batch.identityHash, null) && absentNow
             ) {
-                if (work.attempt == 0) return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS)
+                if (work.attempt == 0 && work.trayAttempt == 0) {
+                    return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
+                }
                 delay(TRAY_UNREADABLE_RETRY_MS)
+                if (trayUnreadableSeen.get() && work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES && authorized()) {
+                    return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
+                }
             }
             // Sem nova tentativa (e com newerQueued protegendo retrato mais novo): encerra todas as confirmações da conversa,
-            // inclusive de lote anterior.
+            // inclusive de lote anterior, apenas se bandeja ilegível esgotada ou ausência confirmada.
             closer.closeUnsentConfirmations(batch.identityHash, null) {
-                !newerQueued() && (trayUnreadableSeen.get() || notificationGone())
+                !newerQueued() && (trayUnreadableSeen.get() || goneFromTray())
             }
             return null
         }
-        if (!currentMatches()) {
-            // Bandeja ilegível por um instante (não "sumiu"): nada foi gravado ainda, relê em 1 s (o despachante limita as tentativas).
+        val (initialLookup, initialTray) = lookupCurrentWithTray()
+        val initialMatch = matchesLookup(initialLookup)
+        if (initialMatch != true) {
+            // Bandeja ilegível por um instante (não "sumiu"): nada foi gravado ainda, relê em 1 s (orçamento próprio trayAttempt).
             // Na última tentativa o despachante descarta o pedido de nova leitura: segue o caminho normal, senão a fala do dono
             // nunca chega ao banco.
-            if (trayUnreadableSeen.get() && work.attempt < OperationalEventDispatcher.MAX_RETRIES) {
-                return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS)
+            if (trayUnreadableSeen.get() && work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES) {
+                return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
             }
             // Notificação dispensada ou trocada antes do robô chegar: não responde, mas a fala do dono nela precisa pausar a
             // conversa NO BANCO (a memória da fila some se o serviço for recriado).
+            currentDispatcher?.setInFlightRedeliverable(work, true)
             recordOwnerSpeechOfStaleWork(work)
-            val retry = closeLostConfirmations()
+            val absentFromTray = initialMatch == false && initialTray != null && !hasSameConversationInTray(initialTray)
+            val retry = closeLostConfirmations(initiallyAbsent = absentFromTray)
             if (retry == null && trayUnreadableSeen.get() && authorized()) {
                 scheduleTraySweep()
             }
@@ -936,7 +1385,17 @@ class WhatsAppNotificationService : NotificationListenerService() {
             applicationContext,
             batch,
             notificationKey,
-            currentNotification = ::currentNotification,
+            currentNotification = {
+                trayUnreadableInSend.set(false)
+                when (val lookup = lookupCurrentWithTray().first) {
+                    is TrayNotificationLookup.Found -> lookup.notification
+                    TrayNotificationLookup.Missing -> null
+                    TrayNotificationLookup.Unreadable -> {
+                        trayUnreadableInSend.set(true)
+                        throw SecurityException("Notificações do Android indisponíveis no momento.")
+                    }
+                }
+            },
             profileSerial = ::serial,
             authorized = { authorized() },
             deliver = { effect ->
@@ -947,7 +1406,19 @@ class WhatsAppNotificationService : NotificationListenerService() {
                     conversationId = batch.identityHash,
                     now = { clock() },
                     extraPermitted = {
-                        ActivationRuntime.get(this@WhatsAppNotificationService).view().automationAllowed && currentMatches()
+                        if (!ActivationRuntime.get(this@WhatsAppNotificationService).view().automationAllowed) {
+                            trayUnreadableInSend.set(false)
+                            false
+                        } else {
+                            val matched = matchesLookup(lookupCurrentWithTray().first)
+                            if (matched == null) {
+                                trayUnreadableInSend.set(true)
+                                false
+                            } else {
+                                trayUnreadableInSend.set(false)
+                                matched
+                            }
+                        }
                     },
                     onQuotaPaused = {
                         OwnerNoticeDelivery.deliver(
@@ -977,7 +1448,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             replyPacing = pacedRunner,
             snapshotCurrent = { currentMatches() },
             notificationDismissed = { stillGoneAfterRetry() },
-            resetBackoffOnEmpty = work.attempt == 0,
+            resetBackoffOnEmpty = work.attempt == 0 && work.skewAttempt == 0 && work.trayAttempt == 0,
             conversationEngine = engine,
             onOwnerNotice = { notice -> OwnerNoticeDelivery.deliver(applicationContext, db, notice) },
             antesDeGravarPedido = { orderId, at -> AvisoRecuperavel.vaiGravar(applicationContext, orderId, at) },
@@ -988,24 +1459,50 @@ class WhatsAppNotificationService : NotificationListenerService() {
             },
         )
         val result = processor.process(batch, effectiveReceivedAt, work.carriedOwnEvents)
+        val unreadableInSend = trayUnreadableInSend.get() &&
+            result is SendResult.Unavailable &&
+            !MessagingSettings.isQuotaUnavailable(result)
+        if (unreadableInSend &&
+            work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES &&
+            authorized()
+        ) {
+            return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
+        }
         val directive = finalizeOperationalAttempt(
             result = result,
             work = work,
             settings = settings,
-            canRetry = { authorized() && (currentMatches() || trayUnreadableSeen.get()) },
+            canRetry = { !unreadableInSend && authorized() && (currentMatches() || trayUnreadableSeen.get()) },
             findPendingRetryAt = { findOperationalPendingRetryAt(db, batch, engine, processor.lastCarriedOutboxId) },
             futureSkewRetryAt = processor.futureSkewRetryAt,
             onFutureSkewExhausted = { processor.recordFutureSkewSilence(batch) },
         )
-        // A espera terminou (ou a 1ª confirmação saiu), a bandeja falhou na leitura e restou confirmação PENDING gravada
-        // (deste lote ou de lote anterior): tenta de novo antes de encerrar. Reprocessar é seguro: o que saiu não está PENDING.
+        // A espera terminou (ou a 1ª confirmação saiu), a bandeja falhou na leitura ou a notificação sumiu/foi rejeitada
+        // limpamente (Seção 4 #1 Caminhos A e B) e restou confirmação PENDING gravada: tenta de novo enquanto houver
+        // tentativas de bandeja ou encerra com aviso sem quebrar corrida de atualização válida da mesma conversa.
         if (directive == null && processor.futureSkewRetryAt == null) {
-            if (trayUnreadableSeen.get() && work.attempt < OperationalEventDispatcher.MAX_RETRIES && authorized() &&
-                (result == null || processor.hasUnsentConfirmation(batch.identityHash, null))
+            if (trayUnreadableSeen.get() && work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES && authorized() &&
+                (result == null || processor.hasUnsentConfirmation(batch.identityHash, null) || unreadableInSend)
             ) {
-                return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS)
+                return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
             }
-            val retry = closeLostConfirmations()
+            if (isRedeliverableOperationalOutcome(
+                    result = result,
+                    snapshotMismatchSeen = snapshotMismatchSeen.get(),
+                    trayUnreadableSeen = trayUnreadableSeen.get(),
+                    unreadableInSend = unreadableInSend,
+                )
+            ) {
+                currentDispatcher?.setInFlightRedeliverable(work, true)
+            }
+            val shouldCheckLostConfirmations = trayUnreadableSeen.get() ||
+                (result == null && snapshotMismatchSeen.get()) ||
+                (result is SendResult.Unavailable && !MessagingSettings.isQuotaUnavailable(result))
+            val retry = if (shouldCheckLostConfirmations) {
+                closeLostConfirmations()
+            } else {
+                null
+            }
             if (retry == null && trayUnreadableSeen.get() && settings.listenerConnected) {
                 val stillNeedsLateSweep = result == null || (
                     result is SendResult.Unavailable &&
@@ -1033,6 +1530,10 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 lock.acquire(timeoutMs)
             }
             lock
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: RemoteException) {
+            null
         } catch (_: RuntimeException) {
             null
         }
@@ -1042,7 +1543,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
             if (wakeLock != null) {
                 try {
                     if (wakeLock.isHeld) wakeLock.release()
-                } catch (_: RuntimeException) {
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: RemoteException) {
+                    Log.w("BarberFlow", "não consegui soltar wake lock da resposta: ${error.javaClass.simpleName}")
+                } catch (error: RuntimeException) {
+                    Log.w("BarberFlow", "não consegui soltar wake lock da resposta: ${error.javaClass.simpleName}")
                 }
             }
         }
@@ -1069,6 +1575,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             }
         },
         keepAwake = { timeoutMs, block -> withCpuAwake(timeoutMs, block) },
+        cacheStore = FileDispatcherCacheStore.forContext(applicationContext),
         processAttempt = { work -> withCpuAwake { operationalAttemptHandler?.invoke(work) ?: processOperationalAttempt(work) } },
     )
 
@@ -1106,67 +1613,115 @@ class WhatsAppNotificationService : NotificationListenerService() {
         }
     }
 
+    private fun flushRestoredOwnNotIn(seenConversationIds: Set<String>) {
+        if (serviceDestroyed || !settings.operationalEnabled) return
+        val staleOwn = ensureOperationalDispatcher()?.takeRestoredOwnToFlush(seenConversationIds).orEmpty()
+        if (staleOwn.isEmpty()) return
+        scope.launch(Dispatchers.IO) {
+            for (work in staleOwn) {
+                if (serviceDestroyed) break
+                try {
+                    recordOwnerSpeechOfStaleWork(work)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: RuntimeException) {
+                    Log.w("BarberFlow", "Fala do dono restaurada não gravada: ${error.javaClass.simpleName}")
+                }
+            }
+        }
+    }
+
     override fun onListenerConnected() {
         cancelTraySweep()
         markListenerConnected()
-        try {
-            val state = watchState()
-            val heartbeat = recordListenerConnected(settings, state)
-            if (heartbeat.opened) {
-                val duration = state.lastBlindDurationMs
-                Log.i("BarberFlow", "Janela de cegueira aberta: $duration ms")
-                RobotDiary(applicationContext, now = { clock() }).recordOutage(from = heartbeat.at - duration, durationMs = duration)
-            }
-        } catch (error: RuntimeException) {
-            Log.w("BarberFlow", "Não consegui atualizar janela de cegueira: ${error.javaClass.simpleName}")
-        }
-        robotIsBack()
-        val active = synchronized(trayOrderLock) {
-            readActiveNotificationsOrNull()?.also { read -> read.sortedBy { it.postTime }.forEach { handlePosted(it) } }
-        }
-        if (active != null) {
-            closeOrphanConfirmations(active)
-            return
-        }
-        // A bandeja falhou ou veio nula logo na reconexão: o que chegou com o robô fora ainda está lá. Relê após atrasos
-        // crescentes (uma notificação repetida é normal: a fila e o processador já descartam o que foi visto).
-        scheduleTraySweep(closeOrphans = true)
+        background(
+            Runnable {
+                if (serviceDestroyed || !isCurrentConnectedInstance()) return@Runnable
+                try {
+                    val state = watchState()
+                    val heartbeat = recordListenerConnected(settings, state)
+                    if (heartbeat.opened) {
+                        val duration = state.lastBlindDurationMs
+                        Log.i("BarberFlow", "Janela de cegueira aberta: $duration ms")
+                        RobotDiary(applicationContext, now = { clock() }).recordOutage(from = heartbeat.at - duration, durationMs = duration)
+                    }
+                } catch (error: RuntimeException) {
+                    Log.w("BarberFlow", "Não consegui atualizar janela de cegueira: ${error.javaClass.simpleName}")
+                }
+                if (serviceDestroyed || !isCurrentConnectedInstance()) return@Runnable
+                robotIsBack()
+                val seenConversationIds = HashSet<String>()
+                val active = synchronized(trayOrderLock) {
+                    if (serviceDestroyed || !isCurrentConnectedInstance()) return@Runnable
+                    readActiveNotificationsOrNull()?.also { read ->
+                        read.sortedBy { it.postTime }.forEach { sbn ->
+                            handlePosted(sbn)?.let { seenConversationIds.add(it) }
+                        }
+                    }
+                }
+                if (active != null) {
+                    flushRestoredOwnNotIn(seenConversationIds)
+                    closeOrphanConfirmations(active)
+                    return@Runnable
+                }
+                // A bandeja falhou ou veio nula logo na reconexão: o que chegou com o robô fora ainda está lá. Relê após atrasos
+                // crescentes (uma notificação repetida é normal: a fila e o processador já descartam o que foi visto).
+                scheduleTraySweep(closeOrphans = true)
+            },
+        )
     }
     override fun onListenerDisconnected() {
         val cleared = clearListenerConnectedIfCurrent()
         cancelTraySweep()
         if (!cleared) return
-        recordAliveSignal(force = true)
-        RobotDiary(applicationContext, now = { clock() }).recordDisconnected()
-        settings.diagnostic(LISTENER_DISCONNECTED_DIAGNOSTIC)
-        // `null` = o sistema falhou ao responder: NÃO é "permissão tirada". Sem prova, não avisa e ainda pede para religar.
-        val hasPermission: Boolean? = try {
-            listenerAccessReader()
-        } catch (_: RuntimeException) {
-            null
-        }
-        if (hasPermission == false) {
-            // O celular tirou a permissão de ler as mensagens: sem ela o Android não religa nada sozinho, então avisa já.
-            // Robô pausado pela dona ou nunca ligado: não há o que avisar. A pausa da hora volta sozinha: ali avisa.
-            try {
-                if (settings.operationalEnabled && (!settings.paused || settings.pausedOnlyForHourlyLimit())) {
-                    RobotAlerts(applicationContext).raise(RobotAlertKind.PERMISSAO) { settings.alertStillApplies(RobotAlertKind.PERMISSAO) }
+        background(
+            Runnable {
+                // Outra instância já pode ter conectado enquanto este callback aguardava na fila serial:
+                // não grava desconexão, não sobrescreve diagnostic e não pede rebind com o ouvinte vivo.
+                if (isLiveListenerConnected()) return@Runnable
+                recordAliveSignal(force = true)
+                RobotDiary(applicationContext, now = { clock() }).recordDisconnected()
+                settings.diagnostic(LISTENER_DISCONNECTED_DIAGNOSTIC)
+                // `null` = o sistema falhou ao responder: NÃO é "permissão tirada". Sem prova, não avisa e ainda pede para religar.
+                val hasPermission: Boolean? = try {
+                    listenerAccessReader()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: RemoteException) {
+                    null
+                } catch (_: RuntimeException) {
+                    null
                 }
-            } catch (error: RuntimeException) {
-                Log.w("BarberFlow", "Aviso de permissão não entregue: ${error.javaClass.simpleName}")
-            }
-        }
-        if (hasPermission != false) {
-            val component = ComponentName(this, WhatsAppNotificationService::class.java)
-            try {
-                val customRebind = rebindRequester
-                if (customRebind != null) {
-                    customRebind(component)
-                } else {
-                    NotificationListenerService.requestRebind(component)
+                if (hasPermission == false) {
+                    // O celular tirou a permissão de ler as mensagens: sem ela o Android não religa nada sozinho, então avisa já.
+                    // Robô pausado pela dona ou nunca ligado: não há o que avisar. A pausa da hora volta sozinha: ali avisa.
+                    try {
+                        if (settings.operationalEnabled && (!settings.paused || settings.pausedOnlyForHourlyLimit())) {
+                            RobotAlerts(applicationContext).raise(RobotAlertKind.PERMISSAO) { settings.alertStillApplies(RobotAlertKind.PERMISSAO) }
+                        }
+                    } catch (error: RuntimeException) {
+                        Log.w("BarberFlow", "Aviso de permissão não entregue: ${error.javaClass.simpleName}")
+                    }
                 }
-            } catch (_: RuntimeException) { }
-        }
+                if (hasPermission != false && !isLiveListenerConnected()) {
+                    val component = ComponentName(this, WhatsAppNotificationService::class.java)
+                    try {
+                        val customRebind = rebindRequester
+                        if (customRebind != null) {
+                            customRebind(component)
+                        } else {
+                            NotificationListenerService.requestRebind(component)
+                        }
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: RemoteException) {
+                        Log.w("BarberFlow", "não consegui pedir religação do ouvinte: ${error.javaClass.simpleName}")
+                    } catch (error: RuntimeException) {
+                        Log.w("BarberFlow", "não consegui pedir religação do ouvinte: ${error.javaClass.simpleName}")
+                    }
+                }
+            },
+        )
     }
 
     /**
@@ -1206,32 +1761,53 @@ class WhatsAppNotificationService : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         // Instância já destruída recebendo notificação atrasada do Android (o Handler do sistema não é limpo no
         // onDestroy): não grava sinal de vida nem pausa o robô; a instância nova relê a bandeja em onListenerConnected.
-        if (serviceDestroyed) return
-        recordAliveSignal()
-        synchronized(trayOrderLock) { handlePosted(sbn) }
-        // Uma pausa da hora que terminou sozinha avisa o fim aqui (a trava só grava; quem fala com o sistema é fora dela).
-        deliverPendingAlert()
+        if (serviceDestroyed || sbn == null) return
+        background(
+            Runnable {
+                if (serviceDestroyed) return@Runnable
+                // Grava firstSeenAt/ownMemory antes do sinal de vida para fechar a janela de SIGKILL com lastAliveAt avançado.
+                synchronized(trayOrderLock) { handlePosted(sbn) }
+                if (!serviceDestroyed && (activeInstance == null || isLiveListenerConnected())) {
+                    recordAliveSignal()
+                }
+                // Uma pausa da hora que terminou sozinha avisa o fim aqui (a trava só grava; quem fala com o sistema é fora dela).
+                deliverPendingAlert()
+            },
+        )
     }
 
-    private fun handlePosted(sbn: StatusBarNotification?) {
-        if (serviceDestroyed) return
-        val value = sbn ?: return
-        if (value.packageName != "com.whatsapp.w4b") return
-        if (value.user != Process.myUserHandle()) return
+    private fun handlePosted(sbn: StatusBarNotification?): String? {
+        if (serviceDestroyed) return null
+        val value = sbn ?: return null
+        if (value.packageName != "com.whatsapp.w4b") return null
+        if (value.user != Process.myUserHandle()) return null
         if (settings.operationalEnabled) {
-            if (value.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
+            if (value.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
             if (!isAndroidSupportedForRobot()) {
                 if (!settings.paused) {
                     settings.diagnostic(UNSUPPORTED_ANDROID_ROBOT_MESSAGE)
                 }
-                return
+                return null
             }
-            val batch = try { OperationalNotificationParser.parse(value.packageName, serial(value.user), value.notification) }
-            catch (_: RuntimeException) { null }
+            val userSerial = serial(value.user)
+            if (userSerial < 0L) return null
+            val batch = try {
+                OperationalNotificationParser.parse(value.packageName, userSerial, value.notification)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: RemoteException) {
+                null
+            } catch (_: RuntimeException) {
+                null
+            }
             if (batch == null) {
                 if (!settings.paused) {
                     val style = try {
                         NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(value.notification)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (_: RemoteException) {
+                        null
                     } catch (_: RuntimeException) {
                         null
                     }
@@ -1239,12 +1815,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
                         settings.diagnostic(UNSAFE_METADATA_DIAGNOSTIC)
                     }
                 }
-                return
+                return null
             }
             val dispatcher = ensureOperationalDispatcher()
             if (dispatcher == null || !dispatcher.enqueue(batch, value.key)) {
                 // Destruído no meio do caminho: teardown normal, não é falha da fila.
-                if (serviceDestroyed) return
+                if (serviceDestroyed) return null
                 if (dispatcher == null || dispatcher.isClosed) {
                     if (!settings.paused) {
                         try {
@@ -1258,8 +1834,9 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 } else {
                     settings.diagnostic("Fila operacional momentaneamente cheia; novas mensagens serão reavaliadas.")
                 }
+                return null
             }
-            return
+            return batch.identityHash
         }
         val parsed = try {
             NotificationParser.parse(value.packageName, value.key, value.notification, value.postTime)
@@ -1270,12 +1847,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
         if (value.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0) {
             settings.recordNotificationObservation(NotificationParser.observation(value.notification, parsed))
         }
-        if (parsed == null) return
+        if (parsed == null) return null
         if (events.trySend(parsed to value.notification).isFailure) {
-            if (serviceDestroyed) return
+            if (serviceDestroyed) return null
             settings.paused = true
             settings.diagnostic("Pausado: fila de eventos indisponível ou cheia.")
         }
+        return null
     }
 
     /** `adb shell dumpsys activity service com.robopedidos.app/com.barberflow.app.messaging.WhatsAppNotificationService`: o diário do robô. */
@@ -1316,6 +1894,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
         internal val RECONNECT_SWEEP_RETRY_DELAYS_MS = listOf(1_000L, 3_000L, 10_000L, 30_000L, 120_000L)
         private val activeInstanceLock = Any()
         @Volatile internal var activeInstance: WhatsAppNotificationService? = null
+
+        private val listenerWorker = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "whatsapp-listener").apply { isDaemon = true }
+        }
+
+        /** Costura de teste: executa callbacks do ouvinte na hora. Por padrão, thread serial própria (sem travar a Main thread). */
+        @Volatile internal var background: (Runnable) -> Unit = { task -> listenerWorker.execute(task) }
 
         /** Verdadeiro só quando há uma instância viva e conectada do ouvinte NESTE processo (marca em memória). */
         internal fun isLiveListenerConnected(): Boolean = synchronized(activeInstanceLock) {
