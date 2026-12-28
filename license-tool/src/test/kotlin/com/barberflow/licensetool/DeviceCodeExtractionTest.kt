@@ -12,6 +12,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.PrintStream
 import java.nio.file.Files
+import java.util.UUID
 
 class DeviceCodeExtractionTest {
     @Rule
@@ -82,6 +83,57 @@ class DeviceCodeExtractionTest {
         assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Rango em Dia): *$codeA*."))
         assertEquals(idA, parseDeviceCodeInput("Código do meu aparelho (Rango em Dia):\n$codeA"))
         assertEquals(idA, parseDeviceCodeInput("${codeA.substring(0, 15)}\n${codeA.substring(15)}"))
+
+        // Invisíveis (CharCategory.FORMAT) e traços tipográficos vindos do WhatsApp / celular.
+        val withBidiMarks = "\u200E$codeA\u200F"
+        val withBidiInside = codeA.replaceFirst("-", "-\u200E").replace("-", "\u200F-")
+        val withFormatChars = "\uFEFF\u2060${codeA.replace("-", "\u00AD-")}\u200B"
+        val withAlternateDashes = codeA
+            .replaceFirst('-', '\u2013')
+            .replaceFirst('-', '\u2014')
+            .replaceFirst('-', '\u2212')
+            .replaceFirst('-', '\uFF0D')
+        assertEquals(idA, parseDeviceCodeInput(withBidiMarks))
+        assertEquals(idA, parseDeviceCodeInput("Código:\u200E $withBidiInside\u200F"))
+        assertEquals(idA, parseDeviceCodeInput(withFormatChars))
+        assertEquals(idA, parseDeviceCodeInput(withAlternateDashes))
+        assertNull(parseDeviceCodeInput("X\u200E$codeA"))
+        assertNull(parseDeviceCodeInput("\u200E$codeA\u200F\n\u200E$codeB\u200F"))
+    }
+
+    @Test
+    fun `accepts Unicode spaces and common 4-letter prose without blocking valid code`() {
+        val unicodeSpaces = listOf('\u2009', '\u2003', '\u3000', '\u205F')
+        for (space in unicodeSpaces) {
+            val label = "space U+%04X".format(space.code)
+            val embedded = "Código do meu aparelho (Rango em Dia): ${codeA.replace('-', space)}"
+            assertEquals(label, idA, parseDeviceCodeInput(embedded))
+        }
+        assertEquals(
+            idA,
+            parseDeviceCodeInput("Código do meu aparelho (Rango em Dia): ${codeA.replace("-", "\u2009-\u2003")}"),
+        )
+        assertNull(parseDeviceCodeInput("$codeA\u2028$codeB"))
+        assertNull(parseDeviceCodeInput("$codeA\u2029$codeB"))
+
+        val goldenId = UUID.fromString("438b45d7-3454-88a4-a4fd-c8872a3939ef")
+        val goldenCode = "8E5M-BNSM-AJ4A-997X-S23J-ME9S-XWME"
+        assertEquals(goldenId, parseDeviceCodeInput("Esse aqui sera para voce usar hoje $goldenCode"))
+        assertEquals(
+            goldenId,
+            parseDeviceCodeInput("Esse aqui sera para voce usar hoje ${goldenCode.replace('-', ' ')}"),
+        )
+        assertNull(parseDeviceCodeInput("$codeA 1234 5678 9012 3456 7890 1234 5678"))
+    }
+
+    @Test
+    fun `scans past 256 four-letter windows within input limit`() {
+        val filler = "aaaa ".repeat(265)
+        assertTrue(("$codeA $filler$codeB").length <= 4_096)
+        assertNull(parseDeviceCodeInput("$codeA $filler$codeB"))
+        assertEquals(idA, parseDeviceCodeInput("$filler$codeA"))
+        assertEquals(idA, parseDeviceCodeInput("$codeA $filler"))
+        assertNull(parseDeviceCodeInput("$codeA ${filler}AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"))
     }
 
     @Test

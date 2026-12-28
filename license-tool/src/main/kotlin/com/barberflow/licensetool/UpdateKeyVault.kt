@@ -3,6 +3,7 @@ package com.barberflow.licensetool
 import java.io.File
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.security.KeyFactory
@@ -20,7 +21,7 @@ import java.util.Base64
 /**
  * Cofre local da chave de assinatura de manifestos de atualização dentro do app.
  *
- * Usa o mesmo diretório e abordagem do [KeyVault] de licenças, gravando o par em arquivos separados
+ * Usa a mesma abordagem do [KeyVault] de licenças, gravando o par em arquivos separados
  * (`chave-atualizacao.pk8` e `chave-atualizacao.pub`). A chave privada nunca é impressa nem exposta em erros.
  */
 class UpdateKeyVault internal constructor(
@@ -52,13 +53,15 @@ class UpdateKeyVault internal constructor(
      * `.pk8` recém-criada para não deixar o par pela metade.
      */
     fun create(): String {
-        if (privateKeyFile.exists() || publicKeyFile.exists()) {
+        if (Files.exists(privateKeyFile.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            Files.exists(publicKeyFile.toPath(), LinkOption.NOFOLLOW_LINKS)
+        ) {
             throw IllegalStateException(
                 "Já existe uma chave de atualização nesta pasta (${dir.absolutePath}). Por segurança, nada foi substituído.",
             )
         }
 
-        Files.createDirectories(dir.toPath())
+        VaultFileSecurity.createRestrictedDirectory(dir.toPath())
 
         val pair = KeyPairGenerator.getInstance("EC").apply {
             initialize(ECGenParameterSpec("secp256r1"))
@@ -67,12 +70,7 @@ class UpdateKeyVault internal constructor(
         val publicBase64 = Base64.getEncoder().encodeToString(pair.public.encoded)
         val privateBytes = pair.private.encoded
         try {
-            Files.write(
-                privateKeyFile.toPath(),
-                privateBytes,
-                StandardOpenOption.CREATE_NEW,
-                StandardOpenOption.WRITE,
-            )
+            VaultFileSecurity.writeRestrictedNewFile(privateKeyFile.toPath(), privateBytes)
         } catch (_: FileAlreadyExistsException) {
             throw IllegalStateException(
                 "Já existe uma chave de atualização nesta pasta (${dir.absolutePath}). Por segurança, nada foi substituído.",
@@ -110,7 +108,16 @@ class UpdateKeyVault internal constructor(
             )
         }
 
-        val privateBytes = Files.readAllBytes(privateKeyFile.toPath())
+        val privateKeyPath = privateKeyFile.toPath()
+        val privateSize = try {
+            Files.size(privateKeyPath)
+        } catch (_: Exception) {
+            throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
+        }
+        if (privateSize !in 1L..MAX_PRIVATE_KEY_FILE_BYTES) {
+            throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
+        }
+        val privateBytes = Files.readAllBytes(privateKeyPath)
         val privateKey = try {
             val generated = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(privateBytes))
             generated as? ECPrivateKey
@@ -153,7 +160,9 @@ class UpdateKeyVault internal constructor(
         }
 
         val raw = try {
-            Files.readString(publicKeyFile.toPath(), Charsets.UTF_8).trimStart('\uFEFF').trim()
+            decodeStrictUtf8(Files.readAllBytes(publicKeyFile.toPath()), PUBLIC_KEY_FILE, subject = "Arquivo")
+                .trimStart('\uFEFF')
+                .trim()
         } catch (_: Exception) {
             throw IllegalStateException("Não foi possível ler a chave pública de atualização em ${dir.absolutePath}.")
         }
@@ -201,6 +210,7 @@ class UpdateKeyVault internal constructor(
         const val PUBLIC_KEY_FILE = "chave-atualizacao.pub"
         private const val MAX_PUBLIC_KEY_BASE64_LENGTH = 1024
         private const val MAX_PUBLIC_KEY_FILE_BYTES = 4096L
+        private const val MAX_PRIVATE_KEY_FILE_BYTES = 4096L
         private const val PAIR_CHALLENGE_BYTES = 32
         private val SECURE_RANDOM = SecureRandom()
     }

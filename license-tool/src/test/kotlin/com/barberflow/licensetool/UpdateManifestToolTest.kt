@@ -33,7 +33,7 @@ class UpdateManifestToolTest {
 
     private fun writeAgpMetadata(
         file: File,
-        applicationId: String = "com.barberflow.app",
+        applicationId: String = "com.robopedidos.app",
         versionCode: Int = 6,
         versionName: String = "0.5.0",
         outputFile: String = "android-app-release.apk",
@@ -271,14 +271,14 @@ class UpdateManifestToolTest {
         val envelopeText = Files.readString(output.toPath(), Charsets.UTF_8)
         val verified = UpdateManifestValidator.verifyEnvelope(
             envelope = envelopeText,
-            expectedPackageName = "com.barberflow.app",
+            expectedPackageName = "com.robopedidos.app",
             publicKeyBase64 = publicBase64,
             nowMs = fixedNow.toEpochMilli(),
         )
 
         val expectedIssuedAt = fixedNow.toEpochMilli() - UpdateManifestValidator.DAY_MS
         val expectedExpiresAt = expectedIssuedAt + 120L * UpdateManifestValidator.DAY_MS
-        assertEquals("com.barberflow.app", verified.packageName)
+        assertEquals("com.robopedidos.app", verified.packageName)
         assertEquals(6, verified.versionCode)
         assertEquals("0.5.0", verified.versionName)
         assertEquals(expectedIssuedAt, verified.issuedAt)
@@ -333,7 +333,7 @@ class UpdateManifestToolTest {
         assertEquals(0, okCode)
         val verified = UpdateManifestValidator.verifyEnvelope(
             envelope = Files.readString(okOut.toPath(), Charsets.UTF_8),
-            expectedPackageName = "com.barberflow.app",
+            expectedPackageName = "com.robopedidos.app",
             publicKeyBase64 = publicBase64,
             nowMs = fixedNow.toEpochMilli(),
         )
@@ -668,7 +668,7 @@ class UpdateManifestToolTest {
         assertThrows(IllegalArgumentException::class.java) {
             UpdateManifestValidator.verifyEnvelope(
                 envelope = raw,
-                expectedPackageName = "com.barberflow.app",
+                expectedPackageName = "com.robopedidos.app",
                 publicKeyBase64 = publicBase64,
                 nowMs = published.payload.expiresAt,
             )
@@ -680,10 +680,85 @@ class UpdateManifestToolTest {
         assertThrows(IllegalArgumentException::class.java) {
             UpdateManifestValidator.verifyEnvelope(
                 envelope = tampered,
-                expectedPackageName = "com.barberflow.app",
+                expectedPackageName = "com.robopedidos.app",
                 publicKeyBase64 = publicBase64,
                 nowMs = fixedNow.toEpochMilli(),
             )
+        }
+    }
+
+    @Test
+    fun validator_verifyEnvelopeAcceptsLeadingBomAndRejectsTamperedWithBom() {
+        val dir = File(tempFolder.root, "cofre-bom")
+        val publicBase64 = UpdateKeyVault(dir).create()
+        val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
+        val metadata = writeAgpMetadata(File(tempFolder.root, "output-metadata.json"))
+        val output = File(tempFolder.root, "manifest.json")
+
+        val published = UpdateManifestPublisher(UpdateKeyVault(dir), clock = { fixedNow }).publish(
+            UpdateManifestRequest(
+                apkFile = apk,
+                metadataFile = metadata,
+                downloadUrl = releaseUrl,
+                outputFile = output,
+                validityDays = 30,
+                firstPublication = true,
+            ),
+        )
+        val raw = Files.readString(output.toPath(), Charsets.UTF_8)
+        val verified = UpdateManifestValidator.verifyEnvelope(
+            envelope = "\uFEFF$raw",
+            expectedPackageName = "com.robopedidos.app",
+            publicKeyBase64 = publicBase64,
+            nowMs = fixedNow.toEpochMilli(),
+        )
+        assertEquals(published.payload, verified)
+
+        val outer = SimpleJson.parseObject(raw)
+        val tamperedWithBom = "\uFEFF{\"payload\":${SimpleJson.escapeString(outer["payload"] as String)},\"signature\":${SimpleJson.escapeString(Base64.getEncoder().encodeToString(ByteArray(70)))}}"
+        assertThrows(IllegalArgumentException::class.java) {
+            UpdateManifestValidator.verifyEnvelope(
+                envelope = tamperedWithBom,
+                expectedPackageName = "com.robopedidos.app",
+                publicKeyBase64 = publicBase64,
+                nowMs = fixedNow.toEpochMilli(),
+            )
+        }
+    }
+
+    @Test
+    fun cli_rejectsFlagAfterPastaAndClienteOnNovaChave() {
+        val pastaAsFlagCases = listOf(
+            arrayOf("gerar", "--pasta", "--teste", "AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG"),
+            arrayOf("nova-chave", "minha-chave", "--pasta", "--teste"),
+        )
+        for (cmd in pastaAsFlagCases) {
+            val out = ByteArrayOutputStream()
+            val err = ByteArrayOutputStream()
+            val exitCode = runCli(
+                args = cmd,
+                out = PrintStream(out, true, Charsets.UTF_8),
+                err = PrintStream(err, true, Charsets.UTF_8),
+            )
+            assertEquals("esperava recusa para ${cmd.joinToString(" ")}", 1, exitCode)
+            assertEquals("", out.toString(Charsets.UTF_8))
+            assertTrue(err.toString(Charsets.UTF_8).contains("--pasta"))
+            assertFalse("--teste não pode virar pasta", File("--teste").exists())
+        }
+
+        val vaultDir = File(tempFolder.root, "cofre-nova-chave-cliente")
+        for (clienteArg in listOf(arrayOf("--cliente", "Fulano"), arrayOf("--cliente=Fulano"), arrayOf("--cliente="))) {
+            val out = ByteArrayOutputStream()
+            val err = ByteArrayOutputStream()
+            val exitCode = runCli(
+                args = arrayOf("nova-chave", "minha-chave", *clienteArg, "--pasta", vaultDir.absolutePath),
+                out = PrintStream(out, true, Charsets.UTF_8),
+                err = PrintStream(err, true, Charsets.UTF_8),
+            )
+            assertEquals("esperava recusa para nova-chave ${clienteArg.joinToString(" ")}", 1, exitCode)
+            assertEquals("", out.toString(Charsets.UTF_8))
+            assertTrue(err.toString(Charsets.UTF_8).contains("--cliente"))
+            assertFalse("não deve criar chave quando --cliente é recusado", vaultDir.exists())
         }
     }
 
@@ -1403,6 +1478,148 @@ class UpdateManifestToolTest {
         val semChave = errSemChave.toString(Charsets.UTF_8)
         assertTrue(semChave, semChave.contains("RangoEmDia-Release"))
         assertFalse(semChave, semChave.contains("RangoEmDia-Licencas"))
+    }
+
+    @Test
+    fun validator_validateSecureHttpsUriAcceptsCaseInsensitiveHttps() {
+        val upper = "HTTPS://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk"
+        val mixed = "HtTpS://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk"
+        assertEquals(upper, UpdateManifestValidator.validateSecureHttpsUri(upper).toString())
+        assertEquals(mixed, UpdateManifestValidator.validateSecureHttpsUri(mixed).toString())
+
+        listOf(
+            "http://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
+            "https://github.com:444/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
+            "https://user@github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk",
+            "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk#frag",
+            "https://github.com/BielWeed/rango-em-dia/releases/download/v0.5.0/app.apk#",
+        ).forEach { bad ->
+            assertThrows("esperava recusa para $bad", IllegalArgumentException::class.java) {
+                UpdateManifestValidator.validateSecureHttpsUri(bad)
+            }
+        }
+    }
+
+    @Test
+    fun cli_atualizacaoManifesto_validatesReferenceSignaturesAndAcceptsExpiredPrevious() {
+        val dir = File(tempFolder.root, "cofre-assinatura-ref")
+        val otherDir = File(tempFolder.root, "cofre-outra-ref")
+        UpdateKeyVault(dir).create()
+        UpdateKeyVault(otherDir).create()
+        val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
+        val meta6 = writeAgpMetadata(File(tempFolder.root, "meta-6.json"), versionCode = 6, versionName = "0.5.0")
+        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), versionCode = 7, versionName = "0.6.0")
+        val expiredPrevious = File(tempFolder.root, "anterior-expirado.json")
+        val otherKeyCanal = File(tempFolder.root, "canal-outra-chave.json")
+        val outFile = File(tempFolder.root, "saida-ref.json").apply { writeText("intacto", Charsets.UTF_8) }
+        val originalOutBytes = outFile.readBytes()
+
+        // Manifesto anterior publicado 130 dias atrás com validade de 120 dias (já expirado em fixedNow).
+        assertEquals(
+            0,
+            runCli(
+                args = arrayOf(
+                    "atualizacao-manifesto",
+                    "--apk", apk.absolutePath,
+                    "--metadata", meta6.absolutePath,
+                    "--url", releaseUrl,
+                    "--dias", "120",
+                    "--primeira",
+                    "--saida", expiredPrevious.absolutePath,
+                    "--pasta", dir.absolutePath,
+                ),
+                out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                err = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                clock = { fixedNow.minusSeconds(130L * 86_400L) },
+            ),
+        )
+        // Assinatura legítima mesmo expirada é aceita como --anterior.
+        val okOut = File(tempFolder.root, "ok-expirado.json")
+        val errOk = ByteArrayOutputStream()
+        val codeOk = runCli(
+            args = arrayOf(
+                "atualizacao-manifesto",
+                "--apk", apk.absolutePath,
+                "--metadata", meta7.absolutePath,
+                "--url", releaseUrl,
+                "--anterior", expiredPrevious.absolutePath,
+                "--saida", okOut.absolutePath,
+                "--pasta", dir.absolutePath,
+            ),
+            out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+            err = PrintStream(errOk, true, Charsets.UTF_8),
+            clock = { fixedNow },
+        )
+        assertEquals("erro inesperado com --anterior expirado: ${errOk.toString(Charsets.UTF_8)}", 0, codeOk)
+        assertTrue(okOut.isFile)
+
+        // Assinatura adulterada em --anterior: recusada antes de gravar --saida.
+        val outer = SimpleJson.parseObject(Files.readString(expiredPrevious.toPath(), Charsets.UTF_8))
+        val tamperedPrevious = File(tempFolder.root, "anterior-adulterado.json").apply {
+            writeText(
+                """{"payload":${SimpleJson.escapeString(outer["payload"] as String)},"signature":${SimpleJson.escapeString(Base64.getEncoder().encodeToString(ByteArray(70) { 2 }))}}""",
+                Charsets.UTF_8,
+            )
+        }
+        val errTamperedAnterior = ByteArrayOutputStream()
+        assertEquals(
+            1,
+            runCli(
+                args = arrayOf(
+                    "atualizacao-manifesto",
+                    "--apk", apk.absolutePath,
+                    "--metadata", meta7.absolutePath,
+                    "--url", releaseUrl,
+                    "--anterior", tamperedPrevious.absolutePath,
+                    "--saida", outFile.absolutePath,
+                    "--pasta", dir.absolutePath,
+                ),
+                out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                err = PrintStream(errTamperedAnterior, true, Charsets.UTF_8),
+                clock = { fixedNow },
+            ),
+        )
+        assertTrue(errTamperedAnterior.toString(Charsets.UTF_8).contains("Assinatura ECDSA"))
+        assertArrayEquals(originalOutBytes, outFile.readBytes())
+
+        // Manifesto --canal assinado por outra chave: recusado sem tocar em --saida.
+        assertEquals(
+            0,
+            runCli(
+                args = arrayOf(
+                    "atualizacao-manifesto",
+                    "--apk", apk.absolutePath,
+                    "--metadata", meta6.absolutePath,
+                    "--url", releaseUrl,
+                    "--primeira",
+                    "--saida", otherKeyCanal.absolutePath,
+                    "--pasta", otherDir.absolutePath,
+                ),
+                out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                err = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                clock = { fixedNow.minusSeconds(3600) },
+            ),
+        )
+        val errOtherCanal = ByteArrayOutputStream()
+        assertEquals(
+            1,
+            runCli(
+                args = arrayOf(
+                    "atualizacao-manifesto",
+                    "--apk", apk.absolutePath,
+                    "--metadata", meta7.absolutePath,
+                    "--url", releaseUrl,
+                    "--canal", otherKeyCanal.absolutePath,
+                    "--saida", outFile.absolutePath,
+                    "--pasta", dir.absolutePath,
+                ),
+                out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+                err = PrintStream(errOtherCanal, true, Charsets.UTF_8),
+                clock = { fixedNow },
+            ),
+        )
+        assertTrue(errOtherCanal.toString(Charsets.UTF_8).contains("Assinatura ECDSA"))
+        assertArrayEquals(originalOutBytes, outFile.readBytes())
     }
 
     private fun writeRawManifest(file: File, payloadJson: String): File {

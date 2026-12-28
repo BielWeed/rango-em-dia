@@ -3,8 +3,15 @@ package com.barberflow.licensetool
 import java.io.File
 import java.io.FileInputStream
 import java.net.URI
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CodingErrorAction
+import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
+import java.nio.file.Path
 import java.nio.file.StandardCopyOption
+import java.nio.file.StandardOpenOption
 import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.Signature
@@ -43,6 +50,7 @@ data class UpdateManifestRequest(
     val expectedPublicKeyBase64: String? = null,
     val channelManifestFile: File? = null,
     val firstPublication: Boolean = false,
+    val expectedPackageName: String? = null,
 )
 
 data class PublishedManifest(
@@ -88,24 +96,236 @@ object UpdateManifestValidator {
         throw IllegalArgumentException("Chave pública de atualização inválida (esperado X.509 SPKI Base64 EC P-256).")
     }
 
-    fun validateSecureHttpsUri(value: String): URI = try {
-        require(value.length in 1..2048 && value.none { it.isWhitespace() || it.code < 32 })
-        URI(value).also {
-            require(
-                it.scheme == "https" &&
-                    !it.host.isNullOrBlank() &&
-                    it.userInfo == null &&
-                    it.rawUserInfo == null &&
-                    !it.rawAuthority.orEmpty().contains('@') &&
-                    it.fragment == null &&
-                    it.rawFragment == null &&
-                    it.port in listOf(-1, 443),
+    fun validateSecureHttpsUri(value: String): URI {
+        val uri = try {
+            require(value.length in 1..2048 && value.none { it.isWhitespace() || it.code < 32 })
+            URI(value).also {
+                require(
+                    it.scheme != null &&
+                        it.scheme.equals("https", ignoreCase = true) &&
+                        !it.host.isNullOrBlank() &&
+                        it.userInfo == null &&
+                        it.rawUserInfo == null &&
+                        !it.rawAuthority.orEmpty().contains('@') &&
+                        it.fragment == null &&
+                        it.rawFragment == null &&
+                        it.port in listOf(-1, 443),
+                )
+            }
+        } catch (_: Exception) {
+            throw IllegalArgumentException(
+                "URL de download inválida: use HTTPS na porta padrão (443), sem credenciais, espaços ou fragmento.",
             )
         }
-    } catch (_: Exception) {
-        throw IllegalArgumentException(
-            "URL de download inválida: use HTTPS na porta padrão (443), sem credenciais, espaços ou fragmento.",
+        if (isBlockedDownloadHost(uri.host)) {
+            throw IllegalArgumentException(
+                "URL de download recusada: o endereço não pode apontar para este computador ou rede interna.",
+            )
+        }
+        return uri
+    }
+
+    private fun isBlockedDownloadHost(rawHost: String): Boolean {
+        val trimmed = rawHost.trim()
+        if (trimmed.isEmpty()) return true
+        val isBracketed = trimmed.startsWith("[") || trimmed.endsWith("]")
+        if (isBracketed) {
+            if (!trimmed.startsWith("[") || !trimmed.endsWith("]")) return true
+            val ipv6 = parseIpv6Literal(trimmed.substring(1, trimmed.length - 1)) ?: return true
+            return isBlockedIpv6(ipv6)
+        }
+        val host = trimmed.trimEnd('.').lowercase(Locale.ROOT)
+        if (host.isEmpty()) return true
+        if (host == "localhost" ||
+            host.endsWith(".localhost") ||
+            host == "local" ||
+            host.endsWith(".local")
+        ) {
+            return true
+        }
+        val ipv4 = parseIpv4Literal(host)
+        if (ipv4 != null) {
+            return isBlockedIpv4(ipv4)
+        }
+        return false
+    }
+
+    private fun isBlockedIpv4(bytes: ByteArray): Boolean {
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        return when {
+            b0 == 0 -> true // 0.0.0.0/8 (unspecified / local host)
+            b0 == 10 -> true // 10.0.0.0/8 (RFC 1918)
+            b0 == 100 && b1 in 64..127 -> true // 100.64.0.0/10 (CGNAT RFC 6598)
+            b0 == 127 -> true // 127.0.0.0/8 (loopback)
+            b0 == 169 && b1 == 254 -> true // 169.254.0.0/16 (link-local / metadata)
+            b0 == 172 && b1 in 16..31 -> true // 172.16.0.0/12 (RFC 1918)
+            b0 == 192 && b1 == 0 && b2 == 0 -> true // 192.0.0.0/24 (IETF protocol assignments)
+            b0 == 192 && b1 == 168 -> true // 192.168.0.0/16 (RFC 1918)
+            b0 == 198 && b1 in 18..19 -> true // 198.18.0.0/15 (benchmarking)
+            b0 in 224..239 -> true // 224.0.0.0/4 (multicast)
+            b0 >= 240 -> true // 240.0.0.0/4 (reserved / broadcast)
+            else -> false
+        }
+    }
+
+    private fun isBlockedIpv6(bytes: ByteArray): Boolean {
+        val allZero = bytes.all { it == 0.toByte() }
+        if (allZero) return true // ::
+        val isLoopback = (0 until 15).all { bytes[it] == 0.toByte() } && bytes[15] == 1.toByte()
+        if (isLoopback) return true // ::1
+        val b0 = bytes[0].toInt() and 0xFF
+        val b1 = bytes[1].toInt() and 0xFF
+        val b2 = bytes[2].toInt() and 0xFF
+        val b3 = bytes[3].toInt() and 0xFF
+        val b4 = bytes[4].toInt() and 0xFF
+        val b5 = bytes[5].toInt() and 0xFF
+        if (b0 == 0x01 && b1 == 0x00 && (2 until 8).all { bytes[it] == 0.toByte() }) return true // 100::/64 (discard)
+        if (b0 == 0x20 && b1 == 0x02) return true // 2002::/16 (6to4)
+        if (b0 == 0x00 && b1 == 0x64 && b2 == 0xFF && b3 == 0x9B) {
+            if ((4 until 12).all { bytes[it] == 0.toByte() }) return true // 64:ff9b::/96 (NAT64 well-known)
+            if (b4 == 0x00 && b5 == 0x01) return true // 64:ff9b:1::/48 (NAT64 local-use)
+        }
+        if ((b0 and 0xFE) == 0xFC) return true // fc00::/7 (unique local)
+        if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true // fe80::/10 (link-local)
+        if (b0 == 0xFF) return true // ff00::/8 (multicast)
+        val isIpv4Translated = (0 until 8).all { bytes[it] == 0.toByte() } &&
+            bytes[8] == 0xFF.toByte() &&
+            bytes[9] == 0xFF.toByte() &&
+            bytes[10] == 0x00.toByte() &&
+            bytes[11] == 0x00.toByte()
+        if (isIpv4Translated) return true // ::ffff:0:0:0/96 (IPv4-translated RFC 2765)
+        val isIpv4Mapped = (0 until 10).all { bytes[it] == 0.toByte() } &&
+            bytes[10] == 0xFF.toByte() &&
+            bytes[11] == 0xFF.toByte()
+        val isIpv4Compatible = (0 until 12).all { bytes[it] == 0.toByte() }
+        if (isIpv4Mapped || isIpv4Compatible) {
+            return isBlockedIpv4(bytes.copyOfRange(12, 16))
+        }
+        return false
+    }
+
+    /** Faz parsing sintático de IPv4 canônico e formas BSD (decimal, octal, hex, 1..4 partes) sem DNS. */
+    private fun parseIpv4Literal(host: String): ByteArray? {
+        val parts = host.split('.')
+        if (parts.isEmpty() || parts.size > 4) return null
+        val values = LongArray(parts.size)
+        for (i in parts.indices) {
+            val part = parts[i]
+            if (part.isEmpty()) return null
+            val parsed = when {
+                part.startsWith("0x") -> {
+                    val rawDigits = part.substring(2)
+                    if (rawDigits.isEmpty() || rawDigits.any { it !in '0'..'9' && it !in 'a'..'f' }) {
+                        return null
+                    }
+                    val digits = rawDigits.trimStart('0').ifEmpty { "0" }
+                    if (digits.length > 8) return null
+                    digits.toLong(16)
+                }
+                part.length > 1 && part.startsWith("0") -> {
+                    if (part.any { it !in '0'..'7' }) return null
+                    val digits = part.trimStart('0').ifEmpty { "0" }
+                    if (digits.length > 11) return null
+                    digits.toLong(8)
+                }
+                else -> {
+                    if (part.any { it !in '0'..'9' }) return null
+                    val digits = part.trimStart('0').ifEmpty { "0" }
+                    if (digits.length > 10) return null
+                    digits.toLong(10)
+                }
+            }
+            if (i < parts.lastIndex) {
+                if (parsed > 0xFFL) return null
+            } else {
+                val maxLast = when (parts.size) {
+                    4 -> 0xFFL
+                    3 -> 0xFFFFL
+                    2 -> 0xFFFFFFL
+                    else -> 0xFFFFFFFFL
+                }
+                if (parsed > maxLast) return null
+            }
+            values[i] = parsed
+        }
+        val addr = when (parts.size) {
+            4 -> (values[0] shl 24) or (values[1] shl 16) or (values[2] shl 8) or values[3]
+            3 -> (values[0] shl 24) or (values[1] shl 16) or values[2]
+            2 -> (values[0] shl 24) or values[1]
+            else -> values[0]
+        }
+        return byteArrayOf(
+            ((addr ushr 24) and 0xFFL).toByte(),
+            ((addr ushr 16) and 0xFFL).toByte(),
+            ((addr ushr 8) and 0xFFL).toByte(),
+            (addr and 0xFFL).toByte(),
         )
+    }
+
+    private fun parseCanonicalIpv4(value: String): ByteArray? {
+        val parts = value.split('.')
+        if (parts.size != 4) return null
+        val out = ByteArray(4)
+        for (i in 0 until 4) {
+            val part = parts[i]
+            if (part.isEmpty() || part.length > 3 || part.any { it !in '0'..'9' }) return null
+            if (part.length > 1 && part.startsWith("0")) return null
+            val num = part.toInt()
+            if (num > 255) return null
+            out[i] = num.toByte()
+        }
+        return out
+    }
+
+    private fun parseIpv6Literal(address: String): ByteArray? {
+        if (address.isEmpty() || address.contains('%')) return null
+        val normalized = address.lowercase(Locale.ROOT)
+        val halves = normalized.split("::")
+        if (halves.size > 2) return null
+        val hasCompression = halves.size == 2
+        val leftParts = if (halves[0].isEmpty()) emptyList() else halves[0].split(':')
+        val rightParts = if (hasCompression && halves[1].isNotEmpty()) halves[1].split(':') else emptyList()
+        val leftGroups = parseIpv6Groups(leftParts, allowIpv4AtEnd = !hasCompression) ?: return null
+        val rightGroups = parseIpv6Groups(rightParts, allowIpv4AtEnd = hasCompression) ?: return null
+        val total = leftGroups.size + rightGroups.size
+        val missing = if (hasCompression) {
+            if (total >= 8) return null
+            8 - total
+        } else {
+            if (total != 8) return null
+            0
+        }
+        val groups = IntArray(8)
+        var idx = 0
+        for (g in leftGroups) groups[idx++] = g
+        idx += missing
+        for (g in rightGroups) groups[idx++] = g
+        val bytes = ByteArray(16)
+        for (i in 0 until 8) {
+            bytes[i * 2] = ((groups[i] ushr 8) and 0xFF).toByte()
+            bytes[i * 2 + 1] = (groups[i] and 0xFF).toByte()
+        }
+        return bytes
+    }
+
+    private fun parseIpv6Groups(tokens: List<String>, allowIpv4AtEnd: Boolean): List<Int>? {
+        val out = ArrayList<Int>(tokens.size + 1)
+        for (i in tokens.indices) {
+            val token = tokens[i]
+            if (token.isEmpty()) return null
+            if (token.contains('.')) {
+                if (!allowIpv4AtEnd || i != tokens.lastIndex) return null
+                val v4 = parseCanonicalIpv4(token) ?: return null
+                out.add(((v4[0].toInt() and 0xFF) shl 8) or (v4[1].toInt() and 0xFF))
+                out.add(((v4[2].toInt() and 0xFF) shl 8) or (v4[3].toInt() and 0xFF))
+            } else {
+                if (token.length > 4 || token.any { it !in '0'..'9' && it !in 'a'..'f' }) return null
+                out.add(token.toInt(16))
+            }
+        }
+        return out
     }
 
     /**
@@ -122,29 +342,23 @@ object UpdateManifestValidator {
         require(envelope.toByteArray(Charsets.UTF_8).size <= MAX_ENVELOPE_BYTES && nowMs >= 0L) {
             "Envelope do manifesto excede o limite ou relógio inválido."
         }
-        val outer = SimpleJson.parseObject(envelope)
+        val clean = envelope.removePrefix("\uFEFF")
+        val outer = SimpleJson.parseObject(clean)
         require(outer.keys == EXPECTED_OUTER_KEYS) {
             "Envelope do manifesto deve conter exatamente 'payload' e 'signature'."
         }
-        val payloadBytes = Base64.getDecoder().decode(outer.strictString("payload"))
-        val signatureBytes = Base64.getDecoder().decode(outer.strictString("signature"))
+        val payloadBytes = decodeBase64Strict(outer.strictString("payload"), "payload", "manifesto")
+        val signatureBytes = decodeBase64Strict(outer.strictString("signature"), "signature", "manifesto")
         require(payloadBytes.size in 1..MAX_PAYLOAD_BYTES && signatureBytes.size in MIN_SIGNATURE_BYTES..MAX_SIGNATURE_BYTES) {
             "Tamanho de payload ou assinatura inválido."
         }
         // A malformed DER signature throws SignatureException instead of returning false;
         // both mean "not signed by our key", like the app's UpdateVerifier.
-        val signatureValid = try {
-            Signature.getInstance("SHA256withECDSA").run {
-                initVerify(publicKey)
-                update(payloadBytes)
-                verify(signatureBytes)
-            }
-        } catch (_: java.security.SignatureException) {
-            false
+        require(verifySignatureBytes(payloadBytes, signatureBytes, publicKey)) {
+            "Assinatura ECDSA do manifesto não confere com a chave pública."
         }
-        require(signatureValid) { "Assinatura ECDSA do manifesto não confere com a chave pública." }
 
-        val data = SimpleJson.parseObject(payloadBytes.toString(Charsets.UTF_8))
+        val data = SimpleJson.parseObject(decodeStrictUtf8(payloadBytes, "manifesto"))
         require(data.keys == EXPECTED_PAYLOAD_KEYS) {
             "Campos do payload do manifesto não correspondem ao contrato esperado."
         }
@@ -161,7 +375,7 @@ object UpdateManifestValidator {
         val issuedAt = data.strictLong("issuedAt")
         val expiresAt = data.strictLong("expiresAt")
         require(
-            issuedAt >= 0L &&
+            issuedAt > 0L &&
                 expiresAt > issuedAt &&
                 expiresAt - issuedAt <= MAX_VALIDITY_MS,
         ) { "Janela de validade do manifesto inválida (máximo $MAX_VALIDITY_DAYS dias)." }
@@ -184,6 +398,53 @@ object UpdateManifestValidator {
             downloadUrl = downloadUrl,
             sha256 = sha256,
         )
+    }
+
+    /**
+     * Valida a assinatura ECDSA de um manifesto de referência (`--anterior` ou `--canal`) sem impor
+     * janela de validade temporal (um manifesto anterior publicado há meses pode já ter expirado).
+     */
+    internal fun verifyReferenceSignature(
+        envelope: String,
+        publicKey: ECPublicKey,
+        titleLabel: String,
+    ) {
+        require(envelope.toByteArray(Charsets.UTF_8).size <= MAX_ENVELOPE_BYTES) {
+            "Envelope do $titleLabel excede o tamanho máximo permitido."
+        }
+        val clean = envelope.removePrefix("\uFEFF")
+        val outer = SimpleJson.parseObject(clean)
+        require(outer.keys == EXPECTED_OUTER_KEYS) {
+            "Envelope do $titleLabel deve conter exatamente 'payload' e 'signature'."
+        }
+        val payloadBytes = decodeBase64Strict(outer.strictString("payload"), "payload", titleLabel)
+        val signatureBytes = decodeBase64Strict(outer.strictString("signature"), "signature", titleLabel)
+        require(payloadBytes.size in 1..MAX_PAYLOAD_BYTES && signatureBytes.size in MIN_SIGNATURE_BYTES..MAX_SIGNATURE_BYTES) {
+            "Tamanho de payload ou assinatura inválido no $titleLabel."
+        }
+        require(verifySignatureBytes(payloadBytes, signatureBytes, publicKey)) {
+            "Assinatura ECDSA do $titleLabel não confere com a chave pública."
+        }
+    }
+
+    private fun decodeBase64Strict(value: String, field: String, label: String): ByteArray = try {
+        Base64.getDecoder().decode(value)
+    } catch (_: IllegalArgumentException) {
+        throw IllegalArgumentException("Campo '$field' em Base64 inválido no $label.")
+    }
+
+    private fun verifySignatureBytes(
+        payloadBytes: ByteArray,
+        signatureBytes: ByteArray,
+        publicKey: ECPublicKey,
+    ): Boolean = try {
+        Signature.getInstance("SHA256withECDSA").run {
+            initVerify(publicKey)
+            update(payloadBytes)
+            verify(signatureBytes)
+        }
+    } catch (_: java.security.SignatureException) {
+        false
     }
 
     /** Lê o `versionCode` de um manifesto anterior já publicado (para impedir publicar versão menor ou igual). */
@@ -210,19 +471,19 @@ object UpdateManifestValidator {
         titleLabel: String,
         lowerLabel: String,
     ): Map<String, Any?> {
-        val clean = envelope.trimStart('\uFEFF')
-        require(clean.toByteArray(Charsets.UTF_8).size <= MAX_ENVELOPE_BYTES) {
+        require(envelope.toByteArray(Charsets.UTF_8).size <= MAX_ENVELOPE_BYTES) {
             "$titleLabel excede o tamanho máximo permitido."
         }
+        val clean = envelope.removePrefix("\uFEFF")
         val outer = SimpleJson.parseObject(clean)
         require(outer.keys == EXPECTED_OUTER_KEYS) {
             "$titleLabel não está no formato esperado ('payload' e 'signature')."
         }
-        val payloadBytes = Base64.getDecoder().decode(outer.strictString("payload"))
+        val payloadBytes = decodeBase64Strict(outer.strictString("payload"), "payload", lowerLabel)
         require(payloadBytes.size in 1..MAX_PAYLOAD_BYTES) {
             "Payload do $lowerLabel inválido."
         }
-        val data = SimpleJson.parseObject(payloadBytes.toString(Charsets.UTF_8))
+        val data = SimpleJson.parseObject(decodeStrictUtf8(payloadBytes, lowerLabel))
         if (expectedPackageName != null) {
             val manifestPackage = data.strictString("packageName")
             require(manifestPackage == expectedPackageName) {
@@ -268,11 +529,16 @@ class UpdateManifestPublisher(
             "O arquivo output-metadata.json (${metadataFile.path}) precisa estar na mesma pasta do APK (${apkFile.path})."
         }
 
-        val raw = Files.readString(metadataFile.toPath(), Charsets.UTF_8).trimStart('\uFEFF')
+        val metadataPath = metadataFile.toPath()
+        require(Files.size(metadataPath) <= MAX_METADATA_BYTES) {
+            "Arquivo output-metadata.json excede o tamanho máximo permitido (256 KB)."
+        }
+        val raw = decodeStrictUtf8(Files.readAllBytes(metadataPath), "output-metadata.json", subject = "Arquivo")
+            .trimStart('\uFEFF')
         val root = try {
             SimpleJson.parseObject(raw)
         } catch (e: Exception) {
-            throw IllegalArgumentException("Arquivo output-metadata.json inválido: ${e.message}", e)
+            throw IllegalArgumentException("Arquivo output-metadata.json inválido.", e)
         }
 
         val applicationId = root.strictString("applicationId")
@@ -362,38 +628,68 @@ class UpdateManifestPublisher(
         }
         UpdateManifestValidator.validateSecureHttpsUri(request.downloadUrl)
 
+        val expectedPackageName = request.expectedPackageName
+        if (expectedPackageName != null) {
+            require(expectedPackageName.isNotBlank()) {
+                "O pacote esperado não pode estar em branco."
+            }
+        }
+
         val metadata = readOutputMetadata(request.metadataFile, request.apkFile)
+        if (expectedPackageName != null) {
+            require(metadata.applicationId == expectedPackageName) {
+                "O arquivo output-metadata.json é de outro aplicativo ('${metadata.applicationId}'), mas o esperado é '$expectedPackageName'."
+            }
+        }
 
         val nowMs = clock().toEpochMilli()
-        require(nowMs >= UpdateManifestValidator.DAY_MS) { "Relógio do sistema inválido." }
+        require(nowMs > UpdateManifestValidator.DAY_MS) { "Relógio do sistema inválido." }
         val issuedAt = nowMs - UpdateManifestValidator.DAY_MS
         val expiresAt = issuedAt + request.validityDays.toLong() * UpdateManifestValidator.DAY_MS
 
+        var previousText: String? = null
         if (previousFile != null) {
             require(previousFile.isFile) {
                 "Manifesto anterior não encontrado: ${previousFile.path}"
             }
-            val previousText = Files.readString(previousFile.toPath(), Charsets.UTF_8)
+            require(Files.size(previousFile.toPath()) <= UpdateManifestValidator.MAX_ENVELOPE_BYTES.toLong()) {
+                "Manifesto anterior excede o tamanho máximo permitido."
+            }
+            val loadedPrevious = decodeStrictUtf8(
+                Files.readAllBytes(previousFile.toPath()),
+                "manifesto anterior",
+                subject = "Arquivo",
+            )
             val (previousVersionCode, previousIssuedAt) = UpdateManifestValidator.readPreviousManifest(
-                envelope = previousText,
+                envelope = loadedPrevious,
                 expectedPackageName = metadata.applicationId,
             )
             require(metadata.versionCode > previousVersionCode) {
                 "A versão nova (${metadata.versionCode}) precisa ser maior que a do manifesto anterior ($previousVersionCode)."
             }
             requireNewerIssuedAt(issuedAt, previousIssuedAt, "manifesto anterior")
+            previousText = loadedPrevious
         }
 
+        var channelText: String? = null
         if (channelFile != null) {
             require(channelFile.isFile) {
                 "Manifesto do canal não encontrado: ${channelFile.path}"
             }
-            val channelText = Files.readString(channelFile.toPath(), Charsets.UTF_8)
+            require(Files.size(channelFile.toPath()) <= UpdateManifestValidator.MAX_ENVELOPE_BYTES.toLong()) {
+                "Manifesto do canal excede o tamanho máximo permitido."
+            }
+            val loadedChannel = decodeStrictUtf8(
+                Files.readAllBytes(channelFile.toPath()),
+                "manifesto do canal",
+                subject = "Arquivo",
+            )
             val channelIssuedAt = UpdateManifestValidator.readIssuedAtFromManifest(
-                envelope = channelText,
+                envelope = loadedChannel,
                 expectedPackageName = metadata.applicationId,
             )
             requireNewerIssuedAt(issuedAt, channelIssuedAt, "manifesto do canal")
+            channelText = loadedChannel
         }
 
         val sha256 = computeFileSha256(request.apkFile)
@@ -417,6 +713,21 @@ class UpdateManifestPublisher(
             require(expectedPublicKey == publicKeyBase64) {
                 "A chave pública informada em --chave-publica é diferente da chave pública desta pasta (${UpdateKeyVault.PUBLIC_KEY_FILE})."
             }
+        }
+
+        if (previousText != null) {
+            UpdateManifestValidator.verifyReferenceSignature(
+                envelope = previousText,
+                publicKey = publicKey,
+                titleLabel = "manifesto anterior",
+            )
+        }
+        if (channelText != null) {
+            UpdateManifestValidator.verifyReferenceSignature(
+                envelope = channelText,
+                publicKey = publicKey,
+                titleLabel = "manifesto do canal",
+            )
         }
 
         val payloadJson = serializePayload(expectedPayload)
@@ -452,11 +763,26 @@ class UpdateManifestPublisher(
             ?: throw IllegalArgumentException("Caminho de saída inválido: ${request.outputFile.path}")
         Files.createDirectories(parentPath)
 
-        // Grava em temporário, reabre do disco e auto-confere com a pública antes de substituir `--saida`.
+        // Grava em temporário com fsync (`force(true)`), reabre do disco e auto-confere com a pública antes de substituir `--saida`.
         val tempPath = Files.createTempFile(parentPath, "manifest-", ".tmp")
         try {
-            Files.writeString(tempPath, envelopeJson, Charsets.UTF_8)
-            val reopenedTemp = Files.readString(tempPath, Charsets.UTF_8)
+            val envelopeBytes = envelopeJson.toByteArray(Charsets.UTF_8)
+            FileChannel.open(
+                tempPath,
+                StandardOpenOption.WRITE,
+                StandardOpenOption.TRUNCATE_EXISTING,
+            ).use { ch ->
+                val buffer = ByteBuffer.wrap(envelopeBytes)
+                while (buffer.hasRemaining()) {
+                    ch.write(buffer)
+                }
+                ch.force(true)
+            }
+            val reopenedTemp = decodeStrictUtf8(
+                Files.readAllBytes(tempPath),
+                "temporário do manifesto",
+                subject = "Arquivo",
+            )
             val verifiedTemp = UpdateManifestValidator.verifyEnvelope(
                 envelope = reopenedTemp,
                 expectedPackageName = metadata.applicationId,
@@ -466,13 +792,17 @@ class UpdateManifestPublisher(
             check(verifiedTemp == expectedPayload) {
                 "Falha na auto-conferência ao reabrir o arquivo temporário."
             }
-            Files.move(tempPath, targetPath, StandardCopyOption.REPLACE_EXISTING)
+            moveManifestAtomically(tempPath, targetPath)
         } finally {
             Files.deleteIfExists(tempPath)
         }
 
         // Reabre o arquivo final gravado e confirma novamente com a chave pública.
-        val finalContent = Files.readString(targetPath, Charsets.UTF_8)
+        val finalContent = decodeStrictUtf8(
+            Files.readAllBytes(targetPath),
+            "manifesto final",
+            subject = "Arquivo",
+        )
         val finalVerified = UpdateManifestValidator.verifyEnvelope(
             envelope = finalContent,
             expectedPackageName = metadata.applicationId,
@@ -494,8 +824,7 @@ class UpdateManifestPublisher(
         require(newIssuedAt > referenceIssuedAt) {
             "O carimbo (issuedAt) do manifesto novo (${formatIssuedAt(newIssuedAt)}) precisa ser maior que o do " +
                 "$referenceLabel (${formatIssuedAt(referenceIssuedAt)}). " +
-                "Causa provável: relógio do computador atrasado agora ou adiantado numa publicação anterior, " +
-                "ou manifesto assinado antes de outro que já foi ao ar."
+                "Causa provável: relógio do computador atrasado ou manifesto assinado antes de outro que já foi ao ar."
         }
     }
 
@@ -524,10 +853,40 @@ class UpdateManifestPublisher(
     }
 
     companion object {
+        const val RANGO_PACKAGE_NAME = "com.robopedidos.app"
         const val DEFAULT_VALIDITY_DAYS = 120
         const val MIN_VALIDITY_DAYS = 2
+        const val MAX_METADATA_BYTES = 256L * 1024L
         const val MAX_APK_BYTES = 150L * 1024L * 1024L
         private val BR_DATE_TIME: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss", Locale.ROOT)
+    }
+}
+
+internal fun decodeStrictUtf8(
+    bytes: ByteArray,
+    label: String,
+    subject: String = "Payload do",
+): String = try {
+    Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPORT)
+        .onUnmappableCharacter(CodingErrorAction.REPORT)
+        .decode(ByteBuffer.wrap(bytes))
+        .toString()
+} catch (error: CharacterCodingException) {
+    throw IllegalArgumentException("$subject $label não é UTF-8 válido.", error)
+}
+
+internal fun moveManifestAtomically(
+    source: Path,
+    target: Path,
+    move: (Path, Path, Array<out StandardCopyOption>) -> Unit = { from, to, options ->
+        Files.move(from, to, *options)
+    },
+) {
+    try {
+        move(source, target, arrayOf(StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE))
+    } catch (_: AtomicMoveNotSupportedException) {
+        move(source, target, arrayOf(StandardCopyOption.REPLACE_EXISTING))
     }
 }
 

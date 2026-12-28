@@ -24,6 +24,7 @@ rem ---- 1. Achar o Java: JAVA_HOME, depois o do Android Studio, depois o PATH -
 set "JAVA_EXE="
 if not defined JAVA_HOME goto :java_jbr
 set "JAVA_HOME=%JAVA_HOME:"=%"
+if not defined JAVA_HOME goto :java_jbr
 if exist "%JAVA_HOME%\bin\java.exe" set "JAVA_EXE=%JAVA_HOME%\bin\java.exe"
 if defined JAVA_EXE goto :java_ok
 
@@ -36,6 +37,7 @@ goto :java_ok
 :java_path
 where java >nul 2>&1
 if errorlevel 1 goto :java_missing
+set "JAVA_HOME="
 set "JAVA_EXE=java"
 goto :java_ok
 
@@ -51,28 +53,51 @@ exit /b 1
 
 :java_ok
 
-rem ---- 2. Instalar a ferramenta em RangoEmDia-Licencas\bin; se o projeto tiver uma versao diferente, atualizar ----
+rem ---- 2. Instalar a ferramenta em RangoEmDia-Licencas\bin; se o projeto tiver codigo mais novo ou versao diferente, reconstruir e atualizar ----
 set "REPO_TOOL=%ROOT%license-tool\build\install\license-tool"
 if not exist "%TOOL_LIB%\license-tool.jar" goto :tool_first
-rem Sem build no projeto: usa a que ja esta instalada.
+if not exist "%ROOT%gradlew.bat" goto :tool_check_dist
+if not exist "%REPO_TOOL%\lib\license-tool.jar" goto :tool_rebuild
+set "RED_ROOT=%ROOT%"
+set "RED_REPO_JAR=%REPO_TOOL%\lib\license-tool.jar"
+set "PS_EXE=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if not exist "%PS_EXE%" set "PS_EXE=powershell"
+"%PS_EXE%" -NoProfile -NonInteractive -Command "$ErrorActionPreference='Stop'; $jar = (Get-Item -LiteralPath $env:RED_REPO_JAR).LastWriteTimeUtc; $targets = @('license-tool\src\main','license-tool\build.gradle.kts','licensing-core\src\main','licensing-core\build.gradle.kts'); foreach ($rel in $targets) { $p = Join-Path $env:RED_ROOT $rel; if (Test-Path -LiteralPath $p) { $it = Get-Item -LiteralPath $p; if ($it.PSIsContainer) { $newer = Get-ChildItem -LiteralPath $p -Recurse -File | Where-Object { $_.LastWriteTimeUtc -gt $jar } | Select-Object -First 1; if ($newer) { exit 10 } } elseif ($it.LastWriteTimeUtc -gt $jar) { exit 10 } } }; exit 0" >nul 2>&1
+if errorlevel 1 goto :tool_rebuild
+
+:tool_check_dist
+rem Sem build no projeto (modo standalone): usa a que ja esta instalada.
 if not exist "%REPO_TOOL%\lib\license-tool.jar" goto :tool_ok
 fc /b "%REPO_TOOL%\lib\license-tool.jar" "%TOOL_LIB%\license-tool.jar" >nul 2>&1
 if errorlevel 1 goto :tool_update
+if not exist "%REPO_TOOL%\lib\licensing-core.jar" goto :tool_check_core_stale
 fc /b "%REPO_TOOL%\lib\licensing-core.jar" "%TOOL_LIB%\licensing-core.jar" >nul 2>&1
 if errorlevel 1 goto :tool_update
 goto :tool_ok
 
+:tool_check_core_stale
+if exist "%TOOL_LIB%\licensing-core.jar" goto :tool_update
+goto :tool_ok
+
+:tool_rebuild
+echo Reconstruindo a ferramenta a partir do projeto. Aguarde...
+goto :tool_build
+
 :tool_update
 echo Atualizando a ferramenta para a versao do projeto...
+if not exist "%REPO_TOOL%\lib\license-tool.jar" goto :tool_fail
+if exist "%TOOL_LIB%" rmdir /s /q "%TOOL_LIB%" >nul 2>&1
+if exist "%TOOL_LIB%" goto :tool_fail
 xcopy "%REPO_TOOL%" "%TOOL_HOME%" /E /I /Y /Q >nul
 if errorlevel 1 goto :tool_fail
+if not exist "%TOOL_LIB%\license-tool.jar" goto :tool_fail
 goto :tool_ok
 
 :tool_first
 echo Preparando a ferramenta pela primeira vez. Isso demora um pouco, aguarde...
 if exist "%ROOT%gradlew.bat" goto :tool_build
 echo.
-echo Nao achei o gradlew.bat ao lado deste arquivo. Abra este arquivo a partir da pasta do projeto adega-bot.
+echo Nao achei o gradlew.bat ao lado deste arquivo. Abra este arquivo a partir da pasta do projeto rango-em-dia.
 echo.
 pause
 exit /b 1
@@ -84,8 +109,10 @@ call "%ROOT%gradlew.bat" --no-daemon -q :license-tool:installDist
 set "BUILD_EXIT=%ERRORLEVEL%"
 popd
 if not "%BUILD_EXIT%"=="0" goto :tool_fail
-if not exist "%ROOT%license-tool\build\install\license-tool\lib\license-tool.jar" goto :tool_fail
-xcopy "%ROOT%license-tool\build\install\license-tool" "%TOOL_HOME%" /E /I /Y /Q >nul
+if not exist "%REPO_TOOL%\lib\license-tool.jar" goto :tool_fail
+if exist "%TOOL_LIB%" rmdir /s /q "%TOOL_LIB%" >nul 2>&1
+if exist "%TOOL_LIB%" goto :tool_fail
+xcopy "%REPO_TOOL%" "%TOOL_HOME%" /E /I /Y /Q >nul
 if errorlevel 1 goto :tool_fail
 if not exist "%TOOL_LIB%\license-tool.jar" goto :tool_fail
 goto :tool_ok
@@ -178,8 +205,10 @@ set "DEVICE_CODE="
 set /p "DEVICE_CODE=Cole aqui o codigo do aparelho que o cliente mandou e aperte Enter: "
 if not defined DEVICE_CODE goto :invalid_code
 set "DEVICE_CODE=%DEVICE_CODE:"=%"
+if not defined DEVICE_CODE goto :invalid_code
 set "DEVICE_CODE=%DEVICE_CODE:\=%"
 if not defined DEVICE_CODE goto :invalid_code
+if "%DEVICE_CODE:~0,1%"=="-" goto :invalid_code_flag
 
 set "CLIENTE="
 set /p "CLIENTE=Nome do cliente (opcional, pode so apertar Enter): "
@@ -194,19 +223,26 @@ echo.
 pause
 exit /b 2
 
+:invalid_code_flag
+echo.
+echo Codigo do aparelho invalido. Peca para o cliente copiar de novo em Instalacao ^> Ativacao no app.
+echo.
+pause
+exit /b 2
+
 rem ---- 4. Gerar. A saida (so o codigo de ativacao) vai para um arquivo temporario ----
 :run_tool
-set "OUT_FILE=%TEMP%\af-ativacao-%RANDOM%-%RANDOM%.tmp"
+set "OUT_FILE=%TEMP%\rango-ativacao-%RANDOM%-%RANDOM%.tmp"
 echo.
 if "%MODE%"=="trial" goto :run_trial
 if "%MODE%"=="paid" goto :run_paid
 if defined CLIENTE goto :run_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar "%DEVICE_CODE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
 :run_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar "%DEVICE_CODE%" --cliente "%CLIENTE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --cliente="%CLIENTE%" -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
@@ -214,12 +250,12 @@ rem Teste gratis: a ferramenta escreve avisos (vencimento, teste repetido) no ca
 rem aqui na tela; so o codigo vai para o arquivo temporario e para a area de transferencia.
 :run_trial
 if defined CLIENTE goto :run_trial_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --teste "%DEVICE_CODE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --teste -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
 :run_trial_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --teste "%DEVICE_CODE%" --cliente "%CLIENTE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --teste --cliente="%CLIENTE%" -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
@@ -228,9 +264,9 @@ rem aparelho ja tem plano valido (ATE=) e ate quando iria o novo codigo somando 
 rem lido (Excel aberto), a ferramenta recusa e nada e gerado. Se ja ha plano valido, pergunta S/N:
 rem S gera somando; N gera com --do-zero (conta de hoje); outra resposta pergunta de novo (ate 30 vezes).
 :run_paid
-set "CONSULT_FILE=%TEMP%\af-consulta-%RANDOM%-%RANDOM%.tmp"
+set "CONSULT_FILE=%TEMP%\rango-consulta-%RANDOM%-%RANDOM%.tmp"
 set "DO_ZERO_FLAG="
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" --consultar "%DEVICE_CODE%" > "%CONSULT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" --consultar -- "%DEVICE_CODE%" > "%CONSULT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 if not "%TOOL_EXIT%"=="0" goto :consult_error
 
@@ -277,12 +313,12 @@ set "DO_ZERO_FLAG=--do-zero"
 
 :run_paid_generate
 if defined CLIENTE goto :run_paid_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" %DO_ZERO_FLAG% "%DEVICE_CODE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" %DO_ZERO_FLAG% -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
 :run_paid_with_client
-"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" %DO_ZERO_FLAG% "%DEVICE_CODE%" --cliente "%CLIENTE%" > "%OUT_FILE%"
+"%JAVA_EXE%" -Dfile.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp "%TOOL_LIB%\*" com.barberflow.licensetool.MainKt gerar --meses "%MESES%" %DO_ZERO_FLAG% --cliente="%CLIENTE%" -- "%DEVICE_CODE%" > "%OUT_FILE%"
 set "TOOL_EXIT=%ERRORLEVEL%"
 goto :run_done
 
