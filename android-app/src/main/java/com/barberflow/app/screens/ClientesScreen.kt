@@ -104,14 +104,15 @@ import com.barberflow.app.clientesconversas.ClientesVazioTodos
 import com.barberflow.app.clientesconversas.FabOuAvisoDesfazer
 import com.barberflow.app.clientesconversas.FiltroClientes
 import com.barberflow.app.clientesconversas.FotoBloqueio
+import com.barberflow.app.clientesconversas.IndiceClientes
 import com.barberflow.app.clientesconversas.PodeRemover
 import com.barberflow.app.clientesconversas.RoboGeralCard
 import com.barberflow.app.clientesconversas.VazioClientes
 import com.barberflow.app.clientesconversas.agora
 import com.barberflow.app.clientesconversas.candidatosDeCliente
-import com.barberflow.app.clientesconversas.montarClientes
 import com.barberflow.app.clientesconversas.montarDetalhe
 import com.barberflow.app.clientesconversas.nomeNoWhatsAppDe
+import com.barberflow.app.clientesconversas.prepararIndiceClientes
 import com.barberflow.app.clientesconversas.remocaoAoVivo
 import com.barberflow.app.clientesconversas.roboGeralEstado
 import com.barberflow.app.contatos.AndroidContatosFonte
@@ -159,6 +160,21 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
 private const val CLOCK_REFRESH_MS = 30_000L
+private const val MIN_EXPIRY_REFRESH_DELAY_MS = 1_000L
+
+internal fun calcularDelayProximoTick(
+    agoraMs: Long,
+    proximoFimDePausaMs: Long?,
+    padraoMs: Long = CLOCK_REFRESH_MS,
+): Long {
+    if (proximoFimDePausaMs == null || proximoFimDePausaMs <= agoraMs) return padraoMs
+    val restante = if (agoraMs < 0L && proximoFimDePausaMs > Long.MAX_VALUE + agoraMs) {
+        padraoMs
+    } else {
+        proximoFimDePausaMs - agoraMs
+    }
+    return if (restante >= padraoMs) padraoMs else restante.coerceAtLeast(MIN_EXPIRY_REFRESH_DELAY_MS)
+}
 private val CLIENTS_LIST_HORIZONTAL_PADDING = 24.dp
 private val CLIENTS_CARD_CORNER_RADIUS = 16.dp
 private val CLIENTS_CARD_SHAPE_SINGLE = RoundedCornerShape(CLIENTS_CARD_CORNER_RADIUS)
@@ -266,7 +282,7 @@ internal fun ClientesScreen(
 
 /**
  * A tela inteira, dado o estado do robô ([robot] nulo: ainda conferindo). Só ORQUESTRA: o que a lista mostra sai de
- * [montarClientes], o que cada folha oferece sai de [montarDetalhe], e toda gravação passa por [ClientesAcoes] ou por
+ * [prepararIndiceClientes], o que cada folha oferece sai de [montarDetalhe], e toda gravação passa por [ClientesAcoes] ou por
  * [ConversationBindings] (nenhum SQL novo aqui).
  */
 @Composable
@@ -315,13 +331,20 @@ internal fun ClientesTela(
     // Muda a cada bloqueio: dois bloqueios com o MESMO texto ("Bruno Lima bloqueado.") são dois avisos, cada um com os seus 10 s.
     var avisoId by remember { mutableIntStateOf(0) }
 
+    val indiceClientesRef = remember { arrayOfNulls<IndiceClientes>(1) }
     val lifecycleOwner = LocalLifecycleOwner.current
     var nowEpochMs by remember { mutableLongStateOf(clientesNowEpochMs()) }
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var relogioCongelado = false
             while (true) {
-                nowEpochMs = clientesNowEpochMs()
-                delay(CLOCK_REFRESH_MS)
+                val antes = clientesNowEpochMs()
+                nowEpochMs = antes
+                val proximoFim = if (relogioCongelado) null else indiceClientesRef[0]?.proximoFimDePausaMs(antes)
+                val delayMs = calcularDelayProximoTick(antes, proximoFim, CLOCK_REFRESH_MS)
+                delay(delayMs)
+                val depois = clientesNowEpochMs()
+                relogioCongelado = depois <= antes && delayMs < CLOCK_REFRESH_MS
             }
         }
     }
@@ -380,17 +403,21 @@ internal fun ClientesTela(
 
     val carregando = !(data.clientsLoaded && data.messagingBindingsLoaded)
     // 02d: se a leitura das conversas falhou, o cartão de erro fica no alto e a lista continua, sem afirmar nada que venha delas.
-    val modelo = remember(data.clients, data.messagingBindings, data.conversations, data.zone, nowEpochMs, filtro, query, data.conversationsFailed) {
-        montarClientes(
+    val indiceClientes = remember(data.clients, data.messagingBindings, data.conversations, data.zone, data.conversationsFailed) {
+        prepararIndiceClientes(
             clients = data.clients,
             bindings = data.messagingBindings,
             sessions = data.conversations,
-            now = nowEpochMs,
             zone = data.zone,
-            filtro = filtro,
-            busca = query,
             erro = data.conversationsFailed,
         )
+    }
+    SideEffect { indiceClientesRef[0] = indiceClientes }
+    val baseClientes = remember(indiceClientes, nowEpochMs) {
+        indiceClientes.paraInstante(nowEpochMs)
+    }
+    val modelo = remember(baseClientes, filtro, query) {
+        baseClientes.montar(filtro = filtro, busca = query)
     }
     // Sem nenhum cadastrado nem bloqueado os filtros somem (só há "Nenhum cliente ainda"): quem estava num filtro quando isso
     // aconteceu (desbloqueou o último bloqueado) voltaria a ver uma lista vazia sem chips para sair dela. Só depois de os
@@ -424,14 +451,11 @@ internal fun ClientesTela(
     }
 
     // A linha da pessoa do detalhe. Se ela saiu do filtro atual (bloqueou em Com você), acha nos outros dois.
-    val linhaDoDetalhe = remember(detalheChave, modelo, data.clients, data.messagingBindings, data.conversations, data.conversationsFailed) {
+    val linhaDoDetalhe = remember(detalheChave, modelo, baseClientes) {
         detalheChave?.let { chave ->
             (modelo.linhas + modelo.queEscreveram).firstOrNull { it.chave == chave }
                 ?: FiltroClientes.entries.firstNotNullOfOrNull { outro ->
-                    val m = montarClientes(
-                        data.clients, data.messagingBindings, data.conversations, nowEpochMs, data.zone, outro,
-                        erro = data.conversationsFailed,
-                    )
+                    val m = baseClientes.montar(filtro = outro)
                     (m.linhas + m.queEscreveram).firstOrNull { it.chave == chave }
                 }
         }

@@ -811,8 +811,8 @@ internal fun OperationalApp(
     val destination = nav.destination
     // Cada aba guarda o próprio estado (filtro, rolagem, folhas) quando o usuário sai para outra tela e volta.
     val tabStates = rememberSaveableStateHolder()
-    // Exportar, restaurar ou apagar em andamento: o voltar (Android e seta) não tira o usuário da Cópia de segurança no meio.
-    val backBlocked = busy && destination == Destination.InstalacaoItem(InstallItem.COPIA)
+    // Operação crítica da Instalação em andamento: o voltar (Android e seta) não descarta o painel no meio da gravação.
+    val backBlocked = isBackBlocked(busy, destination)
     val pedidosNovos by remember(db) { db.orders().observeWaitingCount().distinctUntilChanged().catch { emit(0) } }.collectAsState(0)
     val pedidosAbertos by remember(db) { db.orders().openOrdersFlow().distinctUntilChanged().catch { emit(emptyList()) } }.collectAsState(emptyList())
     val pedidosChegaram = remember(pedidosAbertos, pedidosVistoEm) { contarPedidosNovosApos(pedidosAbertos, pedidosVistoEm) }
@@ -1148,3 +1148,11 @@ internal suspend fun eraseAllLocalData(
         }
     }
 }
+
+internal fun isBackBlocked(busy: Boolean, destination: Destination): Boolean =
+    busy && (
+        destination == Destination.InstalacaoItem(InstallItem.COPIA) ||
+            destination == Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO) ||
+            destination == Destination.InstalacaoItem(InstallItem.ATIVACAO) ||
+            destination == Destination.InstalacaoItem(InstallItem.ATUALIZACOES)
+        )
