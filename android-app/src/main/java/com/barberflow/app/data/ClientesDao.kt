@@ -7,6 +7,22 @@ import com.barberflow.app.adega.data.OrderEventEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
+ * Projeção enxuta para [com.barberflow.app.messaging.readRobotStatus] calcular `(needsYou, blocked)` sem ler
+ * `displayLabel`, `orderKey`, conversas ativas comuns nem sessões fora de `HUMAN`/`HANDOFF`.
+ */
+data class RobotStatusAttentionRow(
+    val blocked: Boolean,
+    val clientId: String?,
+    val paused: Boolean,
+    val invalidStreak: Int,
+    val pausedAt: Long,
+    val attentionReason: String?,
+    val attentionAt: Long?,
+    val sessionStep: String?,
+    val rowCount: Int,
+)
+
+/**
  * Consultas da tela Clientes com conversas (cliente, pedidos, conversas e contatos do celular).
  *
  * NÃO cria entidade nem coluna: só lê e escreve nas tabelas que já existem. Por isso o banco continua na versão 4 e o
@@ -66,6 +82,39 @@ import kotlinx.coroutines.flow.Flow
     /** Todos os clientes e todas as linhas de conversa (marcadores inclusive), para checar se um nome já é de outra pessoa. */
     @Query("SELECT * FROM clients") suspend fun allClients(): List<ClientEntity>
     @Query("SELECT * FROM messaging_bindings") suspend fun allMessagingBindings(): List<MessagingBindingEntity>
+    /**
+     * Linhas enxutas para calcular `(needsYou, blocked)` sem ler `displayLabel`, `orderKey`,
+     * conversas ativas comuns nem sessões fora de `HUMAN`/`HANDOFF`.
+     */
+    @Query(
+        "SELECT b.blocked AS blocked, b.clientId AS clientId, b.paused AS paused, b.invalidStreak AS invalidStreak, " +
+            "b.pausedAt AS pausedAt, b.attentionReason AS attentionReason, b.attentionAt AS attentionAt, " +
+            "s.step AS sessionStep, 1 AS rowCount " +
+            "FROM messaging_bindings b " +
+            "LEFT JOIN conversation_sessions s ON s.conversationId = b.conversationId AND s.step IN ('HUMAN', 'HANDOFF') " +
+            "WHERE b.blocked = 0 " +
+            "AND (" +
+            "b.paused != 0 " +
+            "OR b.invalidStreak >= :loopBreakerLimit " +
+            "OR s.conversationId IS NOT NULL " +
+            "OR (" +
+            "b.clientId IS NOT NULL " +
+            "AND EXISTS (" +
+            "SELECT 1 FROM messaging_bindings b2 " +
+            "WHERE b2.blocked = 0 " +
+            "AND b2.clientId = b.clientId " +
+            "AND b2.conversationId != b.conversationId" +
+            ")" +
+            ")" +
+            ") " +
+            "UNION ALL " +
+            "SELECT 1 AS blocked, CAST(NULL AS TEXT) AS clientId, 0 AS paused, 0 AS invalidStreak, " +
+            "0 AS pausedAt, CAST(NULL AS TEXT) AS attentionReason, CAST(NULL AS INTEGER) AS attentionAt, " +
+            "CAST(NULL AS TEXT) AS sessionStep, COUNT(*) AS rowCount " +
+            "FROM messaging_bindings " +
+            "WHERE blocked != 0",
+    )
+    suspend fun robotStatusAttentionRows(loopBreakerLimit: Int): List<RobotStatusAttentionRow>
     /** Cliente apagado (LGPD) nunca volta a ter telefone: a linha dele não é alcançada (devolve 0). */
     @Query("UPDATE clients SET phone=:phone WHERE id=:id AND anonymizedAt IS NULL") suspend fun updateClientPhone(id: String, phone: String): Int
     @Query("UPDATE clients SET source=:source WHERE id=:id") suspend fun updateClientSource(id: String, source: String?): Int
