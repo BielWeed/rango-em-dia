@@ -88,6 +88,7 @@ import com.barberflow.app.ui.VoltarDaFolha
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.rememberFechamentoDaFolha
 import com.barberflow.app.ui.runInsideOverlay
+import com.barberflow.app.ui.topoLivreDaFolha
 import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.adega.domain.CashierDay
@@ -511,9 +512,11 @@ internal fun ClienteDetalheSheet(
         sheetState = sheetState,
         podeFechar = canDismissClientesSheet(host.busy),
         onFechar = { if (canDismissClientesSheet(ocupadoAgora)) onFechar() },
+        podeFecharAoVivo = { canDismissClientesSheet(ocupadoAgora || executionState?.busy == true) },
     )
     ModalBottomSheet(
         onDismissRequest = fechamento.aoDispensar,
+        modifier = Modifier.topoLivreDaFolha(),
         sheetState = sheetState,
         properties = FolhaSemVoltarProprio,
         containerColor = MaterialTheme.colorScheme.surface,

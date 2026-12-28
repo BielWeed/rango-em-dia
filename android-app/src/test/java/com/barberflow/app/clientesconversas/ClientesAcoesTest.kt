@@ -18,8 +18,10 @@ import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.testOrderEntity
+import com.barberflow.app.messaging.AttentionReason
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.ConversationDisplayState
+import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.conversationDisplayState
 import com.barberflow.app.messaging.pauseExpired
@@ -1101,5 +1103,31 @@ class ClientesAcoesTest {
             "A resposta do pedido de Paulo Cesar já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.",
             settings.dismissedConfirmationWarnings.single().message,
         )
+    }
+
+    @Test
+    fun `desfazerBloqueios puxa de volta pausedAt e attentionAt LOOP futuros alem da tolerancia`() = runBlocking {
+        dao.saveClient(cliente("c-bruno", "Bruno Lima", "34997021111"))
+        val farFuture = now + FUTURE_GENERATION_TOLERANCE_MS + 60_000L
+        dao.saveMessagingBinding(
+            conversa(
+                id = brunoId,
+                rotulo = "Bruno",
+                clientId = "c-bruno",
+                paused = true,
+                pausedAt = farFuture,
+                invalidStreak = 3,
+                attentionReason = AttentionReason.LOOP.name,
+            ).copy(attentionAt = farFuture),
+        )
+        val fotos = acoes.bloquearComFotos(listOf(brunoId))
+        assertEquals(1, fotos.size)
+
+        assertTrue(acoes.desfazerBloqueios(fotos, now))
+        val restored = requireNotNull(dao.messagingBinding(brunoId))
+        assertFalse(restored.blocked)
+        assertTrue(restored.paused)
+        assertEquals(now, restored.pausedAt)
+        assertEquals(now, restored.attentionAt)
     }
 }

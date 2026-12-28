@@ -407,4 +407,48 @@ class ConversasPresentationTest {
             summarizeConversationStates(bindings, sessions, now = t0 + PAUSE_AUTO_RESUME_MS),
         )
     }
+
+    @Test
+    fun `safeConversationName safeContactName and safeClientName strip invisible fillers Cf and unicode separators`() {
+        val separators = listOf("\u2028", "\u2029", "\u0085", "\u000B", "\u000C")
+        for (sep in separators) {
+            // ClientEntity exige isNotBlank() na JVM onde U+2028/U+2029 sao whitespace.
+            val onlySepClient = ClientEntity("c-sep", "\u0000$sep", "", nameConfirmed = true)
+            val onlySepBinding = MessagingBindingEntity("wa:sep", "$sep  $sep", "c-sep", paused = false, lastSeenAt = 100L)
+            assertEquals("Contato", safeConversationName(onlySepBinding, onlySepClient))
+            assertEquals("Contato", safeContactName(onlySepBinding, onlySepClient))
+            assertEquals("atual", safeClientName(onlySepClient))
+
+            val dirtyClient = ClientEntity("c-dirty", "\u202EAna${sep}Clara\u0007\u009B", "", nameConfirmed = true)
+            val dirtyBinding = MessagingBindingEntity("wa:dirty", "\u200EBruno${sep}Silva\uFEFF", "c-dirty", paused = false, lastSeenAt = 100L)
+            assertEquals("Ana Clara", safeConversationName(dirtyBinding, dirtyClient))
+            assertEquals("Bruno Silva", safeContactName(dirtyBinding, dirtyClient))
+            assertEquals("Ana Clara", safeClientName(dirtyClient))
+        }
+
+        val fillers = listOf(
+            "\u115F",
+            "\u1160",
+            "\u17B4",
+            "\u17B5",
+            "\u2800",
+            "\u3164",
+            "\uFFA0",
+            "\uDB40\uDC01\uDB40\uDC61", // tags Unicode suplementares (Cf)
+            "\u200D\uFE0F",
+        )
+        for (filler in fillers) {
+            val fillerClient = ClientEntity("c-fill", "\u0000$filler", "", nameConfirmed = true)
+            val fillerBinding = MessagingBindingEntity("wa:fill", "$filler \u200E", "c-fill", paused = false, lastSeenAt = 100L)
+            assertEquals("Contato", safeConversationName(fillerBinding, fillerClient))
+            assertEquals("Contato", safeContactName(fillerBinding, fillerClient))
+            assertEquals("atual", safeClientName(fillerClient))
+        }
+
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        val validClient = ClientEntity("c-ok", "\u202EMaria $family\u200E", "", nameConfirmed = true)
+        val validBinding = MessagingBindingEntity("wa:ok", "Maria", "c-ok", paused = false, lastSeenAt = 100L)
+        assertEquals("Maria $family", safeConversationName(validBinding, validClient))
+        assertEquals("Maria $family", safeClientName(validClient))
+    }
 }

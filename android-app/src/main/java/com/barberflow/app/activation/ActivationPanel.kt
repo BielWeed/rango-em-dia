@@ -4,10 +4,16 @@ import com.barberflow.app.BuildConfig
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.util.Log
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -20,20 +26,28 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.instalacao.EtapaInstalacao
 import com.barberflow.app.instalacao.GuiaPrimaryStepButton
@@ -43,13 +57,21 @@ import com.barberflow.app.messaging.PaidReminder
 import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.TrialReminder
 import com.barberflow.app.messaging.reconcileRobotExtras
+import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.tryAcquireTapWindow
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 private const val CLOCK_DOUBT_CODE_MESSAGE =
     "Por esta data, o código já venceu. Confira a data do celular. " +
@@ -161,6 +183,7 @@ internal fun activationDeviceCodeHint(playDistribution: Boolean): String =
 internal const val ACTIVATION_NO_DEVICE_CODE_HINT =
     "Sem o código deste aparelho, não dá para ativar agora. Feche e abra o app de novo ou reinicie o celular."
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ActivationPanel(
     etapasPendentes: List<EtapaInstalacao>? = emptyList(),
@@ -172,28 +195,97 @@ fun ActivationPanel(
     playDistribution: Boolean = BuildConfig.PLAY_DISTRIBUTION,
 ) {
     val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val appContext = remember(context) { context.applicationContext ?: context }
+    val currentZone by rememberUpdatedState(zone)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     var controller by remember { mutableStateOf<ActivationController?>(null) }
     var view by remember { mutableStateOf<ActivationView?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var feedback by rememberSaveable { mutableStateOf("") }
     var feedbackIsError by rememberSaveable { mutableStateOf(false) }
+    var activationBaselineReady by rememberSaveable { mutableStateOf(false) }
+    var lastActiveLicenseKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var pendingAttemptId by rememberSaveable { mutableStateOf(0L) }
+    val whatsappTapGuard = remember { AtomicLong(-1L) }
+    val finalButtonTapGuard = remember { AtomicLong(-1L) }
 
-    LaunchedEffect(Unit) {
-        val active = withContext(Dispatchers.IO) { ActivationRuntime.get(context).also { it.initialize() } }
+    fun applyCompletedAttempt(done: ActivationAttemptSnapshot, active: ActivationController) {
+        val doneResult = done.result ?: ActivationResult.STORAGE
+        val doneView = done.view ?: active.view()
+        view = doneView
+        feedback = if (doneResult == ActivationResult.ACTIVATED) {
+            activationSuccessMessage(doneView, currentZone)
+        } else {
+            activationMessage(doneResult, doneView)
+        }
+        feedbackIsError = doneResult != ActivationResult.ACTIVATED
+        if (doneResult == ActivationResult.ACTIVATED) {
+            lastActiveLicenseKey = doneView.activeLicenseKey()
+            activationBaselineReady = true
+            input = ""
+        }
+        pendingAttemptId = 0L
+        busy = false
+    }
+
+    LaunchedEffect(owner) {
+        val active = withContext(Dispatchers.IO) { ActivationRuntime.get(appContext).also { it.initialize() } }
         controller = active
-        while (true) { view = active.view(); delay(1000) }
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val attemptId = pendingAttemptId
+                if (attemptId > 0L) {
+                    when (val polled = ActivationUiAttemptState.poll(attemptId)) {
+                        is ActivationAttemptPollResult.Completed -> applyCompletedAttempt(polled.snapshot, active)
+                        ActivationAttemptPollResult.InFlight -> {
+                            busy = true
+                            view = active.view()
+                        }
+                        ActivationAttemptPollResult.Missing -> {
+                            busy = false
+                            pendingAttemptId = 0L
+                            view = active.view()
+                        }
+                    }
+                } else {
+                    view = active.view()
+                }
+                delay(if (pendingAttemptId > 0L) 100 else 1000)
+            }
+        }
     }
 
     // O título "Ativação" vem do cabeçalho da Instalação › item; repetir aqui mostrava a palavra duas vezes.
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val state = view
         if (state == null || !state.initialized) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "Lendo a ativação deste aparelho…"
+                    },
+            )
             Text("Lendo a ativação deste aparelho…")
             return@Column
+        }
+        val activeLicenseKey = state.activeLicenseKey()
+        LaunchedEffect(activeLicenseKey) {
+            if (!activationBaselineReady) {
+                lastActiveLicenseKey = activeLicenseKey
+                activationBaselineReady = true
+            } else if (activeLicenseKey != lastActiveLicenseKey) {
+                lastActiveLicenseKey = activeLicenseKey
+                if (activeLicenseKey != null) {
+                    input = ""
+                }
+            }
         }
         Text(activationStatusLine(state, zone))
         val deviceCode = state.deviceCode
@@ -207,7 +299,11 @@ fun ActivationPanel(
                 )
             }
 
-        Text("Código deste aparelho", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Código deste aparelho",
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
         if (deviceCode == null) {
             Text(
                 text = activationMessage(ActivationResult.NO_DEVICE_ID),
@@ -217,20 +313,31 @@ fun ActivationPanel(
             Text(ACTIVATION_NO_DEVICE_CODE_HINT)
         } else {
             Text(deviceCode, style = MaterialTheme.typography.titleMedium, fontFamily = FontFamily.Monospace)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = {
-                    clipboard.setText(AnnotatedString(deviceCode))
-                    feedback = "Código do aparelho copiado."
-                    feedbackIsError = false
-                }) { Text("Copiar") }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        clipboard.setText(AnnotatedString(deviceCode))
+                        feedback = "Código do aparelho copiado."
+                        feedbackIsError = false
+                    },
+                ) { Text("Copiar") }
                 // Versão Play: sem botão que leva à compra fora da loja (regra do Google); fica só o Copiar + o texto.
                 if (!playDistribution) {
-                    OutlinedButton(onClick = {
-                        if (!shareDeviceCode(context, deviceCode)) {
-                            feedback = "Nenhum aplicativo disponível para enviar. Use o botão Copiar."
-                            feedbackIsError = true
-                        }
-                    }) { Text("Enviar pelo WhatsApp") }
+                    OutlinedButton(
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        onClick = {
+                            if (tryAcquireTapWindow(whatsappTapGuard, SystemClock.elapsedRealtime())) {
+                                if (!shareDeviceCode(context, deviceCode)) {
+                                    feedback = "Nenhum aplicativo disponível para enviar. Use o botão Copiar."
+                                    feedbackIsError = true
+                                }
+                            }
+                        },
+                    ) { Text("Enviar pelo WhatsApp") }
                 }
             }
             Text(activationDeviceCodeHint(playDistribution))
@@ -241,69 +348,125 @@ fun ActivationPanel(
         if (!permanent && deviceCode != null) {
             OutlinedTextField(
                 value = input,
-                onValueChange = { input = it },
+                enabled = !busy,
+                onValueChange = {
+                    if (it != input) {
+                        input = it
+                        feedback = ""
+                        feedbackIsError = false
+                    }
+                },
                 label = { Text("Código de ativação") },
                 minLines = 3,
+                maxLines = 5,
                 modifier = Modifier.fillMaxWidth(),
                 keyboardOptions = KeyboardOptions(
                     autoCorrectEnabled = false,
                     capitalization = KeyboardCapitalization.None,
                     keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        focusManager.clearFocus()
+                        keyboardController?.hide()
+                    },
                 ),
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(enabled = !busy, onClick = {
-                    val pasted = clipboard.getText()?.text.orEmpty()
-                    if (pasted.isBlank()) {
-                        feedback = "Nada para colar. Copie o código de ativação primeiro."
-                        feedbackIsError = true
-                    } else {
-                        input = pasted
-                        feedback = ""
-                        feedbackIsError = false
-                    }
-                }) { Text("Colar") }
-                Button(enabled = !busy && input.isNotBlank(), onClick = {
-                    val active = controller ?: return@Button
-                    scope.launch {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    enabled = !busy,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = {
+                        val pasted = clipboard.getText()?.text.orEmpty()
+                        if (pasted.isBlank()) {
+                            feedback = "Nada para colar. Copie o código de ativação primeiro."
+                            feedbackIsError = true
+                        } else {
+                            input = pasted
+                            feedback = ""
+                            feedbackIsError = false
+                        }
+                    },
+                ) { Text("Colar") }
+                Button(
+                    enabled = !busy && input.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    onClick = ativar@{
+                        val active = controller ?: return@ativar
+                        val candidate = input
+                        if (busy || candidate.isBlank()) return@ativar
+                        val attemptId = ActivationUiAttemptState.start()
+                        pendingAttemptId = attemptId
                         busy = true
                         try {
-                            // Normalizar o texto e conferir a assinatura (ECDSA) não pertencem à thread principal.
-                            val result = withContext(Dispatchers.Default) { active.activate(input) }
-                            feedback = if (result == ActivationResult.ACTIVATED) {
-                                activationSuccessMessage(active.view(), zone)
-                            } else {
-                                activationMessage(result, active.view())
-                            }
-                            feedbackIsError = result != ActivationResult.ACTIVATED
-                            if (result == ActivationResult.ACTIVATED) {
-                                input = ""
-                                withContext(Dispatchers.IO) {
-                                    try {
-                                        RobotAlerts(context).clearActivationAlert()
-                                        // Código novo (permanente, pago ou teste prorrogado): o lembrete da licença anterior,
-                                        // com a data antiga, perdeu o sentido. O da licença nova volta sozinho quando chegar a hora.
-                                        TrialReminder(context).cancel()
-                                        PaidReminder(context).cancel()
-                                        reconcileRobotExtras(context)
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (_: Exception) {
-                                        // Melhor esforço: a ativação já foi gravada e a próxima abertura reconcilia.
+                            launchActivationAttempt(
+                                scope = scope,
+                                attemptId = attemptId,
+                                runAttempt = {
+                                    // Normalizar o texto e conferir a assinatura (ECDSA) não pertencem à thread principal.
+                                    val res = withContext(Dispatchers.Default) { active.activate(candidate) }
+                                    val after = active.view()
+                                    if (res == ActivationResult.ACTIVATED) {
+                                        withContext(Dispatchers.IO) {
+                                            try {
+                                                RobotAlerts(appContext).clearActivationAlert()
+                                                // Código novo (permanente, pago ou teste prorrogado): o lembrete da licença anterior,
+                                                // com a data antiga, perdeu o sentido. O da licença nova volta sozinho quando chegar a hora.
+                                                TrialReminder(appContext).cancel()
+                                                PaidReminder(appContext).cancel()
+                                                reconcileRobotExtras(appContext)
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (error: Exception) {
+                                                // Melhor esforço: a ativação já foi gravada e a próxima abertura reconcilia.
+                                                Log.w("ActivationPanel", "reconciliação pós-ativação falhou: ${error.javaClass.simpleName}")
+                                            }
+                                        }
                                     }
-                                }
-                            }
-                        } catch (cancelled: CancellationException) { throw cancelled }
-                        catch (_: Exception) {
-                            feedback = activationMessage(ActivationResult.STORAGE)
-                            feedbackIsError = true
+                                    res to after
+                                },
+                                fallbackView = { runCatching { active.view() }.getOrNull() },
+                                onCompleted = { done -> applyCompletedAttempt(done, active) },
+                                onUnhandledError = {
+                                    if (pendingAttemptId == attemptId) {
+                                        feedback = activationMessage(ActivationResult.STORAGE)
+                                        feedbackIsError = true
+                                        pendingAttemptId = 0L
+                                        busy = false
+                                    }
+                                },
+                                onFinally = {
+                                    if (pendingAttemptId == attemptId) {
+                                        view = active.view()
+                                        pendingAttemptId = 0L
+                                        busy = false
+                                    }
+                                },
+                            )
+                        } catch (failure: Throwable) {
+                            ActivationUiAttemptState.clear(attemptId)
+                            pendingAttemptId = 0L
+                            busy = false
+                            throw failure
                         }
-                        finally { view = active.view(); busy = false }
-                    }
-                }) { Text("Ativar") }
+                    },
+                ) { Text("Ativar") }
             }
         }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (busy) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "Ativando este aparelho…"
+                    },
+            )
+        }
         if (feedback.isNotBlank()) {
             Text(
                 text = feedback,
@@ -322,7 +485,12 @@ fun ActivationPanel(
             if (acaoFinal != null) {
                 GuiaPrimaryStepButton(
                     label = rotuloBotaoFinal(proxima),
-                    onClick = acaoFinal,
+                    enabled = !busy,
+                    onClick = {
+                        if (!busy && tryAcquireTapWindow(finalButtonTapGuard, SystemClock.elapsedRealtime())) {
+                            acaoFinal()
+                        }
+                    },
                 )
             }
         }
@@ -330,4 +498,149 @@ fun ActivationPanel(
         Text("Instale o Rango em Dia no perfil principal do celular (fora de Apps Duplos ou Segundo Espaço).")
         Text("Guarde o código de ativação: se reinstalar o app neste celular, ele vale de novo.")
     }
+}
+
+private fun ActivationView.activeLicenseKey(): String? =
+    if (!activated) null else "${plan?.name}:$licenseId:${expiresAt?.toEpochMilli()}"
+
+/**
+ * Executa a tentativa de ativação sobrevivendo à rotação após entrar em `NonCancellable`.
+ * Se a corrotina for cancelada (ou falhar) *antes* de entrar no trecho `NonCancellable`,
+ * limpa [attemptId] para impedir deadlock permanente de `busy = true` na nova Activity.
+ */
+internal fun launchActivationAttempt(
+    scope: CoroutineScope,
+    attemptId: Long,
+    start: CoroutineStart = CoroutineStart.DEFAULT,
+    runAttempt: suspend () -> Pair<ActivationResult, ActivationView?>,
+    fallbackView: () -> ActivationView? = { null },
+    onCompleted: (ActivationAttemptSnapshot) -> Unit = {},
+    onUnhandledError: () -> Unit = {},
+    onFinally: () -> Unit = {},
+): Job {
+    val enteredNonCancellable = AtomicBoolean(false)
+    if (!scope.isActive) {
+        ActivationUiAttemptState.clear(attemptId)
+        return Job().apply { cancel() }
+    }
+    val job = try {
+        scope.launch(start = start) {
+            try {
+                finishDespiteRotation {
+                    enteredNonCancellable.set(true)
+                    var recorded = false
+                    try {
+                        val (res, after) = runAttempt()
+                        ActivationUiAttemptState.finish(attemptId, res, after)
+                        recorded = true
+                    } catch (cancelled: CancellationException) {
+                        if (!recorded) ActivationUiAttemptState.clear(attemptId)
+                        throw cancelled
+                    } catch (_: Exception) {
+                        if (!recorded) {
+                            ActivationUiAttemptState.finish(attemptId, ActivationResult.STORAGE, fallbackView())
+                            recorded = true
+                        }
+                    } finally {
+                        if (!recorded) ActivationUiAttemptState.clear(attemptId)
+                    }
+                }
+                // Só a Activity viva consome o resultado inline; se girou, a nova Activity lê em poll().
+                if (isActive) {
+                    ActivationUiAttemptState.consume(attemptId)?.let(onCompleted)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ActivationUiAttemptState.clear(attemptId)
+                if (isActive) onUnhandledError()
+            } finally {
+                if (isActive) onFinally()
+            }
+        }
+    } catch (failure: Throwable) {
+        ActivationUiAttemptState.clear(attemptId)
+        throw failure
+    }
+    job.invokeOnCompletion { cause ->
+        if (cause != null && !enteredNonCancellable.get()) {
+            ActivationUiAttemptState.clear(attemptId)
+        }
+    }
+    if (job.isCancelled && job.isCompleted && !enteredNonCancellable.get()) {
+        ActivationUiAttemptState.clear(attemptId)
+    }
+    return job
+}
+
+internal data class ActivationAttemptSnapshot(
+    val id: Long,
+    val inFlight: Boolean,
+    val completed: Boolean = false,
+    val result: ActivationResult? = null,
+    val view: ActivationView? = null,
+)
+
+/**
+ * Estado leve em memória (fora da Activity) da tentativa de ativação em progresso.
+ * Se a tela girar durante `activate()`, a nova Activity consome o resultado real
+ * uma única vez — uma falha nunca vira falso sucesso depois.
+ */
+internal object ActivationUiAttemptState {
+    private var nextId: Long = 0L
+
+    @Volatile
+    private var current: ActivationAttemptSnapshot? = null
+
+    @Synchronized
+    fun start(): Long {
+        val id = ++nextId
+        current = ActivationAttemptSnapshot(id = id, inFlight = true)
+        return id
+    }
+
+    @Synchronized
+    fun finish(id: Long, result: ActivationResult, view: ActivationView?) {
+        if (current?.id == id) {
+            current = ActivationAttemptSnapshot(
+                id = id,
+                inFlight = false,
+                completed = true,
+                result = result,
+                view = view,
+            )
+        }
+    }
+
+    @Synchronized
+    fun poll(id: Long): ActivationAttemptPollResult {
+        val snapshot = current ?: return ActivationAttemptPollResult.Missing
+        if (snapshot.id != id) return ActivationAttemptPollResult.Missing
+        if (snapshot.completed) {
+            current = null
+            return ActivationAttemptPollResult.Completed(snapshot)
+        }
+        return if (snapshot.inFlight) ActivationAttemptPollResult.InFlight else ActivationAttemptPollResult.Missing
+    }
+
+    @Synchronized
+    fun consume(id: Long): ActivationAttemptSnapshot? =
+        (poll(id) as? ActivationAttemptPollResult.Completed)?.snapshot
+
+    @Synchronized
+    fun clear(id: Long) {
+        if (current?.id == id) current = null
+    }
+
+    @Synchronized
+    fun resetForTest() {
+        current = null
+        nextId = 0L
+    }
+}
+
+internal sealed interface ActivationAttemptPollResult {
+    data class Completed(val snapshot: ActivationAttemptSnapshot) : ActivationAttemptPollResult
+    data object InFlight : ActivationAttemptPollResult
+    data object Missing : ActivationAttemptPollResult
 }

@@ -383,4 +383,60 @@ class FuncionamentoPresentationTest {
         assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("Europe/Lisbon"), fixedNow))
         assertNull(resolveBrazilTimezoneOptionId(ZoneId.of("America/Argentina/Buenos_Aires"), fixedNow))
     }
+
+    @Test
+    fun `unknown and negative outbox counts add attention status lines when diagnostic succeeded`() {
+        val oneUnknown = buildFuncionamentoStatusLines(
+            robot = activeRobot,
+            outbox = cleanOutbox.copy(unknown = 1L),
+            batteryRestricted = false,
+        )
+        assertTrue(
+            oneUnknown.contains(
+                FuncionamentoStatusLine(
+                    "unknown_replies",
+                    "1 registro de resposta não reconhecido — confira em Ferramentas de suporte",
+                    FuncionamentoStatusTone.ATTENTION,
+                ),
+            ),
+        )
+
+        val manyUnknown = buildFuncionamentoStatusLines(
+            robot = activeRobot,
+            outbox = cleanOutbox.copy(unknown = 3L),
+            batteryRestricted = false,
+        )
+        assertTrue(
+            manyUnknown.contains(
+                FuncionamentoStatusLine(
+                    "unknown_replies",
+                    "3 registros de resposta não reconhecidos — confira em Ferramentas de suporte",
+                    FuncionamentoStatusTone.ATTENTION,
+                ),
+            ),
+        )
+
+        val negative = buildFuncionamentoStatusLines(
+            robot = activeRobot,
+            outbox = cleanOutbox.copy(uncertain = -1L),
+            batteryRestricted = false,
+        )
+        assertTrue(
+            negative.contains(
+                FuncionamentoStatusLine(
+                    "inconsistent_diagnostic",
+                    "Diagnóstico inconsistente — atualize em Ferramentas de suporte",
+                    FuncionamentoStatusTone.ATTENTION,
+                ),
+            ),
+        )
+
+        val failed = buildFuncionamentoStatusLines(
+            robot = activeRobot,
+            outbox = cleanOutbox.copy(unknown = 2L, uncertain = -1L),
+            batteryRestricted = false,
+            diagnosticFailed = true,
+        )
+        assertTrue(failed.none { it.id == "unknown_replies" || it.id == "inconsistent_diagnostic" })
+    }
 }

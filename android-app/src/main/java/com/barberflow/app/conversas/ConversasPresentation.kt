@@ -239,35 +239,66 @@ internal fun robotHeaderStatus(
     }
 }
 
-/** Nome legível exibido no cartão, garantindo que nenhum código técnico (`wa:...`) vaze para a tela. */
-internal fun safeConversationName(conversation: MessagingBindingEntity, client: ClientEntity?): String = when {
-    client != null && client.nameConfirmed && !isTechnicalConversationId(client.name) -> client.name.trim()
-    conversation.displayLabel.isNotBlank() && !isTechnicalConversationId(conversation.displayLabel) ->
-        conversation.displayLabel.trim()
-    client != null && client.name.isNotBlank() && !isTechnicalConversationId(client.name) -> client.name.trim()
-    else -> "Contato"
+private val INVISIBLE_AND_BIDI_CHARS =
+    Regex("[\\u00AD\\u061C\\u200B\\u200C\\u200E\\u200F\\u202A-\\u202E\\u2060\\u2063\\u2066-\\u2069\\uFEFF\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u0084\\u0086-\\u009F]+")
+
+private val CONTROL_WHITESPACE = Regex("[\\t\\n\\u000B\\u000C\\r\\u0085\\u2028\\u2029]+")
+
+private fun isTrimmedSpace(c: Char): Boolean =
+    c.isWhitespace() || Character.isSpaceChar(c) || c <= '\u0020'
+
+private fun sanitizeDisplayName(value: String): String =
+    CONTROL_WHITESPACE.replace(INVISIBLE_AND_BIDI_CHARS.replace(value, ""), " ").trim(::isTrimmedSpace)
+
+private fun isIgnoredDisplayNameProbeCodePoint(cp: Int): Boolean =
+    cp == 0x200D ||
+        cp in 0xFE00..0xFE0F || // inclui \uFE0E e \uFE0F
+        cp == 0x20E3 ||
+        cp == 0x034F ||
+        cp in 0x115F..0x1160 ||
+        cp in 0x17B4..0x17B5 ||
+        cp == 0x180E ||
+        cp == 0x2800 ||
+        cp == 0x3164 ||
+        cp == 0xFFA0 ||
+        cp in 0x2061..0x2064 ||
+        Character.getType(cp) == Character.FORMAT.toInt() // inclui tags Unicode suplementares U+E0000..U+E007F e demais Cf
+
+private fun stripProbeInvisibleCodePoints(value: String): String = buildString(value.length) {
+    var i = 0
+    while (i < value.length) {
+        val cp = Character.codePointAt(value, i)
+        val count = Character.charCount(cp)
+        if (!isIgnoredDisplayNameProbeCodePoint(cp)) {
+            append(value, i, i + count)
+        }
+        i += count
+    }
 }
 
-private fun isTechnicalConversationId(value: String): Boolean {
-    val trimmed = value.trim()
-    return trimmed.isEmpty() || trimmed.startsWith("wa:", ignoreCase = true)
+private fun readableDisplayNameOrNull(value: String): String? {
+    val sanitized = sanitizeDisplayName(value)
+    val probe = stripProbeInvisibleCodePoints(sanitized).trim(::isTrimmedSpace)
+    return sanitized.takeUnless { probe.isEmpty() || probe.startsWith("wa:", ignoreCase = true) }
 }
 
-/** Nome do contato observado no WhatsApp (com fallback seguro caso o rótulo esteja vazio ou técnico). */
-internal fun safeContactName(conversation: MessagingBindingEntity, client: ClientEntity?): String = when {
-    conversation.displayLabel.isNotBlank() && !isTechnicalConversationId(conversation.displayLabel) ->
-        conversation.displayLabel.trim()
-    client != null && client.name.isNotBlank() && !isTechnicalConversationId(client.name) ->
-        client.name.trim()
-    else -> "Contato"
-}
+/** Nome legível exibido no cartão, garantindo que nenhum código técnico (`wa:...`) ou marca invisível/bidi vaze para a tela. */
+internal fun safeConversationName(conversation: MessagingBindingEntity, client: ClientEntity?): String =
+    client?.takeIf { it.nameConfirmed }?.name?.let(::readableDisplayNameOrNull)
+        ?: readableDisplayNameOrNull(conversation.displayLabel)
+        ?: client?.name?.let(::readableDisplayNameOrNull)
+        ?: "Contato"
+
+/** Nome do contato observado no WhatsApp (com fallback seguro caso o rótulo esteja vazio, só com marcas invisíveis ou técnico). */
+internal fun safeContactName(conversation: MessagingBindingEntity, client: ClientEntity?): String =
+    readableDisplayNameOrNull(conversation.displayLabel)
+        ?: client?.name?.let(::readableDisplayNameOrNull)
+        ?: "Contato"
 
 /** Nome legível do cadastro de cliente para mensagens de confirmação. */
-internal fun safeClientName(client: ClientEntity?): String = when {
-    client != null && client.name.isNotBlank() && !isTechnicalConversationId(client.name) ->
-        client.name.trim()
-    else -> "atual"
-}
+internal fun safeClientName(client: ClientEntity?): String =
+    client?.name?.let(::readableDisplayNameOrNull)
+        ?: "atual"
 
 /** Título da confirmação antes de bloquear uma conversa. */
 internal fun blockConfirmationTitle(name: String): String = "Bloquear $name?"
