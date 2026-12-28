@@ -91,10 +91,9 @@ class ActivationRuntimeTest {
         assertFalse(c.view().automationAllowed)
     }
 
-    /** O Rango em Dia nasce sem chave de venda: até a chave própria existir, nenhum código ativa. */
-    @Test fun startsWithNoSaleKeyAtAll() {
-        assertEquals("{}", BuildConfig.LICENSE_KEYS_JSON)
-        assertTrue(ActivationRuntime.publicKeys().isEmpty())
+    /** O Rango em Dia sai com UMA chave de venda, a propria (rango-): nenhuma chave de outro aplicativo. */
+    @Test fun startsWithOnlyItsOwnSaleKey() {
+        assertEquals(setOf("rango-venda-2026-12"), ActivationRuntime.publicKeys().keys)
     }
 
     @Test fun codesWithTheKeyNamesOfTheOtherAppsAreRefused() = runBlocking {
