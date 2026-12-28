@@ -13,5 +13,6 @@ data class ConversationMenuEntity(@PrimaryKey val conversationId: String, val ki
 interface ConversationMenuDao {
     @Query("SELECT * FROM conversation_menus WHERE conversationId=:id") suspend fun get(id: String): ConversationMenuEntity?
     @Upsert suspend fun save(value: ConversationMenuEntity)
+    @Upsert suspend fun saveAll(values: List<ConversationMenuEntity>)
     @Query("DELETE FROM conversation_menus WHERE conversationId=:id") suspend fun delete(id: String)
 }
