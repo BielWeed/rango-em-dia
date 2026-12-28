@@ -376,7 +376,7 @@ class KeyVault internal constructor(
                         }
                         append(csvCell(timestamp, delimiter))
                         append(delimiter)
-                        append(csvCell(cliente.trim(), delimiter))
+                        append(csvCell(cliente.trim { it <= ' ' }, delimiter))
                         append(delimiter)
                         append(csvCell(deviceCode, delimiter))
                         append(delimiter)

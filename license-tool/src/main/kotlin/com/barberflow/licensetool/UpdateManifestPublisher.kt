@@ -824,7 +824,8 @@ class UpdateManifestPublisher(
         require(newIssuedAt > referenceIssuedAt) {
             "O carimbo (issuedAt) do manifesto novo (${formatIssuedAt(newIssuedAt)}) precisa ser maior que o do " +
                 "$referenceLabel (${formatIssuedAt(referenceIssuedAt)}). " +
-                "Causa provável: relógio do computador atrasado ou manifesto assinado antes de outro que já foi ao ar."
+                "Causa provável: relógio do computador atrasado agora ou adiantado numa publicação anterior, " +
+                "ou manifesto assinado antes de outro que já foi ao ar."
         }
     }
 

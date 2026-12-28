@@ -26,7 +26,7 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
-import com.barberflow.app.messaging.AttentionReason
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.nextGeneration
