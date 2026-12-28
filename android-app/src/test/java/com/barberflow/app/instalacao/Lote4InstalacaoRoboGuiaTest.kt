@@ -169,20 +169,38 @@ class Lote4InstalacaoRoboGuiaTest : ClientesHarness() {
             db.store().upsertSettings(StoreSettingsEntity(storeName = "Rango Teste"))
         }
 
-        // 1) Bloqueio durante salvandoTermo (ao clicar em Aceito).
+        // 1) Bloqueio durante salvandoTermo (ao clicar em Aceito): proxy de SharedPreferences bloqueia em Editor.commit().
         val saveEntered = CountDownLatch(1)
         val releaseSave = CountDownLatch(1)
         val interceptSave = AtomicBoolean(false)
         val realPrefs = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+        val blockingPrefs = object : SharedPreferences by realPrefs {
+            override fun edit(): SharedPreferences.Editor {
+                val delegate = realPrefs.edit()
+                return object : SharedPreferences.Editor {
+                    override fun putString(key: String?, value: String?) = apply { delegate.putString(key, value) }
+                    override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { delegate.putStringSet(key, values) }
+                    override fun putInt(key: String?, value: Int) = apply { delegate.putInt(key, value) }
+                    override fun putLong(key: String?, value: Long) = apply { delegate.putLong(key, value) }
+                    override fun putFloat(key: String?, value: Float) = apply { delegate.putFloat(key, value) }
+                    override fun putBoolean(key: String?, value: Boolean) = apply { delegate.putBoolean(key, value) }
+                    override fun remove(key: String?) = apply { delegate.remove(key) }
+                    override fun clear() = apply { delegate.clear() }
+                    override fun apply() = delegate.apply()
+                    override fun commit(): Boolean {
+                        if (interceptSave.get()) {
+                            saveEntered.countDown()
+                            releaseSave.await(5, TimeUnit.SECONDS)
+                        }
+                        return delegate.commit()
+                    }
+                }
+            }
+        }
         val blockingContext = object : ContextWrapper(context) {
             override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
-                if (name == "messaging_safety" && interceptSave.get() && Thread.currentThread().name.contains("DefaultDispatcher")) {
-                    saveEntered.countDown()
-                    releaseSave.await(5, TimeUnit.SECONDS)
-                }
-                return realPrefs
-            }
+            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
+                if (name == "messaging_safety") blockingPrefs else super.getSharedPreferences(name, mode)
         }
 
         var backCalls = 0

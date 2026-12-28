@@ -18,6 +18,8 @@ import com.barberflow.licensing.DeviceCode
 import java.io.File
 import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -105,8 +107,25 @@ class Lote4ActivationAttemptGuardTest : ClientesHarness() {
         val dir = context.cacheDir.resolve("lote4-act-${System.nanoTime()}").apply { mkdirs() }
         keysDir = dir
         val keys = TestKeys(dir)
+        val readEntered = CountDownLatch(1)
+        val releaseRead = CountDownLatch(1)
+        val blockingStore = object : ActivationStore {
+            @Volatile
+            var value: String? = null
+            override fun read(): String? {
+                readEntered.countDown()
+                releaseRead.await(5, TimeUnit.SECONDS)
+                return value
+            }
+            override fun write(value: String) {
+                this.value = value
+            }
+            override fun clear() {
+                value = null
+            }
+        }
         val controller = ActivationController(
-            MemoryActivationStore(),
+            blockingStore,
             keys.verifier,
             { deviceId },
             MemoryClockStore(),
@@ -121,19 +140,24 @@ class Lote4ActivationAttemptGuardTest : ClientesHarness() {
         }
 
         // Primeiro testa o LinearProgressIndicator inicial com LiveRegionMode.Polite antes de concluir initialize().
-        mostrar {
-            CompositionLocalProvider(
-                LocalContext provides wrapper,
-            ) {
-                ActivationPanel(playDistribution = false)
+        try {
+            mostrar {
+                CompositionLocalProvider(
+                    LocalContext provides wrapper,
+                ) {
+                    ActivationPanel(playDistribution = false)
+                }
             }
+            assertTrue("store.read() deve bloquear initialize()", readEntered.await(5, TimeUnit.SECONDS))
+            settle()
+            val loadingProgress = allNodes().firstOrNull {
+                it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite &&
+                    it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.contains("Lendo a ativação") }
+            }
+            assertTrue("LinearProgressIndicator inicial deve ter LiveRegionMode.Polite", loadingProgress != null)
+        } finally {
+            releaseRead.countDown()
         }
-        val loadingProgress = allNodes().firstOrNull {
-            it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite &&
-                it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.contains("Lendo a ativação") }
-        }
-        assertTrue("LinearProgressIndicator inicial deve ter LiveRegionMode.Polite", loadingProgress != null)
-
         var tries = 0
         while (texts().none { it == "Código deste aparelho" } && tries++ < 80) {
             Thread.sleep(25)

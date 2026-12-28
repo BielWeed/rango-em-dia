@@ -449,6 +449,8 @@ internal fun FuncionamentoPanel(
                             dismissedWarnings = emptyList()
                             refreshTick++
                         },
+                        hostBusy = busy,
+                        hostExecute = execute,
                     )
                 }
             }

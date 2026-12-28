@@ -234,7 +234,7 @@ fun ActivationPanel(
     }
 
     LaunchedEffect(owner) {
-        val active = withContext(Dispatchers.IO) { ActivationRuntime.get(context).also { it.initialize() } }
+        val active = withContext(Dispatchers.IO) { ActivationRuntime.get(appContext).also { it.initialize() } }
         controller = active
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {

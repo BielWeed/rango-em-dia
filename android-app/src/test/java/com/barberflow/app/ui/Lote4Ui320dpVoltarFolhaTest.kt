@@ -328,7 +328,7 @@ class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
             )
 
             // executionState.busy liga antes de SideEffect recompor podeFecharAgora.
-            executionState.setBusy(true)
+            executionState.onBusyChange(true)
             Snapshot.sendApplyNotifications()
             repeat(12) { settle() }
 
@@ -336,7 +336,7 @@ class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
             assertTrue("folha deve reabrir e permanecer visivel", sheetStateRef.isVisible)
             assertTrue(sheetStateRef.targetValue != SheetValue.Hidden)
 
-            executionState.setBusy(false)
+            executionState.onBusyChange(false)
             Snapshot.sendApplyNotifications()
             settle()
             sheetDialog.onBackPressedDispatcher.onBackPressed()
@@ -362,7 +362,7 @@ class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
     }
 
     @Test(timeout = 30_000)
-    fun `BlockConfirmationDialog e ComoOClienteEscolhe rolam e travam quando ocupados em 320dp 2x`() {
+    fun `BlockConfirmationDialog rola e trava quando ocupado em 320dp 2x`() {
         var busy by mutableStateOf(true)
         var confirmed = 0
         var dismissed = 0
@@ -403,8 +403,10 @@ class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
         assertTrue(clickableWithText("Bloquear").isEnabled())
         clicar("Cancelar")
         assertEquals(1, dismissed)
+    }
 
-        // ComoOClienteEscolhe
+    @Test(timeout = 30_000)
+    fun `ComoOClienteEscolhe rola e trava quando ocupado em 320dp 2x`() {
         var ocupado by mutableStateOf(true)
         var escolheu = 0
         var fechou = 0
