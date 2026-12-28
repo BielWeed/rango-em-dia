@@ -57,6 +57,7 @@ class UpdateVerifierTest {
         rejectsValidity { verify(payload().put("expiresAt", 1500L)) }
         rejectsValidity { verify(payload().put("expiresAt", 1499L)) }
         rejectsValidity { verify(payload().put("issuedAt", 1501L).put("expiresAt", 2000L)) }
+        rejectsValidity { UpdateVerifier(config).verify(signed(payload()), "com.barberflow.app", 1, -1L) }
     }
     @Test(timeout = 30_000) fun expiredManifestWithBadSignatureOrInvalidFieldsStillRejectedAsSecurity() {
         val expiredPayload = payload().put("expiresAt", 1200L)
@@ -64,6 +65,7 @@ class UpdateVerifierTest {
         rejectsSecurity { UpdateVerifier(config).verify(tampered.toString(), "com.barberflow.app", 1, 1500) }
         rejectsSecurity { verify(expiredPayload.put("packageName", "another.app")) }
         rejectsSecurity { verify(payload().put("issuedAt", 2000L).put("expiresAt", 2000L)) }
+        rejectsSecurity { verify(payload().put("issuedAt", 0L).put("expiresAt", 2000L)) }
         rejectsSecurity { verify(payload().put("issuedAt", -1L).put("expiresAt", 2000L)) }
     }
     @Test(timeout = 30_000) fun validityUpTo180DaysAcceptedAndOver180DaysRejectedAsSecurity() {
@@ -79,10 +81,21 @@ class UpdateVerifierTest {
         assertEquals(cdnUrl, verify(payload().put("downloadUrl", cdnUrl))?.downloadUrl)
     }
     @Test(timeout = 30_000) fun downloadUrlStillRequiresStandardHttps() {
-        listOf("http://updates.example.test/app", "http://github.com/org/repo/app.apk", "https://updates.example.test:444/app",
-            "https://user@updates.example.test/app", "https://updates.example.test/app#frag", "javascript:alert(1)").forEach {
+        listOf(
+            "http://updates.example.test/app",
+            "http://github.com/org/repo/app.apk",
+            "https://updates.example.test:444/app",
+            "https://user@updates.example.test/app",
+            "https://user:pass@updates.example.test/app",
+            "https://updates.example.test/app#frag",
+            "https://updates.example.test/app#",
+            "https://updates.example.test/app#%20",
+            "javascript:alert(1)",
+        ).forEach {
             rejects { verify(payload().put("downloadUrl", it)) }
         }
+        val upperHttps = "HTTPS://updates.example.test/app.apk"
+        assertEquals(upperHttps, verify(payload().put("downloadUrl", upperHttps))?.downloadUrl)
     }
     @Test(timeout = 30_000) fun strictTypesLengthsAndFieldsRejected() {
         rejects { verify(payload().put("versionCode", "2")) }
@@ -94,8 +107,116 @@ class UpdateVerifierTest {
     @Test(timeout = 30_000) fun configurationRequiresHttpsAndPinnedP256PublicKey() {
         rejects { UpdateConfiguration("http://updates.example.test/a", config.publicKey) }
         rejects { UpdateConfiguration("https://user@updates.example.test/a", config.publicKey) }
+        rejects { UpdateConfiguration("https://updates.example.test/a#frag", config.publicKey) }
+        rejects { UpdateConfiguration("https://updates.example.test/a#", config.publicKey) }
+        assertEquals("HTTPS", UpdateConfiguration("HTTPS://updates.example.test/a", config.publicKey).origin.scheme)
         rejects { UpdateConfiguration(config.manifestUrl, "not a key") }
         val other = KeyPairGenerator.getInstance("EC").apply { initialize(ECGenParameterSpec("secp384r1")) }.generateKeyPair()
         rejects { UpdateConfiguration(config.manifestUrl, Base64.getEncoder().encodeToString(other.public.encoded)) }
+    }
+    private fun signedRaw(payloadJson: String): String = signedRawBytes(payloadJson.toByteArray(Charsets.UTF_8))
+    private fun signedRawBytes(bytes: ByteArray): String {
+        val signature = Signature.getInstance("SHA256withECDSA").apply { initSign(keys.private); update(bytes) }.sign()
+        return JSONObject().put("payload", Base64.getEncoder().encodeToString(bytes))
+            .put("signature", Base64.getEncoder().encodeToString(signature)).toString()
+    }
+    @Test(timeout = 30_000) fun leadingSingleBomAcceptedAndDoubleBomOrBomOverLimitRejected() {
+        val valid = signed(payload())
+        val verifier = UpdateVerifier(config)
+        assertEquals(2, verifier.verify("\uFEFF$valid", "com.barberflow.app", 1, 1500)?.versionCode)
+        rejectsSecurity { verifier.verify("\uFEFF\uFEFF$valid", "com.barberflow.app", 1, 1500) }
+
+        val validBytes = valid.toByteArray(Charsets.UTF_8).size
+        val exactLimit = valid + " ".repeat(UpdateVerifier.MAX_BYTES - validBytes)
+        assertEquals(UpdateVerifier.MAX_BYTES, exactLimit.toByteArray(Charsets.UTF_8).size)
+        assertEquals(2, verifier.verify(exactLimit, "com.barberflow.app", 1, 1500)?.versionCode)
+
+        // BOM UTF-8 ocupa 3 bytes: mesmo cabendo sem contar o BOM, o tamanho bruto excede MAX_BYTES.
+        val overLimitWithBom = "\uFEFF" + valid + " ".repeat(UpdateVerifier.MAX_BYTES - validBytes - 2)
+        assertEquals(UpdateVerifier.MAX_BYTES + 1, overLimitWithBom.toByteArray(Charsets.UTF_8).size)
+        rejectsSecurity { verifier.verify(overLimitWithBom, "com.barberflow.app", 1, 1500) }
+    }
+    @Test(timeout = 30_000) fun trailingGarbageCommentsAndDuplicateKeysRejected() {
+        val verifier = UpdateVerifier(config)
+        val valid = signed(payload())
+        assertEquals(2, verifier.verify("$valid \r\n\t", "com.barberflow.app", 1, 1500)?.versionCode)
+        listOf(
+            "$valid lixo",
+            "$valid{}",
+            "$valid // comentario",
+            "$valid /* comentario */",
+            "$valid # comentario",
+        ).forEach { rejectsSecurity { verifier.verify(it, "com.barberflow.app", 1, 1500) } }
+
+        val outer = JSONObject(valid)
+        val p = outer.getString("payload")
+        val s = outer.getString("signature")
+        rejectsSecurity { verifier.verify("""{"payload":"$p","payload":"$p","signature":"$s"}""", "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify("""{"\u0070ayload":"$p","payload":"$p","signature":"$s"}""", "com.barberflow.app", 1, 1500) }
+
+        val validPayload = payload().toString()
+        val duplicatePayload = validPayload.replaceFirst(
+            "\"packageName\":\"com.barberflow.app\",",
+            "\"packageName\":\"com.barberflow.app\",\"packageName\":\"com.barberflow.app\",",
+        )
+        assertNotEquals(validPayload, duplicatePayload)
+        rejectsSecurity { verifier.verify(signedRaw(duplicatePayload), "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify(signedRaw("$validPayload // comentario"), "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify(signedRaw("$validPayload lixo"), "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify(signedRaw("\uFEFF$validPayload"), "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify(signedRawBytes(byteArrayOf(0x7B, 0xFF.toByte(), 0x7D)), "com.barberflow.app", 1, 1500) }
+        rejectsSecurity {
+            val badNumber = validPayload.replace("\"versionCode\":2", "\"versionCode\":02")
+            assertNotEquals(validPayload, badNumber)
+            verifier.verify(signedRaw(badNumber), "com.barberflow.app", 1, 1500)
+        }
+        rejectsSecurity {
+            val decimalVersion = validPayload.replace("\"versionCode\":2", "\"versionCode\":2.0")
+            assertNotEquals(validPayload, decimalVersion)
+            verifier.verify(signedRaw(decimalVersion), "com.barberflow.app", 1, 1500)
+        }
+    }
+    @Test(timeout = 30_000) fun invalidUnicodeEscapeTrailingCommaMaxDepthAndStrictUtf8Rejected() {
+        val verifier = UpdateVerifier(config)
+        val valid = signed(payload())
+        val outer = JSONObject(valid)
+        val p = outer.getString("payload")
+        val s = outer.getString("signature")
+
+        // Escapes \u com sinal (+ ou -) são aceitos por toIntOrNull(16), mas inválidos em RFC 8259.
+        rejectsSecurity { verifier.verify("""{"\u+070ayload":"$p","signature":"$s"}""", "com.barberflow.app", 1, 1500) }
+        rejectsSecurity { verifier.verify("""{"\u-001":"$p","signature":"$s"}""", "com.barberflow.app", 1, 1500) }
+        val validPayload = payload().toString()
+        val signedPlusEscape = validPayload.replaceFirst("\"packageName\"", "\"\\u+070ackageName\"")
+        assertNotEquals(validPayload, signedPlusEscape)
+        rejectsSecurity { verifier.verify(signedRaw(signedPlusEscape), "com.barberflow.app", 1, 1500) }
+        val signedMinusEscape = validPayload.replaceFirst("\"versionName\":\"0.2.0\"", "\"versionName\":\"\\u-001\"")
+        assertNotEquals(validPayload, signedMinusEscape)
+        rejectsSecurity { verifier.verify(signedRaw(signedMinusEscape), "com.barberflow.app", 1, 1500) }
+
+        // Trailing comma no envelope e no payload.
+        rejectsSecurity { verifier.verify("""{"payload":"$p","signature":"$s",}""", "com.barberflow.app", 1, 1500) }
+        val trailingCommaPayload = validPayload.dropLast(1) + ",}"
+        rejectsSecurity { verifier.verify(signedRaw(trailingCommaPayload), "com.barberflow.app", 1, 1500) }
+
+        // Profundidade acima de MAX_DEPTH (32).
+        val deepArray = "[".repeat(33) + "]".repeat(33)
+        val deepPayload = validPayload.dropLast(1) + ",\"extra\":$deepArray}"
+        rejectsSecurity { verifier.verify(signedRaw(deepPayload), "com.barberflow.app", 1, 1500) }
+
+        // Isola CodingErrorAction.REPORT: U+FFFD válido passa em downloadUrl, byte 0xFF cru na mesma posição falha.
+        val controlUrl = "https://updates.example.test/app\uFFFD"
+        val controlPayload = payload().put("downloadUrl", controlUrl).toString()
+        assertEquals(controlUrl, verifier.verify(signedRaw(controlPayload), "com.barberflow.app", 1, 1500)?.downloadUrl)
+
+        val marker = "__BAD_UTF8__"
+        val markerBytes = payload().put("downloadUrl", "https://updates.example.test/app$marker").toString().toByteArray(Charsets.UTF_8)
+        val markerPattern = marker.toByteArray(Charsets.UTF_8)
+        val idx = (0..(markerBytes.size - markerPattern.size)).firstOrNull { start ->
+            markerPattern.indices.all { offset -> markerBytes[start + offset] == markerPattern[offset] }
+        } ?: error("marker missing")
+        val badUtf8Bytes = markerBytes.copyOfRange(0, idx) + byteArrayOf(0xFF.toByte()) +
+            markerBytes.copyOfRange(idx + markerPattern.size, markerBytes.size)
+        rejectsSecurity { verifier.verify(signedRawBytes(badUtf8Bytes), "com.barberflow.app", 1, 1500) }
     }
 }
