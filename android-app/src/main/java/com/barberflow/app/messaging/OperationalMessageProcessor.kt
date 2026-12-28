@@ -1951,7 +1951,7 @@ class OperationalMessageProcessor(
     private suspend fun isManualNotify(conversationId: String, body: String): Boolean {
         val normalized = normalizeBody(body)
         return normalized.isNotEmpty() && db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
-            row.state == ManualNotifyEcho.STATE && (normalizeBody(row.body) == normalized || normalizeBody(truncateOutboundBody(row.body)) == normalized)
+            row.state == ManualNotifyEcho.STATE && matchesOutboundEcho(row.body, normalized)
         }
     }
 
@@ -2041,8 +2041,8 @@ class OperationalMessageProcessor(
 
     private suspend fun isRefusalNotice(conversationId: String, body: String): Boolean {
         val normalized = normalizeBody(body)
-        return db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
-            ManualNotifyEcho.isRefusal(row) && (normalizeBody(row.body) == normalized || normalizeBody(truncateOutboundBody(row.body)) == normalized)
+        return normalized.isNotEmpty() && db.dao().outboxForConversation(conversationId, ROBOT_ECHO_LOOKBACK).any { row ->
+            ManualNotifyEcho.isRefusal(row) && matchesOutboundEcho(row.body, normalized)
         }
     }
 
@@ -2059,26 +2059,13 @@ class OperationalMessageProcessor(
                 (row.state == "CANCELLED" &&
                     row.attempts > 0 &&
                     (row.deduplicationKey.startsWith(CONFIRMATION_DEDUP_PREFIX) || HumanWaiting.isNotice(row.deduplicationKey)))
-            echoCandidate && (
-                normalizeBody(row.body) == normalized ||
-                    (row.body.length > MAX_OUTBOUND_BODY_LENGTH && normalizeBody(truncateOutboundBody(row.body)) == normalized)
-                )
+            echoCandidate && matchesOutboundEcho(row.body, normalized)
         }
     }
 
     /** "1", "1." e "opção 1" são a mesma resposta: comparar o texto cru mandaria um menu a mais depois da confirmação. */
     private fun normalizeRepeatBody(body: String): String =
         parseMenuNumber(body)?.toString() ?: body.trim().lowercase(Locale.ROOT)
-
-    private fun normalizeBody(body: String): String =
-        body
-            .replace("\r\n", "\n")
-            .replace("\r", "\n")
-            .filterNot { it == '*' || it == '_' || it == '~' || it == '`' || it == '\uFE0F' }
-            .split('\n')
-            .joinToString("\n") { line -> line.replace(HORIZONTAL_SPACES, " ").trim() }
-            .replace(REPEATED_BLANK_LINES, "\n\n")
-            .trim()
 
     /**
      * O robô segue ligado e sem pausa da dona, mas o ouvinte de notificações está desconectado (queda/religação do Android).
@@ -2569,6 +2556,8 @@ class OperationalMessageProcessor(
         internal const val FUTURE_SKEW_BUFFER_MS = 50L
         internal const val FUTURE_TIMESTAMP_SILENCE_REASON =
             "Mensagem com horário adiantado em relação ao relógio; o robô não respondeu"
+        internal const val MIN_TRUNCATED_ECHO_WITH_ELLIPSIS = 60
+        internal const val MIN_TRUNCATED_ECHO_HARD_CUT = 120
         private const val ROBOT_ECHO_LOOKBACK = 30
         /** Reclamação e Pix a devolver ainda são assunto no dia seguinte. */
         private const val RECADO_DE_PEDIDO_MS = 24L * 60L * 60_000L
@@ -2576,6 +2565,61 @@ class OperationalMessageProcessor(
         private val IDENTITY_HASH_REGEX = Regex("wa:[0-9a-f]{64}")
         private val HORIZONTAL_SPACES = Regex("[ \t]+")
         private val REPEATED_BLANK_LINES = Regex("\n{3,}")
+
+        internal fun normalizeBody(body: String): String =
+            body
+                .replace("\r\n", "\n")
+                .replace("\r", "\n")
+                .filterNot { it == '*' || it == '_' || it == '~' || it == '`' || it == '\uFE0F' }
+                .split('\n')
+                .joinToString("\n") { line -> line.replace(HORIZONTAL_SPACES, " ").trim() }
+                .replace(REPEATED_BLANK_LINES, "\n\n")
+                .trim()
+
+        /**
+         * Confere se [incomingNormalized] (já passado em [normalizeBody]) é o eco do envio [sentRaw] —
+         * inclusive quando o WhatsApp/Android/OEM devolve a mensagem longa truncada na notificação
+         * `MessagingStyle` (ex.: ~500–1024 caracteres com "…", "...", "… Ler mais" ou corte seco).
+         * Travas duras impedem falso positivo em fala humana curta ou cópia modificada.
+         */
+        internal fun matchesOutboundEcho(sentRaw: String, incomingNormalized: String): Boolean {
+            val sent = normalizeBody(sentRaw)
+            if (sent.isEmpty() || incomingNormalized.isEmpty()) return false
+            if (sent == incomingNormalized) return true
+            if (sentRaw.length > MAX_OUTBOUND_BODY_LENGTH && normalizeBody(truncateOutboundBody(sentRaw)) == incomingNormalized) {
+                return true
+            }
+            val strippedSuffix = stripExplicitTruncationSuffix(incomingNormalized)
+            val explicitTruncation = strippedSuffix != null
+            val candidate = strippedSuffix ?: incomingNormalized
+            val prefix = candidate.trimEnd { it.isWhitespace() || it == '\uFFFD' || it.isHighSurrogate() }
+            val minPrefixLength = if (explicitTruncation) {
+                MIN_TRUNCATED_ECHO_WITH_ELLIPSIS
+            } else {
+                MIN_TRUNCATED_ECHO_HARD_CUT
+            }
+            return prefix.length >= minPrefixLength &&
+                sent.length > prefix.length &&
+                sent.startsWith(prefix)
+        }
+
+        /**
+         * Remove sufixo explícito de truncamento no fim de uma mensagem já normalizada:
+         * `(?:…|\.\.\.)(?:\s*(?:ler mais|read more))?` (sem diferenciar maiúsculas/minúsculas).
+         * Retorna `null` se não houver reticências de truncamento no fim.
+         */
+        private fun stripExplicitTruncationSuffix(text: String): String? {
+            val beforeLabel = when {
+                text.endsWith("ler mais", ignoreCase = true) -> text.dropLast("ler mais".length).trimEnd()
+                text.endsWith("read more", ignoreCase = true) -> text.dropLast("read more".length).trimEnd()
+                else -> text
+            }
+            return when {
+                beforeLabel.endsWith("…") -> beforeLabel.dropLast(1)
+                beforeLabel.endsWith("...") -> beforeLabel.dropLast(3)
+                else -> null
+            }
+        }
     }
 }
 
