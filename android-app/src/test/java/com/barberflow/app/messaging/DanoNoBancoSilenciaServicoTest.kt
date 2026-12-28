@@ -54,12 +54,15 @@ class DanoNoBancoSilenciaServicoTest {
     private val principal: File get() = context.getDatabasePath(AppDatabase.DATABASE_NAME)
     private val safetyPrefs get() = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
     private var keysDir: File? = null
+    private val originalListenerBackground = WhatsAppNotificationService.background
 
     @Before fun preparar() {
+        WhatsAppNotificationService.background = { it.run() }
         limparEstado()
     }
 
     @After fun encerrar() {
+        WhatsAppNotificationService.background = originalListenerBackground
         limparEstado()
     }
 

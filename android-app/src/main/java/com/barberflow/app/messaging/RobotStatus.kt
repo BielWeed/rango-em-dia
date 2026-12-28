@@ -13,6 +13,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.room.InvalidationTracker
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.LicenseEnded
 import com.barberflow.app.activation.isPaidEndingSoon
@@ -21,14 +23,19 @@ import com.barberflow.app.activation.whyLicenseEnded
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.data.storeRegistered
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.data.RobotStatusAttentionRow
 import java.time.Instant
+import java.util.WeakHashMap
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
@@ -199,6 +206,206 @@ data class ConversationStatusCounts(
     val blocked: Int = 0,
 )
 
+internal data class StatusCountsWindow(
+    val counts: ConversationStatusCounts,
+    val validFromNow: Long? = null,
+    val validUntilNow: Long? = null,
+) {
+    fun isValidFor(now: Long): Boolean =
+        (validFromNow == null || now >= validFromNow) &&
+            (validUntilNow == null || now < validUntilNow)
+}
+
+private data class CachedStatusEntry(
+    val generation: Long,
+    val schemaVersion: Long,
+    val window: StatusCountsWindow,
+    val cachedAtMonotonicMs: Long,
+) {
+    fun isFresh(monotonicNowMs: Long): Boolean =
+        monotonicNowMs >= cachedAtMonotonicMs &&
+            monotonicNowMs - cachedAtMonotonicMs < STATUS_COUNTS_CACHE_MAX_TTL_MS
+}
+
+private class StatusCountsCache {
+    val generation = AtomicLong(0L)
+    val observerRegistered = AtomicBoolean(false)
+    val observerLock = Any()
+    @Volatile var entry: CachedStatusEntry? = null
+}
+
+/**
+ * Cache single-process para o singleton [AppDatabase] (sem `enableMultiInstanceInvalidation`).
+ *
+ * Usa `InvalidationTracker.Observer` em `messaging_bindings` e `conversation_sessions` + `PRAGMA schema_version`
+ * (global no cabeçalho do SQLite) + janela exata de vencimento das pausas/anti-laço + TTL monotônico curto para
+ * autocura caso algo escreva fora dos DAOs do Room. Não usa `pragma_data_version` nem `total_changes()` porque
+ * ambos são contadores por conexão e podem divergir entre leitores/escritor do pool WAL do Android.
+ */
+internal const val STATUS_COUNTS_CACHE_MAX_TTL_MS = 5_000L
+private const val STATUS_COUNTS_SCHEMA_VERSION_SQL = "PRAGMA schema_version"
+
+private val statusCountsCaches = WeakHashMap<AppDatabase, StatusCountsCache>()
+
+private fun statusCountsCacheFor(db: AppDatabase): StatusCountsCache =
+    synchronized(statusCountsCaches) {
+        statusCountsCaches.getOrPut(db) { StatusCountsCache() }
+    }
+
+private fun ensureObserverRegistered(db: AppDatabase, cache: StatusCountsCache) {
+    if (cache.observerRegistered.get()) return
+    synchronized(cache.observerLock) {
+        if (cache.observerRegistered.get()) return
+        val generation = cache.generation
+        try {
+            db.invalidationTracker.addObserver(
+                object : InvalidationTracker.Observer(arrayOf("messaging_bindings", "conversation_sessions")) {
+                    override fun onInvalidated(tables: Set<String>) {
+                        generation.incrementAndGet()
+                    }
+                },
+            )
+            cache.observerRegistered.set(true)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            // Sem observer ativo, readConversationStatusCounts evita gravar no cache e consulta o banco direto.
+        }
+    }
+}
+
+private fun readSchemaVersion(db: AppDatabase): Long? = try {
+    val sqlite: SupportSQLiteDatabase = db.openHelper.readableDatabase
+    sqlite.query(STATUS_COUNTS_SCHEMA_VERSION_SQL).use { cursor ->
+        if (cursor.moveToFirst() && !cursor.isNull(0)) cursor.getLong(0) else null
+    }
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (_: Exception) {
+    null
+}
+
+private fun sharedClientIdsFromAttentionRows(rows: List<RobotStatusAttentionRow>): Set<String> {
+    val seen = HashSet<String>()
+    val duplicated = HashSet<String>()
+    for (row in rows) {
+        if (row.blocked) continue
+        val clientId = row.clientId ?: continue
+        if (!seen.add(clientId)) duplicated.add(clientId)
+    }
+    return duplicated
+}
+
+internal fun evaluateStatusAttentionRows(
+    rows: List<RobotStatusAttentionRow>,
+    now: Long,
+): StatusCountsWindow {
+    val sharedClients = sharedClientIdsFromAttentionRows(rows)
+    var needsYou = 0
+    var blocked = 0
+    var validFromNow: Long? = null
+    var validUntilNow: Long? = null
+    for (row in rows) {
+        if (row.blocked) {
+            blocked += row.rowCount
+            continue
+        }
+        val clientId = row.clientId
+        if (clientId != null && clientId in sharedClients) {
+            needsYou += row.rowCount
+            continue
+        }
+        // Espelha pauseExpired() e loopHandoffExpired() de ConversationBindings.kt e guarda a menor janela [validFromNow, validUntilNow).
+        val pauseExpiry: Long? = if (
+            row.paused &&
+            row.pausedAt > 0L &&
+            row.pausedAt <= Long.MAX_VALUE - PAUSE_AUTO_RESUME_MS
+        ) {
+            row.pausedAt + PAUSE_AUTO_RESUME_MS
+        } else {
+            null
+        }
+        val attentionAt = row.attentionAt
+        val loopExpiry: Long? = if (
+            !row.paused &&
+            row.sessionStep == "HANDOFF" &&
+            row.attentionReason == AttentionReason.LOOP.name &&
+            attentionAt != null &&
+            attentionAt > 0L &&
+            attentionAt <= Long.MAX_VALUE - PAUSE_AUTO_RESUME_MS
+        ) {
+            attentionAt + PAUSE_AUTO_RESUME_MS
+        } else {
+            null
+        }
+        val expiry = pauseExpiry ?: loopExpiry
+        val expired = if (expiry != null) {
+            if (expiry <= now) {
+                val previousFrom = validFromNow
+                validFromNow = if (previousFrom == null) expiry else maxOf(previousFrom, expiry)
+                true
+            } else {
+                val previousUntil = validUntilNow
+                validUntilNow = if (previousUntil == null) expiry else minOf(previousUntil, expiry)
+                false
+            }
+        } else {
+            false
+        }
+        if (!expired && (row.paused || row.invalidStreak >= OperationalMessageProcessor.LOOP_BREAKER_LIMIT || stepNeedsOwner(row.sessionStep))) {
+            needsYou += row.rowCount
+        }
+    }
+    return StatusCountsWindow(
+        counts = ConversationStatusCounts(needsYou = needsYou, blocked = blocked),
+        validFromNow = validFromNow,
+        validUntilNow = validUntilNow,
+    )
+}
+
+internal suspend fun readConversationStatusCounts(
+    db: AppDatabase,
+    now: Long,
+    monotonicNowMs: Long = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()),
+    fetchRows: suspend () -> List<RobotStatusAttentionRow> = {
+        db.clientesDao().robotStatusAttentionRows(OperationalMessageProcessor.LOOP_BREAKER_LIMIT)
+    },
+): ConversationStatusCounts {
+    val cache = statusCountsCacheFor(db)
+    val wasRegistered = cache.observerRegistered.get()
+    val firstSchemaVersion = readSchemaVersion(db)
+    val schemaVersionBefore = if (firstSchemaVersion == null) {
+        null
+    } else if (wasRegistered) {
+        firstSchemaVersion
+    } else {
+        ensureObserverRegistered(db, cache)
+        readSchemaVersion(db)
+    }
+    val generationBefore = cache.generation.get()
+    if (schemaVersionBefore != null) {
+        val cached = cache.entry
+        if (cached != null &&
+            cached.generation == generationBefore &&
+            cached.schemaVersion == schemaVersionBefore &&
+            cached.isFresh(monotonicNowMs) &&
+            cached.window.isValidFor(now)
+        ) {
+            return cached.window.counts
+        }
+    }
+    val rows = fetchRows()
+    val window = evaluateStatusAttentionRows(rows, now)
+    if (schemaVersionBefore != null && cache.observerRegistered.get()) {
+        val schemaVersionAfter = readSchemaVersion(db)
+        val generationAfter = cache.generation.get()
+        if (generationAfter == generationBefore && schemaVersionAfter == schemaVersionBefore) {
+            cache.entry = CachedStatusEntry(generationBefore, schemaVersionBefore, window, monotonicNowMs)
+        }
+    }
+    return window.counts
+}
+
 fun conversationStatusCounts(
     bindings: List<MessagingBindingEntity>,
     sessions: List<ConversationSessionEntity>,
@@ -265,11 +472,12 @@ suspend fun readRobotStatus(
         // O aviso é um extra: nunca derruba a leitura do estado.
     }
     val counts = try {
-        conversationStatusCounts(db.dao().messagingBindings().first(), db.dao().conversations().first(), now)
+        readConversationStatusCounts(db, now)
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
         // A contagem das conversas é acessória: falha só nela não pode travar o estado nem a chave do robô.
+        synchronized(statusCountsCaches) { statusCountsCaches[db]?.entry = null }
         ConversationStatusCounts()
     }
     // Sem try de propósito: falha ao ler o cadastro deixa o estado desconhecido ("Conferindo…"), como a da ativação. Sem ter

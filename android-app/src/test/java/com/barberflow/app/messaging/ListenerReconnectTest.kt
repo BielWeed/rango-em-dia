@@ -5,9 +5,11 @@ import android.app.Person
 import android.os.PowerManager
 import android.os.Process
 import android.service.notification.StatusBarNotification
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -25,6 +27,15 @@ import java.util.concurrent.atomic.AtomicInteger
 @Config(sdk = [28])
 class ListenerReconnectTest {
     private val context get() = RuntimeEnvironment.getApplication()
+    private val originalListenerBackground = WhatsAppNotificationService.background
+
+    @Before fun useSynchronousListenerBackground() {
+        WhatsAppNotificationService.background = { it.run() }
+    }
+
+    @After fun restoreListenerBackground() {
+        WhatsAppNotificationService.background = originalListenerBackground
+    }
 
     private fun operationalNotification(
         id: Int,

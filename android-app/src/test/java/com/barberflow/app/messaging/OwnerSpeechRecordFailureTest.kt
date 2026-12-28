@@ -7,8 +7,10 @@ import android.service.notification.StatusBarNotification
 import androidx.room.Room
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.data.AppDatabase
+import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -27,6 +29,15 @@ import java.io.File
 @Config(sdk = [28], shadows = [OperationalPendingIntentShadow::class])
 class OwnerSpeechRecordFailureTest {
     private val context get() = RuntimeEnvironment.getApplication()
+    private val originalListenerBackground = WhatsAppNotificationService.background
+
+    @Before fun useSynchronousListenerBackground() {
+        WhatsAppNotificationService.background = { it.run() }
+    }
+
+    @After fun restoreListenerBackground() {
+        WhatsAppNotificationService.background = originalListenerBackground
+    }
 
     /** Banco em memoria cuja tabela de vinculos sumiu: ler/gravar a pausa da conversa dispara SQLiteException. */
     private fun brokenDatabase(): AppDatabase =

@@ -53,6 +53,7 @@ abstract class OwnerNoticeHarness {
     protected var delivered = 0
     protected var eventSeq = 0
     private var orderKeySeq = 0
+    private val originalListenerBackground = WhatsAppNotificationService.background
 
     private fun open(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
 
@@ -163,6 +164,7 @@ abstract class OwnerNoticeHarness {
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         ReturnToRobotReceiver.databaseProvider = { db }
         ReturnToRobotReceiver.background = { it.run() }
+        WhatsAppNotificationService.background = { it.run() }
         db.dao().saveSettings(BotSettingsEntity(paused = true))
         val sample = SampleCatalog.adegaDoZe()
         val catalog = RoomCatalogRepository(db)
@@ -180,6 +182,7 @@ abstract class OwnerNoticeHarness {
     @After
     fun teardownOwnerNotices() {
         ReturnToRobotReceiver.resetForTest()
+        WhatsAppNotificationService.background = originalListenerBackground
         MessagingSettings(context).apply {
             setListenerConnected(false)
             clearLocalData()

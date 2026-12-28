@@ -41,8 +41,17 @@ internal class StoreRequestAlerts(
      * Devolve `true` só se a notificação saiu de verdade. Nunca lança.
      * [pixCancelados]: pedidos no Pix cancelados há pouco. Quem pede a casa agora pode estar cobrando um Pix que nunca caiu.
      * [silent]: fica na bandeja (o dono sempre vê quem espera) mas sem som nem vibração, para o celular não tocar de novo.
+     * [onPosted]: só dispara quando o aviso saiu com som (`!silent` e [RobotAlerts.isChannelAudible]), para canal silenciado
+     * não queimar a guarda de som de 30 min.
      */
-    fun raise(conversationId: String, displayName: String, silent: Boolean = false, pedido: Int? = null, pixCancelados: List<Int> = emptyList()): Boolean = try {
+    fun raise(
+        conversationId: String,
+        displayName: String,
+        silent: Boolean = false,
+        pedido: Int? = null,
+        pixCancelados: List<Int> = emptyList(),
+        onPosted: () -> Unit = {},
+    ): Boolean = try {
         if (!RobotAlerts.canPost(context)) {
             false
         } else {
@@ -53,6 +62,10 @@ internal class StoreRequestAlerts(
                 false
             } else {
                 deliver(conversationId, build(conversationId, displayName, silent, pedido, pixCancelados))
+                // Canal silenciado (IMPORTANCE_LOW/MIN) ou aviso silencioso: posta na bandeja, mas não queima a guarda de som.
+                if (!silent && RobotAlerts.isChannelAudible(context, CHANNEL_ID)) {
+                    onPosted()
+                }
                 true
             }
         }
@@ -64,8 +77,14 @@ internal class StoreRequestAlerts(
     /**
      * O robô errou nesta conversa. Ocupa o lugar do "quer falar com a casa": é a mesma espera, um aviso só por cliente, e sai junto com ela.
      * Para tocar, o anterior sai antes; [silencioso] só o atualiza na bandeja (ou o põe de volta). Nunca lança.
+     * [onPosted] só dispara quando o aviso saiu com som (`!silencioso` e [RobotAlerts.isChannelAudible]).
      */
-    fun raiseRoboParou(notice: OwnerNotice.RoboParou, displayName: String, silencioso: Boolean = false): Boolean = try {
+    fun raiseRoboParou(
+        notice: OwnerNotice.RoboParou,
+        displayName: String,
+        silencioso: Boolean = false,
+        onPosted: () -> Unit = {},
+    ): Boolean = try {
         ensureChannel()
         if (!RobotAlerts.canPost(context) || RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) {
             false
@@ -74,6 +93,9 @@ internal class StoreRequestAlerts(
             val titulo = ErroNaConversa.tituloDoAviso(displayName, notice.deNovo)
             val texto = ErroNaConversa.textoDoAviso(notice.deNovo, notice.comCarrinho)
             deliver(notice.conversationId, montar(notice.conversationId, titulo, texto, AvisoDeOlhar.TITULO_PUBLICO, silencioso))
+            if (!silencioso && RobotAlerts.isChannelAudible(context, CHANNEL_ID)) {
+                onPosted()
+            }
             true
         }
     } catch (error: Exception) {

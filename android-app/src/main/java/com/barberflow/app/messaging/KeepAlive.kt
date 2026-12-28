@@ -35,7 +35,10 @@ object KeepAlive {
     /** Quantos pedidos de início o serviço ainda não atendeu (quem atende é [RoboLigadoService], com `startForeground`). */
     private val pendingStarts = AtomicInteger(0)
 
-    /** Pedir e parar sob a MESMA trava: conferir "há início pendente?" e chamar `stopService` viram um passo só. */
+    /** Trava externa só de [reconcile]: ordem fixa `reconcileLock -> (operationalLock | RobotAlerts.LOCK | startStopLock)`. */
+    private val reconcileLock = Any()
+
+    /** Pedir e parar sob a MESMA trava (folha): nunca adquire `operationalLock`, `BLIND_LOCK`, `RobotAlerts.LOCK` ou `reconcileLock`. */
     private val startStopLock = Any()
     @Volatile private var lastStartAt = 0L
     /**
@@ -99,6 +102,15 @@ object KeepAlive {
         }
     }
 
+    /** Chamado por [RoboLigadoService] quando a licença expira após `startForeground`. */
+    internal fun recordLicenseStopped(context: Context) {
+        val app = context.applicationContext
+        synchronized(startStopLock) {
+            if (!MessagingSettings(app).operationalEnabled) return
+            RobotWatchState(app).keepAliveStoppedForLicense = true
+        }
+    }
+
     /**
      * Pede o serviço. Nunca lança: o Android recusa o início em segundo plano (Android 12+) e isso é esperado.
      * Barato de propósito (não lê a licença; quem confere é o próprio serviço, em segundo plano, depois de
@@ -107,12 +119,12 @@ object KeepAlive {
      */
     fun start(context: Context): Boolean {
         val app = context.applicationContext
-        if (!enabled() || !MessagingSettings(app).operationalEnabled) {
-            RobotWatchState(app).keepAliveStartRefused = false
-            return false
-        }
         var attempt = 0L
         val failure: Exception? = synchronized(startStopLock) {
+            if (!enabled() || !MessagingSettings(app).operationalEnabled) {
+                RobotWatchState(app).keepAliveStartRefused = false
+                return false
+            }
             attempt = startSequence.incrementAndGet()
             // Marca ANTES de pedir: um stop concorrente já enxerga o início a caminho.
             pendingStarts.incrementAndGet()
@@ -176,22 +188,41 @@ object KeepAlive {
     /** Liga se o robô deve rodar, para se não deve. Lê a licença: chamar só fora da thread principal. */
     fun reconcile(context: Context) {
         val app = context.applicationContext
-        val state = RobotWatchState(app)
-        if (!enabled()) {
-            state.keepAliveStartRefused = false
-            return
-        }
-        if (robotShouldRun(app)) {
-            val stoppedForLicense = state.keepAliveStoppedForLicense ||
-                RobotAlerts.isActivationKind(state.activeAlertKind)
-            if (stoppedForLicense && !licenseConfirmed(app)) return
-            // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca (RoboLigadoService), não a apaga.
-            state.keepAliveStoppedForLicense = false
-            start(app)
-        } else {
-            state.keepAliveStartRefused = false
-            state.keepAliveStoppedForLicense = MessagingSettings(app).operationalEnabled
-            stop(app)
+        synchronized(reconcileLock) {
+            // Fase 1 (fora de startStopLock): lê licença e estado sem segurar a trava folha.
+            if (!enabled()) {
+                synchronized(startStopLock) {
+                    RobotWatchState(app).keepAliveStartRefused = false
+                }
+                return
+            }
+            val shouldRun = robotShouldRun(app)
+            val confirmed = if (shouldRun) {
+                val state = RobotWatchState(app)
+                val stoppedForLicense = state.keepAliveStoppedForLicense ||
+                    RobotAlerts.isActivationKind(state.activeAlertKind)
+                !stoppedForLicense || licenseConfirmed(app)
+            } else {
+                false
+            }
+            // Fase 2 (sob startStopLock folha): atualiza marcas e inicia/para atomicamente.
+            synchronized(startStopLock) {
+                val state = RobotWatchState(app)
+                if (!enabled()) {
+                    state.keepAliveStartRefused = false
+                    return
+                }
+                if (shouldRun) {
+                    if (!confirmed) return
+                    // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca (RoboLigadoService), não a apaga.
+                    state.keepAliveStoppedForLicense = false
+                    start(app)
+                } else {
+                    state.keepAliveStartRefused = false
+                    state.keepAliveStoppedForLicense = MessagingSettings(app).operationalEnabled
+                    stop(app)
+                }
+            }
         }
     }
 
@@ -272,6 +303,7 @@ internal fun stopRobotExtras(context: Context) {
     CasaFechadaReminder.clear(app)
     RobotWatchdog.cancel(app)
     KeepAlive.stop(app)
+    FileDispatcherCacheStore.clear(app)
     DataMaintenanceLock.notifyMaintenanceReset()
 }
 

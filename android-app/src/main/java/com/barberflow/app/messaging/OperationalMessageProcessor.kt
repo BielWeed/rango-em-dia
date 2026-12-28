@@ -969,7 +969,7 @@ class OperationalMessageProcessor(
                     ),
                 )
                 return@withTransaction TransactionOutcome.Silent(
-                    "Conversa com o dono; o robô não responde até você devolver",
+                    "Conversa com você; o robô não responde até você devolver",
                 )
             }
             // Check quota BEFORE creating a provisional client or committing any conversation/booking transition.
@@ -1231,7 +1231,7 @@ class OperationalMessageProcessor(
                 val reason = when {
                     loopPaused -> "O cliente mandou mensagens que o robô não entendeu; a conversa precisa de você"
                     finalWaiting || isLegacyHumanStep(finalSession) -> "O cliente pediu para falar com você; até você devolver, o robô só avisa que a casa vai responder"
-                    else -> "Conversa com o dono; o robô não responde até você devolver"
+                    else -> "Conversa com você; o robô não responde até você devolver"
                 }
                 return@withTransaction TransactionOutcome.Silent(reason)
             }
@@ -2444,19 +2444,19 @@ class OperationalMessageProcessor(
         val session = dao.conversation(row.conversationId)
         val waiting = isWaitingForStore(current, session)
         if (isLegacyHumanStep(session)) {
-            return DispatchGate.Cancel("Conversa com o dono; o robô não responde até você devolver")
+            return DispatchGate.Cancel("Conversa com você; o robô não responde até você devolver")
         }
         if (HumanWaiting.isNotice(row.deduplicationKey)) {
             // Aviso/lembrete: só sai com a conversa AINDA esperando a loja. Se o dono devolveu (sessão apagada) ou a loja
             // respondeu (pausa), ele ficou velho e é cancelado.
             if (session == null || session.clientId != expectedClient || !waiting) {
-                return DispatchGate.Cancel("Conversa com o dono; o robô não responde até você devolver")
+                return DispatchGate.Cancel("Conversa com você; o robô não responde até você devolver")
             }
         } else if (session != null && (session.clientId != expectedClient || waiting)) {
             val reason = if (session.clientId != expectedClient) {
                 "Vínculo da conversa mudou; o robô não respondeu"
             } else {
-                "Conversa com o dono; o robô não responde até você devolver"
+                "Conversa com você; o robô não responde até você devolver"
             }
             return DispatchGate.Cancel(reason)
         }

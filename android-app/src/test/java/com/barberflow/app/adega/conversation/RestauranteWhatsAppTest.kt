@@ -2310,7 +2310,10 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         for (aviso in avisos.toList()) com.barberflow.app.messaging.OwnerNoticeDelivery.deliver(context, db, aviso)
         val textos = ajustes.dismissedConfirmationWarnings.map { it.message }
         assertEquals("o aviso fica, sem o nome", 2, textos.size); assertTrue("$textos", textos.none { "Lucas" in it } && textos.any { "Bia" in it })
-        val restou = guardado.all.toString(); assertFalse(restou, "Lucas" in restou); assertTrue(restou, "Bia" in restou)
+        val restou = guardado.all.toString()
+        assertFalse(restou, "Lucas" in restou)
+        assertFalse("entries regravadas devem estar cifradas sem nome em claro", "Bia" in restou)
+        assertEquals(listOf(otherChat to "Bia"), com.barberflow.app.messaging.BlindWindowNotice(context).readEntries())
         ajustes.clearDismissedConfirmationWarnings(); guardado.edit().clear().commit()
     }
 
