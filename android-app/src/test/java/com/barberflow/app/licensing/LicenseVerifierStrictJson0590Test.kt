@@ -113,7 +113,7 @@ class LicenseVerifierStrictJson0590Test {
         }
 
         val claimsBlockComment = """{/*c*/"version":1,"licenseId":"$licenseId","businessId":"$device","deviceId":"$device","plan":"lifetime","status":"active","issuedAt":"$issued","expiresAt":null}"""
-        val claimsLineComment = "{\"version\":1, // c\n\"licenseId\":\"$licenseId\",\"businessId\":\"$device\",\"deviceId\":\"$device\",\"plan":" +
+        val claimsLineComment = "{\"version\":1, // c\n\"licenseId\":\"$licenseId\",\"businessId\":\"$device\",\"deviceId\":\"$device\",\"plan\":" +
             "\"lifetime\",\"status\":\"active\",\"issuedAt\":\"$issued\",\"expiresAt\":null}"
         val claimsHashComment = "{\"version\":1, # c\n\"licenseId\":\"$licenseId\",\"businessId\":\"$device\",\"deviceId\":\"$device\",\"plan\":\"lifetime\",\"status\":\"active\",\"issuedAt\":\"$issued\",\"expiresAt\":null}"
         for (badClaims in listOf(claimsBlockComment, claimsLineComment, claimsHashComment)) {
