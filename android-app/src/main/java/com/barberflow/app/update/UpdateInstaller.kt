@@ -84,7 +84,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                         sessionId = sessionId,
                         confirmIntent = storedIntent,
                         launchedFromReceiver = false,
-                        attemptedReceiverLaunch = false,
+                        attemptedReceiverLaunch = true,
                     )
                 }
                 UpdateInstaller.dispatchInstallEvent(event)

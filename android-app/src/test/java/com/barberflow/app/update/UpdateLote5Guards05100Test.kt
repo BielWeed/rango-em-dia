@@ -240,7 +240,7 @@ class UpdateLote5Guards05100Test {
         assertNull("sessao deve ser abandonada em ActivityNotFoundException", app.packageManager.packageInstaller.getSessionInfo(sessionId))
         assertEquals(listOf(InstallCallbackEvent.Failed(sessionId, UpdateFailureReason.INSTALL_FAILED)), events)
 
-        // RuntimeException preserva PendingUserAction com attemptedReceiverLaunch = false
+        // RuntimeException apos tentar startActivity preserva PendingUserAction com attemptedReceiverLaunch = true
         events.clear()
         val binderErrorContext = object : ContextWrapper(app) {
             override fun startActivity(intent: Intent?) {
@@ -250,7 +250,7 @@ class UpdateLote5Guards05100Test {
         UpdateInstallReceiver().onReceive(binderErrorContext, broadcast)
         val pending = events.single() as InstallCallbackEvent.PendingUserAction
         assertFalse(pending.launchedFromReceiver)
-        assertFalse(pending.attemptedReceiverLaunch)
+        assertTrue(pending.attemptedReceiverLaunch)
 
         // Sucesso seta launchedFromReceiver = true e attemptedReceiverLaunch = true
         events.clear()

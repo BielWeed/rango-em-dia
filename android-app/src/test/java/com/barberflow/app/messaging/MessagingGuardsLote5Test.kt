@@ -210,7 +210,17 @@ class MessagingGuardsLote5Test {
 
         settings.paused = false
         assertTrue(settings.pauseForSafety("fatal"))
+        assertTrue("pauseForSafety deve manter pausedForFailures()", settings.pausedForFailures())
+        assertTrue("pauseForSafety deve ativar alerta FALHAS", settings.alertStillApplies(RobotAlertKind.FALHAS))
+        // Segunda chamada a pauseForSafety preserva marca de falha e primeiro diagnostico
+        assertFalse(settings.pauseForSafety("segundo"))
+        assertTrue(settings.pausedForFailures())
         assertTrue(settings.alertStillApplies(RobotAlertKind.FALHAS))
+        assertEquals("fatal", settings.lastDiagnostic)
+        // Pausa manual subsequente limpa estado de falha
+        settings.paused = true
+        assertFalse(settings.pausedForFailures())
+        assertFalse(settings.alertStillApplies(RobotAlertKind.FALHAS))
 
         // claim com recuo de relogio nao bloqueia nova mensagem
         val msg1 = IncomingMessage("ev-1", "chat-1", "Joao", "oi", t0)
@@ -236,6 +246,22 @@ class MessagingGuardsLote5Test {
             "Pedido cancelado: Cliente — R$ 10,00",
             OrderAlerts.title(OrderNoticeKind.CANCELLED, "wa:abcdef", 1_000L),
         )
+    }
+
+    @Test(timeout = 30_000)
+    fun `esquecerNomes apaga aviso e diagnostico legados gravados com nome cru antes da sanitizacao`() {
+        val rawName = "\u200BMaria"
+        val legacyMessage = "A resposta do pedido de $rawName já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+        assertTrue(settings.recordDismissedConfirmationWarning(legacyMessage, atEpochMs = t0, clientId = "cli-leg"))
+        settings.diagnostic(legacyMessage)
+
+        settings.esquecerNomes(listOf(rawName))
+
+        val warnings = settings.dismissedConfirmationWarnings
+        assertEquals(1, warnings.size)
+        assertEquals(respostaNaoEnviada(null), warnings.single().message)
+        assertEquals("cli-leg", warnings.single().clientId)
+        assertEquals(respostaNaoEnviada(null), settings.lastDiagnostic)
     }
 
     @Test(timeout = 30_000)

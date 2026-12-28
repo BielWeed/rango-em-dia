@@ -1,14 +1,22 @@
 package com.barberflow.app.messaging
 
 import android.content.Context
+import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
+import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteOpenHelper
+import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.conversation.OutboxDispatcher
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Proxy
+import java.util.ArrayDeque
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
@@ -237,40 +245,199 @@ class OutboxOmpCancelLote5Test {
     }
 
     @Test(timeout = 30_000)
-    fun `ConversationBindings runCommittedTransaction executa postCommit apos commit mesmo se cancelado e ignora rollback`() = runBlocking {
-        db.dao().saveClient(ClientEntity("cli-b", "Pedro", "(34) 99999-2222"))
-        db.dao().saveMessagingBinding(
-            MessagingBindingEntity(
-                conversationId = convId,
-                displayLabel = "Pedro",
-                clientId = "cli-b",
-                paused = false,
-                lastSeenAt = t0,
-            ),
-        )
-        db.dao().enqueue(
-            OutboxEntity("conf-b", convId, "Pedido #1", "confirm:evb", state = "PENDING", createdAt = t0),
-        )
+    fun `ConversationBindings runCommittedTransaction executa postCommit sob cancelamento pos-commit e ignora falha de commit`() = runBlocking {
+        val afterCommitOnce = AtomicReference<(() -> Unit)?>(null)
+        val failCommitOnce = AtomicBoolean(false)
+        val hookedDb = openHookedInMemoryDb(afterCommitOnce, failCommitOnce)
+        try {
+            hookedDb.dao().saveClient(ClientEntity("cli-b", "Pedro", "(34) 99999-2222"))
+            hookedDb.dao().saveMessagingBinding(
+                MessagingBindingEntity(
+                    conversationId = convId,
+                    displayLabel = "Pedro",
+                    clientId = "cli-b",
+                    paused = false,
+                    lastSeenAt = t0,
+                ),
+            )
+            hookedDb.dao().enqueue(
+                OutboxEntity("conf-b", convId, "Pedido #1", "confirm:evb", state = "PENDING", createdAt = t0),
+            )
 
-        val leftWaiting = mutableListOf<String>()
-        val notified = mutableListOf<String>()
-        val bindings = ConversationBindings(
-            db = db,
-            onLeftWaiting = { leftWaiting += it },
-            onLabelBlockedConfirmations = { _, list -> notified += list.map { it.id } },
-        )
+            // 1) Falha real no commit (rollback): nem onLeftWaiting nem onLabelBlockedConfirmations podem disparar
+            val leftWaiting = mutableListOf<String>()
+            val notified = mutableListOf<String>()
+            val postCommitRanActive = AtomicBoolean(false)
+            val bindings = ConversationBindings(
+                db = hookedDb,
+                onLeftWaiting = { leftWaiting += it },
+                onLabelBlockedConfirmations = { _, list ->
+                    yield()
+                    postCommitRanActive.set(kotlin.coroutines.coroutineContext[Job]?.isActive == true)
+                    notified += list.map { it.id }
+                },
+            )
+            failCommitOnce.set(true)
+            try {
+                bindings.block(convId)
+                fail("Devia lancar SQLiteFullException na falha simulada de commit")
+            } catch (_: SQLiteFullException) {
+                // esperado
+            }
+            assertTrue("rollback nao pode disparar onLeftWaiting", leftWaiting.isEmpty())
+            assertTrue("rollback nao pode disparar onLabelBlockedConfirmations", notified.isEmpty())
+            assertFalse("rollback deve manter conversa nao bloqueada", hookedDb.dao().messagingBinding(convId)?.blocked == true)
 
-        // Bloqueio normal dispara ambos os efeitos pos-commit
-        assertTrue(bindings.block(convId))
-        assertEquals(listOf(convId), leftWaiting)
-        assertEquals(listOf("conf-b"), notified)
-        assertTrue(db.dao().messagingBinding(convId)?.blocked == true)
+            // 2) Cancelamento real imediatamente APOS o commit SQLite: postCommit conclui em NonCancellable e cancelamento original e relancado
+            val cancelCause = CancellationException("cancelado logo apos commit")
+            var caught: CancellationException? = null
+            coroutineScope {
+                lateinit var child: Job
+                child = launch {
+                    afterCommitOnce.set { child.cancel(cancelCause) }
+                    try {
+                        bindings.block(convId)
+                    } catch (ex: CancellationException) {
+                        caught = ex
+                    }
+                }
+                child.join()
+            }
 
-        // Rollback/falha de parametro (relink para cliente inexistente) nao dispara postCommit
-        leftWaiting.clear()
-        notified.clear()
-        assertFalse(bindings.relink(convId, "cli-inexistente", now = t0))
-        assertTrue(leftWaiting.isEmpty())
-        assertTrue(notified.isEmpty())
+            assertSame("deve relancar a mesma instancia de CancellationException", cancelCause, caught)
+            assertTrue("commit SQLite foi gravado antes do cancelamento", hookedDb.dao().messagingBinding(convId)?.blocked == true)
+            assertEquals("onLeftWaiting deve rodar mesmo com cancelamento pos-commit", listOf(convId), leftWaiting)
+            assertEquals("onLabelBlockedConfirmations deve rodar em NonCancellable", listOf("conf-b"), notified)
+            assertTrue("postCommit deve rodar sob NonCancellable ativo", postCommitRanActive.get())
+        } finally {
+            hookedDb.close()
+        }
+    }
+
+    private fun openHookedInMemoryDb(
+        afterCommitOnce: AtomicReference<(() -> Unit)?>,
+        failCommitOnce: AtomicBoolean,
+    ): AppDatabase {
+        val baseFactory = FrameworkSQLiteOpenHelperFactory()
+        val factory = SupportSQLiteOpenHelper.Factory { config ->
+            wrapHelper(baseFactory.create(config), afterCommitOnce, failCommitOnce)
+        }
+        return Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .openHelperFactory(factory)
+            .build()
+            .also { it.openHelper.writableDatabase }
+    }
+
+    private fun wrapHelper(
+        delegate: SupportSQLiteOpenHelper,
+        afterCommitOnce: AtomicReference<(() -> Unit)?>,
+        failCommitOnce: AtomicBoolean,
+    ): SupportSQLiteOpenHelper {
+        val lock = Any()
+        var cachedRaw: SupportSQLiteDatabase? = null
+        var cachedWrapped: SupportSQLiteDatabase? = null
+        fun wrapped(raw: SupportSQLiteDatabase): SupportSQLiteDatabase = synchronized(lock) {
+            if (cachedRaw === raw && cachedWrapped != null) {
+                cachedWrapped!!
+            } else {
+                val created = wrapDatabase(raw, afterCommitOnce, failCommitOnce)
+                cachedRaw = raw
+                cachedWrapped = created
+                created
+            }
+        }
+        return Proxy.newProxyInstance(
+            SupportSQLiteOpenHelper::class.java.classLoader,
+            arrayOf(SupportSQLiteOpenHelper::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "getWritableDatabase" -> wrapped(delegate.writableDatabase)
+                "getReadableDatabase" -> wrapped(delegate.readableDatabase)
+                "toString" -> "HookedOpenHelper"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> args?.firstOrNull() === proxy
+                else -> invokeTarget(delegate, method, args)
+            }
+        } as SupportSQLiteOpenHelper
+    }
+
+    private fun wrapDatabase(
+        delegate: SupportSQLiteDatabase,
+        afterCommitOnce: AtomicReference<(() -> Unit)?>,
+        failCommitOnce: AtomicBoolean,
+    ): SupportSQLiteDatabase {
+        val txSuccessStack = ThreadLocal.withInitial { ArrayDeque<Boolean>() }
+        val txExclusiveStack = ThreadLocal.withInitial { ArrayDeque<Boolean>() }
+        val abortOnEnd = ThreadLocal.withInitial { false }
+        return Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { proxy, method, args ->
+            when (method.name) {
+                "beginTransaction",
+                "beginTransactionWithListener",
+                -> {
+                    val result = invokeTarget(delegate, method, args)
+                    txSuccessStack.get()!!.push(false)
+                    txExclusiveStack.get()!!.push(true)
+                    result
+                }
+                "beginTransactionNonExclusive",
+                "beginTransactionWithListenerNonExclusive",
+                -> {
+                    val result = invokeTarget(delegate, method, args)
+                    txSuccessStack.get()!!.push(false)
+                    txExclusiveStack.get()!!.push(false)
+                    result
+                }
+                "setTransactionSuccessful" -> {
+                    val stack = txSuccessStack.get()!!
+                    val exclStack = txExclusiveStack.get()!!
+                    val outermost = stack.size == 1
+                    val exclusive = exclStack.peek() == true
+                    val abort = if (outermost && exclusive && failCommitOnce.compareAndSet(true, false)) {
+                        abortOnEnd.set(true)
+                        true
+                    } else {
+                        if (stack.isNotEmpty()) {
+                            stack.pop()
+                            stack.push(true)
+                        }
+                        false
+                    }
+                    if (!abort) delegate.setTransactionSuccessful()
+                    null
+                }
+                "endTransaction" -> {
+                    val stack = txSuccessStack.get()!!
+                    val exclStack = txExclusiveStack.get()!!
+                    val wasSuccessful = if (stack.isNotEmpty()) stack.pop() else false
+                    val wasExclusive = if (exclStack.isNotEmpty()) exclStack.pop() else false
+                    val isOutermost = stack.isEmpty()
+                    val shouldAbort = isOutermost && abortOnEnd.get() == true
+                    if (shouldAbort) abortOnEnd.set(false)
+                    delegate.endTransaction()
+                    if (shouldAbort) throw SQLiteFullException("simulated commit failure")
+                    if (isOutermost && wasExclusive && wasSuccessful) {
+                        afterCommitOnce.getAndSet(null)?.invoke()
+                    }
+                    null
+                }
+                "toString" -> "HookedSupportSQLiteDatabase"
+                "hashCode" -> System.identityHashCode(proxy)
+                "equals" -> args?.firstOrNull() === proxy
+                else -> invokeTarget(delegate, method, args)
+            }
+        } as SupportSQLiteDatabase
+    }
+
+    private fun invokeTarget(
+        target: Any,
+        method: java.lang.reflect.Method,
+        args: Array<out Any?>?,
+    ): Any? = try {
+        if (args == null) method.invoke(target) else method.invoke(target, *args)
+    } catch (e: InvocationTargetException) {
+        throw e.targetException
     }
 }

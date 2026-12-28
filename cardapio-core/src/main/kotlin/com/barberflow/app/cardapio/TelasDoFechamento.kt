@@ -283,9 +283,10 @@ fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento,
     previsaoAte?.let { add(Estilo.comEmoji(Estilo.HORA, "Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.")) }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")
     add("")
-    val soParte = parteNoPix && pagamento != Pagamento.PIX && Pagamento.PIX in loja.pagamentos && loja.pixChave.isNotBlank()
-    if (pagamento == Pagamento.PIX || soParte) {
-        addAll(listOf(Estilo.titulo("Chave Pix", Estilo.PAGAR), "", loja.pixChave, "", "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents.takeUnless { soParte }, loja, dividido || soParte), "Mande o comprovante nesta conversa.", ""))
+    val chavePix = TextosDaCasa.sanitizePixKeyForMessage(loja.pixChave)
+    val soParte = parteNoPix && pagamento != Pagamento.PIX && Pagamento.PIX in loja.pagamentos && chavePix.isNotEmpty()
+    if ((pagamento == Pagamento.PIX || soParte) && chavePix.isNotEmpty()) {
+        addAll(listOf(Estilo.titulo("Chave Pix", Estilo.PAGAR), "", chavePix, "", "Para copiar só a chave, mande *chave*.", TextosDaCasa.titularEValor(totalCents.takeUnless { soParte }, loja, dividido || soParte), "Mande o comprovante nesta conversa.", ""))
     }
     add("NÃO É DOCUMENTO FISCAL")
 }.joinToString("\n")

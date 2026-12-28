@@ -312,6 +312,7 @@ class MessagingSettings internal constructor(
         value: Boolean,
         clearFullHourlyLimit: Boolean,
         ownerOffAt: Long? = null,
+        clearFailureState: Boolean = true,
         /** O que mais tem de gravar junto com `paused`, na mesma edição. */
         juntoComAPausa: SharedPreferences.Editor.() -> Unit = {},
     ) = synchronized(operationalLock) {
@@ -327,10 +328,10 @@ class MessagingSettings internal constructor(
             .remove(KEY_OWNER_OFF_AT)
         // Só o desligar da dona traz a hora, e na mesma edição de `paused`: ou gravam as duas ou nenhuma.
         if (ownerOffAt != null) editor.putLong(KEY_OWNER_OFF_AT, ownerOffAt)
-        editor.juntoComAPausa()
         // Religar ou pausar manualmente encerra o estado de parada por falhas: sem zerar, a 1a falha depois de
         // religar ja pausava de novo (3 + 1 -> 3) e desligar apos 3 falhas/pauseForSafety mantinha FALHAS ativo.
-        editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
+        if (clearFailureState) editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
+        editor.juntoComAPausa()
         // Olha a conta (não a marca da pausa): desligar e ligar de novo apaga a marca, mas a janela cheia ainda travaria.
         if (clearFullHourlyLimit && preferences.getInt(KEY_HOUR_COUNT, 0) >= MAX_HOURLY_REPLIES) {
             editor.remove(KEY_HOUR_COUNT).remove(KEY_HOUR_WINDOW)
@@ -505,8 +506,12 @@ class MessagingSettings internal constructor(
         val limpos = nomes.mapNotNull(::sanitizeClientDisplayNameOrNull).distinct()
         val crus = nomes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
         if (limpos.isEmpty() && crus.isEmpty()) return@synchronized
+        val mensagensAlvo = buildSet {
+            limpos.forEach { add(respostaNaoEnviada(it)) }
+            crus.forEach { add("A resposta do pedido de $it já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp.") }
+        }
         val avisos = readDismissedConfirmationWarnings()
-        val sem = avisos.map { a -> if (limpos.any { a.message == respostaNaoEnviada(it) }) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message to it.clientId }
+        val sem = avisos.map { a -> if (a.message in mensagensAlvo) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message to it.clientId }
         val editor = preferences.edit()
         if (sem != avisos) {
             val array = JSONArray()
@@ -522,7 +527,7 @@ class MessagingSettings internal constructor(
         val diagnostico = preferences.getString("diagnostic", null).orEmpty()
         val citado = (limpos + crus).distinct().firstOrNull { diagnostico.endsWith(" ($it)") }
         when {
-            limpos.any { diagnostico == respostaNaoEnviada(it) } -> editor.putString("diagnostic", respostaNaoEnviada(null))
+            diagnostico in mensagensAlvo -> editor.putString("diagnostic", respostaNaoEnviada(null))
             citado != null -> editor.putString("diagnostic", diagnostico.removeSuffix(" ($citado)"))
         }
         check(editor.commit())
@@ -759,7 +764,7 @@ class MessagingSettings internal constructor(
         val wasRunning = !paused || isPausedForGlobalHourlyLimit()
         // Parada por falha anterior: o primeiro motivo é o que fica.
         val anotar = diagnostico.takeUnless { isPausedForFailures() }
-        writePaused(true, clearFullHourlyLimit = false) {
+        writePaused(true, clearFullHourlyLimit = false, clearFailureState = false) {
             if (wasRunning) putBoolean(KEY_FAILURE_PAUSED, true)
             if (anotar != null) putString("diagnostic", anotar).putLong("diagnostic_at", now())
         }

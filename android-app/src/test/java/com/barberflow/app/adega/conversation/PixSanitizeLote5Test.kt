@@ -2,11 +2,22 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.LojaNoTurno
+import com.barberflow.app.cardapio.Pagamento
+import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.casaNoTurno
+import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.mensagens.describePixKey
 import com.barberflow.app.mensagens.erroDaChavePix
 import com.barberflow.app.mensagens.normalizePixKey
+import java.time.Instant
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -131,5 +142,69 @@ class PixSanitizeLote5Test {
         val outro = TextosDaCasa.chaveComOutroGuardado(listOf(7, 8), dirtyKey)
         assertTrue("+5534999990000" in outro)
         assertFalse(outro.contains('\u202E'))
+    }
+
+    @Test
+    fun `TelasDoFechamento textoRecebido sanitiza chave Pix e omite bloco quando chave fica vazia`() {
+        val agora = Instant.parse("2026-12-28T15:00:00Z")
+        val fuso = ZoneId.of("America/Sao_Paulo")
+        val cardapio = CardapioDaCasa(
+            cardapios = listOf(Cardapio("p", "Pratos", TipoCardapio.PRINCIPAL)),
+            categorias = emptyList(),
+            itens = emptyList(),
+        )
+        val casa = casaNoTurno(cardapio, emptyList(), CasaAgora(), agora, fuso)
+        val lojaSuja = LojaNoTurno(
+            casa = casa,
+            agora = agora,
+            nome = "Cantina da Vila",
+            pagamentos = Pagamento.entries.toSet(),
+            pixChave = "\u202Epix_casa*+~`@cantina.exemplo\u0007\u3164\u009B",
+        )
+
+        val recebidoPix = textoRecebido(
+            numero = 20,
+            conferirIdade = false,
+            recebimento = Recebimento.ENTREGA,
+            pagamento = Pagamento.PIX,
+            totalCents = 2500L,
+            previsaoDe = null,
+            previsaoAte = null,
+            loja = lojaSuja,
+        )
+        assertTrue("chave Pix sanitizada deve aparecer em textoRecebido: $recebidoPix", "pix_casa*+~`@cantina.exemplo" in recebidoPix)
+        assertFalse(recebidoPix.contains('\u202E'))
+        assertFalse(recebidoPix.contains('\u0007'))
+        assertFalse(recebidoPix.contains('\u3164'))
+        assertFalse(recebidoPix.contains('\u009B'))
+
+        // Parte no Pix com dinheiro tambem sanitiza
+        val recebidoParte = textoRecebido(
+            numero = 21,
+            conferirIdade = false,
+            recebimento = Recebimento.ENTREGA,
+            pagamento = Pagamento.DINHEIRO,
+            totalCents = 2500L,
+            previsaoDe = null,
+            previsaoAte = null,
+            loja = lojaSuja,
+            parteNoPix = true,
+        )
+        assertTrue("pix_casa*+~`@cantina.exemplo" in recebidoParte)
+        assertFalse(recebidoParte.contains('\u202E'))
+
+        // Chave composta apenas por lixo invisivel omite o bloco Pix
+        val lojaChaveVazia = lojaSuja.copy(pixChave = "\u202E\u0007\u3164\u009B")
+        val semBlocoPix = textoRecebido(
+            numero = 22,
+            conferirIdade = false,
+            recebimento = Recebimento.ENTREGA,
+            pagamento = Pagamento.PIX,
+            totalCents = 2500L,
+            previsaoDe = null,
+            previsaoAte = null,
+            loja = lojaChaveVazia,
+        )
+        assertFalse("bloco Chave Pix deve ser omitido quando chave fica vazia apos limpeza", "Chave Pix" in semBlocoPix)
     }
 }
