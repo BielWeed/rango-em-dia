@@ -187,7 +187,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val texto = d.reply as? OrderReply.Texto ?: return d
         val corpo = texto.corpo
         val chamou = d.next.step == OrderStep.HANDOFF
-        if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || corpo == ctx.loja?.pixChave?.trim()) return d
+        val chavePix = ctx.loja?.pixChave?.let(::sanitizePixKeyForMessage)?.takeIf { it.isNotEmpty() }
+        if (ctx.porContar.isEmpty() || antes.step == OrderStep.HANDOFF || d.next.step == OrderStep.LGPD_CONFIRM || OrderEffect.EraseCustomer in d.effects || (chavePix != null && corpo == chavePix)) return d
         if (falaDeAlergiaOuDoenca(input, ctx)) return d
         if (chamou && !(input.mediaKind == MediaKind.TEXT && DIZ_QUE_ESPERA.containsMatchIn(normalizeCommand(input.text)))) return d
         val noticia = noticia(ctx, corpo, comDevolucao = !chamou) ?: return d
@@ -276,8 +277,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (outroPix(ctx)) {
             // Dentro da mensagem do pedido o celular não copia só a chave: aqui ela vai sozinha, e a conversa fica onde estava. Com outro pedido
             // por confirmar, quem responde é ele ([noPedido]): a chave na mão faria o cliente pagar um pedido que ninguém gravou.
-            if (loja.pixChave.isNotBlank() && pedeAChavePix(dito) && (!faltaSoConfirmar(s) || loja.acabou(s.pedido)))
-                return if (guardouNoPix(s)) chaveComOutroGuardado(s, ctx, loja) else OrderDecision.Reply(s, OrderReply.Texto(loja.pixChave.trim()))
+            val chavePix = sanitizePixKeyForMessage(loja.pixChave)
+            if (chavePix.isNotEmpty() && pedeAChavePix(dito) && (!faltaSoConfirmar(s) || loja.acabou(s.pedido)))
+                return if (guardouNoPix(s)) chaveComOutroGuardado(s, ctx, loja) else OrderDecision.Reply(s, OrderReply.Texto(chavePix))
             if (chaveComErro(dito) && !falaDeAlergia(dito, loja.casa.cardapio)) return pessoa(s, recadoDoPix(ctx))
         }
         // "Obrigada!" depois do pedido não pede resposta: mandar o menu de novo só atrapalha.
@@ -599,7 +601,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun valorDoPedido(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
         val falaDoPix = FALA_O_PIX.containsMatchIn(dito)
         val noPix = abertosNoPix(ctx)
-        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || (emAndamento(ctx).size == 1 && it.paymentMethod == PaymentMethod.PIX)) && loja.pixChave.isNotBlank() }
+        val dele = noPix.singleOrNull()?.takeIf { (falaDoPix || (emAndamento(ctx).size == 1 && it.paymentMethod == PaymentMethod.PIX)) && sanitizePixKeyForMessage(loja.pixChave).isNotEmpty() }
         return when {
             dele != null -> s.semErros().diz(TextosDaCasa.valorDoPix(dele.orderNumber, dele.totalCents, loja, dele.formasDivididas.isNotEmpty()))
             falaDoPix -> recado(s, ctx)
@@ -1136,7 +1138,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** Fora do pedido ele pode querer pagar o que já confirmou: a chave sai, com dono, e a tela de agora volta. Casa fechada não tem tela a repetir. */
     private fun chaveComOutroGuardado(s: OrderConversationState, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        val aviso = TextosDaCasa.chaveComOutroGuardado(numerosNoPix(ctx), loja.pixChave)
+        val aviso = TextosDaCasa.chaveComOutroGuardado(numerosNoPix(ctx), sanitizePixKeyForMessage(loja.pixChave))
         if (s.step != OrderStep.LGPD_CONFIRM && !atende(s, loja)) return OrderDecision.Reply(s, OrderReply.Texto(aviso))
         val r = comAviso(s, aviso, ctx, loja) { reexibir(s.pedido, ctx.habitual, loja).avisando(aviso) }
         return r.copy(next = r.next.copy(softErrorCount = s.softErrorCount, invalidCount = s.invalidCount))
@@ -1150,7 +1152,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val p = s.pedido
         val numeros = numerosNoPix(ctx).ifEmpty { return null }
         val vaiNoPix = Pagamento.PIX in loja.pagamentos && (p.parte == Parte.PAGAMENTO || (p.parte != Parte.TROCO && p.pagamento == Pagamento.PIX))
-        return if (vaiNoPix) TextosDaCasa.chaveDoNovo(numeros) else if (loja.pixChave.isBlank()) null else TextosDaCasa.chaveDoPedido(numeros, loja.pixChave)
+        val chavePix = sanitizePixKeyForMessage(loja.pixChave)
+        return if (vaiNoPix) TextosDaCasa.chaveDoNovo(numeros) else if (chavePix.isEmpty()) null else TextosDaCasa.chaveDoPedido(numeros, chavePix)
     }
 
     /**

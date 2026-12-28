@@ -5,6 +5,7 @@ import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StoreHours
 import com.barberflow.app.adega.domain.Temperature
+import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.conversation.MenuCopy
 import com.barberflow.app.conversation.joinBands
 import com.barberflow.app.conversation.joinBlocks
@@ -12,7 +13,14 @@ import com.barberflow.app.messaging.truncateWithEllipsis
 
 /** Limite de caracteres por linha exibida nos menus numerados e listas de itens (evita mensagens acima de 4096 com nomes longos). */
 internal const val MAX_MENU_LINE_LENGTH = 80
-private val MENU_LINE_BREAKS = Regex("[\r\n]+")
+private val INVISIBLE_MARKS = Regex("[\\u00AD\\u061C\\u200B\\u200C\\u200E\\u200F\\u202A-\\u202E\\u2060\\u2063\\u2066-\\u2069\\uFEFF]+")
+private val INLINE_CONTROL_CHARS = Regex("[\\u0000-\\u0008\\u000E-\\u001F\\u007F-\\u0084\\u0086-\\u009F]+")
+private val INLINE_LINE_BREAKS = Regex("[\\r\\n\\u000B\\u000C\\u0085\\u2028\\u2029]")
+private val INLINE_FORMAT_CHARS = Regex("[*_~`]+")
+private val INLINE_WHITESPACE = Regex("[\\t \\u00A0\\u2007\\u202F]+")
+
+/** Sanitiza a chave Pix antes de enviá-la em mensagens ao cliente (preservando caracteres válidos de e-mail Pix). */
+internal fun sanitizePixKeyForMessage(raw: String): String = TextosDaCasa.sanitizePixKeyForMessage(raw)
 
 /**
  * Formata cada [OrderReply] nos textos exatos do roteiro da adega, nos dois estilos
@@ -675,9 +683,10 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
             "*Endereço:* ${reply.addressDisplay}",
             "*Previsão de entrega:* ${reply.eta}",
         )
-        val pixBlock = if (reply.paymentMethod == PaymentMethod.PIX && !reply.pixKey.isNullOrBlank()) {
-            val holderSuffix = reply.pixHolder?.trim()?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-            "${prefix("💸 ")}*Chave Pix:* ${reply.pixKey}$holderSuffix\nEnvie o comprovante aqui na conversa. A loja confere no banco antes de liberar a entrega."
+        val cleanPixKey = reply.pixKey?.let(::sanitizePixKeyForMessage)?.takeIf { it.isNotEmpty() }
+        val pixBlock = if (reply.paymentMethod == PaymentMethod.PIX && cleanPixKey != null) {
+            val holderSuffix = reply.pixHolder?.let(::safe)?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+            "${prefix("💸 ")}*Chave Pix:* $cleanPixKey$holderSuffix\nEnvie o comprovante aqui na conversa. A loja confere no banco antes de liberar a entrega."
         } else {
             ""
         }
@@ -805,7 +814,13 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
 
     private fun suffix(emoji: String): String = if (withEmojis) emoji else ""
 
-    private fun safe(s: String): String = s.replace("*", "").replace("_", "").replace("~", "")
+    private fun safe(s: String): String = s
+        .replace(INVISIBLE_MARKS, "")
+        .replace(INLINE_CONTROL_CHARS, "")
+        .replace(INLINE_FORMAT_CHARS, "")
+        .replace(INLINE_LINE_BREAKS, " ")
+        .replace(INLINE_WHITESPACE, " ")
+        .trim()
 
     private fun productVariantHeader(productName: String, variantLabel: String): String {
         val cleanProduct = safe(productName)
@@ -815,7 +830,12 @@ class OrderReplyFormatter(private val withEmojis: Boolean) {
 
     private data class MenuLine(val label: String, val detail: String = "")
 
-    private fun cleanMenuPart(value: String): String = MENU_LINE_BREAKS.replace(value, " ")
+    private fun cleanMenuPart(value: String): String = value
+        .replace(INVISIBLE_MARKS, "")
+        .replace(INLINE_CONTROL_CHARS, "")
+        .replace(INLINE_LINE_BREAKS, " ")
+        .replace(INLINE_WHITESPACE, " ")
+        .trim()
 
     private fun formatMenuEntry(label: String, detail: String, maxLength: Int): String {
         val cleanLabel = cleanMenuPart(label)
