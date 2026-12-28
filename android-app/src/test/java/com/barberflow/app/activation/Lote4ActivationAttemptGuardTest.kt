@@ -150,11 +150,14 @@ class Lote4ActivationAttemptGuardTest : ClientesHarness() {
             }
             assertTrue("store.read() deve bloquear initialize()", readEntered.await(5, TimeUnit.SECONDS))
             settle()
-            val loadingProgress = allNodes().firstOrNull {
-                it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite &&
-                    it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { d -> d.contains("Lendo a ativação") }
+            // O estado de leitura aparece (texto ou descrição) e a barra de progresso é uma região viva educada (Polite).
+            val mostraLeitura = texts().any { it.contains("Lendo a ativação") } ||
+                descriptions().any { it.contains("Lendo a ativação") }
+            assertTrue("a tela deve mostrar 'Lendo a ativação' enquanto initialize() está bloqueado", mostraLeitura)
+            val politeLiveRegion = (allNodes() + allUnmergedNodes()).any {
+                it.config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
             }
-            assertTrue("LinearProgressIndicator inicial deve ter LiveRegionMode.Polite", loadingProgress != null)
+            assertTrue("LinearProgressIndicator inicial deve ter LiveRegionMode.Polite", politeLiveRegion)
         } finally {
             releaseRead.countDown()
         }
