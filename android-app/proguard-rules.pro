@@ -37,6 +37,7 @@
 -keep enum com.barberflow.app.cardapio.Contem { *; }
 -keep enum com.barberflow.app.cardapio.Jeito { *; }
 -keep enum com.barberflow.app.cardapio.TipoDeProduto { *; }
+-keep enum com.barberflow.app.cardapio.ComoVeio { *; }
 -keep enum com.barberflow.app.contatos.FiltroContatos { *; }
 -keep enum com.barberflow.app.contatos.EtapaContatos { *; }
 -keep enum com.barberflow.app.contatos.ContatosCaminho { *; }
@@ -52,3 +53,8 @@
 # Enums persistidos/hasheados por nome ou serializados no Bundle (`rememberSaveable`).
 -keep enum com.barberflow.app.messaging.OperationalIdentitySource { *; }
 -keep enum com.barberflow.app.clientesconversas.FiltroClientes { *; }
+-keep enum com.barberflow.app.contatos.TipoEscolha { *; }
+-keep enum com.barberflow.app.adega.ui.AdegaSheet { *; }
+-keep enum com.barberflow.app.restaurante.ui.TelaDoFluxo { *; }
+-keep enum com.barberflow.app.restaurante.ui.AlvoAcabou { *; }
+-keep enum com.barberflow.app.restaurante.ui.CampoHora { *; }
