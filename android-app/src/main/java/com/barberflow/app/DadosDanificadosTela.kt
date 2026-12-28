@@ -2,6 +2,7 @@ package com.barberflow.app
 
 import android.content.Context
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -110,6 +111,7 @@ internal fun DadosDanificadosTela(
     val context = LocalContext.current.let { it.applicationContext ?: it }
     val scope = rememberCoroutineScope()
     val ocupado = EstadoSaidaDoDano.emCurso
+    BackHandler(enabled = ocupado) {}
     val aviso = EstadoSaidaDoDano.falha?.takeIf { BancoDanificado.mesmaMarca(dano, it.first) }?.second.orEmpty()
     val limpeza = EstadoSaidaDoDano.limpezaPendente?.takeIf { BancoDanificado.mesmaMarca(dano, it.dano) }
     var confirmar by rememberSaveable { mutableStateOf(false) }

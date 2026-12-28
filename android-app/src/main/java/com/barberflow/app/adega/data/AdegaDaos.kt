@@ -25,6 +25,9 @@ interface CatalogDao {
     @Upsert
     suspend fun upsertCategory(value: CategoryEntity)
 
+    @Upsert
+    suspend fun upsertCategories(values: List<CategoryEntity>)
+
     @Query("SELECT * FROM products ORDER BY sortOrder, name, id")
     fun productsFlow(): Flow<List<ProductEntity>>
 
@@ -36,6 +39,9 @@ interface CatalogDao {
 
     @Upsert
     suspend fun upsertProduct(value: ProductEntity)
+
+    @Upsert
+    suspend fun upsertProducts(values: List<ProductEntity>)
 
     @Query("UPDATE products SET inStock = :inStock WHERE id = :id")
     suspend fun setProductInStock(id: String, inStock: Boolean): Int
@@ -51,6 +57,9 @@ interface CatalogDao {
 
     @Upsert
     suspend fun upsertVariant(value: ProductVariantEntity)
+
+    @Upsert
+    suspend fun upsertVariants(values: List<ProductVariantEntity>)
 
     @Query("UPDATE product_variants SET naturalInStock = :inStock WHERE id = :id")
     suspend fun setVariantNaturalInStock(id: String, inStock: Boolean): Int
@@ -118,6 +127,9 @@ interface StoreDao {
     @Upsert
     suspend fun upsertHours(value: StoreHoursEntity)
 
+    @Upsert
+    suspend fun upsertHoursList(values: List<StoreHoursEntity>)
+
     @Query("DELETE FROM store_hours WHERE id = :id")
     suspend fun deleteHours(id: String): Int
 
@@ -132,6 +144,9 @@ interface StoreDao {
 
     @Upsert
     suspend fun upsertNeighborhood(value: NeighborhoodEntity)
+
+    @Upsert
+    suspend fun upsertNeighborhoods(values: List<NeighborhoodEntity>)
 
     @Query(
         "SELECT * FROM outbox " +
@@ -174,10 +189,16 @@ interface OrderDao {
     suspend fun insertOrder(value: OrderEntity)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertOrders(values: List<OrderEntity>)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertItems(values: List<OrderItemEntity>)
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertEvent(value: OrderEventEntity)
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertEvents(values: List<OrderEventEntity>)
 
     @Query("SELECT * FROM orders WHERE id = :id")
     suspend fun order(id: String): OrderEntity?
@@ -432,6 +453,9 @@ interface AdegaCustomerDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertErasedClient(value: ErasedClientEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertErasedClients(values: List<ErasedClientEntity>)
 
     @Query("SELECT * FROM erased_clients ORDER BY erasedAt, clientId")
     suspend fun erasedClients(): List<ErasedClientEntity>

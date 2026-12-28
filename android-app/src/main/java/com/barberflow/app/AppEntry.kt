@@ -38,6 +38,7 @@ fun AppEntry(
     openTab: MainTab? = null,
     openRoboGuiaRequest: Int = 0,
     openBateriaRequest: Int = 0,
+    onInitialStateConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -116,6 +117,7 @@ fun AppEntry(
             openTab = openTab,
             openRoboGuiaRequest = openRoboGuiaRequest,
             openBateriaRequest = openBateriaRequest,
+            onInitialStateConsumed = onInitialStateConsumed,
         )
     }
 }

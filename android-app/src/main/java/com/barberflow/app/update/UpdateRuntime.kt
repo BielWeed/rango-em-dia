@@ -32,6 +32,21 @@ import kotlin.coroutines.coroutineContext
  * consulta manual, download com progresso, conferência do APK e instalação via `PackageInstaller`.
  */
 object UpdateRuntime {
+    private data class AbandonedSession(
+        val target: Context?,
+        val previousId: Int,
+    )
+
+    private data class OfferAcceptanceResult(
+        val accepted: Boolean,
+        val abandonedSession: AbandonedSession?,
+    )
+
+    private data class SecondaryActionPlan(
+        val abandonedSession: AbandonedSession? = null,
+        val confirmToLaunch: Intent? = null,
+    )
+
     private val scopeLock = Any()
     private val confirmLock = Any()
     private var workScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -269,16 +284,21 @@ object UpdateRuntime {
                 it.versionCode > installedVersionCodeProvider() && !isUpdateExpired(it, nowMs)
             }
             if (validCandidate != null) {
-                synchronized(scopeLock) { acceptReadingOfferLocked(appContext, validCandidate, readingStamp) }
+                val result = synchronized(scopeLock) { acceptReadingOfferLocked(appContext, validCandidate, readingStamp) }
+                abandonSessionsOutsideLock(result.abandonedSession)
             } else {
                 // Só retira o que a leitura PROVA retirado (K3b): a abertura que leu o manifesto velho enquanto o vigia anunciava o novo
                 // não apaga a oferta, o cache nem o APK dele.
-                synchronized(scopeLock) {
+                val abandoned = synchronized(scopeLock) {
                     if (admitReading(appContext, readingStamp)) {
-                        applyNoUpdateAvailable(appContext, nowMs, readingStamp)
+                        val session = applyNoUpdateAvailableLocked(appContext, nowMs, readingStamp)
                         clearCachedOfferIfWithdrawn(appContext, readingStamp)
+                        session
+                    } else {
+                        null
                     }
                 }
+                abandonSessionsOutsideLock(abandoned)
                 // A consulta deu certo e o canal não oferece versão válida: o aviso da versão retirada sai da bandeja, como no
                 // vigia. Sem isto a consulta gravava `last_check`, o vigia pulava a rede e o aviso ficava até 1 h a mais.
                 clearWithdrawnNotice(appContext, readingStamp)
@@ -319,44 +339,47 @@ object UpdateRuntime {
      * tela não reabre a confirmação. Só se chega aqui com uma consulta que DEU CERTO (falha de rede nunca chama isto), e uma operação
      * em curso (baixando, conferindo) não é interrompida: ela termina e a próxima consulta decide.
      */
-    private fun applyNoUpdateAvailable(context: Context?, nowMs: Long, readingIssuedAt: Long) {
-        synchronized(scopeLock) {
-            if (!isOperationRunningLocked()) {
-                val current = _state.value
-                // K3b: uma leitura MAIS VELHA que o manifesto que trouxe a oferta (CDN atrasado, consulta que começou antes de o vigia
-                // anunciar a versão) não prova que o canal a retirou: a oferta, o APK e a sessão do instalador ficam.
-                val onScreen = offerOnScreen(current) ?: _availableBannerUpdate.value
-                if (onScreen != null && !ManifestReading.provesWithdrawal(offerIssuedAtLocked(storeFor(context), onScreen), readingIssuedAt)) return
-                _availableBannerUpdate.value = null
-                when (current) {
-                    is UpdateCheckState.Available -> {
-                        awaitingPermissionSettingsReturn = false
-                        discardWithdrawnOffer(context, current.update)
-                        _state.value = UpdateCheckState.UpToDate
-                    }
-                    is UpdateCheckState.NeedsPermission -> {
-                        awaitingPermissionSettingsReturn = false
-                        discardWithdrawnOffer(context, current.update)
-                        _state.value = if (isUpdateExpired(current.update, nowMs)) {
-                            UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
-                        } else {
-                            UpdateCheckState.UpToDate
-                        }
-                    }
-                    // Falha que o "Tentar de novo" resolve repetindo o MESMO APK ou a mesma URL (fora de [refetchReasons]). As de
-                    // [refetchReasons] ficam na tela com o erro: o botão delas apaga o APK e consulta o canal, então não instala nada.
-                    is UpdateCheckState.InstallFailed -> if (current.reason !in refetchReasons) {
-                        discardWithdrawnOffer(context, current.update)
-                        _state.value = UpdateCheckState.UpToDate
-                    }
-                    is UpdateCheckState.AwaitingConfirmation -> {
-                        abandonActiveSession(context ?: lastAppContext)
-                        discardWithdrawnOffer(context, current.update)
-                        _state.value = UpdateCheckState.UpToDate
-                    }
-                    else -> Unit
-                }
+    private fun applyNoUpdateAvailableLocked(context: Context?, nowMs: Long, readingIssuedAt: Long): AbandonedSession? {
+        if (isOperationRunningLocked()) return null
+        val current = _state.value
+        // K3b: uma leitura MAIS VELHA que o manifesto que trouxe a oferta (CDN atrasado, consulta que começou antes de o vigia
+        // anunciar a versão) não prova que o canal a retirou: a oferta, o APK e a sessão do instalador ficam.
+        val onScreen = offerOnScreen(current) ?: _availableBannerUpdate.value
+        if (onScreen != null && !ManifestReading.provesWithdrawal(offerIssuedAtLocked(storeFor(context), onScreen), readingIssuedAt)) return null
+        _availableBannerUpdate.value = null
+        return when (current) {
+            is UpdateCheckState.Available -> {
+                awaitingPermissionSettingsReturn = false
+                discardWithdrawnOffer(context, current.update)
+                _state.value = UpdateCheckState.UpToDate
+                null
             }
+            is UpdateCheckState.NeedsPermission -> {
+                awaitingPermissionSettingsReturn = false
+                discardWithdrawnOffer(context, current.update)
+                _state.value = if (isUpdateExpired(current.update, nowMs)) {
+                    UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
+                } else {
+                    UpdateCheckState.UpToDate
+                }
+                null
+            }
+            // Falha que o "Tentar de novo" resolve repetindo o MESMO APK ou a mesma URL (fora de [refetchReasons]). As de
+            // [refetchReasons] ficam na tela com o erro: o botão delas apaga o APK e consulta o canal, então não instala nada.
+            is UpdateCheckState.InstallFailed -> {
+                if (current.reason !in refetchReasons) {
+                    discardWithdrawnOffer(context, current.update)
+                    _state.value = UpdateCheckState.UpToDate
+                }
+                null
+            }
+            is UpdateCheckState.AwaitingConfirmation -> {
+                val abandoned = abandonActiveSessionLocked(context ?: lastAppContext)
+                discardWithdrawnOffer(context, current.update)
+                _state.value = UpdateCheckState.UpToDate
+                abandoned
+            }
+            else -> null
         }
     }
 
@@ -485,14 +508,16 @@ object UpdateRuntime {
      * Devolve `false` quando a leitura foi recusada por ser atrasada (nada mudou) e `true` quando a oferta foi aceita (K4o): o vigia só
      * avisa na bandeja de uma oferta aceita.
      */
-    private fun acceptReadingOfferLocked(appContext: Context, candidate: VerifiedUpdate, readingIssuedAt: Long): Boolean {
-        if (!admitReading(appContext, readingIssuedAt)) return false
+    private fun acceptReadingOfferLocked(appContext: Context, candidate: VerifiedUpdate, readingIssuedAt: Long): OfferAcceptanceResult {
+        if (!admitReading(appContext, readingIssuedAt)) return OfferAcceptanceResult(accepted = false, abandonedSession = null)
         val store = storeFor(appContext)
         val current = currentOfferLocked(store)
         val currentStamp = current?.let { offerIssuedAtLocked(store, it) } ?: ManifestReading.UNKNOWN_ISSUED_AT
         val replaced = current?.takeIf { candidate.versionCode < it.versionCode }
         // K4j e K4l: qualquer versão DIFERENTE de uma oferta conhecida (a atual e a do cache) exige a prova do carimbo dela.
-        if (isStaleAgainstKnownOffers(store, candidate, readingIssuedAt, current)) return false
+        if (isStaleAgainstKnownOffers(store, candidate, readingIssuedAt, current)) {
+            return OfferAcceptanceResult(accepted = false, abandonedSession = null)
+        }
         // K4m: a sessão do diálogo do sistema é a da versão da TELA, não a da oferta que sai do cache: só cai com versão MENOR que a dela e a
         // prova do carimbo dela. Decidido antes de o cache ser sobrescrito (o carimbo dela pode estar só nele).
         val session = (_state.value as? UpdateCheckState.AwaitingConfirmation)?.update
@@ -503,10 +528,11 @@ object UpdateRuntime {
         validCachedOfferLocked(store)?.let { rememberOfferStamp(it.versionCode, offerIssuedAtLocked(store, it)) }
         rememberOfferStamp(candidate.versionCode, readingIssuedAt)
         runCatching { store?.writeCachedUpdate(candidate, readingIssuedAt) }
-        if (isOperationRunningLocked()) return true
+        if (isOperationRunningLocked()) return OfferAcceptanceResult(accepted = true, abandonedSession = null)
         if (replaced != null) discardWithdrawnOffer(appContext, replaced)
+        var abandoned: AbandonedSession? = null
         if (abandonSession && session != null) {
-            abandonActiveSession(appContext)
+            abandoned = abandonActiveSessionLocked(appContext)
             discardWithdrawnOffer(appContext, session)
         }
         when (val state = _state.value) {
@@ -531,7 +557,7 @@ object UpdateRuntime {
             }
             else -> Unit
         }
-        return true
+        return OfferAcceptanceResult(accepted = true, abandonedSession = abandoned)
     }
 
     /**
@@ -576,12 +602,16 @@ object UpdateRuntime {
         if (!selfUpdateEnabled()) return false
         val appContext = context.applicationContext ?: context
         lastAppContext = appContext
-        synchronized(scopeLock) {
-            if (!admitReading(appContext, readingIssuedAt)) return false
-            applyNoUpdateAvailable(appContext, clockMillis(), readingIssuedAt)
+        var admitted = false
+        val abandoned = synchronized(scopeLock) {
+            if (!admitReading(appContext, readingIssuedAt)) return@synchronized null
+            admitted = true
+            val session = applyNoUpdateAvailableLocked(appContext, clockMillis(), readingIssuedAt)
             clearCachedOfferIfWithdrawn(appContext, readingIssuedAt)
+            session
         }
-        return true
+        abandonSessionsOutsideLock(abandoned)
+        return admitted
     }
 
     /**
@@ -649,9 +679,7 @@ object UpdateRuntime {
     private fun recordCheckDone(context: Context?) {
         val target = context?.let { it.applicationContext ?: it } ?: lastAppContext ?: return
         runCatching {
-            val store = SharedPrefsUpdateCheckStore(target)
-            store.writeLastCheckMs(clockMillis())
-            store.writeLastFailureMs(0L)
+            SharedPrefsUpdateCheckStore(target).commitCheckDone(clockMillis())
         }
     }
 
@@ -684,7 +712,9 @@ object UpdateRuntime {
         lastAppContext = appContext
         val nowMs = clockMillis()
         if (update.versionCode <= installedVersionCodeProvider() || isUpdateExpired(update, nowMs)) return false
-        return synchronized(scopeLock) { acceptReadingOfferLocked(appContext, update, manifestIssuedAt) }
+        val result = synchronized(scopeLock) { acceptReadingOfferLocked(appContext, update, manifestIssuedAt) }
+        abandonSessionsOutsideLock(result.abandonedSession)
+        return result.accepted
     }
 
     /**
@@ -717,17 +747,22 @@ object UpdateRuntime {
 
     fun checkForUpdates(context: Context? = null) {
         if (!selfUpdateEnabled()) return
+        val abandoned = synchronized(scopeLock) { checkForUpdatesLocked(context) }
+        abandonSessionsOutsideLock(abandoned)
+    }
+
+    private fun checkForUpdatesLocked(context: Context? = null): AbandonedSession? {
+        if (!selfUpdateEnabled()) return null
         val appContext = context?.let { it.applicationContext ?: it }
         if (appContext != null) {
             lastAppContext = appContext
         }
-        val activeConfig = configProvider() ?: return
-        synchronized(scopeLock) {
-            if (isOperationRunningLocked()) return
-            awaitingPermissionSettingsReturn = false
-            abandonActiveSession(appContext)
-            _state.value = UpdateCheckState.Checking
-            val job = workScope.launch(start = CoroutineStart.LAZY) {
+        val activeConfig = configProvider() ?: return null
+        if (isOperationRunningLocked()) return null
+        awaitingPermissionSettingsReturn = false
+        val abandoned = abandonActiveSessionLocked(appContext)
+        _state.value = UpdateCheckState.Checking
+        val job = workScope.launch(start = CoroutineStart.LAZY) {
                 val self = coroutineContext[Job]
                 try {
                     val reading = readManifest(activeConfig)
@@ -819,9 +854,9 @@ object UpdateRuntime {
                     }
                 }
             }
-            activeJob = job
-            job.start()
-        }
+        activeJob = job
+        job.start()
+        return abandoned
     }
 
     /**
@@ -831,34 +866,40 @@ object UpdateRuntime {
      */
     fun startUpdateIfShown(context: Context, shown: VerifiedUpdate) {
         if (!selfUpdateEnabled()) return
-        synchronized(scopeLock) {
-            if ((_state.value as? UpdateCheckState.Available)?.update != shown) return
-            startUpdate(context, shown)
+        val abandoned = synchronized(scopeLock) {
+            if ((_state.value as? UpdateCheckState.Available)?.update != shown) return@synchronized null
+            startUpdateLocked(context, shown)
         }
+        abandonSessionsOutsideLock(abandoned)
     }
 
     /** Iniciado somente pelo toque explícito da dona em "Atualizar agora" ou "Tentar de novo". */
     fun startUpdate(context: Context, update: VerifiedUpdate) {
         if (!selfUpdateEnabled()) return
+        val abandoned = synchronized(scopeLock) { startUpdateLocked(context, update) }
+        abandonSessionsOutsideLock(abandoned)
+    }
+
+    private fun startUpdateLocked(context: Context, update: VerifiedUpdate): AbandonedSession? {
+        if (!selfUpdateEnabled()) return null
         val appContext = context.applicationContext ?: context
         lastAppContext = appContext
-        synchronized(scopeLock) {
-            if (isOperationRunningLocked()) return
-            awaitingPermissionSettingsReturn = false
-            if (isUpdateExpired(update, clockMillis())) {
-                abandonActiveSession(appContext)
-                _availableBannerUpdate.value = null
-                clearCachedUpdate(appContext)
-                _state.value = UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
-                return
-            }
-            if (!canInstallChecker(appContext)) {
-                abandonActiveSession(appContext)
-                _state.value = UpdateCheckState.NeedsPermission(update)
-                return
-            }
-            beginDownloadVerifyAndInstallLocked(appContext, update)
+        if (isOperationRunningLocked()) return null
+        awaitingPermissionSettingsReturn = false
+        if (isUpdateExpired(update, clockMillis())) {
+            val abandoned = abandonActiveSessionLocked(appContext)
+            _availableBannerUpdate.value = null
+            clearCachedUpdate(appContext)
+            _state.value = UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
+            return abandoned
         }
+        if (!canInstallChecker(appContext)) {
+            val abandoned = abandonActiveSessionLocked(appContext)
+            _state.value = UpdateCheckState.NeedsPermission(update)
+            return abandoned
+        }
+        beginDownloadVerifyAndInstallLocked(appContext, update)
+        return null
     }
 
     fun openPermissionSettings(context: Context) {
@@ -921,22 +962,28 @@ object UpdateRuntime {
             return
         }
         if (_state.value !is UpdateCheckState.NeedsPermission) return
-        synchronized(scopeLock) {
-            if (isOperationRunningLocked()) return
-            val latest = _state.value as? UpdateCheckState.NeedsPermission ?: return
+        val abandoned = synchronized(scopeLock) {
+            if (isOperationRunningLocked()) return@synchronized null
+            val latest = _state.value as? UpdateCheckState.NeedsPermission ?: return@synchronized null
             val returnedFromSettings = awaitingPermissionSettingsReturn
             awaitingPermissionSettingsReturn = false
             if (isUpdateExpired(latest.update, clockMillis())) {
-                abandonActiveSession(appContext)
+                val session = abandonActiveSessionLocked(appContext)
                 _availableBannerUpdate.value = null
                 clearCachedUpdate(appContext)
                 _state.value = UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
+                session
             } else if (canInstallChecker(appContext)) {
                 beginDownloadVerifyAndInstallLocked(appContext, latest.update)
+                null
             } else if (returnedFromSettings) {
                 _state.value = latest.copy(permissionStillDenied = true)
+                null
+            } else {
+                null
             }
         }
+        abandonSessionsOutsideLock(abandoned)
     }
 
     /** Chamado no `ON_PAUSE` / `onDispose` do `UpdatePanel` para saber quando o painel saiu de foco. */
@@ -949,22 +996,26 @@ object UpdateRuntime {
     /**
      * A decisão (ler o estado da tela) e a ação (consultar, baixar, instalar) rodam sob [scopeLock], a mesma trava da retirada de uma
      * oferta (K3c). Antes o estado era lido solto e só depois `startUpdate` pegava a trava: um toque velho em "Tentar de novo" que já
-     * tinha lido `InstallFailed` baixava e instalava a versão que o canal retirou no meio. A trava é reentrante: `startUpdate` e
-     * `checkForUpdates` seguem pegando a deles.
+     * tinha lido `InstallFailed` baixava e instalava a versão que o canal retirou no meio. Abandono de sessão e `startActivity` rodam
+     * fora de [scopeLock].
      */
     fun onSecondaryAction(context: Context) {
         if (!selfUpdateEnabled()) return
-        synchronized(scopeLock) { onSecondaryActionLocked(context) }
+        val plan = synchronized(scopeLock) { onSecondaryActionLocked(context) }
+        abandonSessionsOutsideLock(plan.abandonedSession)
+        if (plan.confirmToLaunch != null) {
+            launchStoredConfirmation(context, plan.confirmToLaunch)
+        }
     }
 
-    private fun onSecondaryActionLocked(context: Context) {
+    private fun onSecondaryActionLocked(context: Context): SecondaryActionPlan {
         val appContext = context.applicationContext ?: context
         lastAppContext = appContext
-        when (val current = _state.value) {
+        return when (val current = _state.value) {
             is UpdateCheckState.Checking,
             is UpdateCheckState.Preparing,
             is UpdateCheckState.Downloading,
-            is UpdateCheckState.Verifying -> return
+            is UpdateCheckState.Verifying -> SecondaryActionPlan()
             is UpdateCheckState.AwaitingConfirmation -> {
                 val confirmToLaunch = synchronized(confirmLock) {
                     val intent = pendingConfirmIntent
@@ -973,9 +1024,9 @@ object UpdateRuntime {
                     intent
                 }
                 if (confirmToLaunch != null) {
-                    launchStoredConfirmation(context, confirmToLaunch)
+                    SecondaryActionPlan(confirmToLaunch = confirmToLaunch)
                 } else {
-                    startUpdate(context, current.update)
+                    SecondaryActionPlan(abandonedSession = startUpdateLocked(context, current.update))
                 }
             }
             is UpdateCheckState.InstallFailed -> {
@@ -985,24 +1036,28 @@ object UpdateRuntime {
                         _availableBannerUpdate.value = null
                     }
                     clearCachedUpdateIfVersion(appContext, current.update.versionCode)
-                    checkForUpdates(appContext)
+                    SecondaryActionPlan(abandonedSession = checkForUpdatesLocked(appContext))
                 } else {
-                    startUpdate(context, current.update)
+                    SecondaryActionPlan(abandonedSession = startUpdateLocked(context, current.update))
                 }
             }
-            else -> checkForUpdates(appContext)
+            else -> SecondaryActionPlan(abandonedSession = checkForUpdatesLocked(appContext))
         }
     }
 
     private fun launchStoredConfirmation(context: Context, confirmIntent: Intent) {
         val failure = UpdateInstaller.launchConfirmationIntent(context, confirmIntent)
         if (failure != null) {
-            val update = activeInstallUpdate
-                ?: (_state.value as? UpdateCheckState.AwaitingConfirmation)?.update
-            abandonActiveSession(context)
-            if (update != null) {
-                enterInstallFailed(context, failure, update)
+            val abandoned = synchronized(scopeLock) {
+                val update = activeInstallUpdate
+                    ?: (_state.value as? UpdateCheckState.AwaitingConfirmation)?.update
+                val session = abandonActiveSessionLocked(context)
+                if (update != null) {
+                    enterInstallFailed(context, failure, update)
+                }
+                session
             }
+            abandonSessionsOutsideLock(abandoned)
         }
     }
 
@@ -1033,16 +1088,20 @@ object UpdateRuntime {
         _state.value = UpdateCheckState.InstallFailed(reason, update)
     }
 
-    private fun abandonActiveSession(context: Context?): Int {
+    /** Limpa ponteiros da sessão ativa sob [scopeLock]; chamar [abandonSessionsOutsideLock] fora da trava. */
+    private fun abandonActiveSessionLocked(context: Context?): AbandonedSession {
         clearPendingConfirmation()
         val previousId = activeSessionId
         activeSessionId = -1
         activeInstallUpdate = null
         val target = context?.let { it.applicationContext ?: it } ?: lastAppContext
-        if (previousId != -1 && target != null) {
-            sessionAbandoner(target, previousId)
+        return AbandonedSession(target = target, previousId = previousId)
+    }
+
+    private fun abandonSessionsOutsideLock(abandoned: AbandonedSession?) {
+        if (abandoned != null && abandoned.previousId != -1 && abandoned.target != null) {
+            sessionAbandoner(abandoned.target, abandoned.previousId)
         }
-        return previousId
     }
 
     /** Deve ser chamado com [scopeLock] adquirido e nenhuma outra operação ativa. */
@@ -1050,8 +1109,11 @@ object UpdateRuntime {
         if (!downloadActive.compareAndSet(false, true)) return
         _state.value = UpdateCheckState.Preparing(update)
         val job = workScope.launch(start = CoroutineStart.LAZY) {
+            val self = coroutineContext[Job]
             try {
-                val previousSessionId = abandonActiveSession(appContext)
+                val initialAbandoned = synchronized(scopeLock) { abandonActiveSessionLocked(appContext) }
+                abandonSessionsOutsideLock(initialAbandoned)
+                val previousSessionId = initialAbandoned.previousId
                 coroutineContext.ensureActive()
                 val updatesDir = UpdateCleanup.updatesDir(appContext)
                 val cachedApk = File(updatesDir, "${update.versionCode}.apk")
@@ -1062,12 +1124,11 @@ object UpdateRuntime {
                     _state.value = UpdateCheckState.Downloading(update, bytesDownloaded = 0L, totalBytes = null)
                     var lastPublishedPercent = -1
                     var lastPublishedAtMs = 0L
-                    val currentJob = coroutineContext[Job]
                     apkDownloader(
                         updatesDir,
                         update,
                         { progress ->
-                            if (currentJob == null || currentJob.isActive) {
+                            if (self == null || self.isActive) {
                                 val nowMs = clockMillis()
                                 val percent = progress.totalBytes?.takeIf { it > 0L }?.let { total ->
                                     ((progress.bytesDownloaded.coerceIn(0L, total) * 100L) / total).toInt()
@@ -1087,7 +1148,7 @@ object UpdateRuntime {
                                 }
                             }
                         },
-                        { currentJob?.isActive == false },
+                        { self?.isActive == false },
                     )
                 }
 
@@ -1095,68 +1156,129 @@ object UpdateRuntime {
                 _state.value = UpdateCheckState.Verifying(update)
                 if (!verifyFileSha256(apkFile, update.sha256)) {
                     apkFile.delete()
-                    enterInstallFailed(appContext, UpdateFailureReason.INTEGRITY_FAILED, update)
+                    synchronized(scopeLock) {
+                        if (activeJob === self) {
+                            enterInstallFailed(appContext, UpdateFailureReason.INTEGRITY_FAILED, update)
+                        }
+                    }
                     return@launch
                 }
 
                 val validation = apkValidator(appContext, apkFile, update.versionCode)
                 coroutineContext.ensureActive()
                 if (validation is ApkValidationResult.Invalid) {
-                    enterInstallFailed(appContext, classifyApkValidationFailure(validation.reason), update)
-                    return@launch
-                }
-
-                if (!canInstallChecker(appContext)) {
-                    abandonActiveSession(appContext)
                     synchronized(scopeLock) {
-                        awaitingPermissionSettingsReturn = false
-                        _state.value = UpdateCheckState.NeedsPermission(update)
+                        if (activeJob === self) {
+                            enterInstallFailed(appContext, classifyApkValidationFailure(validation.reason), update)
+                        }
                     }
                     return@launch
                 }
 
+                if (!canInstallChecker(appContext)) {
+                    val permAbandoned = synchronized(scopeLock) {
+                        if (activeJob === self) {
+                            awaitingPermissionSettingsReturn = false
+                            _state.value = UpdateCheckState.NeedsPermission(update)
+                            abandonActiveSessionLocked(appContext)
+                        } else {
+                            null
+                        }
+                    }
+                    abandonSessionsOutsideLock(permAbandoned)
+                    return@launch
+                }
+
                 coroutineContext.ensureActive()
-                activeInstallUpdate = update
+                val shouldAbortBeforeInstall = synchronized(scopeLock) {
+                    if (activeJob !== self || self?.isActive == false) {
+                        if (activeJob === self && activeSessionId == -1) {
+                            activeInstallUpdate = null
+                        }
+                        true
+                    } else {
+                        activeInstallUpdate = update
+                        false
+                    }
+                }
+                if (shouldAbortBeforeInstall) return@launch
+
+                var obsoleteCreatedSessionId = -1
                 apkInstaller(
                     appContext,
                     apkFile,
                     update.versionCode,
                     previousSessionId,
                 ) { sessionId ->
-                    activeSessionId = sessionId
+                    synchronized(scopeLock) {
+                        if (activeJob === self && self?.isActive != false) {
+                            activeSessionId = sessionId
+                        } else {
+                            if (activeJob === self && activeSessionId == -1) {
+                                activeInstallUpdate = null
+                            }
+                            obsoleteCreatedSessionId = sessionId
+                        }
+                    }
                 }
-                if (_state.value is UpdateCheckState.Verifying) {
-                    _state.value = UpdateCheckState.AwaitingConfirmation(update)
+                if (obsoleteCreatedSessionId >= 0) {
+                    abandonSessionsOutsideLock(AbandonedSession(appContext, obsoleteCreatedSessionId))
+                    return@launch
+                }
+                synchronized(scopeLock) {
+                    if (activeJob === self && _state.value is UpdateCheckState.Verifying) {
+                        _state.value = UpdateCheckState.AwaitingConfirmation(update)
+                    }
                 }
             } catch (cancelled: CancellationException) {
-                if (synchronized(scopeLock) { activeJob === coroutineContext[Job] }) {
-                    abandonActiveSession(appContext)
+                val abandoned = synchronized(scopeLock) {
+                    if (activeJob === self) abandonActiveSessionLocked(appContext) else null
                 }
+                abandonSessionsOutsideLock(abandoned)
                 throw cancelled
             } catch (downloadError: UpdateDownloadException) {
-                val isCurrent = synchronized(scopeLock) { activeJob === coroutineContext[Job] }
-                if (downloadError.failure == UpdateDownloadFailure.CANCELLED || !coroutineContext.isActive) {
-                    if (isCurrent) abandonActiveSession(appContext)
+                val cancelledByFailure = downloadError.failure == UpdateDownloadFailure.CANCELLED || !coroutineContext.isActive
+                val abandoned = synchronized(scopeLock) {
+                    if (activeJob === self) {
+                        if (cancelledByFailure) {
+                            abandonActiveSessionLocked(appContext)
+                        } else {
+                            enterInstallFailed(appContext, classifyDownloadFailure(downloadError), update)
+                            null
+                        }
+                    } else {
+                        null
+                    }
+                }
+                abandonSessionsOutsideLock(abandoned)
+                if (cancelledByFailure) {
                     throw CancellationException("Download cancelled").apply { initCause(downloadError) }
                 }
-                if (isCurrent) {
-                    enterInstallFailed(appContext, classifyDownloadFailure(downloadError), update)
-                }
             } catch (error: Exception) {
-                val isCurrent = synchronized(scopeLock) { activeJob === coroutineContext[Job] }
-                if (isCurrent) abandonActiveSession(appContext)
-                if (!coroutineContext.isActive) {
+                val cancelledNow = !coroutineContext.isActive
+                val abandoned = synchronized(scopeLock) {
+                    if (activeJob === self) {
+                        val session = abandonActiveSessionLocked(appContext)
+                        if (!cancelledNow) {
+                            enterInstallFailed(appContext, UpdateFailureReason.INSTALL_FAILED, update)
+                        }
+                        session
+                    } else {
+                        null
+                    }
+                }
+                abandonSessionsOutsideLock(abandoned)
+                if (cancelledNow) {
                     throw CancellationException("Update cancelled").apply { initCause(error) }
                 }
-                if (isCurrent) {
-                    enterInstallFailed(appContext, UpdateFailureReason.INSTALL_FAILED, update)
-                }
             } finally {
-                downloadActive.set(false)
-                val self = coroutineContext[Job]
                 synchronized(scopeLock) {
                     if (activeJob === self) {
+                        downloadActive.set(false)
                         activeJob = null
+                        if (activeSessionId == -1) {
+                            activeInstallUpdate = null
+                        }
                         if (isBusyState(_state.value)) {
                             _state.value = UpdateCheckState.Available(update)
                         }
@@ -1220,6 +1342,30 @@ object UpdateRuntime {
 
     /** Costura de teste: segura a trava da tela, como a retirada de uma oferta em andamento. */
     internal fun <T> withScopeLockForTest(block: () -> T): T = synchronized(scopeLock) { block() }
+
+    /** Costura de teste: informa qual atualização está marcada como instalação ativa sob [scopeLock]. */
+    internal fun activeInstallUpdateForTest(): VerifiedUpdate? = synchronized(scopeLock) {
+        activeInstallUpdate
+    }
+
+    /** Costura de teste: cancela [activeJob] mantendo ponteiros, reproduzindo cancelamento antes do `finally`. */
+    internal fun cancelActiveJobForTest() {
+        synchronized(scopeLock) {
+            activeJob?.cancel()
+        }
+    }
+
+    /** Costura de teste: aguarda até que jobs em voo de [UpdateRuntime] terminem. */
+    internal fun awaitIdleForTest(timeoutMs: Long = 5_000L) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            val idle = synchronized(scopeLock) {
+                activeJob?.isActive != true && startupJob?.isActive != true && !downloadActive.get()
+            }
+            if (idle) return
+            Thread.sleep(10L)
+        }
+    }
 
     internal fun resetForTest() {
         synchronized(scopeLock) {

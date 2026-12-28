@@ -71,6 +71,10 @@ import java.io.OutputStream
 import java.io.OutputStreamWriter
 import java.io.Reader
 import java.io.StringReader
+import java.nio.ByteBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.CharsetDecoder
+import java.nio.charset.CodingErrorAction
 import java.time.DateTimeException
 import java.time.Instant
 import java.time.ZoneId
@@ -121,6 +125,7 @@ class LocalDataTransfer internal constructor(
         const val BACKUP_FORMAT_VERSION = 1
         const val MAX_RESTORE_BYTES = 25 * 1024 * 1024
         const val MAX_RESTORE_RECORDS = 60_000
+        internal const val RESTORE_BATCH_SIZE = 500
         /** Pedidos recentes que a cópia leva sempre. A janela só encolhe na casa que vende tanto que nem 90 dias cabem. */
         internal val RECENT_ORDERS_WINDOWS_MS = listOf(90L, 30L, 7L).map { it * 24L * 60L * 60L * 1_000L }
         private const val PRUNE_TARGET_PERCENT = 90L
@@ -209,6 +214,11 @@ class LocalDataTransfer internal constructor(
             "bot_settings",
         )
 
+        private fun strictUtf8Decoder(): CharsetDecoder =
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(CodingErrorAction.REPORT)
+                .onUnmappableCharacter(CodingErrorAction.REPORT)
+
         /** Lê o arquivo de cópia respeitando o teto de 25 MB antes de qualquer alteração local. */
         fun readBackupStream(input: InputStream): String = try {
             input.use { stream ->
@@ -222,10 +232,12 @@ class LocalDataTransfer internal constructor(
                     }
                     bytes.write(buffer, 0, count)
                 }
-                bytes.toString("UTF-8")
+                strictUtf8Decoder().decode(ByteBuffer.wrap(bytes.toByteArray())).toString().removePrefix("\uFEFF")
             }
         } catch (e: BackupValidationException) {
             throw e
+        } catch (e: CharacterCodingException) {
+            throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
         } catch (e: java.io.IOException) {
             throw BackupValidationException(BackupValidationError.READ_FAILED, cause = e)
         } catch (e: SecurityException) {
@@ -378,6 +390,7 @@ class LocalDataTransfer internal constructor(
         private val maxBytes: Int,
     ) : InputStream() {
         private var bytesRead: Long = 0L
+        private var closed: Boolean = false
 
         override fun read(): Int {
             // Falha do stream vira READ_FAILED aqui para não se confundir com o IOException do JsonReader estrito.
@@ -415,6 +428,8 @@ class LocalDataTransfer internal constructor(
         }
 
         override fun close() {
+            if (closed) return
+            closed = true
             try {
                 delegate.close()
             } catch (e: java.io.IOException) {
@@ -772,8 +787,13 @@ class LocalDataTransfer internal constructor(
      */
     internal fun validateBackupStream(input: InputStream): ValidatedBackup = try {
         val bounded = BoundedInputStream(input, maxRestoreBytes)
-        val reader = BufferedReader(InputStreamReader(bounded, Charsets.UTF_8), STREAM_BUFFER_BYTES)
-        parseAndValidateReader(reader)
+        bounded.use { stream ->
+            BufferedReader(InputStreamReader(stream, strictUtf8Decoder()), STREAM_BUFFER_BYTES).use { reader ->
+                parseAndValidateReader(reader)
+            }
+        }
+    } catch (e: CharacterCodingException) {
+        throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
     } catch (oom: OutOfMemoryError) {
         throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
     }
@@ -823,37 +843,35 @@ class LocalDataTransfer internal constructor(
                         writable.execSQL("DELETE FROM ${quoteIdentifier(name)}")
                     }
 
-                    validated.categories.forEach { catalog.upsertCategory(it) }
-                    validated.products.forEach { catalog.upsertProduct(it) }
-                    validated.variants.forEach { catalog.upsertVariant(it) }
-                    validated.neighborhoods.forEach { store.upsertNeighborhood(it) }
+                    validated.categories.chunked(RESTORE_BATCH_SIZE).forEach { catalog.upsertCategories(it) }
+                    validated.products.chunked(RESTORE_BATCH_SIZE).forEach { catalog.upsertProducts(it) }
+                    validated.variants.chunked(RESTORE_BATCH_SIZE).forEach { catalog.upsertVariants(it) }
+                    validated.neighborhoods.chunked(RESTORE_BATCH_SIZE).forEach { store.upsertNeighborhoods(it) }
                     store.upsertSettings(validated.storeSettings)
-                    validated.storeHours.forEach { store.upsertHours(it) }
+                    validated.storeHours.chunked(RESTORE_BATCH_SIZE).forEach { store.upsertHoursList(it) }
                     validated.restaurante?.let { db.restaurante().salvar(it) }
-                    validated.clients.forEach { dao.saveClient(it) }
-                    validated.orders.forEach { ordersDao.insertOrder(it) }
-                    if (validated.orderItems.isNotEmpty()) {
-                        ordersDao.insertItems(validated.orderItems)
-                    }
-                    validated.orderEvents.forEach { ordersDao.insertEvent(it) }
-                    validated.bindings.forEach { dao.saveMessagingBinding(it) }
+                    validated.clients.chunked(RESTORE_BATCH_SIZE).forEach { dao.saveClients(it) }
+                    validated.orders.chunked(RESTORE_BATCH_SIZE).forEach { ordersDao.insertOrders(it) }
+                    validated.orderItems.chunked(RESTORE_BATCH_SIZE).forEach { ordersDao.insertItems(it) }
+                    validated.orderEvents.chunked(RESTORE_BATCH_SIZE).forEach { ordersDao.insertEvents(it) }
+                    validated.bindings.chunked(RESTORE_BATCH_SIZE).forEach { dao.saveMessagingBindings(it) }
                     val activeHandoffIds = validated.handoffSessions.asSequence()
                         .filter { it.clientId !in erasedClientIds }
                         .mapTo(HashSet()) { it.conversationId }
-                    validated.handoffSessions.forEach { session ->
-                        if (session.conversationId in activeHandoffIds) dao.saveConversation(session)
-                    }
-                    validated.handoffMenus.forEach { menu ->
-                        if (menu.conversationId in activeHandoffIds) menusDao.save(menu)
-                    }
-                    validated.ownerMarkEvents.forEach { dao.insertEvent(it) }
+                    validated.handoffSessions
+                        .filter { it.conversationId in activeHandoffIds }
+                        .chunked(RESTORE_BATCH_SIZE)
+                        .forEach { dao.saveConversations(it) }
+                    validated.handoffMenus
+                        .filter { it.conversationId in activeHandoffIds }
+                        .chunked(RESTORE_BATCH_SIZE)
+                        .forEach { menusDao.saveAll(it) }
+                    validated.ownerMarkEvents.chunked(RESTORE_BATCH_SIZE).forEach { dao.insertEvents(it) }
                     validated.restoredPreferences?.let { dao.saveConversationPreferences(it) }
                     dao.saveSettings(validated.botSettings)
 
                     // União de lápides (atuais ∪ cópia), grava todas e reaplica a anonimização.
-                    for (tombstone in mergedTombstones) {
-                        customers.insertErasedClient(tombstone)
-                    }
+                    mergedTombstones.chunked(RESTORE_BATCH_SIZE).forEach { customers.insertErasedClients(it) }
                     val pediramPor = conversasQuePediramApagar(validated.orderEvents + eventosDeApagar)
                     // Na ordem em que aconteceram: o pedido devolvido a quem apagou depois também some.
                     for (tombstone in mergedTombstones.sortedBy { it.erasedAt }) {
@@ -897,9 +915,29 @@ class LocalDataTransfer internal constructor(
     private fun parseAndValidateReader(inputReader: Reader): ValidatedBackup {
         var identifiedRangoEmDia = false
         try {
-            val stream = JsonStream(JsonReader(inputReader))
+            val reader = if (inputReader.markSupported()) {
+                inputReader
+            } else {
+                BufferedReader(inputReader, STREAM_BUFFER_BYTES)
+            }
+            try {
+                reader.mark(1)
+                val firstChar = reader.read()
+                if (firstChar != -1 && firstChar != '\uFEFF'.code) {
+                    reader.reset()
+                }
+            } catch (e: BackupValidationException) {
+                throw e
+            } catch (e: CharacterCodingException) {
+                throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
+            } catch (e: java.io.IOException) {
+                throw BackupValidationException(BackupValidationError.READ_FAILED, cause = e)
+            }
+            val stream = JsonStream(JsonReader(reader))
             val firstToken = try {
                 stream.peek()
+            } catch (e: CharacterCodingException) {
+                throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
             } catch (e: MalformedJsonException) {
                 throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA, cause = e)
             } catch (e: EOFException) {
@@ -1075,6 +1113,8 @@ class LocalDataTransfer internal constructor(
                 stream.peek()
             } catch (e: BackupValidationException) {
                 throw e
+            } catch (e: CharacterCodingException) {
+                throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
             } catch (e: MalformedJsonException) {
                 throw BackupValidationException(trailingError, cause = e)
             } catch (e: java.io.IOException) {
@@ -1112,6 +1152,9 @@ class LocalDataTransfer internal constructor(
                 // Data válida para o Instant mas fora da faixa de milissegundos (ex.: "+300000000-01-01T00:00:00Z").
                 throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
             }
+            if (exportedAtMs < 0L) {
+                throw BackupValidationException(BackupValidationError.CORRUPTED_DATA)
+            }
             deferredTablesError?.let { throw it }
             val parsedTables = tablesData
             if (!seenTables || parsedTables == null) {
@@ -1123,6 +1166,8 @@ class LocalDataTransfer internal constructor(
             return buildValidatedBackup(parsedTables, ownerMarks, nowMs, exportedAtMs)
         } catch (e: BackupValidationException) {
             throw e
+        } catch (e: CharacterCodingException) {
+            throw BackupValidationException(BackupValidationError.CORRUPTED_DATA, cause = e)
         } catch (oom: OutOfMemoryError) {
             throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
         } catch (e: MalformedJsonException) {
@@ -1158,6 +1203,7 @@ class LocalDataTransfer internal constructor(
     private fun readTables(stream: JsonStream, nowMs: Long, countRestorableRow: () -> Unit): ParsedTables {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup tables" }
         val seenTables = HashSet<String>(EXPORT_TABLES.size)
+        val rowSeenKeys = HashSet<String>(16)
         val clients = ArrayList<ClientEntity>()
         val clientIds = HashSet<String>()
         val erasedClients = ArrayList<ErasedClientEntity>()
@@ -1196,7 +1242,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readClientRow(stream)
+                        val item = readClientRow(stream, rowSeenKeys)
                         require(clientIds.add(item.id)) { "Duplicate backup identity" }
                         clients.add(item)
                     }
@@ -1206,7 +1252,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readErasedClientRow(stream)
+                        val item = readErasedClientRow(stream, rowSeenKeys)
                         require(erasedClientIds.add(item.clientId)) { "Duplicate backup identity" }
                         erasedClients.add(item)
                     }
@@ -1216,7 +1262,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readCategoryRow(stream)
+                        val item = readCategoryRow(stream, rowSeenKeys)
                         require(categoryIds.add(item.id)) { "Duplicate backup identity" }
                         categories.add(item)
                     }
@@ -1226,7 +1272,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readProductRow(stream)
+                        val item = readProductRow(stream, rowSeenKeys)
                         require(productIds.add(item.id)) { "Duplicate backup identity" }
                         products.add(item)
                     }
@@ -1236,7 +1282,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readProductVariantRow(stream)
+                        val item = readProductVariantRow(stream, rowSeenKeys)
                         require(variantIds.add(item.id)) { "Duplicate backup identity" }
                         variants.add(item)
                     }
@@ -1246,7 +1292,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readNeighborhoodRow(stream)
+                        val item = readNeighborhoodRow(stream, rowSeenKeys)
                         require(neighborhoodIds.add(item.id)) { "Duplicate backup identity" }
                         neighborhoods.add(item)
                     }
@@ -1257,7 +1303,7 @@ class LocalDataTransfer internal constructor(
                     while (stream.hasNext()) {
                         countRestorableRow()
                         require(storeSettings == null) { "Duplicate store settings" }
-                        storeSettings = readStoreSettingsRow(stream)
+                        storeSettings = readStoreSettingsRow(stream, rowSeenKeys)
                     }
                     stream.endArray()
                 }
@@ -1265,7 +1311,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readStoreHoursRow(stream)
+                        val item = readStoreHoursRow(stream, rowSeenKeys)
                         require(storeHoursIds.add(item.id)) { "Duplicate backup identity" }
                         storeHours.add(item)
                     }
@@ -1276,7 +1322,7 @@ class LocalDataTransfer internal constructor(
                     while (stream.hasNext()) {
                         countRestorableRow()
                         require(restaurante == null) { "Duplicate restaurant" }
-                        restaurante = readRestauranteRow(stream)
+                        restaurante = readRestauranteRow(stream, rowSeenKeys)
                     }
                     stream.endArray()
                 }
@@ -1284,7 +1330,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readOrderRow(stream)
+                        val item = readOrderRow(stream, rowSeenKeys)
                         require(orderIds.add(item.id)) { "Duplicate backup identity" }
                         require(orderNumbers.add(item.orderNumber)) { "Duplicate order number" }
                         orders.add(item)
@@ -1295,7 +1341,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readOrderItemRow(stream)
+                        val item = readOrderItemRow(stream, rowSeenKeys)
                         require(orderItemIds.add(item.id)) { "Duplicate backup identity" }
                         orderItems.add(item)
                     }
@@ -1305,7 +1351,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        val item = readOrderEventRow(stream)
+                        val item = readOrderEventRow(stream, rowSeenKeys)
                         require(orderEventIds.add(item.id)) { "Duplicate backup identity" }
                         orderEvents.add(item)
                     }
@@ -1316,7 +1362,7 @@ class LocalDataTransfer internal constructor(
                     stream.beginArray()
                     while (stream.hasNext()) {
                         countRestorableRow()
-                        readMessagingBindingRow(stream, seenConversationIds, nowMs)?.let { rawBindings.add(it) }
+                        readMessagingBindingRow(stream, seenConversationIds, nowMs, rowSeenKeys)?.let { rawBindings.add(it) }
                     }
                     stream.endArray()
                 }
@@ -1325,7 +1371,7 @@ class LocalDataTransfer internal constructor(
                     while (stream.hasNext()) {
                         countRestorableRow()
                         require(botSettings == null) { "Duplicate bot settings" }
-                        botSettings = readBotSettingsRow(stream)
+                        botSettings = readBotSettingsRow(stream, rowSeenKeys)
                     }
                     stream.endArray()
                 }
@@ -1334,7 +1380,7 @@ class LocalDataTransfer internal constructor(
                     while (stream.hasNext()) {
                         countRestorableRow()
                         require(restoredPreferences == null) { "Duplicate conversation preferences" }
-                        restoredPreferences = readConversationPreferencesRow(stream)
+                        restoredPreferences = readConversationPreferencesRow(stream, rowSeenKeys)
                     }
                     stream.endArray()
                 }
@@ -1436,6 +1482,7 @@ class LocalDataTransfer internal constructor(
             // (a volta no banco só acontece quando o cliente escreve). Restaurar não pode pausar de novo por mais 1 hora.
             // Bloqueada, pausa sem prazo (pausedAt = 0) e cópia antiga sem o campo (null) seguem como estavam.
             val pauseAlreadyExpired = !raw.blocked && raw.wasPaused && raw.pausedAt != null && raw.pausedAt > 0L &&
+                exportedAtMs >= raw.pausedAt &&
                 exportedAtMs - raw.pausedAt >= PAUSE_AUTO_RESUME_MS
             val wasPaused = raw.wasPaused && !pauseAlreadyExpired
             // Cópia antiga sem `pausedAt`: limite sobre pedido da loja ainda sem resposta nunca expira (mesma regra da MIGRATION_3_4).
@@ -1577,9 +1624,10 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readClientRow(stream: JsonStream): ClientEntity {
+    private fun readClientRow(stream: JsonStream, seenKeys: MutableSet<String>): ClientEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var name: String? = null
         var phone: String? = null
@@ -1594,7 +1642,9 @@ class LocalDataTransfer internal constructor(
         var lastOrderAt: Long? = null
         var anonymizedAt: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "name" -> name = readStrictString(stream, "name")
                 "phone" -> phone = readStrictString(stream, "phone", allowBlank = true)
@@ -1631,15 +1681,22 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readErasedClientRow(stream: JsonStream): ErasedClientEntity {
+    private fun readErasedClientRow(stream: JsonStream, seenKeys: MutableSet<String>): ErasedClientEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var clientId: String? = null
         var erasedAt: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "clientId" -> clientId = readStrictString(stream, "clientId")
-                "erasedAt" -> erasedAt = readStrictLong(stream, "erasedAt")
+                "erasedAt" -> {
+                    val parsed = readStrictLong(stream, "erasedAt")
+                    require(parsed >= 0L) { "Invalid date field: erasedAt" }
+                    erasedAt = parsed
+                }
                 else -> stream.skipValue()
             }
         }
@@ -1650,15 +1707,18 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readCategoryRow(stream: JsonStream): CategoryEntity {
+    private fun readCategoryRow(stream: JsonStream, seenKeys: MutableSet<String>): CategoryEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var name: String? = null
         var sortOrder: Int? = null
         var active: Boolean? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "name" -> name = readStrictString(stream, "name")
                 "sortOrder" -> sortOrder = readStrictInt(stream, "sortOrder")
@@ -1675,9 +1735,10 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readProductRow(stream: JsonStream): ProductEntity {
+    private fun readProductRow(stream: JsonStream, seenKeys: MutableSet<String>): ProductEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var categoryId: String? = null
         var name: String? = null
@@ -1689,7 +1750,9 @@ class LocalDataTransfer internal constructor(
         var active: Boolean? = null
         var sortOrder: Int? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "categoryId" -> categoryId = readStrictString(stream, "categoryId")
                 "name" -> name = readStrictString(stream, "name")
@@ -1718,9 +1781,10 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readProductVariantRow(stream: JsonStream): ProductVariantEntity {
+    private fun readProductVariantRow(stream: JsonStream, seenKeys: MutableSet<String>): ProductVariantEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var productId: String? = null
         var label: String? = null
@@ -1736,7 +1800,9 @@ class LocalDataTransfer internal constructor(
         var stockCount: Int? = null
         var stockSetAt: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "productId" -> productId = readStrictString(stream, "productId")
                 "label" -> label = readStrictString(stream, "label")
@@ -1781,16 +1847,19 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readNeighborhoodRow(stream: JsonStream): NeighborhoodEntity {
+    private fun readNeighborhoodRow(stream: JsonStream, seenKeys: MutableSet<String>): NeighborhoodEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var name: String? = null
         var deliveryFeeCents: Long? = null
         var sortOrder: Int? = null
         var active: Boolean? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "name" -> name = readStrictString(stream, "name")
                 "deliveryFeeCents" -> deliveryFeeCents = readStrictLong(stream, "deliveryFeeCents")
@@ -1809,9 +1878,10 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readStoreSettingsRow(stream: JsonStream): StoreSettingsEntity {
+    private fun readStoreSettingsRow(stream: JsonStream, seenKeys: MutableSet<String>): StoreSettingsEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var singleton: Int? = null
         var storeName: String? = null
         var isOpen: Boolean? = null
@@ -1835,7 +1905,9 @@ class LocalDataTransfer internal constructor(
         // Campo novo (banco v2): backup antigo não tem a chave, e `null` é "taxa em branco" (0 é entrega grátis).
         var cityDeliveryFeeCents: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "singleton" -> singleton = readStrictInt(stream, "singleton")
                 "storeName" -> storeName = readStrictString(stream, "storeName", allowBlank = true)
                 "isOpen" -> isOpen = readStrictFlag(stream, "isOpen")
@@ -1897,9 +1969,10 @@ class LocalDataTransfer internal constructor(
     }
 
     /** O texto do cardápio volta como estava, mesmo se não abrir: recusar a cópia inteira por ele perderia clientes e pedidos. */
-    private fun readRestauranteRow(stream: JsonStream): RestauranteEntity {
+    private fun readRestauranteRow(stream: JsonStream, seenKeys: MutableSet<String>): RestauranteEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var singleton: Int? = null
         var cardapioJson: String? = null
         var entregaAtiva: Boolean? = null
@@ -1916,7 +1989,9 @@ class LocalDataTransfer internal constructor(
         var mandarParaCozinha = true
         var telefoneDaCozinha = ""
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "singleton" -> singleton = readStrictInt(stream, "singleton")
                 "cardapioJson" -> cardapioJson = readOptionalText(stream, "cardapioJson")
                 "entregaAtiva" -> entregaAtiva = readStrictFlag(stream, "entregaAtiva")
@@ -1930,7 +2005,7 @@ class LocalDataTransfer internal constructor(
                 "mandarParaCozinha" -> mandarParaCozinha = readStrictFlag(stream, "mandarParaCozinha")
                 "telefoneDaCozinha" -> telefoneDaCozinha = readStrictString(stream, "telefoneDaCozinha", allowBlank = true)
                 "atrasoMinutes" -> atrasoMinutes = readStrictInt(stream, "atrasoMinutes")
-                "atrasoAte" -> atrasoAte = if (skipIfNull(stream)) null else readStrictLong(stream, "atrasoAte")
+                "atrasoAte" -> atrasoAte = readOptionalEpoch(stream, "atrasoAte")
                 else -> stream.skipValue()
             }
         }
@@ -1953,15 +2028,18 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readStoreHoursRow(stream: JsonStream): StoreHoursEntity {
+    private fun readStoreHoursRow(stream: JsonStream, seenKeys: MutableSet<String>): StoreHoursEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var dayOfWeek: Int? = null
         var openMinute: Int? = null
         var closeMinute: Int? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "dayOfWeek" -> dayOfWeek = readStrictInt(stream, "dayOfWeek")
                 "openMinute" -> openMinute = readStrictInt(stream, "openMinute")
@@ -1978,9 +2056,10 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readOrderRow(stream: JsonStream): OrderEntity {
+    private fun readOrderRow(stream: JsonStream, seenKeys: MutableSet<String>): OrderEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var orderNumber: Int? = null
         var clientId: String? = null
@@ -2016,7 +2095,9 @@ class LocalDataTransfer internal constructor(
         var previsaoDe: Long? = null
         var previsaoAte: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "orderNumber" -> orderNumber = readStrictInt(stream, "orderNumber")
                 "clientId" -> clientId = readOptionalText(stream, "clientId")
@@ -2115,9 +2196,10 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readOrderItemRow(stream: JsonStream): OrderItemEntity {
+    private fun readOrderItemRow(stream: JsonStream, seenKeys: MutableSet<String>): OrderItemEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var orderId: String? = null
         var productId: String? = null
@@ -2135,7 +2217,9 @@ class LocalDataTransfer internal constructor(
         var depositLineTotalCents: Long? = null
         var detailsJson: String? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "orderId" -> orderId = readStrictString(stream, "orderId")
                 "productId" -> productId = readOptionalText(stream, "productId")
@@ -2188,19 +2272,26 @@ class LocalDataTransfer internal constructor(
         ).also { it.toDomain() }
     }
 
-    private fun readOrderEventRow(stream: JsonStream): OrderEventEntity {
+    private fun readOrderEventRow(stream: JsonStream, seenKeys: MutableSet<String>): OrderEventEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var id: String? = null
         var kind: String? = null
         var orderId: String? = null
         var occurredAt: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "id" -> id = readStrictString(stream, "id")
                 "kind" -> kind = readStrictString(stream, "kind")
                 "orderId" -> orderId = if (skipIfNull(stream)) null else readStrictString(stream, "orderId")
-                "occurredAt" -> occurredAt = readStrictLong(stream, "occurredAt")
+                "occurredAt" -> {
+                    val parsed = readStrictLong(stream, "occurredAt")
+                    require(parsed >= 0L) { "Invalid date field: occurredAt" }
+                    occurredAt = parsed
+                }
                 else -> stream.skipValue()
             }
         }
@@ -2213,14 +2304,17 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readBotSettingsRow(stream: JsonStream): BotSettingsEntity {
+    private fun readBotSettingsRow(stream: JsonStream, seenKeys: MutableSet<String>): BotSettingsEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var singleton: Long? = null
         var pausedPresent = false
         var timezone: String? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "singleton" -> singleton = readStrictLong(stream, "singleton")
                 "paused" -> {
                     readStrictFlag(stream, "paused") // Validate stored value even though restored automation always stays paused.
@@ -2246,9 +2340,11 @@ class LocalDataTransfer internal constructor(
         stream: JsonStream,
         seenConversationIds: MutableSet<String>,
         nowMs: Long,
+        seenKeys: MutableSet<String>,
     ): RawBinding? {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         var conversationId: String? = null
         var displayLabel: String? = null
         var clientId: String? = null
@@ -2263,7 +2359,9 @@ class LocalDataTransfer internal constructor(
         var attentionAt: Long? = null
         var pausedAt: Long? = null
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "conversationId" -> conversationId = readStrictString(stream, "conversationId")
                 "displayLabel" -> displayLabel = readStrictString(stream, "displayLabel", allowBlank = true).take(120)
                 "clientId" -> clientId = readOptionalText(stream, "clientId")
@@ -2319,15 +2417,18 @@ class LocalDataTransfer internal constructor(
         )
     }
 
-    private fun readConversationPreferencesRow(stream: JsonStream): ConversationPreferencesEntity {
+    private fun readConversationPreferencesRow(stream: JsonStream, seenKeys: MutableSet<String>): ConversationPreferencesEntity {
         require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup row" }
         stream.beginObject()
+        seenKeys.clear()
         val defaults = ConversationPreferencesEntity()
         var singleton: Long? = null
         var timeoutMinutes = defaults.timeoutMinutes
         var stylePresetId = defaults.stylePresetId
         while (stream.hasNext()) {
-            when (stream.nextName()) {
+            val fieldName = stream.nextName()
+            require(seenKeys.add(fieldName)) { "Duplicate backup field" }
+            when (fieldName) {
                 "singleton" -> singleton = readStrictLong(stream, "singleton")
                 "timeoutMinutes" -> if (!skipIfNull(stream)) timeoutMinutes = readStrictInt(stream, "timeoutMinutes")
                 "stylePresetId" -> if (!skipIfNull(stream)) stylePresetId = readStrictString(stream, "stylePresetId")
@@ -2350,16 +2451,20 @@ class LocalDataTransfer internal constructor(
         if (skipIfNull(stream)) return emptyList()
         require(stream.peek() == JsonToken.BEGIN_ARRAY) { "Invalid backup ownerMarks" }
         val seenKeys = HashSet<String>()
+        val rowSeenFields = HashSet<String>(4)
         val marks = ArrayList<RawOwnerMark>()
         stream.beginArray()
         while (stream.hasNext()) {
             countRestorableRow()
             require(stream.peek() == JsonToken.BEGIN_OBJECT) { "Invalid backup ownerMark row" }
             stream.beginObject()
+            rowSeenFields.clear()
             var key: String? = null
             var at: Long? = null
             while (stream.hasNext()) {
-                when (stream.nextName()) {
+                val fieldName = stream.nextName()
+                require(rowSeenFields.add(fieldName)) { "Duplicate backup field" }
+                when (fieldName) {
                     "key" -> key = readStrictString(stream, "key")
                     "at" -> {
                         val parsedAt = readStrictLong(stream, "at")
@@ -2506,8 +2611,28 @@ class LocalDataTransfer internal constructor(
             throw IllegalArgumentException("Invalid text field: $fieldName")
         }
         val value = stream.nextString()
+        require(!hasUnpairedSurrogate(value)) { "Invalid text field: $fieldName" }
         require(allowBlank || value.isNotBlank()) { "Invalid text field: $fieldName" }
         return value
+    }
+
+    private fun hasUnpairedSurrogate(text: String): Boolean {
+        var i = 0
+        val length = text.length
+        while (i < length) {
+            val ch = text[i]
+            if (ch.isHighSurrogate()) {
+                if (i + 1 >= length || !text[i + 1].isLowSurrogate()) {
+                    return true
+                }
+                i += 2
+            } else if (ch.isLowSurrogate()) {
+                return true
+            } else {
+                i += 1
+            }
+        }
+        return false
     }
 
     private fun readOptionalText(stream: JsonStream, fieldName: String): String? =
