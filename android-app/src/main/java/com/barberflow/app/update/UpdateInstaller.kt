@@ -24,6 +24,7 @@ sealed interface InstallCallbackEvent {
         override val sessionId: Int,
         val confirmIntent: Intent? = null,
         val launchedFromReceiver: Boolean = false,
+        val attemptedReceiverLaunch: Boolean = launchedFromReceiver,
     ) : InstallCallbackEvent
 
     data class Succeeded(override val sessionId: Int) : InstallCallbackEvent
@@ -46,6 +47,7 @@ class UpdateInstallReceiver : BroadcastReceiver() {
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
                 val confirmIntent = extractConfirmationIntent(intent)
                 if (confirmIntent == null) {
+                    UpdateInstaller.abandonSession(context, sessionId)
                     UpdateInstaller.dispatchInstallEvent(
                         InstallCallbackEvent.Failed(sessionId, UpdateFailureReason.INSTALL_FAILED),
                     )
@@ -53,33 +55,39 @@ class UpdateInstallReceiver : BroadcastReceiver() {
                 }
                 val storedIntent = Intent(confirmIntent)
                 val launchIntent = Intent(confirmIntent).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                var missingActivity = false
+                var launchSucceeded = false
                 try {
                     context.startActivity(launchIntent)
-                    UpdateInstaller.dispatchInstallEvent(
-                        InstallCallbackEvent.PendingUserAction(
-                            sessionId = sessionId,
-                            confirmIntent = storedIntent,
-                            launchedFromReceiver = true,
-                        ),
-                    )
+                    launchSucceeded = true
                 } catch (_: ActivityNotFoundException) {
-                    UpdateInstaller.dispatchInstallEvent(
-                        InstallCallbackEvent.Failed(sessionId, UpdateFailureReason.INSTALL_FAILED),
-                    )
+                    missingActivity = true
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (_: RuntimeException) {
                     // Em Android 10+ com o app em segundo plano, startActivity de BroadcastReceiver pode ser
                     // bloqueado (SecurityException) ou falhar no binder (RuntimeException); guardamos o
                     // confirmIntent no UpdateRuntime para abrir no ON_RESUME do painel.
-                    UpdateInstaller.dispatchInstallEvent(
-                        InstallCallbackEvent.PendingUserAction(
-                            sessionId = sessionId,
-                            confirmIntent = storedIntent,
-                            launchedFromReceiver = false,
-                        ),
+                }
+                val event = when {
+                    missingActivity -> {
+                        UpdateInstaller.abandonSession(context, sessionId)
+                        InstallCallbackEvent.Failed(sessionId, UpdateFailureReason.INSTALL_FAILED)
+                    }
+                    launchSucceeded -> InstallCallbackEvent.PendingUserAction(
+                        sessionId = sessionId,
+                        confirmIntent = storedIntent,
+                        launchedFromReceiver = true,
+                        attemptedReceiverLaunch = true,
+                    )
+                    else -> InstallCallbackEvent.PendingUserAction(
+                        sessionId = sessionId,
+                        confirmIntent = storedIntent,
+                        launchedFromReceiver = false,
+                        attemptedReceiverLaunch = false,
                     )
                 }
+                UpdateInstaller.dispatchInstallEvent(event)
             }
 
             PackageInstaller.STATUS_SUCCESS -> {

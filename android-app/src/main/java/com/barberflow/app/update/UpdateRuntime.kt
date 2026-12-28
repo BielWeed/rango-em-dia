@@ -619,9 +619,63 @@ object UpdateRuntime {
      * antes a leitura ficava fora dela, e uma oferta retirada no meio voltava para a tela, ou o `null` de uma oferta vencida apagava a versão
      * válida que o vigia gravou no meio. O `null` só vale para a versão que foi lida.
      */
+    private fun clearWithdrawnOnScreenLocked(
+        appContext: Context,
+        withdrawnUpdate: VerifiedUpdate,
+    ): AbandonedSession? {
+        if (_availableBannerUpdate.value?.versionCode == withdrawnUpdate.versionCode) {
+            _availableBannerUpdate.value = null
+        }
+        val current = _state.value
+        if (offerOnScreen(current)?.versionCode != withdrawnUpdate.versionCode) {
+            return null
+        }
+        return when (current) {
+            is UpdateCheckState.Available -> {
+                awaitingPermissionSettingsReturn = false
+                _state.value = UpdateCheckState.UpToDate
+                null
+            }
+            is UpdateCheckState.NeedsPermission -> {
+                awaitingPermissionSettingsReturn = false
+                _state.value = UpdateCheckState.UpToDate
+                null
+            }
+            is UpdateCheckState.AwaitingConfirmation -> {
+                val session = abandonActiveSessionLocked(appContext)
+                _state.value = UpdateCheckState.UpToDate
+                session
+            }
+            is UpdateCheckState.InstallFailed -> {
+                if (current.reason !in refetchReasons) {
+                    _state.value = UpdateCheckState.UpToDate
+                }
+                null
+            }
+            else -> null
+        }
+    }
+
+    private fun expireUpdateLocked(appContext: Context, expiredUpdate: VerifiedUpdate): AbandonedSession {
+        awaitingPermissionSettingsReturn = false
+        val abandoned = abandonActiveSessionLocked(appContext)
+        val banner = _availableBannerUpdate.value
+        if (banner == expiredUpdate || (banner != null && isUpdateExpired(banner, clockMillis()))) {
+            _availableBannerUpdate.value = null
+        }
+        clearCachedUpdateIfVersion(appContext, expiredUpdate.versionCode)
+        if (!isOperationRunningLocked()) {
+            deleteCachedApk(appContext, expiredUpdate.versionCode)
+            offerStamps.remove(expiredUpdate.versionCode)
+        }
+        _state.value = UpdateCheckState.Failed(UpdateErrorKind.EXPIRED)
+        return abandoned
+    }
+
     private fun hydrateCachedUpdate(appContext: Context) {
         if (!selfUpdateEnabled() || configProvider() == null) return
         var withdrawnWatermark = ManifestReading.UNKNOWN_ISSUED_AT
+        var abandoned: AbandonedSession? = null
         synchronized(scopeLock) {
             val store = SharedPrefsUpdateCheckStore(appContext)
             val cached = runCatching { store.readCachedUpdate() }.getOrNull() ?: return
@@ -641,10 +695,21 @@ object UpdateRuntime {
             // canal, e "Atualizar agora" a instalaria do disco, sem rede. Se foi só reassinada, a próxima consulta a traz de volta.
             val stamp = offerIssuedAtLocked(store, cached)
             val watermark = store.readMaxManifestIssuedAt()
-            if (offerOnScreen(_state.value)?.versionCode != cached.versionCode &&
-                stamp > ManifestReading.UNKNOWN_ISSUED_AT && stamp < watermark
-            ) {
+            if (stamp > ManifestReading.UNKNOWN_ISSUED_AT && stamp < watermark) {
                 discardWithdrawnOffer(appContext, cached)
+                abandoned = clearWithdrawnOnScreenLocked(appContext, cached)
+                val onScreen = offerOnScreen(_state.value)
+                if (abandoned == null && onScreen != null && onScreen.versionCode != cached.versionCode) {
+                    if (isUpdateExpired(onScreen, nowMs)) {
+                        abandoned = expireUpdateLocked(appContext, onScreen)
+                    } else {
+                        val onScreenStamp = offerIssuedAtLocked(store, onScreen)
+                        if (onScreenStamp > ManifestReading.UNKNOWN_ISSUED_AT && onScreenStamp < watermark) {
+                            discardWithdrawnOffer(appContext, onScreen)
+                            abandoned = clearWithdrawnOnScreenLocked(appContext, onScreen)
+                        }
+                    }
+                }
                 withdrawnWatermark = watermark
                 return@synchronized
             }
@@ -665,6 +730,7 @@ object UpdateRuntime {
                 else -> Unit
             }
         }
+        abandonSessionsOutsideLock(abandoned)
         // O aviso dela sai da bandeja também: tocar nele não acharia versão nenhuma. Fora de [scopeLock], como nas outras retiradas.
         if (withdrawnWatermark > ManifestReading.UNKNOWN_ISSUED_AT) {
             clearWithdrawnNotice(appContext, withdrawnWatermark)

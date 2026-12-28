@@ -43,6 +43,7 @@ internal object BancoDanificado {
 
     private val trava = Any()
     private val estado = MutableStateFlow<DanoNoBanco?>(null)
+    @Volatile private var inicializado = false
     // Conexões já guardadas: um segundo aviso atrasado da mesma conexão não pode levar embora o arquivo novo.
     private val tratadas = Collections.newSetFromMap(WeakHashMap<SupportSQLiteDatabase, Boolean>())
 
@@ -111,6 +112,7 @@ internal object BancoDanificado {
     /** Só para teste: devolve o singleton ao estado inicial para não vazar entre classes na mesma JVM. */
     internal fun resetForTest() = synchronized(trava) {
         estado.value = null
+        inicializado = false
         trocadoEmUso = false
         tratadas.clear()
         renomear = renomearPadrao
@@ -121,9 +123,13 @@ internal object BancoDanificado {
 
     /** A marca para a tela: acende também se o dano aparecer com o app aberto. */
     fun observar(context: Context): StateFlow<DanoNoBanco?> {
+        if (inicializado) return estado
         val app = context.applicationContext ?: context
         synchronized(trava) {
-            if (estado.value == null) estado.value = ler(app)
+            if (!inicializado) {
+                estado.compareAndSet(null, ler(app))
+                inicializado = true
+            }
         }
         return estado
     }
@@ -281,6 +287,7 @@ internal object BancoDanificado {
         } catch (falha: Throwable) {
             // Não volta atrás na marca nem deixa o robô desligado sem explicação; o original não foi apagado.
             estado.value = danoPendente
+            inicializado = true
             RobotAlerts(app).raiseDataDamaged()
             throw falha
         }
@@ -288,6 +295,7 @@ internal object BancoDanificado {
         if (aberta) tratadas.add(db)
         val marcaFinal = if (gravar(app, danoGuardado)) danoGuardado else danoPendente
         estado.value = marcaFinal
+        inicializado = true
         RobotAlerts(app).raiseDataDamaged()
         val prefixo = principal.name + SUFIXO
         val chaveOrigem = danoGuardado.origem.removePrefix(prefixo)
