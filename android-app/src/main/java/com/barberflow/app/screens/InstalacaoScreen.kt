@@ -404,6 +404,19 @@ private fun ConversasEmClientesCard(onClick: () -> Unit) {
     }
 }
 
+internal fun isInstallItemBackBlocked(
+    item: InstallItem,
+    hostBusy: Boolean,
+    backBlocked: Boolean,
+): Boolean = backBlocked || (
+    hostBusy && (
+        item == InstallItem.COPIA ||
+            item == InstallItem.FUNCIONAMENTO ||
+            item == InstallItem.ATIVACAO ||
+            item == InstallItem.ATUALIZACOES
+        )
+    )
+
 /** Um item da Instalação aberto: cabeçalho com a seta de voltar e o painel existente por baixo. */
 @Composable
 internal fun InstalacaoItemScreen(
@@ -417,7 +430,7 @@ internal fun InstalacaoItemScreen(
     onProximoEtapa: ((EtapaInstalacao) -> Unit)? = null,
     backBlocked: Boolean = false,
 ) {
-    val effectiveBackBlocked = backBlocked || (item == InstallItem.COPIA && host.busy)
+    val effectiveBackBlocked = isInstallItemBackBlocked(item, host.busy, backBlocked)
     val safeOnBack: () -> Unit = { if (!effectiveBackBlocked) onBack() }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val onHeaderBack: () -> Unit = {
