@@ -4,6 +4,7 @@ import com.barberflow.licensing.DeviceCode
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -589,9 +590,6 @@ class ActivationControllerTest {
         val maxDays = DeviceCode.REVIEW_MAX_DAYS.toLong()
         val rejectedAsWrongDevice = mapOf(
             "trial" to keys.trialToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(7))),
-            "lifetime" to keys.issuer(issuedAt = t0).issue(DeviceCode.REVIEW_DEVICE_ID),
-            "400d+1s" to keys.paidToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(maxDays)).plusSeconds(1)),
-            "401d" to keys.paidToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(maxDays + 1))),
         )
         for ((name, token) in rejectedAsWrongDevice) {
             val store = FakeStore()
@@ -606,6 +604,26 @@ class ActivationControllerTest {
             stored.initialize()
             assertFalse(name, stored.view().automationAllowed)
             assertEquals(name, ActivationProblem.WRONG_DEVICE, stored.view().problem)
+        }
+
+        val rejectedAsInvalid = mapOf(
+            "lifetime" to keys.issuer(issuedAt = t0).issue(DeviceCode.REVIEW_DEVICE_ID),
+            "400d+1s" to keys.paidToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(maxDays)).plusSeconds(1)),
+            "401d" to keys.paidToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(maxDays + 1))),
+        )
+        for ((name, token) in rejectedAsInvalid) {
+            val store = FakeStore()
+            val c = reviewController(store, acceptReviewCode = true) { t0 }
+            c.initialize()
+            assertEquals(name, ActivationResult.INVALID_CODE, c.activate(token))
+            assertNull(name, store.value)
+            assertEquals(name, 0, store.writes)
+            assertFalse(name, c.view().automationAllowed)
+
+            val stored = reviewController(FakeStore(token), acceptReviewCode = true) { t0 }
+            stored.initialize()
+            assertFalse(name, stored.view().automationAllowed)
+            assertEquals(name, ActivationProblem.INVALID_CODE, stored.view().problem)
         }
 
         // Status forjado no código do revisor continua inválido.
@@ -666,5 +684,252 @@ class ActivationControllerTest {
         assertEquals(ActivationPlan.LIFETIME, c.view().plan)
         assertEquals(ActivationResult.PAID_ALREADY_PERMANENT, c.activate(review.token))
         assertEquals(forever, store.value)
+    }
+
+    @Test fun play_reviewCodeWorksWhenDeviceIdIsNull_whileNormalTokensAndVendaKeepNoDeviceId() = runBlocking {
+        val t0 = Instant.parse("2026-12-19T15:00:00Z")
+        val review = keys.issuer(issuedAt = t0).issuePaid(DeviceCode.REVIEW_DEVICE_ID, 12)
+        var now = t0
+        val store = FakeStore()
+        val clockStore = MemoryClockStore()
+
+        val play = reviewController(store, acceptReviewCode = true, clockStore = clockStore, id = { null }) { now }
+        play.initialize()
+        assertEquals(ActivationProblem.NO_DEVICE_ID, play.view().problem)
+        assertFalse(play.view().automationAllowed)
+
+        // Tokens comuns, vazio e lixo continuam NO_DEVICE_ID mesmo no build Play.
+        assertEquals(ActivationResult.NO_DEVICE_ID, play.activate(""))
+        assertEquals(ActivationResult.NO_DEVICE_ID, play.activate("texto qualquer"))
+        assertEquals(ActivationResult.NO_DEVICE_ID, play.activate(validToken(device)))
+        assertEquals(ActivationResult.NO_DEVICE_ID, play.activate(keys.trialToken(device, t0, t0.plus(Duration.ofDays(7)))))
+        assertEquals(ActivationResult.NO_DEVICE_ID, play.activate(keys.issuer(issuedAt = t0).issuePaid(device, 1).token))
+        assertNull(store.value)
+
+        // Código válido do revisor ativa mesmo com deviceId == null.
+        assertEquals(ActivationResult.ACTIVATED, play.activate(review.token))
+        val active = play.view()
+        assertTrue(active.automationAllowed)
+        assertTrue(active.paidActive)
+        assertEquals(ActivationPlan.PAID, active.plan)
+        assertNull(active.deviceCode)
+        assertNull(active.problem)
+        assertEquals(review.expiresAt, active.expiresAt)
+
+        // Reaplicar o mesmo token do revisor respeita PAID_NOT_NEWER.
+        assertEquals(ActivationResult.PAID_NOT_NEWER, play.activate(review.token))
+
+        // Reabrir o app com deviceId == null mantém o código do revisor ativo.
+        val reopened = reviewController(store, acceptReviewCode = true, clockStore = clockStore, id = { null }) { now }
+        reopened.initialize()
+        assertTrue(reopened.view().automationAllowed)
+        assertTrue(reopened.view().paidActive)
+        assertNull(reopened.view().deviceCode)
+
+        // Ao vencer, vira PAID_EXPIRED mesmo sem deviceId.
+        now = review.expiresAt
+        val expired = reopened.view()
+        assertFalse(expired.automationAllowed)
+        assertTrue(expired.paidExpired)
+        assertEquals(ActivationProblem.PAID_EXPIRED, expired.problem)
+        assertNull(expired.deviceCode)
+
+        // No build Play sem deviceId: trial segue WRONG_DEVICE; lifetime, acima do teto e assinatura falsa dão INVALID_CODE.
+        val trialReview = keys.trialToken(DeviceCode.REVIEW_DEVICE_ID, t0, t0.plus(Duration.ofDays(7)))
+        val lifetimeReview = keys.issuer(issuedAt = t0).issue(DeviceCode.REVIEW_DEVICE_ID)
+        val overLimitReview = keys.paidToken(
+            DeviceCode.REVIEW_DEVICE_ID,
+            t0,
+            t0.plus(Duration.ofDays(DeviceCode.REVIEW_MAX_DAYS.toLong())).plusSeconds(1),
+        )
+        val forgedReview = review.token.substringBeforeLast('.') + "." + "A".repeat(86)
+        val freshPlay = reviewController(FakeStore(), acceptReviewCode = true, id = { null }) { t0 }
+        freshPlay.initialize()
+        assertEquals(ActivationResult.WRONG_DEVICE, freshPlay.activate(trialReview))
+        assertEquals(ActivationResult.INVALID_CODE, freshPlay.activate(lifetimeReview))
+        assertEquals(ActivationResult.INVALID_CODE, freshPlay.activate(overLimitReview))
+        assertEquals(ActivationResult.INVALID_CODE, freshPlay.activate(forgedReview))
+
+        // Na versão venda (acceptReviewCode = false) com deviceId == null, até o código do revisor continua NO_DEVICE_ID.
+        val vendaStore = FakeStore()
+        val venda = reviewController(vendaStore, acceptReviewCode = false, id = { null }) { t0 }
+        venda.initialize()
+        assertEquals(ActivationResult.NO_DEVICE_ID, venda.activate(review.token))
+        assertNull(vendaStore.value)
+
+        val vendaStored = reviewController(FakeStore(review.token), acceptReviewCode = false, id = { null }) { t0 }
+        vendaStored.initialize()
+        assertFalse(vendaStored.view().automationAllowed)
+        assertEquals(ActivationProblem.NO_DEVICE_ID, vendaStored.view().problem)
+    }
+
+    @Test fun initialize_andActivate_rethrowCancellationExceptionInsteadOfStorage() = runBlocking {
+        val cancellingStore = object : ActivationStore {
+            override fun read(): String? = throw CancellationException("cancelado na leitura")
+            override fun write(value: String) = Unit
+            override fun clear() = Unit
+        }
+        val cInit = controller(cancellingStore)
+        var initCancelled = false
+        try {
+            cInit.initialize()
+        } catch (_: CancellationException) {
+            initCancelled = true
+        }
+        assertTrue("initialize deve relançar CancellationException", initCancelled)
+        assertFalse("não deve marcar initialized quando leitura foi cancelada", cInit.view().initialized)
+        assertNull(cInit.view().problem)
+
+        val t0 = Instant.parse("2026-12-19T12:00:00Z")
+        val cActivate = ActivationController(
+            cancellingStore,
+            keys.verifier,
+            { device },
+            MemoryActivationClockStore(),
+        ) { t0 }
+        val trialCode = keys.trialToken(device, t0, t0.plus(Duration.ofDays(7)))
+        var activateCancelled = false
+        try {
+            cActivate.activate(trialCode)
+        } catch (_: CancellationException) {
+            activateCancelled = true
+        }
+        assertTrue("readStoredOnDisk em activate deve relançar CancellationException", activateCancelled)
+    }
+
+    @Test fun deactivate_revokesLicenseIdOnlyWhenClearSucceeds_andRejectsReuseEvenIfFileReturns() = runBlocking {
+        val store = FakeStore()
+        val revokedStore = MemoryRevokedLicenseStore()
+        val c = ActivationController(
+            store = store,
+            verifier = keys.verifier,
+            deviceId = { device },
+            clockStore = MemoryActivationClockStore(),
+            revokedStore = revokedStore,
+        )
+        c.initialize()
+        val firstToken = validToken()
+        assertEquals(ActivationResult.ACTIVATED, c.activate(firstToken))
+
+        // Falha ao apagar o arquivo: não revoga e o próximo initialize volta a liberar.
+        store.clearFails = true
+        c.deactivate()
+        assertTrue("clear falhou: licenseId não pode ser revogado", revokedStore.read().isEmpty())
+        c.initialize()
+        assertTrue(c.view().automationAllowed)
+
+        // Limpeza concluída: revoga o licenseId e impede reativar ou restaurar o mesmo arquivo.
+        store.clearFails = false
+        c.deactivate()
+        assertEquals(1, revokedStore.read().size)
+        assertEquals(ActivationResult.INVALID_CODE, c.activate(firstToken))
+        assertNull(store.value)
+
+        store.value = firstToken
+        val restarted = ActivationController(
+            store = store,
+            verifier = keys.verifier,
+            deviceId = { device },
+            clockStore = MemoryActivationClockStore(),
+            revokedStore = revokedStore,
+        )
+        restarted.initialize()
+        assertFalse(restarted.view().automationAllowed)
+        assertEquals(ActivationProblem.INVALID_CODE, restarted.view().problem)
+
+        // Uma nova licença (novo licenseId) substitui o arquivo revogado normalmente.
+        val secondToken = keys.issuer(issuedAt = Instant.parse("2027-01-01T00:00:00Z")).issue(device)
+        assertEquals(ActivationResult.ACTIVATED, restarted.activate(secondToken))
+        assertTrue(restarted.view().automationAllowed)
+    }
+
+    @Test fun deactivate_revokesReviewCodeWithoutBreakingWrongDevice() = runBlocking {
+        val t0 = Instant.parse("2026-12-19T15:00:00Z")
+        val review = keys.issuer(issuedAt = t0).issuePaid(DeviceCode.REVIEW_DEVICE_ID, 12)
+        val store = FakeStore()
+        val revokedStore = MemoryRevokedLicenseStore()
+        val play = ActivationController(
+            store = store,
+            verifier = keys.verifier,
+            deviceId = { device },
+            clockStore = MemoryActivationClockStore(),
+            acceptReviewCode = true,
+            revokedStore = revokedStore,
+        ) { t0 }
+        play.initialize()
+        assertEquals(ActivationResult.ACTIVATED, play.activate(review.token))
+
+        play.deactivate()
+        assertEquals(1, revokedStore.read().size)
+        assertEquals(ActivationResult.INVALID_CODE, play.activate(review.token))
+        assertEquals(ActivationResult.WRONG_DEVICE, play.activate(validToken(otherDevice)))
+
+        val playWithoutDeviceId = ActivationController(
+            store = FakeStore(),
+            verifier = keys.verifier,
+            deviceId = { null },
+            clockStore = MemoryActivationClockStore(),
+            acceptReviewCode = true,
+            revokedStore = revokedStore,
+        ) { t0 }
+        playWithoutDeviceId.initialize()
+        assertEquals(ActivationResult.INVALID_CODE, playWithoutDeviceId.activate(review.token))
+
+        val apk = ActivationController(
+            store = FakeStore(),
+            verifier = keys.verifier,
+            deviceId = { device },
+            clockStore = MemoryActivationClockStore(),
+            acceptReviewCode = false,
+            revokedStore = revokedStore,
+        ) { t0 }
+        apk.initialize()
+        assertEquals(ActivationResult.WRONG_DEVICE, apk.activate(review.token))
+    }
+
+    @Test fun concurrentObserveAndView_withClockJump_doesNotCorruptJumpState() = runBlocking {
+        val t0 = Instant.parse("2026-12-19T12:00:00Z")
+        val currentClock = java.util.concurrent.atomic.AtomicReference(t0)
+        val uptimeMs = java.util.concurrent.atomic.AtomicLong(0L)
+        val c = ActivationController(
+            store = FakeStore(),
+            verifier = keys.verifier,
+            deviceId = { device },
+            clockStore = MemoryActivationClockStore(),
+            uptime = { uptimeMs.get() },
+            clock = { currentClock.get() },
+        )
+        c.initialize()
+        val token = keys.paidToken(device, t0, t0.plus(Duration.ofDays(180)))
+        assertEquals(ActivationResult.ACTIVATED, c.activate(token))
+
+        val jumped = t0.plus(Duration.ofDays(200))
+        (0 until 8).map { worker ->
+            async(Dispatchers.Default) {
+                repeat(200) { step ->
+                    currentClock.set(if ((worker + step) % 2 == 0) jumped else t0)
+                    c.view()
+                }
+            }
+        }.awaitAll()
+
+        val corrected = t0.plus(Duration.ofHours(1))
+        currentClock.set(corrected)
+        val view = c.view()
+        assertTrue(view.automationAllowed)
+        assertTrue(view.paidActive)
+        assertFalse(view.clockJumpPending)
+        assertEquals(corrected, c.effectiveNow())
+    }
+
+    @Test fun isWithinClockJumpLimit_handlesExtremesWithoutLongOverflowOrUnderflow() {
+        val dayMs = 24L * 60 * 60 * 1000L
+        assertTrue(isWithinClockJumpLimit(1_000L, 1_000L))
+        assertTrue(isWithinClockJumpLimit(1_000L + dayMs, 1_000L))
+        assertFalse(isWithinClockJumpLimit(1_000L + dayMs + 1L, 1_000L))
+        assertTrue(isWithinClockJumpLimit(Long.MIN_VALUE, 1_000L))
+        assertFalse(isWithinClockJumpLimit(Long.MAX_VALUE, -1L))
+        assertTrue(isWithinClockJumpLimit(Long.MAX_VALUE, Long.MAX_VALUE - dayMs))
+        assertFalse(isWithinClockJumpLimit(Long.MAX_VALUE, Long.MAX_VALUE - dayMs - 1L))
     }
 }
