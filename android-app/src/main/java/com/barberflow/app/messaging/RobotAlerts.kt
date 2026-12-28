@@ -136,7 +136,7 @@ internal class RobotAlerts(
             state.activeAlertKind = kind.name
             state.activeAlertResumeAt = resumeAt ?: 0L
             state.activeAlertClockDoubt = unconfirmedClock
-            if (rings) state.lastSoundAt = current
+            if (rings && isChannelAudible(context, channel)) state.lastSoundAt = current
             true
         } catch (error: Exception) {
             Log.w(TAG, "aviso do robô não saiu: ${error.javaClass.simpleName}")
@@ -391,6 +391,20 @@ internal class RobotAlerts(
                 NotificationManager.IMPORTANCE_NONE
         } catch (_: Exception) {
             false
+        }
+
+        /**
+         * O canal ainda pode tocar som (`importance >= IMPORTANCE_DEFAULT`)? Canal que ainda não existe, ou uma falha ao
+         * perguntar ao sistema, contam como audíveis: na dúvida, mantém a guarda de som como sempre manteve.
+         */
+        internal fun isChannelAudible(context: Context, channelId: String): Boolean = try {
+            context.getSystemService(NotificationManager::class.java)
+                ?.getNotificationChannel(channelId)
+                ?.importance
+                ?.let { it >= NotificationManager.IMPORTANCE_DEFAULT }
+                ?: true
+        } catch (_: Exception) {
+            true
         }
 
         /** Desligado, ou ligado sem som ("Silencioso"): o aviso até aparece, mas ninguém na cozinha fica sabendo. */

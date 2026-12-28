@@ -344,9 +344,40 @@ class ConversationBindings(
      * ([needsAttention]) sobre pedido que está com a loja e ainda sem resposta (HANDOFF/HUMAN, vínculo não pausado) também
      * grava `0`: quando a loja responder, a fala dela grava a hora. Limite sobre conversa já pausada mantém a hora que ela tinha.
      */
-    suspend fun pause(id: String, needsAttention: Boolean = false, now: Long = System.currentTimeMillis()): Boolean = db.withTransaction {
+    suspend fun pause(id: String, needsAttention: Boolean = false, now: Long = System.currentTimeMillis()): Boolean =
+        pauseInTransaction(id = id, needsAttention = needsAttention, now = now, expected = null)
+
+    /**
+     * Pausa a conversa somente se ela ainda pertence à mesma geração/vínculo observado antes do estouro de cota
+     * e não foi bloqueada concorrentemente (evita sobrescrever block/resume/relink/separate/unlink).
+     */
+    internal suspend fun pauseIfCurrent(
+        expected: ConversationBinding,
+        needsAttention: Boolean = false,
+        now: Long = System.currentTimeMillis(),
+    ): Boolean = pauseInTransaction(
+        id = expected.conversationId,
+        needsAttention = needsAttention,
+        now = now,
+        expected = expected,
+    )
+
+    private suspend fun pauseInTransaction(
+        id: String,
+        needsAttention: Boolean,
+        now: Long,
+        expected: ConversationBinding?,
+    ): Boolean = db.withTransaction {
         require(now >= 0)
         val current = get(id) ?: return@withTransaction false
+        if (expected != null && (
+                current.blocked ||
+                    current.automationSince != expected.automationSince ||
+                    current.clientId != expected.clientId
+                )
+        ) {
+            return@withTransaction false
+        }
         val nextStreak = if (needsAttention) {
             maxOf(current.invalidStreak, OperationalMessageProcessor.LOOP_BREAKER_LIMIT)
         } else {

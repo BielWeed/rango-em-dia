@@ -146,12 +146,21 @@ internal object OwnerNoticeDelivery {
         val store = OrderStore(db)
         val pedido = client?.let { OpenOrderPolicy.latestCounting(store.openOrdersForClient(it.id), at)?.orderNumber }
         val pixCancelados = client?.let { store.pixCancelados(it.id, at - CANCELADO_AINDA_EH_ASSUNTO_MS) }.orEmpty().map { it.orderNumber }
-        val posted = StoreRequestAlerts(context).raise(conversationId, safeConversationName(binding, client), silent = !rings, pedido = pedido, pixCancelados = pixCancelados)
+        val posted = StoreRequestAlerts(context).raise(
+            conversationId = conversationId,
+            displayName = safeConversationName(binding, client),
+            silent = !rings,
+            pedido = pedido,
+            pixCancelados = pixCancelados,
+            onPosted = {
+                if (generico) throttle.record(conversationId, at)
+            },
+        )
         if (posted) StoreRequestAlerts(context).tirarMensagem(conversationId)
         if (posted && rings) {
-            if (generico) throttle.record(conversationId, at)
-            // "Quero cancelar" que chamou a casa já é o toque de cancelar.
-            for (assunto in assuntos) throttle.tocou(conversationId, assunto, at, mudo)
+            val channelMuted = !RobotAlerts.isChannelAudible(context, StoreRequestAlerts.CHANNEL_ID)
+            // "Quero cancelar" que chamou a casa já é o toque de cancelar; com canal silenciado não gasta os 30 min.
+            for (assunto in assuntos) throttle.tocou(conversationId, assunto, at, mudo || channelMuted)
         }
     }
 
@@ -218,8 +227,12 @@ internal object OwnerNoticeDelivery {
         val nome = safeConversationName(binding, binding.clientId?.let { db.dao().client(it) })
         val throttle = StoreRequestThrottle(context)
         val toca = !notice.lembrete || throttle.allows(notice.conversationId, notice.at)
-        val posto = StoreRequestAlerts(context).raiseRoboParou(notice, nome, silencioso = !toca)
-        if (posto && toca) throttle.record(notice.conversationId, notice.at)
+        val posto = StoreRequestAlerts(context).raiseRoboParou(
+            notice = notice,
+            displayName = nome,
+            silencioso = !toca,
+            onPosted = { throttle.record(notice.conversationId, notice.at) },
+        )
         if (posto) StoreRequestAlerts(context).tirarMensagem(notice.conversationId)
     }
 
