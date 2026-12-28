@@ -304,7 +304,10 @@ class OutboxOmpCancelLote5Test {
                 child.join()
             }
 
-            assertSame("deve relancar a mesma instancia de CancellationException", cancelCause, caught)
+            assertTrue(
+                "deve relancar o cancelamento original (mesma instancia ou copia do stack-trace recovery com cause = original)",
+                generateSequence<Throwable>(caught) { it.cause }.any { it === cancelCause },
+            )
             assertTrue("commit SQLite foi gravado antes do cancelamento", hookedDb.dao().messagingBinding(convId)?.blocked == true)
             assertEquals("onLeftWaiting deve rodar mesmo com cancelamento pos-commit", listOf(convId), leftWaiting)
             assertEquals("onLabelBlockedConfirmations deve rodar em NonCancellable", listOf("conf-b"), notified)
