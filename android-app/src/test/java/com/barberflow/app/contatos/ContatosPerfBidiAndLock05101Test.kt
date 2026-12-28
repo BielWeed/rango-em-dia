@@ -170,14 +170,17 @@ class ContatosPerfBidiAndLock05101Test {
             }
         }
         entrouManutencao.await()
-        val resDurante = ContatosRenomeSync(
-            db = db,
-            fonte = object : ContatosFonte {
-                override suspend fun ler(): LeituraContatos = LeituraContatos.Lidos(listOf(renomeado), truncado = false)
-            },
-        ).sincronizar()
-        liberarManutencao.complete(Unit)
-        manutencao.await()
+        val resDurante = try {
+            ContatosRenomeSync(
+                db = db,
+                fonte = object : ContatosFonte {
+                    override suspend fun ler(): LeituraContatos = LeituraContatos.Lidos(listOf(renomeado), truncado = false)
+                },
+            ).sincronizar()
+        } finally {
+            liberarManutencao.complete(Unit)
+            manutencao.await()
+        }
         assertEquals(ResultadoRenomeSync.Falhou, resDurante)
         assertEquals(cliente.source, db.dao().client("c-diego")?.source)
 
@@ -212,7 +215,7 @@ class ContatosPerfBidiAndLock05101Test {
         val c1 = contato("k-1", "Marcos Casa", num("(34) 99111-2222"))
         val c2 = contato("k-2", "Marcos Trabalho", num("(34) 99333-4444"))
         val c3 = contato("k-3", "Outro Aberto", num("(34) 99111-2222"))
-        val cliente = ClientEntity("cli-m", "Marcos", "(34) 99111-2222")
+        val cliente = ClientEntity("cli-m", "Marcos", "(34) 99555-6666")
         val conv1 = MessagingBindingEntity("wa:m1", "Marcos Casa", "cli-m", paused = false, lastSeenAt = 1_000L)
         val conv2 = MessagingBindingEntity("wa:m2", "Marcos Trabalho", "cli-m", paused = false, lastSeenAt = 2_000L)
         val convAberta = MessagingBindingEntity("wa:outro", "Outro Aberto", null, paused = false, lastSeenAt = 3_000L)
@@ -234,7 +237,7 @@ class ContatosPerfBidiAndLock05101Test {
             completarTelefone = emptyList(),
         )
         val importacao = ContatosImportacao(db, fonte)
-        val gravacao = importacao.salvar(escolhas) as ResultadoImportacao.Concluido
+        val gravacao = importacao.gravar(escolhas) as ResultadoGravacao.Gravado
         val recibo = gravacao.recibo
 
         // anotarOutrosQueEscreveram deve apontar "Outro Aberto" no bloqueio de Marcos Casa (mesmo número).

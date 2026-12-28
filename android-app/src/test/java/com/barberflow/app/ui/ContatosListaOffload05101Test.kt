@@ -110,9 +110,15 @@ internal class ContatosListaOffload05101Test : ContatosListaHarness() {
         assertTrue(texts().any { it == "AA Multi" })
         assertEquals("k-multi", estado.perguntarChave)
 
-        // Nova leitura (instância distinta de lidos) volta ao esqueleto e LISTA_CONFERINDO.
-        leituraState.value = lidos(contatos70)
+        // Nova leitura (lidos distinto estruturalmente) volta ao esqueleto e LISTA_CONFERINDO.
+        val contatos71 = contatos70 + contato("k-71", "Contato 071", num("(34) 91071-0000"))
+        leituraState.value = lidos(contatos71)
         settle()
         assertTrue("novo lidos deve voltar a mostrar LISTA_CONFERINDO; textos: ${texts()}", texts().any { it == LISTA_CONFERINDO })
+
+        dispatcher.drainAll()
+        settle()
+        assertTrue("após concluir novo lidos, lista volta a aparecer", texts().any { it == "AA Multi" })
+        assertTrue("LISTA_CONFERINDO some após concluir novo lidos", texts().none { it == LISTA_CONFERINDO })
     }
 }

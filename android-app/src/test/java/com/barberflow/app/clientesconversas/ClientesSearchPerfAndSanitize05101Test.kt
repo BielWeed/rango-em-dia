@@ -200,8 +200,8 @@ class ClientesSearchPerfAndSanitize05101Test {
         assertEquals(1, mMeio.comVoce)
         assertEquals(2, mMeio.atendendoAgora)
 
-        // Depois da meia-noite (00:15): data da conversa vira "Ontem" e janela de 30 min expira para Ana/Bruno.
-        val tMadrugada = ms("2026-12-21T00:15:00")
+        // Depois da meia-noite (00:07): data da conversa vira "Ontem" e janela de 30 min expira para Ana/Bruno.
+        val tMadrugada = ms("2026-12-21T00:07:00")
         assertNull(indice.proximoFimDePausaMs(tMadrugada))
         val mDepois = indice.paraInstante(tMadrugada).montar(FiltroClientes.TODOS)
         assertEquals(0, mDepois.comVoce)
