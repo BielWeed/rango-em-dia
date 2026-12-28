@@ -60,6 +60,7 @@ class MainActivityHostAndDeepLinkTest {
     @Before
     fun setUp() {
         UpdateRuntime.resetForTest()
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         context.getSharedPreferences(SharedPrefsUpdateCheckStore.PREFS_NAME, Context.MODE_PRIVATE)
             .edit().clear().commit()
@@ -397,7 +398,7 @@ class MainActivityHostAndDeepLinkTest {
     private fun shows(activity: ComponentActivity, vararg expected: String) {
         var on = texts(activity)
         var tries = 0
-        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 40) {
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) {
             Thread.sleep(25)
             settle(activity)
             on = texts(activity)

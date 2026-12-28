@@ -12,6 +12,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -197,16 +198,18 @@ class Lote4InstalacaoRoboGuiaTest : ClientesHarness() {
                 }
             }
         }
-        val blockingContext = object : ContextWrapper(context) {
-            override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
-                if (name == "messaging_safety") blockingPrefs else super.getSharedPreferences(name, mode)
-        }
-
         var backCalls = 0
         var parentBackCalls = 0
         val launched = mostrar {
             BackHandler { parentBackCalls++ }
+            val hostContext = LocalContext.current
+            val blockingContext = remember(hostContext) {
+                object : ContextWrapper(hostContext) {
+                    override fun getApplicationContext(): Context = this
+                    override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences =
+                        if (name == "messaging_safety") blockingPrefs else super.getSharedPreferences(name, mode)
+                }
+            }
             CompositionLocalProvider(LocalContext provides blockingContext) {
                 RoboGuiaScreen(db = db, onBack = { backCalls++ }, onCadastrarLoja = {})
             }

@@ -37,8 +37,8 @@ class NotificationParserGraphemeUax29Test {
         assertEquals("a", safeTake("a\r\nb", 2))
         assertEquals("a\r\n", safeTake("a\r\nb", 3))
 
-        // ZWNJ estende o cluster anterior (GB9)
-        assertEquals("a", safeTake("a\u200Cb", 1))
+        // ZWNJ estende o cluster anterior (GB9): 'a' + ZWNJ forma 1 cluster de 2 unidades UTF-16
+        assertEquals("", safeTake("a\u200Cb", 1))
         assertEquals("a\u200C", safeTake("a\u200Cb", 2))
 
         // ZWJ entre letras ASCII (não-pictogramas): 'a' + ZWJ fica junto, mas 'b' inicia próximo cluster (GB11)

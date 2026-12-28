@@ -921,9 +921,16 @@ class LocalDataTransfer internal constructor(
                 BufferedReader(inputReader, STREAM_BUFFER_BYTES)
             }
             try {
-                reader.mark(1)
+                reader.mark(2)
                 val firstChar = reader.read()
-                if (firstChar != -1 && firstChar != '\uFEFF'.code) {
+                if (firstChar == '\uFEFF'.code) {
+                    val secondChar = reader.read()
+                    if (secondChar == '\uFEFF'.code) {
+                        throw BackupValidationException(BackupValidationError.NOT_RANGO_EM_DIA)
+                    }
+                    reader.reset()
+                    reader.read()
+                } else if (firstChar != -1) {
                     reader.reset()
                 }
             } catch (e: BackupValidationException) {

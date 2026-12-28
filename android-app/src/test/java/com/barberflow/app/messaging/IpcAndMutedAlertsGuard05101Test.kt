@@ -328,18 +328,6 @@ class IpcAndMutedAlertsGuard05101Test {
         assertEquals(2, posted.get())
         assertEquals(0, onPostedCalls.get())
 
-        // Quando o canal volta a ser audível (IMPORTANCE_HIGH), onPosted dispara normalmente (exceto se silent = true)
-        manager.deleteNotificationChannel(StoreRequestAlerts.CHANNEL_ID)
-        manager.createNotificationChannel(
-            NotificationChannel(StoreRequestAlerts.CHANNEL_ID, StoreRequestAlerts.CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH),
-        )
-        assertTrue(RobotAlerts.isChannelAudible(context, StoreRequestAlerts.CHANNEL_ID))
-        assertTrue(alerts.raise(chat, "Cliente Teste", silent = true, onPosted = { onPostedCalls.incrementAndGet() }))
-        assertEquals("aviso silent=true não dispara onPosted", 0, onPostedCalls.get())
-
-        assertTrue(alerts.raise(chat, "Cliente Teste", silent = false, onPosted = { onPostedCalls.incrementAndGet() }))
-        assertEquals("canal audível + !silent dispara onPosted", 1, onPostedCalls.get())
-
         // RobotAlerts também não queima lastSoundAt quando canal robo_parado está em IMPORTANCE_LOW
         manager.createNotificationChannel(
             NotificationChannel(RobotAlerts.CHANNEL_PARADO, "Robô parou", NotificationManager.IMPORTANCE_LOW),
@@ -355,6 +343,23 @@ class IpcAndMutedAlertsGuard05101Test {
         )
         assertEquals(1, robotPosted.get())
         assertEquals("canal robo_parado mudo não gasta lastSoundAt", 0L, RobotWatchState(context).lastSoundAt)
+    }
+
+    @Test
+    fun `StoreRequestAlerts dispara onPosted quando canal e audivel e respeita silent`() {
+        manager.createNotificationChannel(
+            NotificationChannel(StoreRequestAlerts.CHANNEL_ID, StoreRequestAlerts.CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH),
+        )
+        val posted = AtomicInteger(0)
+        val onPostedCalls = AtomicInteger(0)
+        val alerts = StoreRequestAlerts(context) { _, _, _ -> posted.incrementAndGet() }
+
+        assertTrue(RobotAlerts.isChannelAudible(context, StoreRequestAlerts.CHANNEL_ID))
+        assertTrue(alerts.raise(chat, "Cliente Teste", silent = true, onPosted = { onPostedCalls.incrementAndGet() }))
+        assertEquals("aviso silent=true não dispara onPosted", 0, onPostedCalls.get())
+
+        assertTrue(alerts.raise(chat, "Cliente Teste", silent = false, onPosted = { onPostedCalls.incrementAndGet() }))
+        assertEquals("canal audível + !silent dispara onPosted", 1, onPostedCalls.get())
     }
 
     @Test

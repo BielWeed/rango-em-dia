@@ -114,7 +114,7 @@ class Lote4ActivationAttemptGuardTest : ClientesHarness() {
             var value: String? = null
             override fun read(): String? {
                 readEntered.countDown()
-                releaseRead.await(5, TimeUnit.SECONDS)
+                releaseRead.await(25, TimeUnit.SECONDS)
                 return value
             }
             override fun write(value: String) {

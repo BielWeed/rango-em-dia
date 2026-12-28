@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -117,9 +118,10 @@ class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
         var sizeMax = -1
 
         mostrar {
-            val larguraPx = (100f * density).roundToInt()
-            val minPx = (64f * density).roundToInt()
-            val maxCapPx = (20f * density).roundToInt()
+            val d = LocalDensity.current.density
+            val larguraPx = (100f * d).roundToInt()
+            val minPx = (64f * d).roundToInt()
+            val maxCapPx = (20f * d).roundToInt()
 
             Layout(
                 content = {

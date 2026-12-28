@@ -7,6 +7,7 @@ import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
 import android.os.BadParcelableException
+import android.os.Bundle
 import android.os.Process
 import android.provider.Settings
 import android.service.notification.StatusBarNotification
@@ -297,6 +298,9 @@ class WhatsAppNotificationReliability0587Test {
         service.onNotificationPosted(notif)
 
         awaitOutboxState(confId, "CANCELLED")
+        withTimeoutOrNull(5_000L) {
+            while (settings.dismissedConfirmationWarnings.isEmpty()) delay(25)
+        }
         assertEquals(
             "Caminho A deve gravar dismissedConfirmationWarnings sem perda silenciosa",
             1,
@@ -311,9 +315,17 @@ class WhatsAppNotificationReliability0587Test {
         connectEmpty()
 
         val initial = sbn("oi" to now - 30_000L, id = 702)
-        // > 25 mensagens na mesma key: OperationalNotificationParser.parse retorna null limpamente (sem lançar exceção)
-        val over25Messages = (1..26).map { idx -> "msg $idx" to (now - (27 - idx) * 1_000L) }.toTypedArray()
-        val rejectedCleanly = sbn(*over25Messages, id = 702)
+        // > 25 mensagens na mesma key em EXTRA_MESSAGES (MessagingStyle.addMessage limita a 25 no SDK):
+        // OperationalNotificationParser.parse retorna null limpamente sem lançar exceção.
+        val rejectedCleanly = sbn("msg 1" to now - 26_000L, id = 702)
+        val rawOver25 = Array(26) { idx ->
+            Bundle().apply {
+                putCharSequence("text", "msg ${idx + 1}")
+                putLong("time", now - (26 - idx) * 1_000L)
+                putCharSequence("sender", "Carlos Mendes")
+            }
+        }
+        rejectedCleanly.notification.extras.putParcelableArray(Notification.EXTRA_MESSAGES, rawOver25)
         assertEquals("mesma key de notificação", initial.key, rejectedCleanly.key)
         assertEquals(null, OperationalNotificationParser.parse("com.whatsapp.w4b", 7L, rejectedCleanly.notification))
 
@@ -322,6 +334,9 @@ class WhatsAppNotificationReliability0587Test {
         service.onNotificationPosted(initial)
 
         awaitOutboxState(confId, "CANCELLED")
+        withTimeoutOrNull(5_000L) {
+            while (settings.dismissedConfirmationWarnings.isEmpty()) delay(25)
+        }
         assertEquals(
             "Caminho B (> 25 msgs) deve gravar dismissedConfirmationWarnings sem deixar confirmação órfã",
             1,
