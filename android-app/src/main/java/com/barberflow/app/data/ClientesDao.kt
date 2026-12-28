@@ -85,34 +85,47 @@ data class RobotStatusAttentionRow(
     /**
      * Linhas enxutas para calcular `(needsYou, blocked)` sem ler `displayLabel`, `orderKey`,
      * conversas ativas comuns nem sessões fora de `HUMAN`/`HANDOFF`.
+     *
+     * Usa CTE + `UNION` (`dup_clients` e `matched_ids`) para eliminar a subconsulta correlacionada
+     * `EXISTS` e o `LEFT JOIN` sobre todas as linhas ativas:
+     * - Ramo 1 varre `blocked = 0` uma única vez para `paused != 0` ou `invalidStreak >= :loopBreakerLimit`.
+     * - Ramo 2 dirige por `conversation_sessions.step IN ('HUMAN', 'HANDOFF')` com `CROSS JOIN` em
+     *   `messaging_bindings` por chave primária.
+     * - Ramo 3 calcula `dup_clients` usando o índice em `clientId` (`+blocked = 0` evita temp B-tree
+     *   para `GROUP BY` sem `ANALYZE`) e busca apenas os duplicados.
+     * - O `UNION ALL` soma duas buscas disjuntas (`blocked < 0` e `blocked > 0`) preservando valores
+     *   crus não-zero (como `2` e negativos).
      */
     @Query(
-        "SELECT b.blocked AS blocked, b.clientId AS clientId, b.paused AS paused, b.invalidStreak AS invalidStreak, " +
+        "WITH dup_clients AS (" +
+            "SELECT clientId FROM messaging_bindings " +
+            "WHERE clientId IS NOT NULL AND +blocked = 0 " +
+            "GROUP BY clientId HAVING COUNT(*) > 1" +
+            "), " +
+            "matched_ids AS (" +
+            "SELECT conversationId FROM messaging_bindings " +
+            "WHERE blocked = 0 AND (paused != 0 OR invalidStreak >= :loopBreakerLimit) " +
+            "UNION " +
+            "SELECT b.conversationId FROM conversation_sessions s " +
+            "CROSS JOIN messaging_bindings b " +
+            "WHERE s.step IN ('HUMAN', 'HANDOFF') AND b.conversationId = s.conversationId AND b.blocked = 0 " +
+            "UNION " +
+            "SELECT b.conversationId FROM dup_clients d " +
+            "CROSS JOIN messaging_bindings b " +
+            "WHERE b.clientId = d.clientId AND b.blocked = 0" +
+            ") " +
+            "SELECT b.blocked AS blocked, b.clientId AS clientId, b.paused AS paused, b.invalidStreak AS invalidStreak, " +
             "b.pausedAt AS pausedAt, b.attentionReason AS attentionReason, b.attentionAt AS attentionAt, " +
             "s.step AS sessionStep, 1 AS rowCount " +
-            "FROM messaging_bindings b " +
+            "FROM matched_ids m " +
+            "INNER JOIN messaging_bindings b ON b.conversationId = m.conversationId " +
             "LEFT JOIN conversation_sessions s ON s.conversationId = b.conversationId AND s.step IN ('HUMAN', 'HANDOFF') " +
-            "WHERE b.blocked = 0 " +
-            "AND (" +
-            "b.paused != 0 " +
-            "OR b.invalidStreak >= :loopBreakerLimit " +
-            "OR s.conversationId IS NOT NULL " +
-            "OR (" +
-            "b.clientId IS NOT NULL " +
-            "AND EXISTS (" +
-            "SELECT 1 FROM messaging_bindings b2 " +
-            "WHERE b2.blocked = 0 " +
-            "AND b2.clientId = b.clientId " +
-            "AND b2.conversationId != b.conversationId" +
-            ")" +
-            ")" +
-            ") " +
             "UNION ALL " +
             "SELECT 1 AS blocked, CAST(NULL AS TEXT) AS clientId, 0 AS paused, 0 AS invalidStreak, " +
             "0 AS pausedAt, CAST(NULL AS TEXT) AS attentionReason, CAST(NULL AS INTEGER) AS attentionAt, " +
-            "CAST(NULL AS TEXT) AS sessionStep, COUNT(*) AS rowCount " +
-            "FROM messaging_bindings " +
-            "WHERE blocked != 0",
+            "CAST(NULL AS TEXT) AS sessionStep, " +
+            "(SELECT COUNT(*) FROM messaging_bindings WHERE blocked < 0) + " +
+            "(SELECT COUNT(*) FROM messaging_bindings WHERE blocked > 0) AS rowCount",
     )
     suspend fun robotStatusAttentionRows(loopBreakerLimit: Int): List<RobotStatusAttentionRow>
     /** Cliente apagado (LGPD) nunca volta a ter telefone: a linha dele não é alcançada (devolve 0). */

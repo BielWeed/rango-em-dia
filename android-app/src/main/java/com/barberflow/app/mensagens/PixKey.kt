@@ -30,10 +30,47 @@ private val AREA_CODES = (
         listOf(71, 73, 74, 75, 77, 79) + (81..89) + (91..99)
     ).map { it.toString() }.toSet()
 
+private fun isInvisibleOrControlPixChar(ch: Char): Boolean =
+    ch == '\u00AD' ||
+        ch == '\u034F' ||
+        ch == '\u061C' ||
+        ch == '\u180E' ||
+        ch in '\u200B'..'\u200F' ||
+        ch in '\u202A'..'\u202E' ||
+        ch in '\u2060'..'\u2069' ||
+        ch == '\uFEFF' ||
+        ch in '\u0000'..'\u0008' ||
+        ch in '\u000E'..'\u001F' ||
+        ch in '\u007F'..'\u0084' ||
+        ch in '\u0086'..'\u009F'
+
+private fun isPixLineBreak(ch: Char): Boolean =
+    ch == '\n' || ch == '\r' || ch == '\u0085' || ch == '\u2028' || ch == '\u2029'
+
+private fun isPixSpace(ch: Char): Boolean =
+    ch == '\u00A0' || ch == '\u2007' || ch == '\u202F' || Character.isSpaceChar(ch)
+
+/**
+ * Remove marcas invisíveis/bidi e controles C0/DEL/C1 (preservando `_`, `*`, `~`, `` ` ``, `+`, `.`, `-`, `@`
+ * de e-mails Pix), normaliza espaços Unicode (`\u00A0`, `\u2007`, `\u202F`, etc.) para espaço comum e apara
+ * as pontas (incluindo quebras de linha como `\u0085`, que não é whitespace na JVM).
+ */
+private fun cleanPixKey(raw: String): String {
+    val out = StringBuilder(raw.length)
+    for (ch in raw) {
+        when {
+            isInvisibleOrControlPixChar(ch) -> Unit
+            isPixSpace(ch) -> out.append(' ')
+            else -> out.append(ch)
+        }
+    }
+    return out.toString().trim { it.isWhitespace() || isPixLineBreak(it) }
+}
+
 /** Devolve a chave pronta para salvar, ou `null` quando inválida ou com mais de uma leitura possível. */
 internal fun normalizePixKey(raw: String): String? {
-    if (raw.any { it == '\n' || it == '\r' }) return null
-    val trimmed = raw.trim()
+    if (raw.any(::isPixLineBreak)) return null
+    val trimmed = cleanPixKey(raw)
     if (trimmed.isEmpty() || trimmed.length > 77) return null
 
     if ('@' in trimmed) return if (EMAIL_REGEX.matches(trimmed)) trimmed.lowercase(Locale.ROOT) else null
@@ -81,7 +118,11 @@ private const val CNPJ_COM_ZERO = "Escreva o CNPJ com pontos e barra: 00.000.000
 
 /** O que dizer quando [normalizePixKey] recusa. O CNPJ que começa com 0 está certo, só falta escrever sem dúvida. */
 internal fun erroDaChavePix(raw: String): String =
-    if (raw.trim().let { it.length == 14 && it[0] == '0' && it.all { c -> c in '0'..'9' } }) CNPJ_COM_ZERO else CHAVE_INVALIDA
+    if (!raw.any(::isPixLineBreak) && cleanPixKey(raw).let { it.length == 14 && it[0] == '0' && it.all { c -> c in '0'..'9' } }) {
+        CNPJ_COM_ZERO
+    } else {
+        CHAVE_INVALIDA
+    }
 
 /** Celular brasileiro com DDD que existe, com ou sem o 55 na frente. */
 private fun brazilianPhone(raw: String): String? {
@@ -94,21 +135,27 @@ private fun looksLikeCellphone(digits: String): Boolean =
     digits.length == 11 && digits[0] != '0' && digits[1] != '0' && digits[2] == '9'
 
 /** Como a chave salva vai ser lida pelo banco, para o dono conferir antes de valer. */
-internal fun describePixKey(key: String): String = when {
-    '@' in key -> "E-mail"
-    key.startsWith("+") -> "Celular"
-    key.length == 11 && key.all { it.isDigit() } -> "CPF"
-    key.length == 14 -> "CNPJ"
-    UUID_REGEX.matches(key) -> "Chave aleatória"
-    else -> "Chave"
+internal fun describePixKey(key: String): String {
+    val cleaned = cleanPixKey(key)
+    return when {
+        '@' in cleaned -> "E-mail"
+        cleaned.startsWith("+") -> "Celular"
+        cleaned.length == 11 && cleaned.all { it.isDigit() } -> "CPF"
+        cleaned.length == 14 -> "CNPJ"
+        UUID_REGEX.matches(cleaned) -> "Chave aleatória"
+        else -> "Chave"
+    }
 }
 
 /** A chave salva do jeito que o dono a reconhece: "34 99999-0000", e não "+5534999990000". */
-internal fun chavePixParaLer(key: String): String = when {
-    key.length == 14 && key.startsWith("+55") -> key.drop(3).let { "${it.take(2)} ${it.substring(2, 7)}-${it.takeLast(4)}" }
-    describePixKey(key) == "CPF" -> "${key.take(3)}.${key.substring(3, 6)}.${key.substring(6, 9)}-${key.takeLast(2)}"
-    describePixKey(key) == "CNPJ" -> "${key.take(2)}.${key.substring(2, 5)}.${key.substring(5, 8)}/${key.substring(8, 12)}-${key.takeLast(2)}"
-    else -> key
+internal fun chavePixParaLer(key: String): String {
+    val cleaned = cleanPixKey(key)
+    return when {
+        cleaned.length == 14 && cleaned.startsWith("+55") -> cleaned.drop(3).let { "${it.take(2)} ${it.substring(2, 7)}-${it.takeLast(4)}" }
+        describePixKey(cleaned) == "CPF" -> "${cleaned.take(3)}.${cleaned.substring(3, 6)}.${cleaned.substring(6, 9)}-${cleaned.takeLast(2)}"
+        describePixKey(cleaned) == "CNPJ" -> "${cleaned.take(2)}.${cleaned.substring(2, 5)}.${cleaned.substring(5, 8)}/${cleaned.substring(8, 12)}-${cleaned.takeLast(2)}"
+        else -> cleaned
+    }
 }
 
 internal fun isValidCpf(digits: String): Boolean {

@@ -107,9 +107,12 @@ object TextosDaCasa {
     fun avisei(numero: Int?) = if (numero == null) "Avisei a casa para ler sua mensagem." else "Avisei a casa sobre o pedido #$numero."
 
     /** Quem pergunta o valor do Pix: a chave fica sozinha na linha, para copiar. */
-    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false) =
-        Estilo.titulo("Pix do pedido #$numero", Estilo.PAGAR) + "\n\n${loja.pixChave}\n\n${titularEValor(totalCents, loja, dividido)}\n" +
-        "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+    fun valorDoPix(numero: Int, totalCents: Long, loja: LojaNoTurno, dividido: Boolean = false): String {
+        val chave = sanitizePixKeyForMessage(loja.pixChave)
+        val blocoChave = if (chave.isNotEmpty()) "\n\n$chave\n\n" else "\n\n"
+        return Estilo.titulo("Pix do pedido #$numero", Estilo.PAGAR) + blocoChave + "${titularEValor(totalCents, loja, dividido)}\n" +
+            "Se você já pagou, não precisa pagar de novo.\nMande o comprovante nesta conversa."
+    }
 
     /** Embaixo da chave Pix: em nome de quem e quanto. Com a conta dividida, o total no Pix cobraria também a parte em dinheiro. [totalCents] `null`: ele escolheu outra forma, e o total ali pareceria o valor do Pix. */
     internal fun titularEValor(totalCents: Long?, loja: LojaNoTurno, dividido: Boolean): String = limpo(loja.pixTitular.ifBlank { loja.nome }) +
@@ -236,7 +239,70 @@ object TextosDaCasa {
     }
 
     /** Sozinha na linha e sem enfeite: é para copiar. */
-    private fun chaveSozinha(titulo: String, chave: String) = Estilo.titulo(titulo, Estilo.PAGAR) + "\n\n" + chave.trim()
+    private fun chaveSozinha(titulo: String, chave: String) = Estilo.titulo(titulo, Estilo.PAGAR) + "\n\n" + sanitizePixKeyForMessage(chave)
+
+    private fun isStrippedPixKeyCodePoint(cp: Int): Boolean =
+        cp in 0x0000..0x001F ||
+            cp in 0x007F..0x009F ||
+            cp == 0x00AD ||
+            cp == 0x034F ||
+            cp == 0x061C ||
+            cp in 0x115F..0x1160 ||
+            cp in 0x17B4..0x17B5 ||
+            cp == 0x180E ||
+            cp in 0x200B..0x200F ||
+            cp in 0x2028..0x2029 ||
+            cp in 0x202A..0x202E ||
+            cp in 0x2060..0x2069 ||
+            cp == 0x2800 ||
+            cp == 0x3164 ||
+            cp in 0xD800..0xDFFF ||
+            cp in 0xFE00..0xFE0F ||
+            cp == 0xFEFF ||
+            cp == 0xFFA0 ||
+            Character.getType(cp) == Character.FORMAT.toInt()
+
+    private fun isPixKeyEdgeWhitespace(ch: Char): Boolean =
+        ch.isWhitespace() || Character.isSpaceChar(ch)
+
+    /**
+     * Remove controles C0/C1/DEL, quebras de linha/tab, marcas/isolates bidi, fillers invisíveis,
+     * Unicode Tags / `Cf` suplementares e surrogates desemparelhados da chave Pix antes de inseri-la em
+     * mensagens ao cliente, preservando integralmente caracteres válidos de e-mail
+     * (`_`, `*`, `~`, `` ` ``, `+`, `.`, `-`, `@`), telefone, CPF, CNPJ e EVP.
+     */
+    fun sanitizePixKeyForMessage(raw: String): String {
+        var firstBad = -1
+        var firstBadLen = 0
+        var i = 0
+        while (i < raw.length) {
+            val cp = Character.codePointAt(raw, i)
+            val charCount = Character.charCount(cp)
+            if (isStrippedPixKeyCodePoint(cp)) {
+                firstBad = i
+                firstBadLen = charCount
+                break
+            }
+            i += charCount
+        }
+        val cleaned = if (firstBad < 0) {
+            raw
+        } else {
+            buildString(raw.length - firstBadLen) {
+                append(raw, 0, firstBad)
+                var j = firstBad + firstBadLen
+                while (j < raw.length) {
+                    val cp = Character.codePointAt(raw, j)
+                    val charCount = Character.charCount(cp)
+                    if (!isStrippedPixKeyCodePoint(cp)) {
+                        append(raw, j, j + charCount)
+                    }
+                    j += charCount
+                }
+            }
+        }
+        return cleaned.trim(::isPixKeyEdgeWhitespace)
+    }
 
     /** "Já paguei" no meio de outro pedido. [numero] nulo: há mais de um no Pix. */
     fun avisouDoPix(numero: Int?, naObservacao: Boolean) = "Avisei a casa para conferir o Pix${numero?.let { " do pedido #$it" }.orEmpty()}." +

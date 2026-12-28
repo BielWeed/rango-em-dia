@@ -266,7 +266,7 @@ internal object OwnerNoticeDelivery {
             kind = kind,
             orderId = order.id,
             orderNumber = order.orderNumber,
-            clientName = order.customerNameSnapshot.trim().ifBlank { "Cliente" },
+            clientName = sanitizeClientDisplayNameOrNull(order.customerNameSnapshot) ?: "Cliente",
             totalCents = order.totalCents,
             neighborhoodName = order.neighborhoodName.trim(),
             soldOutItems = soldOutItems,
@@ -610,10 +610,11 @@ internal class OrderAlerts(
 
         /** Dinheiro sempre do mesmo jeito que o resto do app ([AdegaMoney]): centavos inteiros, "R$ 1.284,90". */
         fun title(kind: OrderNoticeKind, clientName: String, totalCents: Long): String {
+            val safeName = sanitizeClientDisplayNameOrNull(clientName) ?: "Cliente"
             val total = AdegaMoney.format(totalCents.coerceAtLeast(0L))
             return when (kind) {
-                OrderNoticeKind.CREATED -> "Pedido novo de $clientName — $total"
-                OrderNoticeKind.CANCELLED -> "Pedido cancelado: $clientName — $total"
+                OrderNoticeKind.CREATED -> "Pedido novo de $safeName — $total"
+                OrderNoticeKind.CANCELLED -> "Pedido cancelado: $safeName — $total"
             }
         }
 
