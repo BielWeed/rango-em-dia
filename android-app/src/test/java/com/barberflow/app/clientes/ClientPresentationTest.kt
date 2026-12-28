@@ -7,6 +7,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.Instant
@@ -638,5 +639,26 @@ class ClientPresentationTest {
         assertEquals("(34) 3245-6789", formatPhone("+55 34 3245-6789"))
         assertEquals("0113245678912", normalizedPhoneDigits("011 3245-6789,12"))
         assertTrue(isValidClientPhone("011 3245-6789,12"))
+    }
+
+    @Test
+    fun `normalizeSearchText collapses NEL and unicode spaces and strips C0 DEL C1 and bidi while preserving ZWJ`() {
+        val family = "\uD83D\uDC68\u200D\uD83D\uDC69\u200D\uD83D\uDC67"
+        assertEquals("joao pedro", normalizeSearchText("João\u0085Pedro"))
+        assertEquals("joao pedro", normalizeSearchText("\u0085João\u00A0\u2007\u202FPedro\u0085"))
+        assertEquals("ana silva", normalizeSearchText("\u0001\u0007\u202EAna\u0008\u0085\u009BSilva\u007F\u200E\uFEFF"))
+        assertEquals("ana $family", normalizeSearchText("\u202EAna\u200E $family\u2066"))
+
+        val clean = "Rango em Dia"
+        assertSame(clean, stripControlAndInvisibleMarks(clean))
+        assertSame(clean, stripControlAndInvisibleMarks(clean, preserveZwj = false))
+        assertEquals("A\u200DB", stripControlAndInvisibleMarks("A\u0007\u202E\u200D\u009BB", preserveZwj = true))
+        assertEquals("AB", stripControlAndInvisibleMarks("A\u0007\u202E\u200D\u009BB", preserveZwj = false))
+
+        val joao = ClientEntity("1", "\u202EJoão\u0085Pedro\u0007", "(34) 99123-4567")
+        val maria = ClientEntity("2", "Maria\u00A0Clara", "(34) 99811-2020")
+        assertEquals(listOf("1"), filterClients(listOf(joao, maria), "joao\u0085pedro").map { it.id })
+        assertEquals(listOf("1"), filterClients(listOf(joao, maria), "\u200Ejoao\u0007 pedro").map { it.id })
+        assertEquals(listOf(joao, maria), filterClients(listOf(joao, maria), "\u0085\u200E\u0007"))
     }
 }

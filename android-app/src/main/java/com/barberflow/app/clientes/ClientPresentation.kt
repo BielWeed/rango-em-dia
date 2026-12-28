@@ -12,12 +12,79 @@ import java.util.Locale
 
 private val CLIENT_LOCALE_PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 private val COMBINING_DIACRITICS = Regex("\\p{InCombiningDiacriticalMarks}+")
-private val WHITESPACE = Regex("\\s+")
+internal val SEARCH_WHITESPACE = Regex("[\\s\\u0085\\u00A0\\u2007\\u202F]+")
 
-/** Remove acentos, espaços extras e diferenças de maiúsculas para busca em pt-BR. */
+private fun isInvisibleFormatMark(ch: Char, preserveZwj: Boolean): Boolean =
+    ch == '\u00AD' ||
+        ch == '\u061C' ||
+        ch == '\u200B' ||
+        ch == '\u200C' ||
+        (!preserveZwj && ch == '\u200D') ||
+        ch == '\u200E' ||
+        ch == '\u200F' ||
+        ch in '\u202A'..'\u202E' ||
+        ch == '\u2060' ||
+        ch == '\u2063' ||
+        ch in '\u2066'..'\u2069' ||
+        ch == '\uFEFF'
+
+/**
+ * Remove marcas invisíveis e controles bidi (`\u00AD`, `\u061C`, `\u200B-\u200F`, `\u202A-\u202E`,
+ * `\u2060`, `\u2063`, `\u2066-\u2069`, `\uFEFF`). Por padrão remove também ZWJ (`\u200D`, adequado
+ * para telefones); passe [preserveZwj] = true para preservar emojis compostos em nomes.
+ */
+internal fun stripInvisibleFormatMarks(raw: String, preserveZwj: Boolean = false): String {
+    var firstBad = -1
+    for (i in 0 until raw.length) {
+        if (isInvisibleFormatMark(raw[i], preserveZwj)) {
+            firstBad = i
+            break
+        }
+    }
+    if (firstBad < 0) return raw
+    return buildString(raw.length - 1) {
+        append(raw, 0, firstBad)
+        for (i in firstBad + 1 until raw.length) {
+            val ch = raw[i]
+            if (!isInvisibleFormatMark(ch, preserveZwj)) append(ch)
+        }
+    }
+}
+
+private fun isDisallowedControlChar(ch: Char): Boolean =
+    ch <= '\u0008' || ch in '\u000E'..'\u001F' || ch in '\u007F'..'\u0084' || ch in '\u0086'..'\u009F'
+
+/**
+ * Remove caracteres de controle C0/DEL/C1 (exceto `\t`, `\n`, `\u000B`, `\u000C`, `\r`, `\u0085`)
+ * e marcas invisíveis/bidi, delegando as marcas para [stripInvisibleFormatMarks]. Com
+ * [preserveZwj] = true (padrão), preserva emojis compostos por ZWJ em nomes.
+ */
+internal fun stripControlAndInvisibleMarks(raw: String, preserveZwj: Boolean = true): String {
+    val withoutInvisible = stripInvisibleFormatMarks(raw, preserveZwj = preserveZwj)
+    var firstBad = -1
+    for (i in 0 until withoutInvisible.length) {
+        if (isDisallowedControlChar(withoutInvisible[i])) {
+            firstBad = i
+            break
+        }
+    }
+    if (firstBad < 0) return withoutInvisible
+    return buildString(withoutInvisible.length - 1) {
+        append(withoutInvisible, 0, firstBad)
+        for (i in firstBad + 1 until withoutInvisible.length) {
+            val ch = withoutInvisible[i]
+            if (!isDisallowedControlChar(ch)) append(ch)
+        }
+    }
+}
+
+/** Remove controles, marcas invisíveis/bidi, acentos, espaços extras e diferenças de maiúsculas para busca em pt-BR. */
 internal fun normalizeSearchText(value: String): String {
-    val decomposed = Normalizer.normalize(value.trim(), Normalizer.Form.NFD)
-    return COMBINING_DIACRITICS.replace(decomposed, "").lowercase(CLIENT_LOCALE_PT_BR)
+    val clean = stripControlAndInvisibleMarks(value, preserveZwj = true)
+    val collapsed = SEARCH_WHITESPACE.replace(clean, " ").trim()
+    val decomposed = Normalizer.normalize(collapsed, Normalizer.Form.NFD)
+    val stripped = COMBINING_DIACRITICS.replace(decomposed, "")
+    return SEARCH_WHITESPACE.replace(stripped, " ").trim().lowercase(CLIENT_LOCALE_PT_BR)
 }
 
 /** Mantém apenas dígitos ASCII (0-9). */
@@ -347,7 +414,7 @@ internal fun sortClientsForDisplay(clients: List<ClientEntity>): List<ClientEnti
 
 /** Filtra clientes por nome ou telefone sem diferenciar acento, maiúscula, máscara, DDI 55, zero de tronco ou 9º dígito. */
 internal fun filterClients(clients: List<ClientEntity>, query: String): List<ClientEntity> {
-    val trimmed = query.trim()
+    val trimmed = SEARCH_WHITESPACE.replace(stripControlAndInvisibleMarks(query, preserveZwj = true), " ").trim()
     if (trimmed.isEmpty()) return clients
     val normalizedQuery = normalizeSearchText(trimmed)
     val queryDigits = digitsOnly(trimmed)
@@ -402,7 +469,7 @@ internal fun nameInitials(name: String, maxChars: Int = 2): String {
     }
 
     val initials = name.trim()
-        .split(WHITESPACE)
+        .split(SEARCH_WHITESPACE)
         .mapNotNull { firstLetterOrDigit(it) }
     if (initials.isEmpty()) return "?"
     if (maxChars <= 1 || initials.size == 1) {

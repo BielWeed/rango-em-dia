@@ -26,7 +26,9 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.data.OutboxEntity
+import com.barberflow.app.messaging.AttentionReason
 import com.barberflow.app.messaging.ConversationBindings
+import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.nextGeneration
 import com.barberflow.app.ui.finishDespiteRotation
 
@@ -186,12 +188,23 @@ class ClientesAcoes(
     private suspend fun restaurar(foto: FotoBloqueio, now: Long) {
         val antes = foto.binding
         val atual = requireNotNull(dao.messagingBinding(antes.conversationId))
+        val futurePausedAt = antes.paused &&
+            antes.pausedAt > 0L &&
+            now <= Long.MAX_VALUE - FUTURE_GENERATION_TOLERANCE_MS &&
+            antes.pausedAt > now + FUTURE_GENERATION_TOLERANCE_MS
+        val restoredPausedAt = if (futurePausedAt) now.coerceAtLeast(1L) else antes.pausedAt
+        val futureLoopAt = antes.attentionReason == AttentionReason.LOOP.name &&
+            (antes.attentionAt ?: 0L) > 0L &&
+            now <= Long.MAX_VALUE - FUTURE_GENERATION_TOLERANCE_MS &&
+            (antes.attentionAt ?: 0L) > now + FUTURE_GENERATION_TOLERANCE_MS
+        val restoredAttentionAt = if (futureLoopAt) now.coerceAtLeast(1L) else antes.attentionAt
         dao.saveMessagingBinding(
             atual.copy(
                 blocked = false,
                 paused = antes.paused,
                 invalidStreak = antes.invalidStreak,
-                pausedAt = antes.pausedAt,
+                pausedAt = restoredPausedAt,
+                attentionAt = restoredAttentionAt,
                 automationSince = nextGeneration(atual.automationSince, now),
                 lastProcessedAt = atual.lastProcessedAt.coerceAtMost(now),
             ),

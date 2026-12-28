@@ -127,6 +127,7 @@ import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.tryAcquireTapWindow
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -144,8 +145,14 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicLong
 
-private const val CLOCK_REFRESH_MS = 30_000L
+private const val MINUTE_MS = 60_000L
+
+internal fun calcularDelayProximoMinuto(agoraMs: Long): Long {
+    val resto = Math.floorMod(agoraMs, MINUTE_MS)
+    return (MINUTE_MS - resto).coerceIn(1L, MINUTE_MS)
+}
 /** O Android solta e religa o serviço sozinho: só vira faixa depois de solto por este tempo, seguido. */
 private const val SERVICO_SOLTO_ESPERA_MS = 30_000L
 /** Desligado pela dona há menos que isto é escolha dela (verde); depois disso, esquecimento (laranja). */
@@ -200,9 +207,14 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
 
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            var relogioCongelado = false
             while (true) {
-                nowEpochMs = pedidosNowEpochMs()
-                delay(CLOCK_REFRESH_MS)
+                val antes = pedidosNowEpochMs()
+                nowEpochMs = antes
+                val delayMs = if (relogioCongelado) MINUTE_MS else calcularDelayProximoMinuto(antes)
+                delay(delayMs)
+                val depois = pedidosNowEpochMs()
+                relogioCongelado = depois <= antes && delayMs < MINUTE_MS
             }
         }
     }
@@ -492,6 +504,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     }
 
     val lista = rememberLazyListState()
+    val shareTapGuard = remember { AtomicLong(-1L) }
     ContarCartoesAVista(lista, novos = remember(orders) { orders.filter { it.status == OrderStatus.NEW }.mapTo(HashSet()) { it.id } })
 
     // A ordem é fixa (quem está com pressa toca de memória): o que impede de vender, a casa, os pedidos e só depois o dinheiro do dia.
@@ -546,8 +559,15 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     onClick = {
                         val code = statusDaFaixa?.deviceCode
                         // Sem aplicativo para enviar, cai na tela de Ativação, que tem o botão Copiar.
-                        if (faixa.sharesDeviceCode && code != null && shareDeviceCode(context, code)) Unit
-                        else host.navigate(faixa.destino)
+                        if (faixa.sharesDeviceCode && code != null) {
+                            if (tryAcquireTapWindow(shareTapGuard, SystemClock.elapsedRealtime()) &&
+                                !shareDeviceCode(context, code)
+                            ) {
+                                host.navigate(faixa.destino)
+                            }
+                        } else {
+                            host.navigate(faixa.destino)
+                        }
                     },
                 )
             }
@@ -1258,11 +1278,15 @@ internal fun DialogoOpcoesCasa(
     val cores = MaterialTheme.colorScheme
     BasicAlertDialog(
         onDismissRequest = { if (habilitado) onCancelar() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = habilitado,
+            dismissOnClickOutside = habilitado,
+        ),
     ) {
         Surface(
             modifier = Modifier
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = 24.dp, vertical = 16.dp)
                 .widthIn(max = 560.dp)
                 .fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
@@ -1325,10 +1349,14 @@ internal fun DialogoDiaDaVolta(
     val cores = MaterialTheme.colorScheme
     BasicAlertDialog(
         onDismissRequest = { if (habilitado) onCancelar() },
-        properties = DialogProperties(usePlatformDefaultWidth = false),
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = habilitado,
+            dismissOnClickOutside = habilitado,
+        ),
     ) {
         Surface(
-            modifier = Modifier.padding(24.dp).widthIn(max = 560.dp).fillMaxWidth(),
+            modifier = Modifier.padding(horizontal = 24.dp, vertical = 16.dp).widthIn(max = 560.dp).fillMaxWidth(),
             shape = RoundedCornerShape(24.dp),
             color = cores.surface,
             shadowElevation = 0.dp,
@@ -1337,7 +1365,11 @@ internal fun DialogoDiaDaVolta(
                 Text("Quando a casa volta?", style = MaterialTheme.typography.titleLarge, color = cores.onSurface, modifier = Modifier.semantics { heading() })
                 Spacer(Modifier.height(16.dp))
                 if (dias.isEmpty()) {
-                    Text("Coloque os horários de atendimento para escolher o dia da volta.", style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()),
+                    ) {
+                        Text("Coloque os horários de atendimento para escolher o dia da volta.", style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
+                    }
                 } else {
                     // weight(1f, fill = false) mantém título e Cancelar visíveis mesmo com 30 dias e letra grande.
                     Column(

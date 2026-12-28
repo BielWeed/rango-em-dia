@@ -131,6 +131,13 @@ internal suspend fun lerPausadoForaDaThreadPrincipal(read: () -> Boolean): Boole
 internal suspend fun <T> lerForaDaThreadPrincipal(read: () -> T): T = withContext(Dispatchers.IO) { read() }
 
 /**
+ * Gancho mínimo para testes simularem demora ou falha inesperada ao ligar o robô antes de gravar `paused = false`.
+ * Em produção é um no-op.
+ */
+@Volatile
+internal var roboGuiaAntesDeLigarHook: () -> Unit = {}
+
+/**
  * Tela "Ligar o robô do WhatsApp": passo a passo de 3 etapas no mesmo modelo visual de [BateriaScreen]
  * (aceitar o termo, liberar acesso às notificações e confirmar a conexão do serviço).
  */
@@ -147,8 +154,6 @@ fun RoboGuiaScreen(
     onResolverFalta: (FaltaNaCasa) -> Unit = {},
     zone: ZoneId? = null,
 ) {
-    BackHandler(onBack = onBack)
-
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -174,6 +179,8 @@ fun RoboGuiaScreen(
     var acaoAvisos by remember(context) { mutableStateOf(currentAlertsAction(context, avisosLigados)) }
     var salvandoTermo by remember { mutableStateOf(false) }
     var ligandoRobo by remember { mutableStateOf(false) }
+    val backBlocked = salvandoTermo || ligandoRobo
+    BackHandler { if (!backBlocked) onBack() }
     var demorandoConectar by remember { mutableStateOf(false) }
     // A instrução fica na tela ao girar o celular e ao voltar das configurações: só sai quando o passo muda ou o atalho abre.
     var erroPasso by rememberSaveable { mutableStateOf<String?>(null) }
@@ -304,6 +311,7 @@ fun RoboGuiaScreen(
                         androidSuportado = suportado,
                     )
                     if (podeLigarRobo(termo, permissao, licenca, whatsappBusiness, suportado) && cadastrada) {
+                        roboGuiaAntesDeLigarHook()
                         settings.setPausedByOwner(context, false)
                         RobotWatchdog.ensureArmed(context)
                         KeepAlive.start(context)
@@ -396,7 +404,7 @@ fun RoboGuiaScreen(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState()),
         ) {
-            GuiaBackRow(onBack = onBack)
+            GuiaBackRow(onBack = onBack, enabled = !backBlocked)
 
             Column(
                 modifier = Modifier

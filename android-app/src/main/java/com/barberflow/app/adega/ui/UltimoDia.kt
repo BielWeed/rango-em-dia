@@ -38,6 +38,7 @@ import com.barberflow.app.adega.domain.Order
 import com.barberflow.app.adega.domain.taxasDeEntrega
 import com.barberflow.app.clientesconversas.formatDiaMesCurto
 import com.barberflow.app.messaging.OrderAlerts
+import com.barberflow.app.ui.topoLivreDaFolha
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -107,6 +108,7 @@ internal fun FolhaDoUltimoDia(model: UltimoDiaModel, pedidos: List<Order>, onFec
     val context = LocalContext.current
     ModalBottomSheet(
         onDismissRequest = onFechar,
+        modifier = Modifier.topoLivreDaFolha(),
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,

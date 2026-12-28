@@ -30,6 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -45,6 +46,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.barberflow.app.ui.estiloSemPartirPalavra
 import com.barberflow.app.ui.theme.BarberColors
 
 /** O desenho de cada ícone de estado (significado fixo, ver `ConversaIcone`). */
@@ -137,7 +139,7 @@ internal fun ClienteLinha(
                         Data(linha, data)
                     }
                 }
-                linha.segundaLinha?.let { Selo(it, linha.icone) }
+                linha.segundaLinha?.let { Selo(it, linha.icone, medidor) }
                 linha.terceiraLinha?.let { terceira ->
                     Text(
                         text = terceira,
@@ -185,7 +187,7 @@ private fun Data(linha: ClienteLinhaModelo, texto: String, modifier: Modifier = 
 
 /** Segunda linha: o selo de estado (ícone com significado fixo + texto) ou, sem ícone, só o texto em cinza. */
 @Composable
-private fun Selo(texto: String, icone: ConversaIcone?) {
+private fun Selo(texto: String, icone: ConversaIcone?, medidor: androidx.compose.ui.text.TextMeasurer) {
     val cores = MaterialTheme.colorScheme
     val (corIcone, corTexto, peso) = when (icone) {
         ConversaIcone.MAO, ConversaIcone.INTERROGACAO, ConversaIcone.BALOES, ConversaIcone.ALERTA ->
@@ -195,8 +197,15 @@ private fun Selo(texto: String, icone: ConversaIcone?) {
         ConversaIcone.VISTO -> Triple(BarberColors.Ok, BarberColors.OkText, FontWeight.Medium)
         null -> Triple(cores.onSurfaceVariant, cores.onSurfaceVariant, FontWeight.Normal)
     }
+    val densidade = LocalDensity.current
     // O ícone acompanha o tamanho da letra (16 sp): com letra grande ele não fica miúdo ao lado do texto.
-    val lado = with(LocalDensity.current) { 16.sp.toDp() }
+    val lado = with(densidade) { 16.sp.toDp() }
+    val estiloBase = MaterialTheme.typography.bodySmall.copy(
+        fontSize = 13.sp,
+        lineHeight = LINHA_PEQUENA,
+        letterSpacing = 0.sp,
+        fontWeight = peso,
+    )
     Row(verticalAlignment = Alignment.Top) {
         if (icone != null) {
             Icon(
@@ -207,13 +216,29 @@ private fun Selo(texto: String, icone: ConversaIcone?) {
             )
             Spacer(Modifier.width(4.dp))
         }
-        Text(
-            text = texto,
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp, lineHeight = LINHA_PEQUENA, letterSpacing = 0.sp, fontWeight = peso),
-            color = corTexto,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
+        if (densidade.fontScale > 1f) {
+            BoxWithConstraints(Modifier.weight(1f)) {
+                val larguraPx = constraints.maxWidth
+                val estilo = remember(texto, estiloBase, larguraPx, densidade, medidor) {
+                    estiloSemPartirPalavra(texto, estiloBase, larguraPx, medidor)
+                }
+                Text(
+                    text = texto,
+                    style = estilo,
+                    color = corTexto,
+                    maxLines = Int.MAX_VALUE,
+                    overflow = TextOverflow.Clip,
+                )
+            }
+        } else {
+            Text(
+                text = texto,
+                style = estiloBase,
+                color = corTexto,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
     }
 }
 
