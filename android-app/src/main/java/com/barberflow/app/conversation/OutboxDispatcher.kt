@@ -14,6 +14,7 @@ import androidx.room.withTransaction
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -34,6 +35,15 @@ class OutboxSend(
     val deliveredBody: String? = null,
     val expectedPartnerBodies: Map<String, String> = emptyMap(),
 ) : AbstractCoroutineContextElement(OutboxSend) {
+    /** Marcado imediatamente antes do efeito externo irreversível (`PendingIntent.send()`). */
+    val sendStarted: AtomicBoolean = AtomicBoolean(false)
+
+    /** Marcado quando a leitura da bandeja falhou (`Unreadable` / `SecurityException`) antes do envio. */
+    val trayUnreadable: AtomicBoolean = AtomicBoolean(false)
+
+    /** Marcado por adaptadores que controlam explicitamente [sendStarted] (ex.: `OperationalAndroidAdapter`). */
+    val tracksSendStart: AtomicBoolean = AtomicBoolean(false)
+
     companion object Key : CoroutineContext.Key<OutboxSend>
 }
 
@@ -115,12 +125,19 @@ class OutboxDispatcher(
                 action(id)
                 for (partner in claimedPartners) action(partner.id)
             }
-            suspend fun unclaimGroup(targetPartners: List<OutboxEntity>) {
+            suspend fun unclaimGroup(
+                targetPartners: List<OutboxEntity>,
+                onError: ((Exception) -> Unit)?,
+            ) {
                 withContext(NonCancellable) {
-                    db.withTransaction {
-                        val dao = db.dao()
-                        dao.unclaimOutbox(id)
-                        for (partner in targetPartners) dao.unclaimOutbox(partner.id)
+                    try {
+                        db.withTransaction {
+                            val dao = db.dao()
+                            dao.unclaimOutbox(id)
+                            for (partner in targetPartners) dao.unclaimOutbox(partner.id)
+                        }
+                    } catch (error: Exception) {
+                        if (onError != null) onError(error) else throw error
                     }
                 }
             }
@@ -129,10 +146,11 @@ class OutboxDispatcher(
             // impede que `saveSettings` contamine/cancele um menu por causa de `confirm:` embutida. O texto efetivamente
             // entregue só é persistido ao confirmar `SendResult.Sent` (atomicamente em `deliverIfCurrent` e aqui).
             // withContext relança o cancelamento na saída mesmo quando o envio já voltou: guarda o resultado para gravar
-            // o estado real (SENT etc.) e só depois devolve o cancelamento. Antes de entrar no adaptador, desfaz o claim
-            // com try/catch DENTRO de NonCancellable para evitar UNCERTAIN eterno e nunca mascarar cancelamento/erro.
+            // o estado real (SENT etc.) e só depois devolve o cancelamento. Antes de PendingIntent.send() começar,
+            // desfaz o claim em NonCancellable para evitar UNCERTAIN eterno; depois de iniciado, mantém UNCERTAIN.
             var delivered: SendResult? = null
             var cancelledAfterResult: CancellationException? = null
+            var activeSend: OutboxSend? = null
             var enteredAdapter = false
             var finishDecisionStarted = false
             var currentMain = message
@@ -140,7 +158,7 @@ class OutboxDispatcher(
             val result = try {
                 // Consent/license may have changed while the durable claim was being committed.
                 if (DataMaintenanceLock.isMaintenanceActive) {
-                    unclaimGroup(claimedPartners)
+                    unclaimGroup(claimedPartners, onError = null)
                     return null
                 }
                 if (pauseGate(message.conversationId) || waitingBlocks(message.deduplicationKey, message.conversationId)) {
@@ -154,7 +172,7 @@ class OutboxDispatcher(
                     return null
                 }
                 if (deferGate(message.conversationId) || DataMaintenanceLock.isMaintenanceActive) {
-                    unclaimGroup(claimedPartners)
+                    unclaimGroup(claimedPartners, onError = null)
                     return null
                 }
                 val loadedMain = db.dao().outboxMessage(id)
@@ -176,22 +194,24 @@ class OutboxDispatcher(
                     deliveredBody = body,
                     expectedPartnerBodies = partners.associate { it.id to it.body },
                 )
+                activeSend = outboxSend
                 enteredAdapter = true
                 withContext(outboxSend) { adapter.send(message.conversationId, body).also { delivered = it } }
             } catch (cancelled: CancellationException) {
                 cancelledAfterResult = cancelled
-                val safeToUnclaimBeforeSend = !finishDecisionStarted && delivered == null && !enteredAdapter
+                val sendStarted = activeSend?.sendStarted?.get() == true
+                val tracksSendStart = activeSend?.tracksSendStart?.get() == true
+                val safeToUnclaimBeforeSend = !finishDecisionStarted &&
+                    delivered == null &&
+                    !sendStarted &&
+                    (!enteredAdapter || tracksSendStart)
                 if (safeToUnclaimBeforeSend) {
-                    withContext(NonCancellable) {
-                        try {
-                            db.withTransaction {
-                                val dao = db.dao()
-                                dao.unclaimOutbox(id)
-                                for (partner in partners) dao.unclaimOutbox(partner.id)
-                            }
-                        } catch (unclaimError: Exception) {
+                    try {
+                        unclaimGroup(partners) { unclaimError ->
                             if (unclaimError !== cancelled) cancelled.addSuppressed(unclaimError)
                         }
+                    } catch (_: CancellationException) {
+                        // Na saída de withContext(NonCancellable), o stack-trace recovery pode relançar um clone do cancelamento.
                     }
                     throw cancelled
                 }
@@ -200,16 +220,12 @@ class OutboxDispatcher(
                 if (!enteredAdapter) {
                     // Antes de chamar o adaptador, nada saiu: desfaz o claim (salvo cancelamento já decidido) sem mascarar o erro.
                     if (!finishDecisionStarted) {
-                        withContext(NonCancellable) {
-                            try {
-                                db.withTransaction {
-                                    val dao = db.dao()
-                                    dao.unclaimOutbox(id)
-                                    for (partner in partners) dao.unclaimOutbox(partner.id)
-                                }
-                            } catch (cleanupError: Exception) {
+                        try {
+                            unclaimGroup(partners) { cleanupError ->
                                 if (cleanupError !== error) error.addSuppressed(cleanupError)
                             }
+                        } catch (_: CancellationException) {
+                            // Não mascara o erro original se a corrotina cancelar concorrentemente durante o unclaim.
                         }
                     }
                     throw error
@@ -217,6 +233,11 @@ class OutboxDispatcher(
                 return SendResult.Failed("Resultado incerto; verifique a conversa antes de qualquer novo envio.")
             }
             val quotaBlocked = MessagingSettings.isQuotaUnavailable(result)
+            val trayUnreadableUnclaimed = activeSend?.trayUnreadable?.get() == true &&
+                !quotaBlocked &&
+                !cancelOnUnavailable &&
+                activeSend?.sendStarted?.get() != true &&
+                result is SendResult.Unavailable
             val attemptsBefore = maxOf(message.attempts, partners.maxOfOrNull { it.attempts } ?: 0)
             // Não nulo: uma parceira caiu ou o texto da fila mudou antes da entrega efetiva; tentar já de novo com o que vale.
             val nextPartners: List<String>? = withContext(NonCancellable) {
@@ -225,6 +246,13 @@ class OutboxDispatcher(
                     if (result is SendResult.Sent) {
                         dao.markOutboxDelivered(id, body, now())
                         for (partner in partners) dao.markPartnerDelivered(partner.id)
+                        return@withTransaction null
+                    }
+                    if (trayUnreadableUnclaimed) {
+                        // Bandeja ilegível antes do efeito externo (ex.: piscada de rebind no HyperOS): devolve a
+                        // linha para PENDING sem gastar outbox.attempts e sem marcar FAILED.
+                        dao.unclaimOutbox(id)
+                        for (partner in partners) dao.unclaimOutbox(partner.id)
                         return@withTransaction null
                     }
                     val mainAfter = dao.outboxMessage(id)

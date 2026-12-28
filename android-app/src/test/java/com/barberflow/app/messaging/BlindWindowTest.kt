@@ -1387,4 +1387,57 @@ class BlindWindowTest {
         flushNotice()
         assertNull(notice())
     }
+
+    @Test
+    fun `future blind window beyond tolerance is cleared and never wakes up hours later while small skew is preserved`() {
+        val state = watchState()
+        val farFuture = baseClock + 3 * 60 * minute
+
+        // 1) clearBlindWindowIfExpired limpa janela gravada com relógio horas adiantado.
+        state.blindFrom = farFuture - 20 * minute
+        state.blindUntil = farFuture
+        state.blindResumeAt = farFuture
+        assertTrue("janela além da tolerância deve ser limpa", state.clearBlindWindowIfExpired(baseClock))
+        assertEquals(0L, state.blindFrom)
+        assertEquals(0L, state.blindUntil)
+        assertEquals(0L, state.blindResumeAt)
+
+        // 2) activeBlindWindow limpa em disco ao ver o relógio voltar, para não "acordar" quando a hora alcançá-la.
+        state.blindFrom = farFuture - 20 * minute
+        state.blindUntil = farFuture
+        state.blindResumeAt = farFuture
+        assertEquals(0L to 0L, state.activeBlindWindow(baseClock))
+        assertEquals("activeBlindWindow limpa blindUntil em disco", 0L, state.blindUntil)
+        assertEquals(
+            "horas depois a janela futura já limpa não pode acordar",
+            0L to 0L,
+            state.activeBlindWindow(farFuture + 10 * minute),
+        )
+
+        // 3) connectHeartbeat também limpa a janela futura em vez de deixá-la viva.
+        state.lastAliveAt = farFuture
+        state.blindFrom = farFuture - 20 * minute
+        state.blindUntil = farFuture
+        state.blindResumeAt = farFuture
+        val heartbeat = state.connectHeartbeat(baseClock, openWindow = true)
+        assertFalse(heartbeat.opened)
+        assertEquals(0L, state.blindFrom)
+        assertEquals(0L, state.blindUntil)
+        assertEquals(0L, state.blindResumeAt)
+        assertEquals(baseClock, state.lastAliveAt)
+
+        // Controle: janela cujo fim está apenas dentro da tolerância (5 min) não é apagada e segue ativa sob recuo pequeno.
+        val smallFuture = baseClock + 5 * minute
+        state.blindFrom = smallFuture - 20 * minute
+        state.blindUntil = smallFuture
+        state.blindResumeAt = smallFuture
+        assertFalse(state.clearBlindWindowIfExpired(baseClock))
+        assertEquals((smallFuture - 20 * minute) to smallFuture, state.activeBlindWindow(baseClock))
+        assertEquals(smallFuture, state.activeBlindResumeAt(baseClock))
+        assertEquals("dentro da tolerância a janela segue gravada", smallFuture, state.blindUntil)
+        assertEquals(
+            (smallFuture - 20 * minute) to smallFuture,
+            state.activeBlindWindow(smallFuture + minute),
+        )
+    }
 }

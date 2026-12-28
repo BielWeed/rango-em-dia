@@ -251,7 +251,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         // janela é um intervalo só, então juntar engoliria o tempo pausado, e o que chegou nele (sem gravar em inbound_events) seria
         // respondido. Um sinal de vida depois da pausa não prova nada: o ouvinte pode ter caído e voltado dentro dela.
         val pauseBetween = mergeBarrierAt.let { it > 0L && existingUntil < it }
-        val existingFrom = if (existingUntil in 1L..at && !existingExpired && !pauseBetween) blindFrom else 0L
+        val existingFrom = if (existingUntil > 0L && !existingExpired && !pauseBetween) blindFrom else 0L
         if (!openWindow) {
             editor.putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L)
         } else if (previousAlive > 0L && at > previousAlive) {
@@ -265,8 +265,9 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
             } else {
                 at
             }
+            val nextUntil = if (existingFrom > 0L) maxOf(existingUntil, at) else at
             editor.putLong(KEY_BLIND_FROM, if (existingFrom > 0L) minOf(existingFrom, previousAlive) else previousAlive)
-                .putLong(KEY_BLIND_UNTIL, at)
+                .putLong(KEY_BLIND_UNTIL, nextUntil)
                 .putLong(KEY_BLIND_RESUME_AT, resumedAt)
                 .putLong(KEY_BLIND_LAST_DURATION_MS, durationMs)
                 .putInt(KEY_BLIND_COUNT, nextCount)
@@ -305,10 +306,14 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         if (OperationalEventAge.blindWindowActive(from, until, at)) from to until else 0L to 0L
     }
 
-    /** Primeira reconexão da janela ativa em [at] (ver [blindResumeAt]); `blindUntil` quando não há registro; 0 sem janela. */
+    /** Primeira reconexão da janela ativa em [at] (ver [blindResumeAt]); `blindUntil` quando não há registro; 0 sem janela, limpando-a em disco se venceu ou ficou no futuro além da tolerância. */
     fun activeBlindResumeAt(at: Long = now()): Long = synchronized(BLIND_LOCK) {
         val from = blindFrom
         val until = blindUntil
+        if (isBlindWindowStale(until, at)) {
+            preferences.edit().putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L).apply()
+            return@synchronized 0L
+        }
         if (!OperationalEventAge.blindWindowActive(from, until, at)) return@synchronized 0L
         blindResumeAt.takeIf { it in from..until } ?: until
     }

@@ -7,6 +7,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Log
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
+import com.barberflow.app.contatos.contactDisplayName
+import com.barberflow.app.contatos.isReadableDisplayName
+import com.barberflow.app.contatos.stripIgnoredNameProbeCodePoints
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.OutboxEntity
 import kotlinx.coroutines.CancellationException
@@ -206,38 +209,20 @@ internal class AndroidKeyStoreSecretBox(
 
 private const val MAX_OWNER_DISPLAY_NAME_CHARS = 120
 
-private fun isOwnerDisplayInvisibleMark(c: Char): Boolean =
-    c == '\u00AD' || c == '\u061C' || c == '\u200B' || c == '\u200C' || c == '\u200E' || c == '\u200F' ||
-        c in '\u202A'..'\u202E' || c == '\u2060' || c == '\u2063' || c in '\u2066'..'\u2069' || c == '\uFEFF'
-
 /**
  * Sanitiza um nome de cliente para exibição ao dono (notificações e painel de saúde): remove marcas
  * invisíveis/bidi e controles C0/DEL/C1, normaliza espaços/quebras de linha (inclusive `\u0085`),
- * rejeita nomes vazios, só-ZWJ ou códigos técnicos (`wa:...`) e limita a 120 chars sem partir emoji.
+ * valida via [isReadableDisplayName] (rejeita vazios, textos sem conteúdo visível como ZWJ, seletores
+ * de variação ou fillers invisíveis e códigos técnicos `wa:...`, inclusive mascarados) e limita a
+ * 120 chars sem partir emoji.
  */
 internal fun sanitizeClientDisplayNameOrNull(raw: String?): String? {
     if (raw == null) return null
-    val out = StringBuilder(raw.length)
-    var pendingSpace = false
-    for (c in raw) {
-        when {
-            isOwnerDisplayInvisibleMark(c) -> Unit
-            c == '\u0085' || c.isWhitespace() || Character.isSpaceChar(c) -> pendingSpace = out.isNotEmpty()
-            c.isISOControl() -> Unit
-            else -> {
-                if (pendingSpace) out.append(' ')
-                pendingSpace = false
-                out.append(c)
-            }
-        }
-    }
-    val cleaned = Normalizer.normalize(out, Normalizer.Form.NFC)
-    val probe = cleaned.replace("\u200D", "").trim { it.isWhitespace() || Character.isSpaceChar(it) }
-    if (probe.isEmpty() || probe.startsWith("wa:", ignoreCase = true)) return null
+    val cleaned = contactDisplayName(raw)
+    if (!isReadableDisplayName(cleaned)) return null
     val truncated = safeTake(cleaned, MAX_OWNER_DISPLAY_NAME_CHARS)
         .trimEnd { it.isWhitespace() || Character.isSpaceChar(it) }
-    val truncatedProbe = truncated.replace("\u200D", "").trim { it.isWhitespace() || Character.isSpaceChar(it) }
-    return truncated.takeIf { truncatedProbe.isNotEmpty() }
+    return truncated.takeIf(::isReadableDisplayName)
 }
 
 /** [nome] nulo, vazio ou apenas invisíveis/controles: cliente sem nome, ou que apagou os dados. */
@@ -1274,7 +1259,7 @@ class TestReplyProcessor(
             settings.diagnostic("Evento antigo ou data inválida; resposta ignorada.")
             return@withLock
         }
-        if (message.body.trim().lowercase(Locale.ROOT) != "teste adega flow") {
+        if (!isTestCommand(message.body)) {
             settings.diagnostic("Evento observado; não é o comando de teste.")
             return@withLock
         }
@@ -1287,6 +1272,20 @@ class TestReplyProcessor(
     }
     companion object {
         private val processing = Mutex()
+        private val TEST_COMMANDS = setOf("teste adega flow")
+        private val TEST_COMMAND_SPACES = Regex("[\\s\\u00A0\\u2007\\u202F]+")
+        private const val TEST_COMMAND_EDGE_TRIM = "*_~`!?., "
+        internal fun isTestCommand(value: CharSequence?): Boolean {
+            if (value == null) return false
+            val normalized = Normalizer.normalize(
+                stripIgnoredNameProbeCodePoints(value.toString()),
+                Normalizer.Form.NFC,
+            )
+                .replace(TEST_COMMAND_SPACES, " ")
+                .trim { it in TEST_COMMAND_EDGE_TRIM }
+                .lowercase(Locale.ROOT)
+            return normalized in TEST_COMMANDS
+        }
         const val REPLY = "Rango em Dia: resposta de teste recebida. Nenhum pedido foi criado."
     }
 }
