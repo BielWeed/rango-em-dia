@@ -35,6 +35,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,6 +94,7 @@ import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.adega.domain.CashierDay
 import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 
 // =====================================================================================================================
@@ -110,6 +112,7 @@ internal data class StatusDetalhe(
     val texto: String,
     /** "Quando ligar, Bruno continua com você até 09:58" (04e); nulo quando não há o que dizer. */
     val quandoLigar: String?,
+    val carregando: Boolean = false,
 )
 
 /** O bloco "NO WHATSAPP" no pé da folha. */
@@ -376,7 +379,10 @@ private fun status(
         )
         // Parado ou desligado já saiu acima. Aqui ele responde, ou o app ainda não sabe.
         ConversaEstado.RoboResponde -> if (robo == RoboAgora.CONFERINDO) {
-            StatusDetalhe(null, PontoStatus.CLARO, ClientesTextos.STATUS_CONFERINDO_TITULO, ClientesTextos.STATUS_CONFERINDO_TEXTO, null)
+            StatusDetalhe(
+                null, PontoStatus.CLARO, ClientesTextos.STATUS_CONFERINDO_TITULO, ClientesTextos.STATUS_CONFERINDO_TEXTO, null,
+                carregando = true,
+            )
         } else {
             StatusDetalhe(
                 null, PontoStatus.VERDE, ClientesTextos.STATUS_RESPONDE_TITULO,
@@ -417,8 +423,15 @@ internal fun ClienteDetalheSheet(
     onEditar: () -> Unit,
     onBloqueou: (aviso: String, fotos: List<FotoBloqueio>) -> Unit,
     onBloquearAntes: ((clientId: String, nomeNoWhatsApp: String) -> Unit)? = null,
+    onErroMudou: (String?) -> Unit = {},
 ) {
     val ocupadoAgora by rememberUpdatedState(host.busy)
+    val onErroMudouAgora by rememberUpdatedState(onErroMudou)
+    val sheetMounted = remember { AtomicBoolean(true) }
+    DisposableEffect(sheetMounted) {
+        sheetMounted.set(true)
+        onDispose { sheetMounted.set(false) }
+    }
     val executionState = LocalOperationalExecutionState.current
     val executionFailureSeq = executionState?.failureSeq ?: 0
     val executionCommitSeq = executionState?.commitSeq ?: 0
@@ -429,6 +442,10 @@ internal fun ClienteDetalheSheet(
     var pedindoDesbloquear by rememberSaveable { mutableStateOf(false) }
     var separando by rememberSaveable { mutableStateOf<String?>(null) }
     var erro by rememberSaveable { mutableStateOf<String?>(null) }
+    fun atualizarErro(mensagem: String?) {
+        erro = mensagem
+        onErroMudouAgora(mensagem)
+    }
     // Ação iniciada por esta folha: após giro, fecha quando gravar ou traz a falha para dentro da folha.
     var acaoEmCurso by rememberSaveable { mutableStateOf<String?>(null) }
     var falhaSeqAoIniciar by rememberSaveable { mutableIntStateOf(0) }
@@ -442,6 +459,15 @@ internal fun ClienteDetalheSheet(
         corrigindo != null && conversaEmFoco != null -> Etapa.CORRIGIR
         else -> Etapa.DETALHE
     }
+    val focoSumiu = etapa == Etapa.DETALHE && (escolhendo != null || corrigindo != null)
+    LaunchedEffect(focoSumiu) {
+        if (focoSumiu) {
+            atualizarErro(null)
+            escolhendo = null
+            escolhido = null
+            corrigindo = null
+        }
+    }
 
     LaunchedEffect(executionState, host.busy, acaoEmCurso, falhaSeqAoIniciar, executionFailureSeq) {
         if (executionState == null || acaoEmCurso == null || host.busy) return@LaunchedEffect
@@ -450,7 +476,7 @@ internal fun ClienteDetalheSheet(
             falhaSeqAoIniciar = executionFailureSeq
         } else if (executionFailureSeq != falhaSeqAoIniciar) {
             acaoEmCurso = null
-            executionState.claimFailure()?.let { erro = it }
+            executionState.claimFailure()?.let { atualizarErro(it) }
         }
     }
     LaunchedEffect(
@@ -473,7 +499,7 @@ internal fun ClienteDetalheSheet(
     }
 
     fun rodar(acao: String, bloco: suspend () -> String) {
-        erro = null
+        atualizarErro(null)
         falhaSeqAoIniciar = executionState?.failureSeq ?: 0
         commitSeqAoIniciar = executionState?.commitSeq ?: 0
         acaoEmCurso = acao
@@ -481,8 +507,9 @@ internal fun ClienteDetalheSheet(
             runInsideOverlay(
                 onError = {
                     acaoEmCurso = null
-                    erro = it
+                    atualizarErro(it)
                 },
+                isActive = sheetMounted::get,
                 block = bloco,
             )
         }
@@ -497,8 +524,9 @@ internal fun ClienteDetalheSheet(
             ligado || acoes.marcadorQueFicou(ids)
         }
         executionState?.markCommitted()
-        updateScreenAfterSave {
+        updateScreenAfterSave(isActive = sheetMounted::get) {
             acaoEmCurso = null
+            atualizarErro(null)
             onFechar()
         }
         return if (sobrou) ClientesTextos.DESBLOQUEADA_COM_MARCADOR else ClientesTextos.DESBLOQUEADA
@@ -526,8 +554,8 @@ internal fun ClienteDetalheSheet(
             fechamento,
             passoAnterior = when (etapa) {
                 Etapa.DETALHE -> null
-                Etapa.CORRIGIR -> ({ corrigindo = null })
-                Etapa.ESCOLHER -> ({ escolhendo = null })
+                Etapa.CORRIGIR -> ({ atualizarErro(null); corrigindo = null })
+                Etapa.ESCOLHER -> ({ atualizarErro(null); escolhido = null; escolhendo = null })
             },
         )
         when (etapa) {
@@ -548,8 +576,9 @@ internal fun ClienteDetalheSheet(
                             when (finishDespiteRotation { bindings.returnToRobot(id) }) {
                                 ReturnToRobotResult.RETURNED -> {
                                     executionState?.markCommitted()
-                                    updateScreenAfterSave {
+                                    updateScreenAfterSave(isActive = sheetMounted::get) {
                                         acaoEmCurso = null
+                                        atualizarErro(null)
                                         onFechar()
                                     }
                                     ClientesTextos.DEVOLVIDA
@@ -570,10 +599,14 @@ internal fun ClienteDetalheSheet(
                         }
                     },
                     onJaTenho = { id ->
+                        atualizarErro(null)
                         escolhido = null
                         escolhendo = id
                     },
-                    onCorrigir = { id -> corrigindo = id },
+                    onCorrigir = { id ->
+                        atualizarErro(null)
+                        corrigindo = id
+                    },
                 )
             }
             Etapa.CORRIGIR -> Column(
@@ -590,8 +623,12 @@ internal fun ClienteDetalheSheet(
                     duasConversas = itens.count { !it.bloqueada } > 1,
                     ocupado = host.busy,
                     erro = erro,
-                    onVoltar = { corrigindo = null },
+                    onVoltar = {
+                        atualizarErro(null)
+                        corrigindo = null
+                    },
                     onOutroCliente = {
+                        atualizarErro(null)
                         escolhido = null
                         escolhendo = item.id
                     },
@@ -620,7 +657,11 @@ internal fun ClienteDetalheSheet(
                     aviso = alvo?.let { ClientesTextos.pedidosDaTroca(troca, detalhe.nome, it) },
                     erro = erro,
                     onEscolher = { escolhido = it },
-                    onVoltar = { escolhendo = null },
+                    onVoltar = {
+                        atualizarErro(null)
+                        escolhido = null
+                        escolhendo = null
+                    },
                     onConfirmar = confirmar@{
                         val clienteId = escolhido ?: return@confirmar
                         val vista = troca
@@ -637,8 +678,9 @@ internal fun ClienteDetalheSheet(
                             when {
                                 religou -> {
                                     executionState?.markCommitted()
-                                    updateScreenAfterSave {
+                                    updateScreenAfterSave(isActive = sheetMounted::get) {
                                         acaoEmCurso = null
+                                        atualizarErro(null)
                                         onFechar()
                                     }
                                     ClientesTextos.CLIENTE_ATUALIZADO
@@ -669,8 +711,9 @@ internal fun ClienteDetalheSheet(
                     val fotos = finishDespiteRotation { acoes.bloquearComFotos(ids) }
                     if (fotos.isEmpty()) throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
                     executionState?.markCommitted()
-                    val mostrouFaixa = updateScreenAfterSave {
+                    val mostrouFaixa = updateScreenAfterSave(isActive = sheetMounted::get) {
                         acaoEmCurso = null
+                        atualizarErro(null)
                         onBloqueou(avisoTexto, fotos)
                         onFechar()
                     }
@@ -726,8 +769,9 @@ internal fun ClienteDetalheSheet(
                     }
                     if (!separou) throw FeedbackNotice(ClientesTextos.SEPARAR_FALHOU)
                     executionState?.markCommitted()
-                    updateScreenAfterSave {
+                    updateScreenAfterSave(isActive = sheetMounted::get) {
                         acaoEmCurso = null
+                        atualizarErro(null)
                         onFechar()
                     }
                     ClientesTextos.CONVERSA_SEPARADA
@@ -910,7 +954,12 @@ private fun StatusLinha(status: StatusDetalhe) {
             }
         }
         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(text = status.titulo, style = MaterialTheme.typography.titleMedium, color = cores.onSurface)
+            Text(
+                text = status.titulo,
+                style = MaterialTheme.typography.titleMedium,
+                color = cores.onSurface,
+                modifier = if (status.carregando) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
+            )
             Text(text = status.texto, style = MaterialTheme.typography.bodyMedium, color = cores.onSurfaceVariant)
             status.quandoLigar?.let {
                 Text(text = it, style = MaterialTheme.typography.bodyMedium, color = cores.onSurface, modifier = Modifier.padding(top = 4.dp))

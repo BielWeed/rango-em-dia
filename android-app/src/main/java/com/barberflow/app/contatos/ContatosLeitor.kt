@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.database.Cursor
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import com.barberflow.app.clientes.MIN_PHONE_DIGITS
+import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.clientes.phoneComparisonKey
 import com.barberflow.app.clientes.phonesMatchForComparison
 import java.text.Collator
@@ -67,12 +68,13 @@ private fun limparNumeroDeMarcasInvisiveis(raw: String?): String {
 }
 
 /**
- * O número no formato internacional que o celular calcula (`NORMALIZED_NUMBER`), só quando dá para confiar: começa com "+" e
- * tem dígitos de um telefone. Serve apenas para COMPARAR: nunca é gravado nos contatos nem vira o telefone do cliente por si.
+ * O número no formato internacional que o celular calcula (`NORMALIZED_NUMBER`), só quando dá para confiar: começa com "+",
+ * passa por [isValidClientPhone] e tem chave de comparação com pelo menos [MIN_PHONE_DIGITS] dígitos. Serve apenas para
+ * COMPARAR (ou como reserva quando `NUMBER` não vale): nunca é gravado nos contatos nem substitui um `NUMBER` válido.
  */
 internal fun numeroNormalizadoConfiavel(bruto: String?): String? {
     val texto = limparNumeroDeMarcasInvisiveis(bruto)
-    if (!texto.startsWith("+")) return null
+    if (!texto.startsWith("+") || !isValidClientPhone(texto)) return null
     return texto.takeIf { phoneComparisonKey(it).length >= MIN_PHONE_DIGITS }
 }
 
@@ -271,46 +273,53 @@ internal class AndroidContatosFonte(
         cursor.use { acumular(it, pessoas) }
         val todos = pessoas.values.mapNotNull { pessoa ->
             if (pessoa.numeros.isEmpty()) return@mapNotNull null
-            val nome = contactDisplayName(pessoa.nome).ifEmpty { pessoa.numeros.first().numero }
+            val nome = pessoa.nome.ifEmpty { pessoa.numeros.first().numero }
             ContatoCelular(pessoa.contactId, pessoa.chave, nome, pessoa.numeros.toList())
         }
         val ordenados = ordenarContatosPorNome(todos)
         // O corte nunca separa dois contatos com o mesmo nome: se visse só um, o reconhecimento ligaria o telefone dele
         // à conversa que também é do outro.
         var fim = minOf(TETO_CONTATOS, ordenados.size)
-        while (fim in 1 until ordenados.size && contactNameKey(ordenados[fim].nome) == contactNameKey(ordenados[fim - 1].nome)) fim++
+        while (fim in 1 until ordenados.size && contactNameKey120(ordenados[fim].nome) == contactNameKey120(ordenados[fim - 1].nome)) fim++
         return LeituraContatos.Lidos(ordenados.subList(0, fim).toList(), truncado = fim < ordenados.size)
     }
 
     private fun acumular(cursor: Cursor, pessoas: MutableMap<Long, PessoaEmLeitura>) {
         val iId = cursor.getColumnIndexOrThrow(Phone.CONTACT_ID)
-        val iChave = cursor.getColumnIndexOrThrow(Phone.LOOKUP_KEY)
-        val iNome = cursor.getColumnIndexOrThrow(Phone.DISPLAY_NAME_PRIMARY)
-        val iNumero = cursor.getColumnIndexOrThrow(Phone.NUMBER)
-        val iNormalizado = cursor.getColumnIndexOrThrow(Phone.NORMALIZED_NUMBER)
-        val iTipo = cursor.getColumnIndexOrThrow(Phone.TYPE)
-        val iRotulo = cursor.getColumnIndexOrThrow(Phone.LABEL)
+        val iChave = cursor.getColumnIndex(Phone.LOOKUP_KEY)
+        val iNome = cursor.getColumnIndex(Phone.DISPLAY_NAME_PRIMARY)
+        val iNumero = cursor.getColumnIndex(Phone.NUMBER)
+        val iNormalizado = cursor.getColumnIndex(Phone.NORMALIZED_NUMBER)
+        if (iNumero < 0 && iNormalizado < 0) throw IllegalArgumentException("coluna ${Phone.NUMBER} ausente")
+        val iTipo = cursor.getColumnIndex(Phone.TYPE)
+        val iRotulo = cursor.getColumnIndex(Phone.LABEL)
         while (cursor.moveToNext()) {
             if (cursor.isNull(iId)) continue
             val id = cursor.getLong(iId)
-            val pessoa = pessoas.getOrPut(id) {
-                val chave = cursor.getString(iChave)?.trim().orEmpty().ifEmpty { "id:$id" }
-                PessoaEmLeitura(id, chave, cursor.getString(iNome).orEmpty())
+            val nomeLinha = if (iNome >= 0) contactDisplayName(cursor.getString(iNome).orEmpty()).takeIf(::isReadableContactName).orEmpty() else ""
+            val existente = pessoas[id]
+            val pessoa = if (existente != null) {
+                if (existente.nome.isEmpty() && nomeLinha.isNotEmpty()) {
+                    existente.nome = nomeLinha
+                }
+                existente
+            } else {
+                val chave = (if (iChave >= 0) cursor.getString(iChave)?.trim().orEmpty() else "").ifEmpty { "id:$id" }
+                PessoaEmLeitura(id, chave, nomeLinha).also { pessoas[id] = it }
             }
-            if (pessoa.nome.isBlank()) pessoa.nome = cursor.getString(iNome).orEmpty()
-            val numeroTexto = limparNumeroDeMarcasInvisiveis(cursor.getString(iNumero))
-            val normalizadoBruto = limparNumeroDeMarcasInvisiveis(cursor.getString(iNormalizado))
+            val numeroTexto = if (iNumero >= 0) limparNumeroDeMarcasInvisiveis(cursor.getString(iNumero)) else ""
+            val normalizadoBruto = if (iNormalizado >= 0) limparNumeroDeMarcasInvisiveis(cursor.getString(iNormalizado)) else ""
             val bruto = numeroTexto.ifEmpty { normalizadoBruto }
             val normalizado = numeroNormalizadoConfiavel(normalizadoBruto.ifEmpty { null })
-            // NUMBER que o app não entende (sem dígitos, +55 quebrado): vale o formato internacional, se o celular deu um bom.
-            val numero = if (phoneComparisonKey(bruto).isEmpty()) normalizado ?: continue else bruto
+            // NUMBER que o app não aceita (curto, com letras/ramal, +55 quebrado, sem dígitos): vale o formato internacional, se o celular deu um bom.
+            val numero = if (!isValidClientPhone(bruto) || phoneComparisonKey(bruto).isEmpty()) normalizado ?: continue else bruto
             juntarNumero(
                 pessoa.numeros,
                 NumeroContato(
                     numero = numero,
                     numeroNormalizado = normalizado,
-                    tipo = if (cursor.isNull(iTipo)) Phone.TYPE_OTHER else cursor.getInt(iTipo),
-                    rotulo = cursor.getString(iRotulo)?.trim()?.takeIf { it.isNotEmpty() },
+                    tipo = if (iTipo < 0 || cursor.isNull(iTipo)) Phone.TYPE_OTHER else cursor.getInt(iTipo),
+                    rotulo = if (iRotulo >= 0) cursor.getString(iRotulo)?.trim()?.takeIf { it.isNotEmpty() } else null,
                 ),
             )
         }

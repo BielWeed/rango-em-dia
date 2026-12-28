@@ -130,7 +130,7 @@ internal fun limitClientPhone(raw: String, maxChars: Int = MAX_PHONE_LENGTH): St
 
 /**
  * Valida o telefone do cliente: vazio continua permitido; se preenchido, respeita [MAX_PHONE_LENGTH]
- * no texto total, não aceita letras e exige de 8 a 15 dígitos (0-9) antes do primeiro `,`, `;` ou `#`.
+ * no texto total, não aceita letras e exige de 8 a 15 dígitos (0-9) antes do primeiro `,`, `;`, `#` ou `*`.
  * Quando começa explicitamente com `+55` ou `0055`, exige DDD brasileiro (12–13 dígitos contando o
  * `55`, ou 13–14 dígitos com `0` antes do DDD; mais o prefixo `00` quando for `0055`).
  */
@@ -327,10 +327,10 @@ private fun brazilianKeysMatchWithOptionalDdd(first: String, second: String): Bo
     }
 }
 
-/** Remove marcas invisíveis/bidi, controles C0/DEL/C1 e pausa/ramal a partir da primeira vírgula, ponto e vírgula ou cerquilha, só para comparação/busca/validação. */
+/** Remove marcas invisíveis/bidi, controles C0/DEL/C1 e pausa/ramal a partir da primeira vírgula, ponto e vírgula, cerquilha ou asterisco, só para comparação/busca/validação. */
 private fun trimForComparison(raw: String): String {
     val clean = stripPhoneInvisibleAndControls(raw)
-    val cut = clean.indexOfFirst { it == ',' || it == ';' || it == '#' }
+    val cut = clean.indexOfFirst { it == ',' || it == ';' || it == '#' || it == '*' }
     return (if (cut >= 0) clean.substring(0, cut) else clean).trim(::isPhoneWhitespace)
 }
 
@@ -338,7 +338,7 @@ private fun trimForComparison(raw: String): String {
  * Chave de comparação de telefone usada apenas para aviso de duplicidade e busca na tela
  * (não altera o texto salvo no banco nem [normalizedPhoneDigits]).
  *
- * Corta pausa/ramal no primeiro `,`, `;` ou `#` antes de extrair dígitos. Mantém `digits` para estrangeiros
+ * Corta pausa/ramal no primeiro `,`, `;`, `#` ou `*` antes de extrair dígitos. Mantém `digits` para estrangeiros
  * (incluindo `00...` não brasileiro, preservando os dígitos esperados pelos chamadores e testes; a equivalência
  * `00` ↔ `+` acontece em [phonesMatchForComparison] e [phoneMatchesDigitQuery]). Para números brasileiros:
  * remove DDI `55` (12–13 dígitos, 14 dígitos com `550` + DDD, `0055` seguido de DDD válido +
@@ -364,7 +364,7 @@ internal fun phoneComparisonKey(raw: String, stripExplicitPlus55: Boolean = fals
 
 /**
  * Compara dois telefones completos para aviso de duplicidade na tela, ignorando máscara, pausa/ramal
- * após `,`, `;` ou `#`, DDI 55, zero de tronco e ausência do 9º dígito em celulares, além de comparar
+ * após `,`, `;`, `#` ou `*`, DDI 55, zero de tronco e ausência do 9º dígito em celulares, além de comparar
  * número sem DDD (8–9 dígitos) com o final de um número brasileiro com DDD.
  */
 internal fun phonesMatchForComparison(firstPhone: String, secondPhone: String): Boolean {
@@ -574,7 +574,7 @@ internal fun preparePhoneDigitQuery(queryDigits: String): PhoneDigitQuery? =
     PhoneDigitQuery.prepare(queryDigits)
 
 /**
- * Compara dígitos do telefone com a busca de dígitos tratando pausa/ramal após `,`, `;` ou `#`, DDI
+ * Compara dígitos do telefone com a busca de dígitos tratando pausa/ramal após `,`, `;`, `#` ou `*`, DDI
  * brasileiro `55` (inclusive busca parcial começando com `+55` ou `0055`), zero de tronco, celular
  * com/sem 9º dígito e número sem DDD.
  */
@@ -647,7 +647,7 @@ internal fun filterClients(clients: List<ClientEntity>, query: String): List<Cli
 internal fun formatPhone(raw: String): String {
     val trimmed = stripPhoneInvisibleAndControls(raw).trim(::isPhoneWhitespace)
     if (trimmed.isEmpty()) return ""
-    if (trimmed.any { it.isLetter() || it == ',' || it == ';' || it == '#' }) return trimmed
+    if (trimmed.any { it.isLetter() || it == ',' || it == ';' || it == '#' || it == '*' }) return trimmed
     if (trimmed.startsWith("00")) return trimmed
     val digits = digitsOnly(trimmed)
     if (trimmed.startsWith("+")) {
@@ -686,7 +686,9 @@ internal fun nameInitials(name: String, maxChars: Int = 2): String {
         return null
     }
 
-    val initials = name.trim()
+    val cleaned = stripControlAndInvisibleMarks(name, preserveZwj = true)
+    val initials = Normalizer.normalize(cleaned, Normalizer.Form.NFC)
+        .trim()
         .split(SEARCH_WHITESPACE)
         .mapNotNull { firstLetterOrDigit(it) }
     if (initials.isEmpty()) return "?"

@@ -15,6 +15,7 @@ import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.data.OutboxEntity
 import java.util.UUID
 import java.util.concurrent.CancellationException
@@ -359,7 +360,7 @@ internal class ContatosImportacao(
     private fun chaveGravada(nome: String): String = contactNameKey(nomeParaOrigem(nome) ?: nome)
 
     /** O rótulo como o marcador de bloqueio é GRAVADO: o nome limpo e cortado em 120. */
-    private fun rotuloGravado(nome: String): String = contactDisplayName(nome).take(NOME_MAX)
+    private fun rotuloGravado(nome: String): String = safeTake(contactDisplayName(nome), NOME_MAX)
 
     /**
      * As chaves pelas quais o marcador de um contato pode ser reconhecido de volta: a do nome inteiro (a conversa que o robô cria
@@ -725,7 +726,7 @@ internal class ContatosImportacao(
         }
 
         private fun nomeDoCliente(nome: String, telefone: String): String =
-            contactDisplayName(nome).take(NOME_MAX).trimEnd().ifBlank { telefone }
+            safeTake(contactDisplayName(nome), NOME_MAX).trimEnd().takeIf(::isReadableContactName) ?: telefone
 
         // ---- Bloquear
 

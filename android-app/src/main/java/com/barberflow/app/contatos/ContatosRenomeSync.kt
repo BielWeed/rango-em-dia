@@ -34,7 +34,7 @@ private const val SUFIXO = 8
  * A chave de um nome como ele fica GUARDADO (cortado em 120 como o [encodeOrigem] faz). Nome da agenda com mais de 120
  * caracteres só bate com o que está gravado se os dois lados passarem pelo mesmo corte; senão "renomearia" a cada volta.
  */
-private fun chaveDe(nome: String): String = contactNameKey(nomeParaOrigem(nome) ?: nome)
+private fun chaveDe(nome: String): String = contactNameKey120(nome)
 
 /** O que os contatos lidos sabem dizer, indexado para não comparar cada cliente com os 5000 contatos. */
 private class IndiceContatos(contatos: List<ContatoCelular>) {
@@ -49,10 +49,19 @@ private class IndiceContatos(contatos: List<ContatoCelular>) {
         }
     }
 
-    /** O hash da chave do contato (o mesmo do marcador de bloqueio e o que vai em `clients.source`) -> o contato. */
-    private val porHash: Map<String, ContatoCelular> by lazy { contatos.associateBy { preBlockId(it.chave) } }
+    /** O hash da chave do contato (o mesmo do marcador de bloqueio e o que vai em `clients.source`) -> o contato, ou nulo se colidir. */
+    private val porHash: Map<String, ContatoCelular?> by lazy {
+        HashMap<String, ContatoCelular?>().also { mapa ->
+            for (contato in contatos) {
+                val hash = preBlockId(contato.chave)
+                mapa[hash] = if (hash in mapa) null else contato
+            }
+        }
+    }
 
     fun contatoPorHash(hash: String): ContatoCelular? = porHash[hash]
+
+    fun hashColidiu(hash: String): Boolean = hash in porHash && porHash[hash] == null
 
     /** Algum contato tem este nome (a chave de [chaveDe])? */
     fun temNome(keyDoNome: String): Boolean = keyDoNome in porNome
@@ -91,12 +100,11 @@ private class IndiceContatos(contatos: List<ContatoCelular>) {
  * de outra conversa (marcadores de bloqueio inclusive). Mesma regra do `nomeRepetido` do detalhe do cliente, mais o nome
  * cadastrado de qualquer cliente (o dono também usa esse nome para achar a pessoa).
  */
-private class Catalogo(clientes: List<ClientEntity>, private val conversas: List<MessagingBindingEntity>) {
-    private val donosDoNome: Map<String, Set<String>> = HashMap<String, MutableSet<String>>().also { mapa ->
+private class Catalogo(clientes: List<ClientEntity>, conversas: List<MessagingBindingEntity>) {
+    private val donosDoNome: MutableMap<String, MutableSet<String>> = HashMap<String, MutableSet<String>>().also { mapa ->
         for (cliente in clientes) {
-            val origem = decodeOrigem(cliente.source) as? OrigemCliente.Contatos
-            for (nome in listOfNotNull(cliente.name, origem?.nomeNoWhatsApp, origem?.apelido)) {
-                mapa.getOrPut(chaveDe(nome)) { HashSet() } += cliente.id
+            for (chave in chavesDoCliente(cliente.name, decodeOrigem(cliente.source) as? OrigemCliente.Contatos)) {
+                mapa.getOrPut(chave) { HashSet() } += cliente.id
             }
         }
     }
@@ -109,6 +117,32 @@ private class Catalogo(clientes: List<ClientEntity>, private val conversas: List
             it.conversationId != conversationId && (clientId == null || it.clientId != clientId)
         }
     }
+
+    /** Atualiza os nomes indexados de [clientId] quando [aprenderClientes] grava uma nova origem em `clients.source`. */
+    fun atualizarCliente(
+        clientId: String,
+        nomeCadastro: String,
+        origemAnterior: OrigemCliente.Contatos,
+        origemNova: OrigemCliente.Contatos,
+    ) {
+        val chavesAntes = chavesDoCliente(nomeCadastro, origemAnterior)
+        val chavesDepois = chavesDoCliente(nomeCadastro, origemNova)
+        for (removida in chavesAntes) {
+            if (removida !in chavesDepois) {
+                val donos = donosDoNome[removida] ?: continue
+                donos.remove(clientId)
+                if (donos.isEmpty()) donosDoNome.remove(removida)
+            }
+        }
+        for (adicionada in chavesDepois) {
+            if (adicionada !in chavesAntes) {
+                donosDoNome.getOrPut(adicionada) { HashSet() } += clientId
+            }
+        }
+    }
+
+    private fun chavesDoCliente(nomeCadastro: String, origem: OrigemCliente.Contatos?): Set<String> =
+        listOfNotNull(nomeCadastro, origem?.nomeNoWhatsApp, origem?.apelido).mapTo(HashSet()) { chaveDe(it) }
 }
 
 /**
@@ -121,8 +155,9 @@ private class Catalogo(clientes: List<ClientEntity>, private val conversas: List
  *   pendente e o antigo vira apelido. Cliente sem chave (formato antigo), que já escreveu (nome pendente já limpo, ou conversa
  *   de verdade) ou cujo contato sumiu nunca é tocado. Telefone NUNCA acha cliente: apagar a Mãe e sobrar o Pai com o mesmo
  *   fixo faria um estranho virar o cliente.
- * - Marcador de bloqueio: acha o contato pela chave (a identidade do marcador) ou, se a chave mudou, pelo telefone do
- *   cliente a que ele está ligado; troca o rótulo (e a identidade, se a chave que a gerou mudou). Continua bloqueado.
+ * - Marcador de bloqueio: acha o contato pela chave (a identidade do marcador ou, quando ligado a cliente trazido dos
+ *   contatos, a chave gravada no cliente) ou, só quando o cliente não tem chave gravada, pelo telefone do cliente; troca
+ *   o rótulo (e a identidade, se a chave que a gerou mudou). Continua bloqueado.
  *
  * Dúvida nunca renomeia: telefone sem DDD, dois contatos com o mesmo telefone (salvo a mesma pessoa, [saoMesmaPessoa]), o nome antigo ainda nos contatos (outra
  * pessoa com o mesmo telefone), lista cortada em 5000 (o contato antigo pode estar no pedaço não lido; só vale o caminho
@@ -161,8 +196,19 @@ internal class ContatosRenomeSync(
                 check(ManutencoesTerminadas.contar() == manutencoesAntes) { "os dados foram trocados durante a sincronização" }
                 db.withTransaction {
                     check(ManutencoesTerminadas.contar() == manutencoesAntes) { "os dados foram trocados durante a sincronização" }
-                    val atualizados = aprenderClientes(indice)
-                    ResultadoRenomeSync.Concluido(atualizados, aprenderMarcadores(indice, lidos.truncado))
+                    val todosClientes = clientes.allClients().toMutableList()
+                    val todasConversas = clientes.allMessagingBindings()
+                    val (atualizados, catalogo) = aprenderClientes(indice, todosClientes, todasConversas)
+                    ResultadoRenomeSync.Concluido(
+                        atualizados,
+                        aprenderMarcadores(
+                            indice = indice,
+                            listaCortada = lidos.truncado,
+                            todosClientes = todosClientes,
+                            todasConversas = todasConversas,
+                            catalogoInicial = catalogo,
+                        ),
+                    )
                 }
             }
             resultado ?: ResultadoRenomeSync.Falhou
@@ -181,80 +227,114 @@ internal class ContatosRenomeSync(
                 origem?.nomeNoWhatsApp != null && origem.chaveHash != null
             }
 
-    private suspend fun catalogo() = Catalogo(clientes.allClients(), clientes.allMessagingBindings())
-
-    private suspend fun aprenderClientes(indice: IndiceContatos): Int {
+    private suspend fun aprenderClientes(
+        indice: IndiceContatos,
+        todosClientes: MutableList<ClientEntity>,
+        todasConversas: List<MessagingBindingEntity>,
+    ): Pair<Int, Catalogo?> {
+        val candidatos = todosClientes
+            .mapNotNull { cliente ->
+                val origem = decodeOrigem(cliente.source) as? OrigemCliente.Contatos
+                if (origem?.nomeNoWhatsApp != null && origem.chaveHash != null) cliente to origem else null
+            }
+            .sortedWith(compareBy<Pair<ClientEntity, OrigemCliente.Contatos>>({ it.first.name }, { it.first.id }))
+        if (candidatos.isEmpty()) return Pair(0, null)
         var atualizados = 0
-        val candidatos = clientes.clientsFromContacts().filter { cliente ->
-            val origem = decodeOrigem(cliente.source) as? OrigemCliente.Contatos
-            origem?.nomeNoWhatsApp != null && origem.chaveHash != null
+        val catalogo = Catalogo(todosClientes, todasConversas)
+        val conversasPorCliente = todasConversas.groupBy { it.clientId }
+        val indicePorId = HashMap<String, Int>(todosClientes.size).also { mapa ->
+            todosClientes.forEachIndexed { index, cliente -> mapa[cliente.id] = index }
         }
-        if (candidatos.isEmpty()) return 0
-        val catalogo = catalogo()
-        for (cliente in candidatos) {
-            val origem = decodeOrigem(cliente.source) as OrigemCliente.Contatos
+        for ((cliente, origem) in candidatos) {
             val nomeAntigo = requireNotNull(origem.nomeNoWhatsApp)
             // A chave do contato é a identidade: contato apagado, ou com a chave trocada, não é achado e nada acontece.
             val contato = indice.contatoPorHash(requireNotNull(origem.chaveHash)) ?: continue
             if (!isMatchableLabel(contato.nome)) continue
-            val nomeNovo = nomeParaOrigem(contato.nome) ?: continue
-            val chaveNova = contactNameKey(nomeNovo)
+            val nomeNovo = nomeParaOrigem(contactDisplayName(contato.nome)) ?: continue
+            val chaveNova = chaveDe(nomeNovo)
             if (chaveNova == chaveDe(nomeAntigo)) continue
             if (indice.nomeRepetido(chaveNova) || catalogo.usadoPorOutro(chaveNova, cliente.id, null)) continue
             // Quem já tem conversa de verdade já foi reconhecido (o robô limpa o nome pendente nessa hora): não se mexe.
-            // (A consulta só roda para quem de fato foi renomeado.)
-            if (clientes.bindingsOfClientAll(cliente.id).any { !isContactPreBlock(it) }) continue
+            if (conversasPorCliente[cliente.id].orEmpty().any { !isContactPreBlock(it) }) continue
             val novaOrigem = origem.copy(nomeNoWhatsApp = nomeNovo, apelido = nomeAntigo)
-            if (clientes.updateClientSource(cliente.id, encodeOrigem(novaOrigem)) == 1) atualizados++
+            val novaCodificada = encodeOrigem(novaOrigem)
+            if (clientes.updateClientSource(cliente.id, novaCodificada) == 1) {
+                indicePorId[cliente.id]?.let { idx -> todosClientes[idx] = cliente.copy(source = novaCodificada) }
+                catalogo.atualizarCliente(cliente.id, cliente.name, origem, novaOrigem)
+                atualizados++
+            }
         }
-        return atualizados
+        return Pair(atualizados, catalogo)
     }
 
-    private suspend fun aprenderMarcadores(indice: IndiceContatos, listaCortada: Boolean): Int {
+    private suspend fun aprenderMarcadores(
+        indice: IndiceContatos,
+        listaCortada: Boolean,
+        todosClientes: List<ClientEntity>,
+        todasConversas: List<MessagingBindingEntity>,
+        catalogoInicial: Catalogo?,
+    ): Int {
         var atualizados = 0
-        val marcadores = clientes.contactPreBlocks()
+        val marcadores = todasConversas.filter(::isContactPreBlock).sortedBy { it.conversationId }
         if (marcadores.isEmpty()) return 0
-        val catalogo = catalogo()
+        val catalogo = catalogoInicial ?: Catalogo(todosClientes, todasConversas)
+        val clientesPorId = todosClientes.associateBy { it.id }
         for (marcador in marcadores) {
-            val chaveDoRotulo = chaveDe(marcador.displayLabel)
-            val porChave = indice.contatoPorHash(marcador.conversationId)
+            val marcadorAtual = dao.messagingBinding(marcador.conversationId)?.takeIf(::isContactPreBlock) ?: continue
+            val chaveDoRotulo = chaveDe(marcadorAtual.displayLabel)
+            val porChave = indice.contatoPorHash(marcadorAtual.conversationId)
             val contato: ContatoCelular
-            var novoId = marcador.conversationId
+            var novoId = marcadorAtual.conversationId
             if (porChave != null) {
                 // A identidade do marcador é o hash da chave deste contato: é ele, com o nome que tiver agora.
                 contato = porChave
                 if (!isMatchableLabel(contato.nome)) continue
-                val nomeNovo = nomeParaOrigem(contato.nome) ?: continue
-                val chaveNova = contactNameKey(nomeNovo)
+                val nomeNovo = nomeParaOrigem(contactDisplayName(contato.nome)) ?: continue
+                val chaveNova = chaveDe(nomeNovo)
                 if (chaveNova == chaveDoRotulo) continue
                 if (indice.outroComMesmoNumeroUsaNome(contato, chaveDoRotulo)) continue
-                if (nomeJaEDeOutro(indice, catalogo, chaveNova, marcador)) continue
+                if (nomeJaEDeOutro(indice, catalogo, chaveNova, marcadorAtual)) continue
             } else {
-                if (listaCortada) continue
-                val clientId = marcador.clientId ?: continue
-                val cliente = dao.client(clientId) ?: continue
-                if (cliente.phone.isBlank()) continue
-                val encontrados = indice.comTelefone(cliente.phone)
-                contato = encontrados.singleOrNull()
-                    ?: encontrados.takeIf { it.size > 1 && it.map { c -> chaveDe(c.nome) }.distinct().size == 1 && saoMesmaPessoa(it) }?.first()
-                    ?: continue
+                if (indice.hashColidiu(marcadorAtual.conversationId)) continue
+                val clientId = marcadorAtual.clientId ?: continue
+                val cliente = clientesPorId[clientId] ?: continue
+                val chaveOrigem = (decodeOrigem(cliente.source) as? OrigemCliente.Contatos)?.chaveHash
+                val achadoPorChave: Boolean
+                if (chaveOrigem != null) {
+                    // Cliente trazido dos contatos já tem identidade própria na agenda: nunca cai no telefone
+                    // (mover o telefone de A para B jamais pode fazer o bloqueio de A passar a bloquear B).
+                    if (indice.hashColidiu(chaveOrigem)) continue
+                    contato = indice.contatoPorHash(chaveOrigem) ?: continue
+                    achadoPorChave = true
+                } else {
+                    if (listaCortada || cliente.phone.isBlank()) continue
+                    val encontrados = indice.comTelefone(cliente.phone)
+                    contato = encontrados.singleOrNull()
+                        ?: encontrados.takeIf { it.size > 1 && it.map { c -> chaveDe(c.nome) }.distinct().size == 1 && saoMesmaPessoa(it) }?.first()
+                        ?: continue
+                    achadoPorChave = false
+                }
                 if (!isMatchableLabel(contato.nome)) continue
-                val nomeNovo = nomeParaOrigem(contato.nome) ?: continue
-                val chaveNova = contactNameKey(nomeNovo)
+                val nomeNovo = nomeParaOrigem(contactDisplayName(contato.nome)) ?: continue
+                val chaveNova = chaveDe(nomeNovo)
                 val mesmoNome = chaveNova == chaveDoRotulo
                 if (!mesmoNome) {
-                    // Outra pessoa com o mesmo telefone (a Mãe continua nos contatos e o Pai tem o fixo de casa) não é renomeio.
-                    if (indice.temNome(chaveDoRotulo)) continue
-                    if (nomeJaEDeOutro(indice, catalogo, chaveNova, marcador)) continue
+                    if (achadoPorChave) {
+                        if (indice.outroComMesmoNumeroUsaNome(contato, chaveDoRotulo)) continue
+                    } else {
+                        // Outra pessoa com o mesmo telefone (a Mãe continua nos contatos e o Pai tem o fixo de casa) não é renomeio.
+                        if (indice.temNome(chaveDoRotulo)) continue
+                    }
+                    if (nomeJaEDeOutro(indice, catalogo, chaveNova, marcadorAtual)) continue
                 }
                 if (!rotuloCombinaComOCliente(cliente, chaveDoRotulo)) continue
                 val semente = preBlockId(contato.chave)
-                val identidadeAtual = marcador.conversationId == semente || marcador.conversationId == preBlockId("cliente:$clientId")
-                if (!identidadeAtual) novoId = semente
-                if (mesmoNome && novoId == marcador.conversationId) continue
+                val identidadeAtual = marcadorAtual.conversationId == semente || marcadorAtual.conversationId == preBlockId("cliente:$clientId")
+                if (!identidadeAtual && !indice.hashColidiu(semente)) novoId = semente
+                if (mesmoNome && novoId == marcadorAtual.conversationId) continue
             }
-            val rotulo = if (chaveDe(contato.nome) == chaveDoRotulo) marcador.displayLabel else nomeParaOrigem(contato.nome) ?: continue
-            if (gravarMarcador(marcador, novoId, rotulo)) atualizados++
+            val rotulo = if (chaveDe(contato.nome) == chaveDoRotulo) marcadorAtual.displayLabel else nomeParaOrigem(contactDisplayName(contato.nome)) ?: continue
+            if (gravarMarcador(marcadorAtual, novoId, rotulo)) atualizados++
         }
         return atualizados
     }

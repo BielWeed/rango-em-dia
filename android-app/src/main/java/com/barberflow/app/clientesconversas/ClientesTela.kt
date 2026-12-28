@@ -1,8 +1,10 @@
 package com.barberflow.app.clientesconversas
 
 import com.barberflow.app.contatos.OrigemCliente
+import com.barberflow.app.contatos.contactDisplayName
 import com.barberflow.app.contatos.decodeOrigem
 import com.barberflow.app.contatos.isContactPreBlock
+import com.barberflow.app.contatos.isReadableDisplayName
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.MessagingBindingEntity
 
@@ -17,8 +19,10 @@ internal fun nomeNoWhatsAppDe(cliente: ClientEntity, bindings: List<MessagingBin
     val ordenadas = bindings.filter { it.clientId == cliente.id }
         .sortedWith(compareBy({ isContactPreBlock(it) }, { it.blocked }))
     for (binding in ordenadas) {
-        val rotulo = binding.displayLabel.trim()
-        if (rotulo.isNotEmpty() && !rotulo.startsWith("wa:", ignoreCase = true)) return rotulo
+        rotuloVisivelDoWhatsApp(binding.displayLabel)?.let { return it }
     }
-    return (decodeOrigem(cliente.source) as? OrigemCliente.Contatos)?.nomeNoWhatsApp?.trim()?.takeIf { it.isNotEmpty() }
+    return (decodeOrigem(cliente.source) as? OrigemCliente.Contatos)?.nomeNoWhatsApp?.let(::rotuloVisivelDoWhatsApp)
 }
+
+internal fun rotuloVisivelDoWhatsApp(raw: String): String? =
+    contactDisplayName(raw).takeIf(::isReadableDisplayName)

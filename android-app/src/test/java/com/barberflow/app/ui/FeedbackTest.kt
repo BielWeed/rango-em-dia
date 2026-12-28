@@ -30,26 +30,26 @@ import org.junit.Test
 
 /** Regras puras da faixa de aviso: tempo de permanência, liveRegion e classificação do `execute`. */
 class FeedbackTest {
-    @Test fun `feedbackAutoDismissMs dismisses SUCCESS after 4s and keeps WARNING and ERROR until dismissed`() {
+    @Test(timeout = 30_000) fun `feedbackAutoDismissMs dismisses SUCCESS after 4s and keeps WARNING and ERROR until dismissed`() {
         assertEquals(4_000L, feedbackAutoDismissMs(FeedbackKind.SUCCESS))
         assertNull(feedbackAutoDismissMs(FeedbackKind.WARNING))
         assertNull(feedbackAutoDismissMs(FeedbackKind.ERROR))
     }
 
-    @Test fun `feedbackLiveRegion uses Polite for SUCCESS and WARNING and Assertive for ERROR`() {
+    @Test(timeout = 30_000) fun `feedbackLiveRegion uses Polite for SUCCESS and WARNING and Assertive for ERROR`() {
         assertEquals(LiveRegionMode.Polite, feedbackLiveRegion(FeedbackKind.SUCCESS))
         assertEquals(LiveRegionMode.Polite, feedbackLiveRegion(FeedbackKind.WARNING))
         assertEquals(LiveRegionMode.Assertive, feedbackLiveRegion(FeedbackKind.ERROR))
     }
 
-    @Test fun `parseFeedbackKind restores known values and falls back to SUCCESS`() {
+    @Test(timeout = 30_000) fun `parseFeedbackKind restores known values and falls back to SUCCESS`() {
         for (kind in FeedbackKind.entries) {
             assertEquals(kind, parseFeedbackKind(kind.name))
         }
         assertEquals(FeedbackKind.SUCCESS, parseFeedbackKind("DESCONHECIDO"))
     }
 
-    @Test fun `execute shows FeedbackNotice message as WARNING`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute shows FeedbackNotice message as WARNING`() = runBlocking {
         val busyLog = mutableListOf<Boolean>()
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
         coroutineScope {
@@ -65,7 +65,7 @@ class FeedbackTest {
         assertEquals(listOf(true, false), busyLog)
     }
 
-    @Test fun `execute shows returned string as SUCCESS and propagates empty string to clear`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute shows returned string as SUCCESS and propagates empty string to clear`() = runBlocking {
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
         coroutineScope {
             val execute = operationalExecute(
@@ -88,7 +88,7 @@ class FeedbackTest {
         assertEquals(listOf("Salvo." to FeedbackKind.SUCCESS, "" to FeedbackKind.SUCCESS), shown)
     }
 
-    @Test fun `execute does not turn CancellationException into feedback and resets busy`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute does not turn CancellationException into feedback and resets busy`() = runBlocking {
         val busyLog = mutableListOf<Boolean>()
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
         coroutineScope {
@@ -104,7 +104,7 @@ class FeedbackTest {
         assertEquals(listOf(true, false), busyLog)
     }
 
-    @Test fun `execute discards reentrant call while another action is in flight and accepts next after completion`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute discards reentrant call while another action is in flight and accepts next after completion`() = runBlocking {
         val gate = CompletableDeferred<String>()
         val busyLog = mutableListOf<Boolean>()
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
@@ -180,13 +180,13 @@ class FeedbackTest {
         )
     }
 
-    @Test fun `restore preferences cleanup notice points to Ligar o robo without obsolete copy`() {
+    @Test(timeout = 30_000) fun `restore preferences cleanup notice points to Ligar o robo without obsolete copy`() {
         assertTrue(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("Instalação › Ligar o robô"))
         assertFalse(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("teste de mensagens", ignoreCase = true))
         assertFalse(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("Instalação › Funcionamento", ignoreCase = true))
     }
 
-    @Test fun `execute keeps IllegalArgumentException and generic errors as ERROR`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute keeps IllegalArgumentException and generic errors as ERROR`() = runBlocking {
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
         for (failure in listOf(
             IllegalArgumentException("bad"),
@@ -211,7 +211,7 @@ class FeedbackTest {
         )
     }
 
-    @Test fun `runInsideOverlay routes failures to overlay callback and leaves host feedback empty`() = runBlocking {
+    @Test(timeout = 30_000) fun `runInsideOverlay routes failures to overlay callback and leaves host feedback empty`() = runBlocking {
         val overlayErrors = mutableListOf<String>()
 
         val success = runInsideOverlay(
@@ -287,13 +287,13 @@ class FeedbackTest {
         shown to busyLog
     }
 
-    @Test fun `execute still shows the result when rotation cancels the screen before the finished action returns`() {
+    @Test(timeout = 30_000) fun `execute still shows the result when rotation cancels the screen before the finished action returns`() {
         val (shown, busyLog) = giraAntesDeTerminar("Salvo.")
         assertEquals(listOf("Salvo." to FeedbackKind.SUCCESS), shown)
         assertEquals(listOf(true, false), busyLog)
     }
 
-    @Test fun `execute stays silent on rotation when the action finished without a message`() {
+    @Test(timeout = 30_000) fun `execute stays silent on rotation when the action finished without a message`() {
         val (shown, busyLog) = giraAntesDeTerminar("")
         assertTrue(shown.isEmpty())
         assertEquals(listOf(true, false), busyLog)
@@ -326,7 +326,7 @@ class FeedbackTest {
         recebido
     }
 
-    @Test fun `finishDespiteRotation still returns the result when the screen rotates while saving`() {
+    @Test(timeout = 30_000) fun `finishDespiteRotation still returns the result when the screen rotates while saving`() {
         assertNull(
             "controle: sem a ajuda o resultado se perde; se isto mudar, finishDespiteRotation pode sair",
             resultadoAposGirar { gravacao -> withContext(NonCancellable) { gravacao() } },
@@ -343,7 +343,7 @@ class FeedbackTest {
         )
     }
 
-    @Test fun `updateScreenAfterSave runs update while active and skips without throwing when cancelled`() = runBlocking {
+    @Test(timeout = 30_000) fun `updateScreenAfterSave runs update while active and skips without throwing when cancelled`() = runBlocking {
         var ranActive = false
         val activeResult = withContext(Dispatchers.IO) {
             updateScreenAfterSave(mainDispatcher = Dispatchers.Default) {
@@ -369,7 +369,7 @@ class FeedbackTest {
         assertFalse(ranCancelled)
     }
 
-    @Test fun `execute with updateScreenAfterSave delivers success and FeedbackNotice after rotation`() = runBlocking {
+    @Test(timeout = 30_000) fun `execute with updateScreenAfterSave delivers success and FeedbackNotice after rotation`() = runBlocking {
         // 1) Texto de sucesso sobrevive ao giro quando a limpeza da tela usa updateScreenAfterSave.
         val shownSuccess = mutableListOf<Pair<String, FeedbackKind>>()
         val busySuccess = mutableListOf<Boolean>()
@@ -436,7 +436,7 @@ class FeedbackTest {
         assertEquals(listOf(true, false), busyNotice)
     }
 
-    @Test fun `runInsideOverlay rethrows failure to host when rotation discards overlay before delivery`() = runBlocking {
+    @Test(timeout = 30_000) fun `runInsideOverlay rethrows failure to host when rotation discards overlay before delivery`() = runBlocking {
         val shown = mutableListOf<Pair<String, FeedbackKind>>()
         val overlayErrors = mutableListOf<String>()
         val gravando = CompletableDeferred<Unit>()
@@ -472,7 +472,70 @@ class FeedbackTest {
         )
     }
 
-    @Test fun `after restoring on a device without activation the message says what to do before turning on`() {
+    @Test(timeout = 30_000) fun `runInsideOverlay rethrows FeedbackNotice and Exception without invoking onError when isActive is false`() = runBlocking {
+        val shown = mutableListOf<Pair<String, FeedbackKind>>()
+        val overlayErrors = mutableListOf<String>()
+
+        coroutineScope {
+            val execute = operationalExecute(
+                scope = this,
+                dispatcher = Dispatchers.Unconfined,
+                onBusyChange = {},
+                onFeedback = { text, kind -> shown += text to kind },
+            )
+            execute {
+                runInsideOverlay(
+                    onError = { overlayErrors += it },
+                    mainDispatcher = Dispatchers.Unconfined,
+                    isActive = { false },
+                ) {
+                    throw FeedbackNotice("Este cliente foi apagado.")
+                }
+            }
+        }
+        coroutineScope {
+            val execute = operationalExecute(
+                scope = this,
+                dispatcher = Dispatchers.Unconfined,
+                onBusyChange = {},
+                onFeedback = { text, kind -> shown += text to kind },
+            )
+            execute {
+                runInsideOverlay(
+                    onError = { overlayErrors += it },
+                    mainDispatcher = Dispatchers.Unconfined,
+                    isActive = { false },
+                ) {
+                    throw IllegalStateException("falha de disco")
+                }
+            }
+        }
+
+        assertTrue("folha desmontada não pode receber o erro", overlayErrors.isEmpty())
+        assertEquals(
+            listOf(
+                "Este cliente foi apagado." to FeedbackKind.WARNING,
+                "Não foi possível salvar. Seus dados anteriores foram preservados." to FeedbackKind.ERROR,
+            ),
+            shown,
+        )
+    }
+
+    @Test(timeout = 30_000) fun `updateScreenAfterSave returns false without running update when isActive is false`() = runBlocking {
+        var ran = false
+        val updated = withContext(Dispatchers.IO) {
+            updateScreenAfterSave(
+                mainDispatcher = Dispatchers.Default,
+                isActive = { false },
+            ) {
+                ran = true
+            }
+        }
+        assertFalse(updated)
+        assertFalse(ran)
+    }
+
+    @Test(timeout = 30_000) fun `after restoring on a device without activation the message says what to do before turning on`() {
         fun vista(problem: ActivationProblem?, activated: Boolean = false, doubt: Boolean = false) =
             ActivationView(true, "ABCD", activated, problem, expiredByUnconfirmedClock = doubt)
         val base = "Dados restaurados."
@@ -489,7 +552,7 @@ class FeedbackTest {
         )
     }
 
-    @Test
+    @Test(timeout = 30_000)
     fun `restored pix key is named so the owner can check it`() {
         assertEquals("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.", com.barberflow.app.avisoDaChaveRestaurada("+5534999990000"))
         for (semChave in listOf(null, "", " ")) assertEquals(null, com.barberflow.app.avisoDaChaveRestaurada(semChave))

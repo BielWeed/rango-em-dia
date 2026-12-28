@@ -18,6 +18,7 @@ import com.barberflow.app.contatos.contactNameKey
 import com.barberflow.app.contatos.decodeOrigem
 import com.barberflow.app.contatos.isContactPreBlock
 import com.barberflow.app.contatos.isMatchableLabel
+import com.barberflow.app.contatos.isReadableDisplayName
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.MessagingBindingEntity
@@ -726,14 +727,8 @@ private const val CONTATO_SEM_NOME = "Contato"
 /** Nome de fallback para cadastro de cliente com nome só invisível/controle ou técnico ("wa:…"). */
 private const val CLIENTE_SEM_NOME = "Cliente"
 
-private fun rotuloVisivelDoWhatsApp(raw: String): String? {
-    val limpo = contactDisplayName(raw)
-    val sonda = limpo.replace("\u200D", "").trim { it.isWhitespace() || Character.isSpaceChar(it) }
-    return limpo.takeIf { sonda.isNotEmpty() && !sonda.startsWith("wa:", ignoreCase = true) }
-}
-
 private fun sanitizarNomeCliente(raw: String): String =
-    rotuloVisivelDoWhatsApp(raw) ?: CLIENTE_SEM_NOME
+    contactDisplayName(raw).takeIf(::isReadableDisplayName) ?: CLIENTE_SEM_NOME
 
 private fun origemTexto(source: String?): String = when (decodeOrigem(source)) {
     OrigemCliente.Manual -> ClientesTextos.ORIGEM_MANUAL

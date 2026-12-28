@@ -90,6 +90,7 @@ import androidx.room.withTransaction
 import com.barberflow.app.AppStartup
 import com.barberflow.app.clientes.nameInitials
 import com.barberflow.app.clientes.neighborhoodLabelsById
+import com.barberflow.app.clientes.normalizeSearchText
 import com.barberflow.app.clientesconversas.ClienteDetalheSheet
 import com.barberflow.app.clientesconversas.ClienteEditarSheet
 import com.barberflow.app.clientesconversas.ClienteLinha
@@ -272,11 +273,13 @@ internal fun ClientesScreen(
     onComVoceAtendido: () -> Unit = {},
     // O "Tentar de novo" da 02d: o app relê tudo (o mesmo `dbRetry` da tela de erro de leitura).
     onTentarDeNovo: () -> Unit = {},
+    dismissOverlaysSeq: Int = 0,
 ) {
     val robot by rememberRobotStatus(db)
     ClientesTela(
         db = db, data = data, host = host, robot = robot,
         abrirComVoce = abrirComVoce, onComVoceAtendido = onComVoceAtendido, onTentarDeNovo = onTentarDeNovo,
+        dismissOverlaysSeq = dismissOverlaysSeq,
     )
 }
 
@@ -301,12 +304,52 @@ internal fun ClientesTela(
     fonteDeContatos: ContatosFonte? = null,
     // O "Tentar de novo" da 02d (leitura das conversas falhou): o app relê tudo.
     onTentarDeNovo: () -> Unit = {},
+    dismissOverlaysSeq: Int = 0,
+) {
+    ClientesTelaContent(
+        db = db,
+        data = data,
+        host = host,
+        robot = robot,
+        esperarAviso = esperarAviso,
+        abrirComVoce = abrirComVoce,
+        onComVoceAtendido = onComVoceAtendido,
+        fonteDeContatos = fonteDeContatos,
+        onTentarDeNovo = onTentarDeNovo,
+        dismissOverlaysSeq = dismissOverlaysSeq,
+    )
+}
+
+// Corpo separado do ponto de entrada de propósito: sem parâmetros padrão ($default) aqui, evitamos o bug do D8
+// em métodos gigantes (>255 registradores) que causava VerifyError ao abrir a aba. O ponto de entrada acima
+// é minúsculo e guarda os valores padrão.
+@Composable
+private fun ClientesTelaContent(
+    db: AppDatabase,
+    data: AppData,
+    host: ScreenHost,
+    robot: RobotStatus?,
+    esperarAviso: suspend (Long) -> Unit,
+    abrirComVoce: Boolean,
+    onComVoceAtendido: () -> Unit,
+    fonteDeContatos: ContatosFonte?,
+    onTentarDeNovo: () -> Unit,
+    dismissOverlaysSeq: Int,
 ) {
     var filtro by rememberSaveable { mutableStateOf(FiltroClientes.TODOS) }
     var query by rememberSaveable { mutableStateOf("") }
     var detalheChave by rememberSaveable { mutableStateOf<String?>(null) }
     var editarAberto by rememberSaveable { mutableStateOf(false) }
     var editarClienteId by rememberSaveable { mutableStateOf<String?>(null) }
+    var erroNaFolhaDetalhe by remember { mutableStateOf<String?>(null) }
+    var erroNaFolhaEditar by remember { mutableStateOf<String?>(null) }
+    var erroPendenteAoFechar by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(erroPendenteAoFechar, host.busy) {
+        val mensagem = erroPendenteAoFechar ?: return@LaunchedEffect
+        if (host.busy) return@LaunchedEffect
+        erroPendenteAoFechar = null
+        host.execute { throw FeedbackNotice(mensagem) }
+    }
     var queEscreveramAberto by rememberSaveable { mutableStateOf(false) }
     // O filtro atual veio do pedido de abrir em "Com você" (e não de um toque da pessoa): se ele cair em Todos por não haver ninguém cadastrado, quem
     // escreveu aparece aberto, porque quem espera a pessoa não pode ficar escondido atrás de "Ver todos".
@@ -322,6 +365,9 @@ internal fun ClientesTela(
             detalheChave = null
             editarAberto = false
             editarClienteId = null
+            erroNaFolhaDetalhe = null
+            erroNaFolhaEditar = null
+            erroPendenteAoFechar = null
             onComVoceAtendido()
         }
     }
@@ -350,7 +396,7 @@ internal fun ClientesTela(
     }
 
     val context = LocalContext.current
-    val appContext = context.applicationContext
+    val appContext = remember(context) { context.applicationContext ?: context }
     // O ouvinte de notificações pode ter caído com a permissão ainda dada: ao abrir Clientes e ao voltar ao primeiro plano, uma vez por
     // entrada, religa fora da thread principal (era feito pelo painel de Conversas). Espera a primeira leitura do estado do robô.
     val robotAgora by rememberUpdatedState(robot)
@@ -462,9 +508,15 @@ internal fun ClientesTela(
     }
     LaunchedEffect(carregando, detalheChave, linhaDoDetalhe == null) {
         // A pessoa sumiu (outra tela mexeu, ou o robô apagou o cadastro provisório): a folha fecha em vez de mostrar fantasma.
-        if (!carregando && detalheChave != null && linhaDoDetalhe == null) detalheChave = null
+        if (!carregando && detalheChave != null && linhaDoDetalhe == null) {
+            erroNaFolhaDetalhe?.takeIf { it.isNotBlank() }?.let { erroPendenteAoFechar = it }
+            erroNaFolhaDetalhe = null
+            detalheChave = null
+        }
     }
-    val clienteEmEdicao = editarClienteId?.let { id -> data.clients.firstOrNull { it.id == id } }
+    val clienteEmEdicao = remember(editarClienteId, data.clients) {
+        editarClienteId?.let { id -> data.clients.firstOrNull { it.id == id } }
+    }
     // "Remover cliente" ou "Tem pedidos": lido AO VIVO só do cliente da folha aberta (a Adega não carrega todos os pedidos aqui). Cliente novo
     // não tem pedido e abre na hora; o existente espera a primeira leitura (uma contagem, instantânea) para a folha nascer com a resposta certa.
     val remocaoEmEdicao by remember(db, editarAberto, editarClienteId) {
@@ -480,6 +532,8 @@ internal fun ClientesTela(
     }.collectAsState(initial = emptyList())
     LaunchedEffect(carregando, editarAberto, editarClienteId, clienteEmEdicao == null) {
         if (!carregando && editarAberto && editarClienteId != null && clienteEmEdicao == null) {
+            erroNaFolhaEditar?.takeIf { it.isNotBlank() }?.let { erroPendenteAoFechar = it }
+            erroNaFolhaEditar = null
             editarAberto = false
             editarClienteId = null
         }
@@ -490,6 +544,7 @@ internal fun ClientesTela(
     val trazerDosContatos: () -> Unit = { fluxoContatos.abrir(ContatosCaminho.TRAZER, temPermissaoDeContatos(appContext)) }
     val bloquearDosContatos: () -> Unit = { fluxoContatos.abrir(ContatosCaminho.BLOQUEAR, temPermissaoDeContatos(appContext)) }
     val novoCliente: () -> Unit = {
+        erroNaFolhaEditar = null
         editarClienteId = null
         editarAberto = true
     }
@@ -503,9 +558,51 @@ internal fun ClientesTela(
     SideEffect { reservaDoPe?.value = reservaAgora }
     DisposableEffect(reservaDoPe) { onDispose { reservaDoPe?.value = 0.dp } }
 
+    var handledDismissOverlaysSeq by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(dismissOverlaysSeq) {
+        if (dismissOverlaysSeq > handledDismissOverlaysSeq) {
+            handledDismissOverlaysSeq = dismissOverlaysSeq
+            detalheChave = null
+            editarAberto = false
+            editarClienteId = null
+            erroNaFolhaDetalhe = null
+            erroNaFolhaEditar = null
+            erroPendenteAoFechar = null
+            fluxoContatos.fecharParaNotificacao()
+        }
+    }
+
     val fontScale = LocalDensity.current.fontScale
     val cardBackgroundColor = MaterialTheme.colorScheme.surface
     val cardBorderColor = MaterialTheme.colorScheme.outlineVariant
+    // Com a leitura das conversas falhada (02d) a lista só aparece se há quem mostrar; vazio ali não se afirma.
+    val mostraLista = modelo.vazio == null ||
+        (modelo.vazio == VazioClientes.ERRO && (modelo.linhas.isNotEmpty() || modelo.queEscreveram.isNotEmpty()))
+    val itensCartao = remember(
+        mostraLista,
+        modelo.queEscreveram,
+        modelo.queEscreveramNoResumo,
+        modelo.verTodos,
+        modelo.linhas,
+        queEscreveramAberto,
+        query,
+    ) {
+        if (!mostraLista) {
+            emptyList()
+        } else {
+            // Buscando, todos os que escreveram e batem com a busca aparecem (o contador "N resultados" os inclui) e o atalho
+            // "Ver todos" não faz sentido.
+            val buscando = normalizeSearchText(query).isNotEmpty()
+            val estranhos = if (queEscreveramAberto || buscando) modelo.queEscreveram else modelo.queEscreveramNoResumo
+            buildList {
+                estranhos.forEach { add(ItemCartao.Pessoa(it)) }
+                modelo.verTodos?.takeUnless { buscando }?.let {
+                    add(ItemCartao.Atalho(if (queEscreveramAberto) ClientesTextos.MOSTRAR_MENOS else it, abrir = !queEscreveramAberto))
+                }
+                modelo.linhas.forEach { add(ItemCartao.Pessoa(it)) }
+            }
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rowWidth = (maxWidth - CLIENTS_LIST_HORIZONTAL_PADDING * 2 - 32.dp).coerceAtLeast(0.dp)
@@ -535,6 +632,7 @@ internal fun ClientesTela(
                     onDesligar = { alternarRobo(false) },
                     onResolver = host.navigate,
                     busy = host.busy,
+                    fecharConfirmacaoSeq = dismissOverlaysSeq,
                     modifier = lateral.padding(top = 4.dp),
                 )
             }
@@ -589,9 +687,6 @@ internal fun ClientesTela(
                     )
                 }
             }
-            // Com a leitura das conversas falhada (02d) a lista só aparece se há quem mostrar; vazio ali não se afirma.
-            val mostraLista = modelo.vazio == null ||
-                (modelo.vazio == VazioClientes.ERRO && (modelo.linhas.isNotEmpty() || modelo.queEscreveram.isNotEmpty()))
             val legenda = modelo.resultados
                 ?: ClientesTextos.BLOQUEADOS_LEGENDA.takeIf { filtro == FiltroClientes.BLOQUEADOS && mostraLista }
             if (legenda != null) {
@@ -643,22 +738,13 @@ internal fun ClientesTela(
             }
 
             if (mostraLista) {
-                // Buscando, todos os que escreveram e batem com a busca aparecem (o contador "N resultados" os inclui) e o atalho
-                // "Ver todos" não faz sentido.
-                val buscando = query.isNotBlank()
-                val estranhos = if (queEscreveramAberto || buscando) modelo.queEscreveram else modelo.queEscreveramNoResumo
-                val itens = buildList {
-                    estranhos.forEach { add(ItemCartao.Pessoa(it)) }
-                    modelo.verTodos?.takeUnless { buscando }?.let { add(ItemCartao.Atalho(if (queEscreveramAberto) ClientesTextos.MOSTRAR_MENOS else it, abrir = !queEscreveramAberto)) }
-                    modelo.linhas.forEach { add(ItemCartao.Pessoa(it)) }
-                }
                 itemsIndexed(
-                    items = itens,
+                    items = itensCartao,
                     key = { _, item -> item.chave },
                     contentType = { _, item -> item.tipo },
                 ) { index, item ->
                     val isFirst = index == 0
-                    val isLast = index == itens.lastIndex
+                    val isLast = index == itensCartao.lastIndex
                     Column(
                         modifier = lateral
                             .fillMaxWidth()
@@ -673,8 +759,11 @@ internal fun ClientesTela(
                         when (item) {
                             is ItemCartao.Pessoa -> ClienteLinha(
                                 linha = item.linha,
-                                onClick = { detalheChave = item.linha.chave },
-                                comDivisoria = !isFirst && itens[index - 1] is ItemCartao.Pessoa,
+                                onClick = {
+                                    erroNaFolhaDetalhe = null
+                                    detalheChave = item.linha.chave
+                                },
+                                comDivisoria = !isFirst && itensCartao[index - 1] is ItemCartao.Pessoa,
                             )
                             is ItemCartao.Atalho -> LinhaAtalho(
                                 texto = item.texto,
@@ -768,8 +857,13 @@ internal fun ClientesTela(
                 acoes = acoes,
                 bindings = returnBindings,
                 host = host,
-                onFechar = { detalheChave = null },
+                onFechar = {
+                    erroNaFolhaDetalhe = null
+                    detalheChave = null
+                },
                 onEditar = {
+                    erroNaFolhaDetalhe = null
+                    erroNaFolhaEditar = null
                     editarClienteId = detalhe.clientId
                     editarAberto = true
                     detalheChave = null
@@ -788,6 +882,7 @@ internal fun ClientesTela(
                         ClientesTextos.bloqueadoAntes(detalhe.nome)
                     }
                 },
+                onErroMudou = { erroNaFolhaDetalhe = it },
             )
         }
     }
@@ -795,11 +890,17 @@ internal fun ClientesTela(
     if (editarAberto && (editarClienteId == null || (clienteEmEdicao != null && remocaoEmEdicao != null))) {
         // Uma folha por cliente (ou a de "novo"): o rascunho digitado numa não pode aparecer na outra.
         key(editarClienteId ?: "novo") {
+            val nomeNoWhatsApp = remember(clienteEmEdicao, data.messagingBindings) {
+                clienteEmEdicao?.let { nomeNoWhatsAppDe(it, data.messagingBindings) }
+            }
+            val conversasDoCliente = remember(data.messagingBindings, editarClienteId) {
+                data.messagingBindings.filter { it.clientId != null && it.clientId == editarClienteId }
+            }
             ClienteEditarSheet(
                 cliente = clienteEmEdicao,
                 clientes = data.clients,
-                nomeNoWhatsApp = clienteEmEdicao?.let { nomeNoWhatsAppDe(it, data.messagingBindings) },
-                conversasDoCliente = data.messagingBindings.filter { it.clientId != null && it.clientId == editarClienteId },
+                nomeNoWhatsApp = nomeNoWhatsApp,
+                conversasDoCliente = conversasDoCliente,
                 remocao = if (clienteEmEdicao == null) PodeRemover.Pode else remocaoEmEdicao ?: PodeRemover.Pode,
                 zone = data.zone,
                 nomesDosBairros = nomesDosBairros,
@@ -807,15 +908,18 @@ internal fun ClientesTela(
                 acoes = acoes,
                 host = host,
                 onFechar = {
+                    erroNaFolhaEditar = null
                     editarAberto = false
                     editarClienteId = null
                 },
                 onUsarCliente = { nome ->
+                    erroNaFolhaEditar = null
                     query = nome
                     filtro = FiltroClientes.TODOS
                     editarAberto = false
                     editarClienteId = null
                 },
+                onErroMudou = { erroNaFolhaEditar = it },
             )
         }
     }
