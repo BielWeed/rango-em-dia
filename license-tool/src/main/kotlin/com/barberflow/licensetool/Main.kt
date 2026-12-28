@@ -26,8 +26,10 @@ private const val REGISTER_FAILED_MESSAGE =
 
 private const val TEST_ONLY_GERAR_MESSAGE = "A opção --teste só se aplica ao comando gerar."
 private const val TRIAL_DAYS_RANGE_MESSAGE = "Informe um número inteiro de 1 a 30 dias."
+private const val TRIAL_CHECK_FAILED_PREFIX =
+    "Não consegui conferir no registro.csv se este aparelho já fez teste antes."
 private const val TRIAL_CHECK_FAILED_MESSAGE =
-    "Não consegui conferir no registro.csv se este aparelho já fez teste antes. O código será gerado mesmo assim."
+    "$TRIAL_CHECK_FAILED_PREFIX O código foi gerado mesmo assim."
 
 private const val PAID_ONLY_GERAR_MESSAGE = "As opções --meses, --do-zero e --consultar só se aplicam ao comando gerar."
 private const val PAID_MONTHS_MESSAGE = "Informe 1 (mensal), 3 (trimestral) ou 6 (semestral)."
@@ -53,9 +55,9 @@ private val BR_DATE: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM/yyyy
 // Lookahead de largura zero: devolve TODAS as janelas candidatas, inclusive sobrepostas ("aqui 1111 ... 7777"
 // gera "aqui ... 6666" e "1111 ... 7777"); só vale a que passar na conferência de DeviceCode.parse.
 private val EMBEDDED_DEVICE_CODE_REGEX = Regex(
-    "(?<![A-Za-z0-9])(?<![A-Za-z0-9]-)(?=([A-Za-z0-9]{4}(?:(?:[\\s\\u00A0\\u200B\\uFEFF]*-[\\s\\u00A0\\u200B\\uFEFF]*|[\\s\\u00A0\\u200B\\uFEFF]+)[A-Za-z0-9]{4}){6})(?![A-Za-z0-9])(?![-][A-Za-z0-9]))",
+    "(?<![A-Za-z0-9])(?<![A-Za-z0-9]-)(?=([A-Za-z0-9]{4}(?:(?:[\\s\\u00A0\\u2007\\u202F\\u200B\\uFEFF]*-[\\s\\u00A0\\u2007\\u202F\\u200B\\uFEFF]*|[\\s\\u00A0\\u2007\\u202F\\u200B\\uFEFF]+)[A-Za-z0-9]{4}){6})(?![A-Za-z0-9])(?![-][A-Za-z0-9]))",
 )
-private val DEVICE_CODE_SEPARATORS_REGEX = Regex("[-\\s\\u00A0\\u200B\\uFEFF]+")
+private val DEVICE_CODE_SEPARATORS_REGEX = Regex("[-\\s\\u00A0\\u2007\\u202F\\u200B\\uFEFF]+")
 
 fun main(args: Array<String>) {
     val exitCode = runCli(args)
@@ -95,12 +97,26 @@ internal fun runCli(
     var chavePublica: String? = null
     val positional = mutableListOf<String>()
 
+    var optionsEnded = false
     var index = 0
     while (index < args.size) {
         val arg = args[index]
+        if (optionsEnded) {
+            positional.add(arg)
+            index += 1
+            continue
+        }
         when {
+            arg == "--" -> {
+                optionsEnded = true
+                index += 1
+            }
             arg == "--pasta" -> {
-                if (index + 1 >= args.size || args[index + 1].isBlank()) {
+                if (customDir != null) {
+                    err.println("A opção --pasta foi informada mais de uma vez.")
+                    return 1
+                }
+                if (index + 1 >= args.size || args[index + 1].isBlank() || args[index + 1].startsWith("--")) {
                     err.println("Faltou informar a pasta depois de --pasta.")
                     return 1
                 }
@@ -108,6 +124,10 @@ internal fun runCli(
                 index += 2
             }
             arg.startsWith("--pasta=") -> {
+                if (customDir != null) {
+                    err.println("A opção --pasta foi informada mais de uma vez.")
+                    return 1
+                }
                 val path = arg.removePrefix("--pasta=")
                 if (path.isBlank()) {
                     err.println("Faltou informar a pasta depois de --pasta=.")
@@ -117,6 +137,10 @@ internal fun runCli(
                 index += 1
             }
             arg == "--cliente" -> {
+                if (cliente != null) {
+                    err.println("A opção --cliente foi informada mais de uma vez.")
+                    return 1
+                }
                 if (index + 1 >= args.size || args[index + 1].startsWith("--")) {
                     err.println("Faltou informar o nome do cliente depois de --cliente.")
                     return 1
@@ -125,30 +149,58 @@ internal fun runCli(
                 index += 2
             }
             arg.startsWith("--cliente=") -> {
+                if (cliente != null) {
+                    err.println("A opção --cliente foi informada mais de uma vez.")
+                    return 1
+                }
                 cliente = arg.removePrefix("--cliente=")
                 index += 1
             }
             arg == "--teste" -> {
+                if (teste) {
+                    err.println("A opção --teste foi informada mais de uma vez.")
+                    return 1
+                }
                 teste = true
                 index += 1
             }
             arg == "--revisor" -> {
+                if (revisor) {
+                    err.println("A opção --revisor foi informada mais de uma vez.")
+                    return 1
+                }
                 revisor = true
                 index += 1
             }
             arg == "--do-zero" -> {
+                if (doZero) {
+                    err.println("A opção --do-zero foi informada mais de uma vez.")
+                    return 1
+                }
                 doZero = true
                 index += 1
             }
             arg == "--consultar" -> {
+                if (consultar) {
+                    err.println("A opção --consultar foi informada mais de uma vez.")
+                    return 1
+                }
                 consultar = true
                 index += 1
             }
             arg == "--primeira" -> {
+                if (primeira) {
+                    err.println("A opção --primeira foi informada mais de uma vez.")
+                    return 1
+                }
                 primeira = true
                 index += 1
             }
             arg == "--meses" -> {
+                if (mesesRaw != null) {
+                    err.println("A opção --meses foi informada mais de uma vez.")
+                    return 1
+                }
                 if (index + 1 >= args.size || args[index + 1].isBlank() || args[index + 1].startsWith("--")) {
                     err.println("Faltou informar o valor depois de --meses.")
                     return 1
@@ -157,6 +209,10 @@ internal fun runCli(
                 index += 2
             }
             arg.startsWith("--meses=") -> {
+                if (mesesRaw != null) {
+                    err.println("A opção --meses foi informada mais de uma vez.")
+                    return 1
+                }
                 val value = arg.removePrefix("--meses=")
                 if (value.isBlank()) {
                     err.println("Faltou informar o valor depois de --meses=.")
@@ -168,6 +224,21 @@ internal fun runCli(
             arg == "--apk" || arg == "--metadata" || arg == "--url" ||
                 arg == "--dias" || arg == "--anterior" || arg == "--canal" || arg == "--saida" ||
                 arg == "--chave-publica" -> {
+                val alreadySet = when (arg) {
+                    "--apk" -> apkPath != null
+                    "--metadata" -> metadataPath != null
+                    "--url" -> downloadUrl != null
+                    "--dias" -> diasRaw != null
+                    "--anterior" -> anteriorPath != null
+                    "--canal" -> canalPath != null
+                    "--saida" -> saidaPath != null
+                    "--chave-publica" -> chavePublica != null
+                    else -> false
+                }
+                if (alreadySet) {
+                    err.println("A opção $arg foi informada mais de uma vez.")
+                    return 1
+                }
                 if (index + 1 >= args.size || args[index + 1].isBlank() || args[index + 1].startsWith("--")) {
                     err.println("Faltou informar o valor depois de $arg.")
                     return 1
@@ -190,6 +261,21 @@ internal fun runCli(
                 arg.startsWith("--chave-publica=") -> {
                 val eq = arg.indexOf('=')
                 val name = arg.substring(0, eq)
+                val alreadySet = when (name) {
+                    "--apk" -> apkPath != null
+                    "--metadata" -> metadataPath != null
+                    "--url" -> downloadUrl != null
+                    "--dias" -> diasRaw != null
+                    "--anterior" -> anteriorPath != null
+                    "--canal" -> canalPath != null
+                    "--saida" -> saidaPath != null
+                    "--chave-publica" -> chavePublica != null
+                    else -> false
+                }
+                if (alreadySet) {
+                    err.println("A opção $name foi informada mais de uma vez.")
+                    return 1
+                }
                 val value = arg.substring(eq + 1)
                 if (value.isBlank()) {
                     err.println("Faltou informar o valor depois de $name=.")
@@ -250,6 +336,10 @@ internal fun runCli(
                     err.println("Opções de manifesto não se aplicam ao comando nova-chave.")
                     return 1
                 }
+                if (cliente != null) {
+                    err.println("A opção --cliente só se aplica ao comando gerar.")
+                    return 1
+                }
                 handleNewKey(positional, vaultDir, vault, out, err)
             }
             "gerar" -> {
@@ -278,7 +368,7 @@ internal fun runCli(
                 }
                 // `--dias` em `gerar` só existe junto com `--teste` (no manifesto ele continua com outro sentido).
                 if (diasRaw != null && !teste) {
-                    err.println("Opções de manifesto não se aplicam ao comando gerar.")
+                    err.println("A opção --dias no comando gerar só pode ser usada junto com --teste.")
                     return 1
                 }
                 if ((consultar || doZero) && mesesRaw == null) {
@@ -374,6 +464,12 @@ internal fun runCli(
         1
     } catch (e: IllegalStateException) {
         err.println(e.message ?: "Não foi possível concluir a operação.")
+        1
+    } catch (_: FileSystemException) {
+        err.println("Não foi possível acessar ou gravar o arquivo ou pasta informado.")
+        1
+    } catch (_: IOException) {
+        err.println("Não foi possível ler ou gravar um arquivo necessário para concluir a operação.")
         1
     } catch (_: Exception) {
         err.println("Ocorreu um erro inesperado ao executar a ferramenta.")
@@ -477,6 +573,9 @@ private fun handleGenerate(
         // Só olha: não carrega a chave, não emite e não grava. O .bat lê estas duas linhas para perguntar S/N.
         val now = clock()
         val previous = paidHistory?.latestPaidExpiresAt?.takeIf { it.isAfter(now) }
+        if (paidHistory?.hasLifetime == true) {
+            err.println(ALREADY_PERMANENT_WARNING_MESSAGE)
+        }
         out.println("ATE=${previous?.let { BR_DATE.format(it.atZone(ActivationIssuer.BUSINESS_ZONE)) }.orEmpty()}")
         out.println("NOVO=${BR_DATE.format(paidExpiresAt(now, paidMonths, previous).atZone(ActivationIssuer.BUSINESS_ZONE))}")
         return 0
@@ -495,6 +594,8 @@ private fun handleGenerate(
     val issuedAt: Instant
     var expiresAt: Instant? = null
     val recordType: String
+    var repeatedTrial: TrialHistory.Found? = null
+    var unknownTrialHistory = false
     if (paidMonths != null) {
         // Renovação SOMA a partir do plano pago ainda válido do aparelho; `--do-zero` conta de hoje. O que já
         // venceu é descartado dentro de paidExpiresAt, e a sobra de TESTE nunca entra (o leitor só olha "monthly").
@@ -505,26 +606,19 @@ private fun handleGenerate(
         expiresAt = paid.expiresAt
         recordType = paidRecordType(paidMonths)
     } else if (trialDays == null) {
-        issuedAt = clock()
-        token = issuer.issue(deviceId)
+        val lifetime = issuer.issueLifetime(deviceId)
+        token = lifetime.token
+        issuedAt = lifetime.issuedAt
         recordType = KeyVault.TYPE_PERMANENT
     } else {
         // A conferência vem ANTES de gravar a linha nova, senão o teste de agora se acusaria a si mesmo.
-        // Só avisa, nunca bloqueia: o dono decide.
+        // Só avisa, nunca bloqueia: o dono decide. A frase de que o código foi gerado só sai depois que
+        // record() concluir com sucesso, para não contradizer uma falha na gravação; se record() falhar,
+        // sai apenas o prefixo factual junto do erro real.
         when (val history = vault.previousTrials(deviceId)) {
             TrialHistory.None -> Unit
-            TrialHistory.Unknown -> err.println(TRIAL_CHECK_FAILED_MESSAGE)
-            is TrialHistory.Found -> {
-                val last = BR_DATE.format(history.latestIssuedAt.atZone(ActivationIssuer.BUSINESS_ZONE))
-                err.println(
-                    if (history.count == 1) {
-                        "Atenção: este aparelho já fez teste em $last. O código foi gerado mesmo assim."
-                    } else {
-                        "Atenção: este aparelho já fez teste ${history.count} vezes (o último em $last). " +
-                            "O código foi gerado mesmo assim."
-                    },
-                )
-            }
+            TrialHistory.Unknown -> unknownTrialHistory = true
+            is TrialHistory.Found -> repeatedTrial = history
         }
         val trial = issuer.issueTrial(deviceId, trialDays)
         token = trial.token
@@ -546,14 +640,33 @@ private fun handleGenerate(
             emitidoEm = issuedAt,
         )
     } catch (_: FileSystemException) {
+        if (unknownTrialHistory) err.println(TRIAL_CHECK_FAILED_PREFIX)
         err.println(REGISTER_LOCKED_MESSAGE)
         return 1
     } catch (_: IOException) {
+        if (unknownTrialHistory) err.println(TRIAL_CHECK_FAILED_PREFIX)
         err.println(REGISTER_FAILED_MESSAGE)
         return 1
+    } catch (e: Exception) {
+        if (unknownTrialHistory) err.println(TRIAL_CHECK_FAILED_PREFIX)
+        throw e
     }
 
     // stderr, não stdout: o .bat copia o stdout inteiro para a área de transferência.
+    if (unknownTrialHistory) {
+        err.println(TRIAL_CHECK_FAILED_MESSAGE)
+    }
+    repeatedTrial?.let { history ->
+        val last = BR_DATE.format(history.latestIssuedAt.atZone(ActivationIssuer.BUSINESS_ZONE))
+        err.println(
+            if (history.count == 1) {
+                "Atenção: este aparelho já fez teste em $last. O código foi gerado mesmo assim."
+            } else {
+                "Atenção: este aparelho já fez teste ${history.count} vezes (o último em $last). " +
+                    "O código foi gerado mesmo assim."
+            },
+        )
+    }
     if (paidMonths != null && paidHistory?.hasLifetime == true) {
         err.println(ALREADY_PERMANENT_WARNING_MESSAGE)
     }
@@ -603,28 +716,82 @@ private fun paidRecordType(months: Int): String = when (months) {
 /**
  * Lê o código do aparelho colado pelo dono no gerador. Primeiro tenta o formato estrito ([DeviceCode.parse]); se
  * vier colado dentro de uma mensagem do WhatsApp (como a de "Enviar pelo WhatsApp" ou com `*`/`_`/`~`/quebra de linha),
- * extrai sequências de 7 grupos de 4 alfanuméricos e entrega cada uma para [DeviceCode.parse]. Com duas ou mais
- * sequências diferentes no mesmo texto, continua inválido: o gerador nunca escolhe entre dois aparelhos.
+ * extrai uma única sequência de 7 grupos de 4 alfanuméricos e entrega para [DeviceCode.parse]. Com duas ou mais
+ * sequências diferentes no mesmo texto, continua inválido.
  */
+private fun isAlternateDash(ch: Char): Boolean =
+    ch in '\u2010'..'\u2015' || ch == '\u2212' || ch == '\uFE58' || ch == '\uFE63' || ch == '\uFF0D'
+
+private fun normalizeDeviceCodeText(raw: String): String {
+    val cleaned = StringBuilder(raw.length)
+    for (ch in raw) {
+        // Preserva \u200B e \uFEFF para EMBEDDED_DEVICE_CODE_REGEX continuar tratando-os como separadores entre grupos.
+        if (ch.category == CharCategory.FORMAT && ch != '\u200B' && ch != '\uFEFF') continue
+        cleaned.append(
+            when {
+                isAlternateDash(ch) -> '-'
+                ch == '\n' || ch == '\r' -> ch
+                ch == '\u2028' || ch == '\u2029' -> '\n'
+                ch.isWhitespace() || Character.isSpaceChar(ch) -> ' '
+                else -> ch
+            },
+        )
+    }
+    return cleaned.toString()
+}
+
+private fun isCodeLikeCandidate(rawWindow: String): Boolean =
+    rawWindow.any { it == '-' || it == '\u200B' || it == '\uFEFF' || it in '0'..'9' }
+
+private data class CandidateWindow(val range: IntRange, val raw: String, val compact: String)
+
 internal fun parseDeviceCodeInput(raw: String): UUID? {
     DeviceCode.parse(raw)?.let { return it }
     if (raw.length > MAX_DEVICE_CODE_INPUT_CHARS) return null
-    // Todas as janelas candidatas (sobrepostas) passam pela conferência; aceita só se exatamente UM aparelho sobrar.
-    // Sem teto de janelas: a entrada já é limitada a MAX_DEVICE_CODE_INPUT_CHARS e cortar a lista esconderia um segundo código.
-    // Janela que NÃO se sobrepõe à vencedora e traz outra sequência (outro código, mesmo com erro de digitação)
-    // deixa tudo inválido: nunca escolher entre dois códigos colados juntos.
-    val windows = EMBEDDED_DEVICE_CODE_REGEX.findAll(raw)
+    val normalized = normalizeDeviceCodeText(raw)
+    DeviceCode.parse(normalized)?.let { return it }
+    // Todas as janelas candidatas (sobrepostas) dentro do limite passam pela conferência; aceita só se
+    // exatamente UM aparelho sobrar. Janela não sobreposta que pareça código (hífen, separador invisível
+    // ou dígito) e traga outra sequência deixa tudo inválido; 7 palavras comuns separadas só por espaço
+    // não bloqueiam um código válido no mesmo texto.
+    val windows = EMBEDDED_DEVICE_CODE_REGEX.findAll(normalized)
         .mapNotNull { match ->
             val group = match.groups[1] ?: return@mapNotNull null
-            group.range to group.value.replace(DEVICE_CODE_SEPARATORS_REGEX, "").uppercase(Locale.ROOT)
+            val compact = group.value.replace(DEVICE_CODE_SEPARATORS_REGEX, "").uppercase(Locale.ROOT)
+            CandidateWindow(group.range, group.value, compact)
         }
         .toList()
-    val accepted = windows.mapNotNull { (range, text) -> DeviceCode.parse(text)?.let { Triple(range, text, it) } }
-    val device = accepted.map { it.third }.distinct().singleOrNull() ?: return null
-    val winners = accepted.filter { it.third == device }
-    val winnerTexts = winners.map { it.second }.toSet()
-    val conflicting = windows.any { (range, text) ->
-        text !in winnerTexts && winners.none { w -> range.first <= w.first.last && w.first.first <= range.last }
+    val parsedCache = HashMap<String, UUID?>()
+    val accepted = windows.mapNotNull { window ->
+        val parsed = if (parsedCache.containsKey(window.compact)) {
+            parsedCache[window.compact]
+        } else {
+            DeviceCode.parse(window.compact).also { parsedCache[window.compact] = it }
+        }
+        parsed?.let { window to it }
+    }
+    val device = accepted.map { it.second }.distinct().singleOrNull() ?: return null
+    val winnerTexts = HashSet<String>()
+    val mergedWinnerRanges = ArrayList<IntRange>()
+    for ((window, parsed) in accepted) {
+        if (parsed != device) continue
+        winnerTexts.add(window.compact)
+        val range = window.range
+        val last = mergedWinnerRanges.lastOrNull()
+        if (last != null && range.first <= last.last) {
+            mergedWinnerRanges[mergedWinnerRanges.lastIndex] = last.first..maxOf(last.last, range.last)
+        } else {
+            mergedWinnerRanges.add(range)
+        }
+    }
+    var winnerIdx = 0
+    val conflicting = windows.any { window ->
+        while (winnerIdx < mergedWinnerRanges.size && mergedWinnerRanges[winnerIdx].last < window.range.first) {
+            winnerIdx++
+        }
+        val overlapsWinner = winnerIdx < mergedWinnerRanges.size &&
+            mergedWinnerRanges[winnerIdx].first <= window.range.last
+        !overlapsWinner && window.compact !in winnerTexts && isCodeLikeCandidate(window.raw)
     }
     return if (conflicting) null else device
 }
@@ -683,6 +850,7 @@ private fun handleUpdateManifest(
             expectedPublicKeyBase64 = chavePublica,
             channelManifestFile = canalPath?.let(::File),
             firstPublication = primeira,
+            expectedPackageName = UpdateManifestPublisher.RANGO_PACKAGE_NAME,
         ),
     )
 
