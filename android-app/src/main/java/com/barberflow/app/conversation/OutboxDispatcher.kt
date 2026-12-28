@@ -110,52 +110,112 @@ class OutboxDispatcher(
             } ?: return null
             val message = claim.message
             val claimedPartners = claim.partners
+            var partners: List<OutboxEntity> = claimedPartners
             suspend fun forGroup(action: suspend (String) -> Unit) {
                 action(id)
                 for (partner in claimedPartners) action(partner.id)
             }
-            // Consent/license may have changed while the durable claim was being committed.
-            if (DataMaintenanceLock.isMaintenanceActive) {
-                forGroup { db.dao().unclaimOutbox(it) }
-                return null
+            suspend fun unclaimGroup(targetPartners: List<OutboxEntity>) {
+                withContext(NonCancellable) {
+                    db.withTransaction {
+                        val dao = db.dao()
+                        dao.unclaimOutbox(id)
+                        for (partner in targetPartners) dao.unclaimOutbox(partner.id)
+                    }
+                }
             }
-            if (pauseGate(message.conversationId) || waitingBlocks(message.deduplicationKey, message.conversationId)) {
-                forGroup { db.dao().finishOutbox(it, "CANCELLED") }
-                return null
-            }
-            if (deferGate(message.conversationId) || DataMaintenanceLock.isMaintenanceActive) {
-                forGroup { db.dao().unclaimOutbox(it) }
-                return null
-            }
-            val currentMain = db.dao().outboxMessage(id)
-            if (currentMain?.state != "UNCERTAIN") {
-                return null
-            }
-            // Uma confirmação cancelada depois da reivindicação (o dono cancelou o pedido) não vai no texto,
-            // e qualquer atualização feita no banco enquanto a linha esperava (ex.: troca de chave/titular Pix) entra aqui.
-            val partners = claimedPartners.mapNotNull { partner ->
-                db.dao().outboxMessage(partner.id)?.takeIf { it.state == "UNCERTAIN" }
-            }
-            val rawBody = if (partners.isEmpty()) currentMain.body else HumanWaiting.withOrderConfirmations(partners.map { it.body }, currentMain.body)
-            val body = truncateOutboundBody(rawBody)
             // Claim before the external side effect. Process death or uncertain failure must never replay it.
             // Não gravamos `body` combinado/truncado em `outbox[id].body` antes da entrega: manter a linha principal pura
             // impede que `saveSettings` contamine/cancele um menu por causa de `confirm:` embutida. O texto efetivamente
             // entregue só é persistido ao confirmar `SendResult.Sent` (atomicamente em `deliverIfCurrent` e aqui).
             // withContext relança o cancelamento na saída mesmo quando o envio já voltou: guarda o resultado para gravar
-            // o estado real (SENT etc.) e só depois devolve o cancelamento. Sem resultado, segue incerto como antes.
+            // o estado real (SENT etc.) e só depois devolve o cancelamento. Antes de entrar no adaptador, desfaz o claim
+            // com try/catch DENTRO de NonCancellable para evitar UNCERTAIN eterno e nunca mascarar cancelamento/erro.
             var delivered: SendResult? = null
             var cancelledAfterResult: CancellationException? = null
-            val outboxSend = OutboxSend(
-                outboxId = id,
-                partnerIds = partners.map { it.id },
-                expectedMainBody = currentMain.body,
-                deliveredBody = body,
-                expectedPartnerBodies = partners.associate { it.id to it.body },
-            )
-            val result = try { withContext(outboxSend) { adapter.send(message.conversationId, body).also { delivered = it } } }
-            catch (cancelled: CancellationException) { cancelledAfterResult = cancelled; delivered ?: throw cancelled }
-            catch (_: Exception) { return SendResult.Failed("Resultado incerto; verifique a conversa antes de qualquer novo envio.") }
+            var enteredAdapter = false
+            var finishDecisionStarted = false
+            var currentMain = message
+            var body = truncateOutboundBody(message.body)
+            val result = try {
+                // Consent/license may have changed while the durable claim was being committed.
+                if (DataMaintenanceLock.isMaintenanceActive) {
+                    unclaimGroup(claimedPartners)
+                    return null
+                }
+                if (pauseGate(message.conversationId) || waitingBlocks(message.deduplicationKey, message.conversationId)) {
+                    finishDecisionStarted = true
+                    withContext(NonCancellable) {
+                        db.withTransaction {
+                            val dao = db.dao()
+                            forGroup { dao.finishOutbox(it, "CANCELLED") }
+                        }
+                    }
+                    return null
+                }
+                if (deferGate(message.conversationId) || DataMaintenanceLock.isMaintenanceActive) {
+                    unclaimGroup(claimedPartners)
+                    return null
+                }
+                val loadedMain = db.dao().outboxMessage(id)
+                if (loadedMain?.state != "UNCERTAIN") {
+                    return null
+                }
+                currentMain = loadedMain
+                // Uma confirmação cancelada depois da reivindicação (o dono cancelou o pedido) não vai no texto,
+                // e qualquer atualização feita no banco enquanto a linha esperava (ex.: troca de chave/titular Pix) entra aqui.
+                partners = claimedPartners.mapNotNull { partner ->
+                    db.dao().outboxMessage(partner.id)?.takeIf { it.state == "UNCERTAIN" }
+                }
+                val rawBody = if (partners.isEmpty()) currentMain.body else HumanWaiting.withOrderConfirmations(partners.map { it.body }, currentMain.body)
+                body = truncateOutboundBody(rawBody)
+                val outboxSend = OutboxSend(
+                    outboxId = id,
+                    partnerIds = partners.map { it.id },
+                    expectedMainBody = currentMain.body,
+                    deliveredBody = body,
+                    expectedPartnerBodies = partners.associate { it.id to it.body },
+                )
+                enteredAdapter = true
+                withContext(outboxSend) { adapter.send(message.conversationId, body).also { delivered = it } }
+            } catch (cancelled: CancellationException) {
+                cancelledAfterResult = cancelled
+                val safeToUnclaimBeforeSend = !finishDecisionStarted && delivered == null && !enteredAdapter
+                if (safeToUnclaimBeforeSend) {
+                    withContext(NonCancellable) {
+                        try {
+                            db.withTransaction {
+                                val dao = db.dao()
+                                dao.unclaimOutbox(id)
+                                for (partner in partners) dao.unclaimOutbox(partner.id)
+                            }
+                        } catch (unclaimError: Exception) {
+                            if (unclaimError !== cancelled) cancelled.addSuppressed(unclaimError)
+                        }
+                    }
+                    throw cancelled
+                }
+                delivered ?: throw cancelled
+            } catch (error: Exception) {
+                if (!enteredAdapter) {
+                    // Antes de chamar o adaptador, nada saiu: desfaz o claim (salvo cancelamento já decidido) sem mascarar o erro.
+                    if (!finishDecisionStarted) {
+                        withContext(NonCancellable) {
+                            try {
+                                db.withTransaction {
+                                    val dao = db.dao()
+                                    dao.unclaimOutbox(id)
+                                    for (partner in partners) dao.unclaimOutbox(partner.id)
+                                }
+                            } catch (cleanupError: Exception) {
+                                if (cleanupError !== error) error.addSuppressed(cleanupError)
+                            }
+                        }
+                    }
+                    throw error
+                }
+                return SendResult.Failed("Resultado incerto; verifique a conversa antes de qualquer novo envio.")
+            }
             val quotaBlocked = MessagingSettings.isQuotaUnavailable(result)
             val attemptsBefore = maxOf(message.attempts, partners.maxOfOrNull { it.attempts } ?: 0)
             // Não nulo: uma parceira caiu ou o texto da fila mudou antes da entrega efetiva; tentar já de novo com o que vale.

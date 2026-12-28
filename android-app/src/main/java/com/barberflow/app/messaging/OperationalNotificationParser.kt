@@ -160,7 +160,7 @@ object OperationalNotificationParser {
         val messages = style.messages
         if (messages.isEmpty() || messages.size > MAX_EVENTS) return null
         val shortcut = notification.shortcutId
-        if (shortcut != null && (shortcut.isBlank() || shortcut.length > MAX_IDENTITY)) return null
+        if (shortcut != null && (shortcut.isBlank() || shortcut.length > MAX_IDENTITY || isNonPersonalJid(shortcut))) return null
         // Core 1.15's compat extractor restores only the display name for platform-built styles.
         val identityUser = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             @Suppress("DEPRECATION")
@@ -168,6 +168,7 @@ object OperationalNotificationParser {
             if (platformUser == null) style.user else Person.Builder().setName(platformUser.name)
                 .setKey(platformUser.key).setUri(platformUser.uri).build()
         } else style.user
+        if (hasNonPersonalJid(identityUser)) return null
         val self = personIdentity(identityUser)
         val selfName = identityUser.name?.toString()?.trim()
         val peers = mutableSetOf<Pair<OperationalIdentitySource, String>>()
@@ -187,6 +188,7 @@ object OperationalNotificationParser {
             val hasMediaData = mime != null || message.dataUri != null || rawUri != null
             if (message.timestamp <= 0) return null
             val person = message.person
+            if (person != null && hasNonPersonalJid(person)) return null
             val identity = person?.let { personIdentity(it) }
             val senderName = person?.name?.toString()?.trim()
             val own = person == null ||
@@ -218,7 +220,7 @@ object OperationalNotificationParser {
             // é o dono escrevendo. Ela segue cortada, para o robô reconhecer a fala do dono e se calar.
             if (fullBody != null && fullBody.length > MAX_BODY && !own) continue
             val rawBody = fullBody?.let { if (it.length > MAX_BODY) truncateWithEllipsis(it, MAX_BODY) else it }
-            val body = rawBody?.takeIf { it.isNotBlank() }
+            val body = rawBody?.takeIf(::hasVisibleBody)
                 ?: if (hasMediaData) {
                     mime?.trim()?.takeIf { it.isNotEmpty() && it.length <= MAX_BODY } ?: "media"
                 } else if (!own) {
@@ -252,9 +254,43 @@ object OperationalNotificationParser {
         return OperationalBatch(conversation, source, label, events, phone)
     }
 
-    private fun trimNonText(body: String): String = body.trim {
-        it.isWhitespace() || it == '\uFE0F' || it == '\u200E' || it == '\u200F' || it == '\uFEFF'
+    /** Marcas invisíveis/bidi (preservando ZWJ U+200D para emojis compostos). */
+    private fun isInvisibleMark(c: Char): Boolean =
+        c == '\u00AD' || c == '\u061C' || c == '\u200B' || c == '\u200C' || c == '\u200E' || c == '\u200F' ||
+            c in '\u202A'..'\u202E' || c == '\u2060' || c == '\u2063' || c in '\u2066'..'\u2069' || c == '\uFEFF'
+
+    /** Identificadores de grupo, lista de transmissão ou canal não podem ser tratados como conversa 1:1. */
+    private val NON_PERSONAL_JID_MARKERS = listOf("@g.us", "@broadcast", "@newsletter")
+
+    internal fun isNonPersonalJid(raw: String): Boolean {
+        val normalized = raw
+            .filterNot { isInvisibleMark(it) || it.isISOControl() }
+            .trim { it.isWhitespace() || Character.isSpaceChar(it) || it <= '\u0020' }
+            .lowercase(Locale.ROOT)
+        return NON_PERSONAL_JID_MARKERS.any { normalized.contains(it) }
     }
+
+    internal fun hasNonPersonalJid(person: Person): Boolean {
+        val key = person.key
+        val uri = person.uri
+        return (key != null && isNonPersonalJid(key)) || (uri != null && isNonPersonalJid(uri))
+    }
+
+    private fun isBlankOrVariation(c: Char): Boolean =
+        c.isISOControl() ||
+            c.isWhitespace() ||
+            Character.isSpaceChar(c) ||
+            c == '\u00A0' || c == '\u2007' || c == '\u202F' || c == '\uFE0F'
+
+    /**
+     * Indica se [body] contém conteúdo visível após ignorar marcas invisíveis/bidi (ZWJ U+200D sozinho não conta como
+     * conteúdo visível, mas continua preservado em emojis ZWJ e no `rawBody`), caracteres de controle (`\p{Cc}`),
+     * espaços (incluindo NBSP, figure space e narrow NBSP) e `\uFE0F`.
+     */
+    private fun hasVisibleBody(body: String): Boolean =
+        body.filterNot(::isInvisibleMark).any { it != '\u200D' && !isBlankOrVariation(it) }
+
+    private fun trimNonText(body: String): String = body.filterNot(::isInvisibleMark).trim(::isBlankOrVariation)
 
     private fun isReactionBody(normalized: String): Boolean {
         val match = REACTION_PATTERN.find(normalized) ?: return false
@@ -389,8 +425,8 @@ object OperationalNotificationParser {
         // Do not synthesize Person's legacy name URI: display names are never stable identity.
         val key = person.key
         val uri = person.uri
-        if ((key != null && (key.isBlank() || key.length > MAX_IDENTITY)) ||
-            (uri != null && (uri.isBlank() || uri.length > MAX_IDENTITY))) return null
+        if ((key != null && (key.isBlank() || key.length > MAX_IDENTITY || isNonPersonalJid(key))) ||
+            (uri != null && (uri.isBlank() || uri.length > MAX_IDENTITY || isNonPersonalJid(uri)))) return null
         return when {
             key != null -> OperationalIdentitySource.PERSON_KEY to key
             uri != null && !uri.startsWith("name:", ignoreCase = true) -> OperationalIdentitySource.PERSON_URI to uri

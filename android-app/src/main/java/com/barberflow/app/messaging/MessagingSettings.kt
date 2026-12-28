@@ -16,6 +16,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
 import java.security.SecureRandom
+import java.text.Normalizer
 import java.util.Base64
 import java.util.Locale
 import javax.crypto.Cipher
@@ -203,9 +204,47 @@ internal class AndroidKeyStoreSecretBox(
     }
 }
 
-/** [nome] nulo ou vazio: cliente sem nome, ou que apagou os dados. */
-internal fun respostaNaoEnviada(nome: String?): String =
-    "A resposta do pedido de ${nome?.trim()?.ifEmpty { null } ?: "cliente"} já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+private const val MAX_OWNER_DISPLAY_NAME_CHARS = 120
+
+private fun isOwnerDisplayInvisibleMark(c: Char): Boolean =
+    c == '\u00AD' || c == '\u061C' || c == '\u200B' || c == '\u200C' || c == '\u200E' || c == '\u200F' ||
+        c in '\u202A'..'\u202E' || c == '\u2060' || c == '\u2063' || c in '\u2066'..'\u2069' || c == '\uFEFF'
+
+/**
+ * Sanitiza um nome de cliente para exibição ao dono (notificações e painel de saúde): remove marcas
+ * invisíveis/bidi e controles C0/DEL/C1, normaliza espaços/quebras de linha (inclusive `\u0085`),
+ * rejeita nomes vazios, só-ZWJ ou códigos técnicos (`wa:...`) e limita a 120 chars sem partir emoji.
+ */
+internal fun sanitizeClientDisplayNameOrNull(raw: String?): String? {
+    if (raw == null) return null
+    val out = StringBuilder(raw.length)
+    var pendingSpace = false
+    for (c in raw) {
+        when {
+            isOwnerDisplayInvisibleMark(c) -> Unit
+            c == '\u0085' || c.isWhitespace() || Character.isSpaceChar(c) -> pendingSpace = out.isNotEmpty()
+            c.isISOControl() -> Unit
+            else -> {
+                if (pendingSpace) out.append(' ')
+                pendingSpace = false
+                out.append(c)
+            }
+        }
+    }
+    val cleaned = Normalizer.normalize(out, Normalizer.Form.NFC)
+    val probe = cleaned.replace("\u200D", "").trim { it.isWhitespace() || Character.isSpaceChar(it) }
+    if (probe.isEmpty() || probe.startsWith("wa:", ignoreCase = true)) return null
+    val truncated = safeTake(cleaned, MAX_OWNER_DISPLAY_NAME_CHARS)
+        .trimEnd { it.isWhitespace() || Character.isSpaceChar(it) }
+    val truncatedProbe = truncated.replace("\u200D", "").trim { it.isWhitespace() || Character.isSpaceChar(it) }
+    return truncated.takeIf { truncatedProbe.isNotEmpty() }
+}
+
+/** [nome] nulo, vazio ou apenas invisíveis/controles: cliente sem nome, ou que apagou os dados. */
+internal fun respostaNaoEnviada(nome: String?): String {
+    val resolved = sanitizeClientDisplayNameOrNull(nome) ?: "cliente"
+    return "A resposta do pedido de $resolved já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+}
 
 data class DismissedConfirmationWarning(
     val message: String,
@@ -289,8 +328,9 @@ class MessagingSettings internal constructor(
         // Só o desligar da dona traz a hora, e na mesma edição de `paused`: ou gravam as duas ou nenhuma.
         if (ownerOffAt != null) editor.putLong(KEY_OWNER_OFF_AT, ownerOffAt)
         editor.juntoComAPausa()
-        // Religar e um recomeco: sem zerar, a 1a falha depois de religar ja pausava de novo (3 + 1 -> 3).
-        if (!value) editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
+        // Religar ou pausar manualmente encerra o estado de parada por falhas: sem zerar, a 1a falha depois de
+        // religar ja pausava de novo (3 + 1 -> 3) e desligar apos 3 falhas/pauseForSafety mantinha FALHAS ativo.
+        editor.remove(KEY_FAILURE_PAUSED).putInt("op_failures", 0)
         // Olha a conta (não a marca da pausa): desligar e ligar de novo apaga a marca, mas a janela cheia ainda travaria.
         if (clearFullHourlyLimit && preferences.getInt(KEY_HOUR_COUNT, 0) >= MAX_HOURLY_REPLIES) {
             editor.remove(KEY_HOUR_COUNT).remove(KEY_HOUR_WINDOW)
@@ -462,8 +502,9 @@ class MessagingSettings internal constructor(
      * O cliente apagou os dados: o nome dele sai dos avisos guardados. O aviso fica, sem nome, porque a casa ainda precisa conferir a conversa.
      */
     internal fun esquecerNomes(nomes: Collection<String>) = synchronized(operationalLock) {
-        val limpos = nomes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
-        if (limpos.isEmpty()) return@synchronized
+        val limpos = nomes.mapNotNull(::sanitizeClientDisplayNameOrNull).distinct()
+        val crus = nomes.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (limpos.isEmpty() && crus.isEmpty()) return@synchronized
         val avisos = readDismissedConfirmationWarnings()
         val sem = avisos.map { a -> if (limpos.any { a.message == respostaNaoEnviada(it) }) a.copy(message = respostaNaoEnviada(null)) else a }.distinctBy { it.message to it.clientId }
         val editor = preferences.edit()
@@ -479,7 +520,7 @@ class MessagingSettings internal constructor(
             }
         }
         val diagnostico = preferences.getString("diagnostic", null).orEmpty()
-        val citado = limpos.firstOrNull { diagnostico.endsWith(" ($it)") }
+        val citado = (limpos + crus).distinct().firstOrNull { diagnostico.endsWith(" ($it)") }
         when {
             limpos.any { diagnostico == respostaNaoEnviada(it) } -> editor.putString("diagnostic", respostaNaoEnviada(null))
             citado != null -> editor.putString("diagnostic", diagnostico.removeSuffix(" ($citado)"))
@@ -522,18 +563,18 @@ class MessagingSettings internal constructor(
     }
 
     /** Claim before dispatch. An uncertain send is never retried: RemoteInput has no delivery receipt. */
-    internal fun claim(message: IncomingMessage, now: Long): Boolean {
+    internal fun claim(message: IncomingMessage, now: Long): Boolean = synchronized(operationalLock) {
         val eventKey = "event_${NotificationParser.digest(message.eventKey)}"
-        if (preferences.contains(eventKey)) return false
+        if (preferences.contains(eventKey)) return@synchronized false
         val chatKey = "chat_${NotificationParser.digest(message.conversationId)}"
         val previous = preferences.getLong(chatKey, Long.MIN_VALUE)
-        if (previous != Long.MIN_VALUE && now - previous < 60_000) return false
+        if (previous != Long.MIN_VALUE && now >= previous && now - previous < 60_000) return@synchronized false
         val entries = preferences.all.filterKeys { it.startsWith("event_") || it.startsWith("chat_") }
-        val retained = entries.filterValues { it is Long && now - it <= 600_000 }
-        if (retained.size >= 2048) return false
+        val retained = entries.filterValues { it is Long && now >= it && now - it <= 600_000 }
+        if (retained.size >= 2048) return@synchronized false
         val editor = preferences.edit()
         (entries.keys - retained.keys).forEach { editor.remove(it) }
-        return editor.putLong(eventKey, now).putLong(chatKey, now).commit()
+        editor.putLong(eventKey, now).putLong(chatKey, now).commit()
     }
 
     internal fun recordResult(result: SendResult) {
@@ -595,10 +636,34 @@ class MessagingSettings internal constructor(
         now: Long,
         generation: Long? = null,
     ): OperationalQuotaResult = synchronized(operationalLock) {
+        checkNotNull(claimOperationalReplyOutcomeLocked(conversationId, now, generation, requireActive = false))
+    }
+
+    /**
+     * Como [claimOperationalReplyOutcome], mas confere `operational`, `paused` (gravado, sem liberar pausa horária)
+     * e `connected` sob [operationalLock] antes de avaliar ou commitar cota. Devolve `null` sem `.commit()` se inativo.
+     */
+    internal fun claimOperationalReplyOutcomeIfActive(
+        conversationId: String,
+        now: Long,
+        generation: Long? = null,
+    ): OperationalQuotaResult? = synchronized(operationalLock) {
+        claimOperationalReplyOutcomeLocked(conversationId, now, generation, requireActive = true)
+    }
+
+    private fun claimOperationalReplyOutcomeLocked(
+        conversationId: String,
+        now: Long,
+        generation: Long?,
+        requireActive: Boolean,
+    ): OperationalQuotaResult? {
+        if (requireActive && (!preferences.getBoolean("operational", false) || preferences.getBoolean("paused", true) || !connected)) {
+            return null
+        }
         val evaluated = evaluateOperationalQuota(conversationId, now, generation)
         when (evaluated.result) {
             OperationalQuotaResult.GLOBAL_HOURLY_LIMIT -> {
-                if (isPausedByOtherReason()) return@synchronized OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
+                if (isPausedByOtherReason()) return OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
                 val currentTime = this.now()
                 val resumeAt = computeHourlyLimitResumeAt(clockNow = currentTime, claimNow = now)
                 check(
@@ -613,14 +678,14 @@ class MessagingSettings internal constructor(
                         .putString(KEY_ALERT_SIGNAL, "$SIGNAL_HOURLY_PREFIX$resumeAt")
                         .commit(),
                 )
-                return@synchronized OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
+                return OperationalQuotaResult.GLOBAL_HOURLY_LIMIT
             }
             OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT,
             OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
                 writeConversationPauseReason(conversationId, evaluated.result, generation)
-                return@synchronized evaluated.result
+                return evaluated.result
             }
-            OperationalQuotaResult.REJECTED -> return@synchronized OperationalQuotaResult.REJECTED
+            OperationalQuotaResult.REJECTED -> return OperationalQuotaResult.REJECTED
             OperationalQuotaResult.ALLOWED -> Unit
         }
         val editor = preferences.edit()
@@ -631,7 +696,7 @@ class MessagingSettings internal constructor(
             editor.remove(it).remove(it.replace(KEY_CHAT_MIN_WINDOW_PREFIX, KEY_CHAT_MIN_COUNT_PREFIX))
         }
         if (!preferences.contains(evaluated.minKey) && minuteWindows.size - expiredMinute.size >= 2048) {
-            return@synchronized OperationalQuotaResult.REJECTED
+            return OperationalQuotaResult.REJECTED
         }
         val chatHourWindows = all.filterKeys { it.startsWith(KEY_CHAT_HOUR_WINDOW_PREFIX) }
         val expiredChatHour = chatHourWindows.filterValues { it is Long && now >= it && now - it >= HOUR_WINDOW_MS }.keys
@@ -640,7 +705,7 @@ class MessagingSettings internal constructor(
             editor.remove(key).remove("$KEY_CHAT_HOUR_COUNT_PREFIX$digest").remove("$KEY_CHAT_GEN_PREFIX$digest")
         }
         if (!preferences.contains(evaluated.chatHourKey) && chatHourWindows.size - expiredChatHour.size >= 2048) {
-            return@synchronized OperationalQuotaResult.REJECTED
+            return OperationalQuotaResult.REJECTED
         }
         editor.putLong(evaluated.minKey, if (evaluated.inMinWindow) evaluated.minStart else now)
             .putInt(evaluated.minCountKey, evaluated.minCount + 1)
@@ -651,7 +716,7 @@ class MessagingSettings internal constructor(
             .remove(evaluated.pauseReasonKey)
         if (generation != null) editor.putLong(evaluated.genKey, generation)
         check(editor.commit())
-        OperationalQuotaResult.ALLOWED
+        return OperationalQuotaResult.ALLOWED
     }
 
     /**
@@ -663,8 +728,8 @@ class MessagingSettings internal constructor(
     internal fun alertStillApplies(kind: RobotAlertKind, resumeAt: Long? = null): Boolean = synchronized(operationalLock) {
         if (!preferences.getBoolean("operational", false)) return@synchronized false
         when (kind) {
-            // Parada por segurança (falhas, erro fatal, fila indisponível): vale enquanto o robô segue parado.
-            RobotAlertKind.FALHAS -> preferences.getBoolean("paused", true)
+            // Parada por segurança (falhas, erro fatal, fila indisponível): só vale se continua parado por segurança.
+            RobotAlertKind.FALHAS -> isPausedForFailures()
             RobotAlertKind.PAUSA_HORA -> {
                 val expected = resumeAt ?: return@synchronized false
                 preferences.getBoolean("paused", true) &&

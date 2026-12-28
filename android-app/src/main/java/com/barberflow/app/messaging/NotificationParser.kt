@@ -5,9 +5,11 @@ import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Intent
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.CancellationException
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
+import androidx.core.os.BundleCompat
 import java.security.MessageDigest
 
 internal const val MAX_OUTBOUND_BODY_LENGTH = 4000
@@ -147,8 +149,41 @@ object NotificationParser {
         val sender = latest.sender?.toString()?.trim().orEmpty()
         val body = latest.text?.toString()?.trim().orEmpty()
         if (sender.isBlank() || body.isBlank() || latest.timestamp <= 0) return null
-        if (sender == style.userDisplayName?.toString()) return null
-        val conversation = notification.shortcutId?.takeIf { it.isNotBlank() } ?: key
+        if (sender == style.userDisplayName?.toString()?.trim()) return null
+        val shortcut = notification.shortcutId
+        if (shortcut != null && OperationalNotificationParser.isNonPersonalJid(shortcut)) {
+            return null
+        }
+        if (OperationalNotificationParser.hasNonPersonalJid(style.user) ||
+            latest.person?.let { OperationalNotificationParser.hasNonPersonalJid(it) } == true
+        ) {
+            return null
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val platformUser = try {
+                val extras = notification.extras
+                if (extras != null && extras.containsKey(Notification.EXTRA_MESSAGING_PERSON)) {
+                    @Suppress("DEPRECATION")
+                    val rawUser = extras.get(Notification.EXTRA_MESSAGING_PERSON)
+                    if (rawUser != null && rawUser !is android.app.Person) {
+                        return null
+                    }
+                    BundleCompat.getParcelable(extras, Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
+                } else {
+                    null
+                }
+            } catch (_: RuntimeException) {
+                return null
+            }
+            if (platformUser != null && (
+                    platformUser.key?.let { OperationalNotificationParser.isNonPersonalJid(it) } == true ||
+                        platformUser.uri?.let { OperationalNotificationParser.isNonPersonalJid(it) } == true
+                )
+            ) {
+                return null
+            }
+        }
+        val conversation = shortcut?.takeIf { it.isNotBlank() } ?: key
         // Length prefixes make the encoding unambiguous even if a message includes separators.
         val identity = listOf(conversation, sender, body, latest.timestamp.toString())
             .joinToString("") { "${it.length}:$it" }

@@ -34,6 +34,9 @@ import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.OutboxEntity
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 internal fun processorHandles(
     event: OperationalEvent,
@@ -353,17 +356,14 @@ class OperationalMessageProcessor(
         // A cozinha responde ao pedido que a casa mandou: o robô não atende quem trabalha nela, nem a põe na lista de clientes.
         val cozinha = conversaDaCozinha(batch, existingBinding, hasRoutableInbound, wasEnabled)
         if (wasEnabled && !cozinha && (hasRoutableInbound || existingBinding != null)) {
-            bindings.observe(batch.identityHash, batch.displayLabel, currentTime)
-        }
-        if (bloqueadaPeloNome) deliverOwnerNotices(listOf(OwnerNotice.LeftWaiting(batch.identityHash, resetThrottle = true)))
-        if (labelBlockedConfirmations.isNotEmpty()) {
-            val unwarned = labelBlockedConfirmations
-                .filter { settings?.isConfirmationWarningRecorded(it.id) != true && savedOrderStillStands(it.deduplicationKey) }
-                .map { it.id }
-                .distinct()
-            if (unwarned.isNotEmpty()) {
-                recordUnsentConfirmationWarning(labelBlockedClientId?.takeIf { it.isNotBlank() }, unwarned)
-            }
+            runObserveWithLabelBlockDelivery(
+                conversationId = batch.identityHash,
+                observe = { bindings.observe(batch.identityHash, batch.displayLabel, currentTime) },
+                wasLabelBlocked = { bloqueadaPeloNome },
+                clearLabelBlocked = { bloqueadaPeloNome = false },
+                labelBlockedClientId = { labelBlockedClientId },
+                labelBlockedConfirmations = { labelBlockedConfirmations },
+            )
         }
         // Avisos recolhidos DENTRO da transação e entregues só se ela gravar: lote desfeito (StaleBatchException) não avisa.
         val ownerNotices = mutableListOf<OwnerNotice>()
@@ -1817,6 +1817,67 @@ class OperationalMessageProcessor(
             // O aviso é um extra: nunca pausa nem derruba o robô.
         }
         return true
+    }
+
+    // Se `observe` cancelar depois do commit de bloqueio pelo nome, os avisos já coletados ainda saem em NonCancellable;
+    // falhas secundárias viram `suppressed` para não mascarar o cancelamento original (try/catch dentro de NonCancellable).
+    internal suspend fun runObserveWithLabelBlockDelivery(
+        conversationId: String,
+        observe: suspend () -> Unit,
+        wasLabelBlocked: () -> Boolean,
+        clearLabelBlocked: () -> Unit,
+        labelBlockedClientId: () -> String?,
+        labelBlockedConfirmations: () -> List<OutboxEntity>,
+    ) {
+        var observeCancelled: CancellationException? = null
+        try {
+            observe()
+        } catch (cancelled: CancellationException) {
+            observeCancelled = cancelled
+        }
+        val cancelled = observeCancelled
+        val confirmations = labelBlockedConfirmations()
+        if (confirmations.isNotEmpty()) {
+            val warnBlock: suspend () -> Unit = {
+                val unwarned = confirmations
+                    .filter { settings?.isConfirmationWarningRecorded(it.id) != true && savedOrderStillStands(it.deduplicationKey) }
+                    .map { it.id }
+                    .distinct()
+                if (unwarned.isNotEmpty()) {
+                    recordUnsentConfirmationWarning(labelBlockedClientId()?.takeIf { it.isNotBlank() }, unwarned)
+                }
+            }
+            if (cancelled != null) {
+                withContext(NonCancellable) {
+                    try {
+                        warnBlock()
+                    } catch (error: Exception) {
+                        if (error !== cancelled) cancelled.addSuppressed(error)
+                    }
+                }
+            } else {
+                warnBlock()
+            }
+        }
+        if (wasLabelBlocked()) {
+            val leftWaitingNotices = listOf(OwnerNotice.LeftWaiting(conversationId, resetThrottle = true))
+            try {
+                if (cancelled != null) {
+                    withContext(NonCancellable) {
+                        try {
+                            deliverOwnerNotices(leftWaitingNotices)
+                        } catch (error: Exception) {
+                            if (error !== cancelled) cancelled.addSuppressed(error)
+                        }
+                    }
+                } else {
+                    deliverOwnerNotices(leftWaitingNotices)
+                }
+            } finally {
+                clearLabelBlocked()
+            }
+        }
+        if (cancelled != null) throw cancelled
     }
 
     private suspend fun deliverOwnerNotices(notices: List<OwnerNotice>) {

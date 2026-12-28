@@ -793,9 +793,13 @@ internal suspend fun deliverOperationalReply(
             if (!baseOk) {
                 false
             } else {
-                quotaOutcome = settings.claimOperationalReplyOutcome(conversationId, now(), expected.automationSince)
-                quotaOutcome == OperationalQuotaResult.ALLOWED &&
-                    settings.operationalEnabled && !settings.paused && settings.listenerConnected && extraPermitted()
+                val outcome = settings.claimOperationalReplyOutcomeIfActive(conversationId, now(), expected.automationSince)
+                if (outcome == null) {
+                    false
+                } else {
+                    quotaOutcome = outcome
+                    quotaOutcome == OperationalQuotaResult.ALLOWED
+                }
             }
         },
         effect = effect,

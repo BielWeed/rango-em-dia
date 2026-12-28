@@ -147,11 +147,12 @@ internal class StoreRequestAlerts(
     }
 
     private fun build(conversationId: String, displayName: String, silent: Boolean, pedido: Int?, pixCancelados: List<Int>): Notification {
-        // Sem nome de verdade (rótulo que o próprio app inventa, ou vazio): título genérico e "essa pessoa" no corpo.
-        val named = !isPlaceholderName(displayName)
-        val title = if (named) title(displayName) else PUBLIC_TITLE
+        // Sem nome de verdade (rótulo que o próprio app inventa, controles/invisíveis ou vazio): título genérico e "essa pessoa".
+        val safeName = sanitizeClientDisplayNameOrNull(displayName).orEmpty()
+        val named = !isPlaceholderName(safeName)
+        val title = if (named) title(safeName) else PUBLIC_TITLE
         // "Aceitar e mandar" sem ler o recado mandaria à cozinha o pedido sem a mudança: a casa precisa saber que é de um pedido.
-        val text = antesDeDevolver(pixCancelados) + (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(displayName) else null)
+        val text = antesDeDevolver(pixCancelados) + (if (pedido != null) "Tem o pedido #$pedido em andamento. " else "") + text(if (named) firstNameOf(safeName) else null)
         return montar(conversationId, title, text, PUBLIC_TITLE, silent)
     }
 
@@ -265,7 +266,7 @@ class ReturnToRobotReceiver : BroadcastReceiver() {
                 try {
                     runBlocking { withTimeout(TIMEOUT_MS) { handle(app, conversationId) } }
                 } catch (cancelled: CancellationException) {
-                    Log.w(TAG, "devolução ao robô demorou demais; nada foi feito")
+                    Log.w(TAG, "devolução ao robô demorou demais")
                 } catch (error: Exception) {
                     Log.w(TAG, "devolução ao robô não concluída: ${error.javaClass.simpleName}")
                 } finally {
