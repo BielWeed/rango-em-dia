@@ -78,7 +78,7 @@ class OutboxOmpCancelLote5Test {
         val boom = IllegalStateException("deferGate boom")
         val dispatcher = OutboxDispatcher(
             db = db,
-            adapter = MessagingAdapter { _, _ -> SendResult.Sent },
+            adapter = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = SendResult.Sent },
             pauseGate = { false },
             deferGate = {
                 calls++
@@ -113,7 +113,7 @@ class OutboxOmpCancelLote5Test {
         var deferCalls = 0
         val dispatcher = OutboxDispatcher(
             db = db,
-            adapter = MessagingAdapter { _, _ -> SendResult.Sent },
+            adapter = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = SendResult.Sent },
             pauseGate = { false },
             deferGate = {
                 deferCalls++
@@ -150,7 +150,7 @@ class OutboxOmpCancelLote5Test {
         var deferCalls = 0
         val dispatcher = OutboxDispatcher(
             db = db,
-            adapter = MessagingAdapter { _, _ -> SendResult.Sent },
+            adapter = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = SendResult.Sent },
             pauseGate = { false },
             deferGate = {
                 deferCalls++
@@ -183,7 +183,7 @@ class OutboxOmpCancelLote5Test {
         db.dao().enqueue(outbox)
         val dispatcher = OutboxDispatcher(
             db = db,
-            adapter = MessagingAdapter { _, _ -> throw IllegalStateException("ipc crash") },
+            adapter = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = throw IllegalStateException("ipc crash") },
             pauseGate = { false },
             now = { t0 },
         )
@@ -200,7 +200,7 @@ class OutboxOmpCancelLote5Test {
         val ranNonCancellable = AtomicBoolean(false)
         val processor = OperationalMessageProcessor(
             db = db,
-            adapter = MessagingAdapter { _, _ -> SendResult.Sent },
+            adapter = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = SendResult.Sent },
             enabled = { true },
             settings = settings,
             onOwnerNotice = { notice ->

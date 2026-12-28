@@ -39,11 +39,6 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
         db = null
     }
 
-    private fun SemanticsNode.walk(): Sequence<SemanticsNode> = sequence {
-        yield(this@walk)
-        children.forEach { yieldAll(it.walk()) }
-    }
-
     private fun findBackButton(): SemanticsNode =
         allNodes().firstOrNull { node ->
             node.config.contains(SemanticsActions.OnClick) &&
