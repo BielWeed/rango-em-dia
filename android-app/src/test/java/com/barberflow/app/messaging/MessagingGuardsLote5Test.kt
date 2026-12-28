@@ -213,8 +213,8 @@ class MessagingGuardsLote5Test {
         assertTrue(settings.alertStillApplies(RobotAlertKind.FALHAS))
 
         // claim com recuo de relogio nao bloqueia nova mensagem
-        val msg1 = IncomingMessage("ev-1", "chat-1", "Joao", "teste adega flow", t0)
-        val msg2 = IncomingMessage("ev-2", "chat-1", "Joao", "teste adega flow", t0 - 10_000L)
+        val msg1 = IncomingMessage("ev-1", "chat-1", "Joao", "oi", t0)
+        val msg2 = IncomingMessage("ev-2", "chat-1", "Joao", "oi", t0 - 10_000L)
         assertTrue(settings.claim(msg1, t0))
         assertTrue("recuo de relogio nao deve bloquear claim", settings.claim(msg2, t0 - 10_000L))
     }
