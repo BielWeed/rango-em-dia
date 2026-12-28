@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -110,7 +111,7 @@ fun HealthPanel(
         }
         previousHostBusy = hostBusy
     }
-    LaunchedEffect(refresh, externalRefreshKey, zone, hostBusyReloadKey) {
+    LaunchedEffect(db, appContext, refresh, externalRefreshKey, zone, hostBusyReloadKey) {
         val currentZoneId = zone.id
         val isNewTrigger = lastRefreshedRefresh != refresh ||
             lastRefreshedExternalKey != externalRefreshKey ||
@@ -195,7 +196,16 @@ fun HealthPanel(
             modifier = Modifier.semantics { heading() },
         )
         Text("Consulta local, sem enviar informações ao servidor. Atualize após alterar permissões ou voltar do WhatsApp.")
-        if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (loading) {
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = "Carregando diagnóstico…"
+                    },
+            )
+        }
         Text(
             text = feedback,
             modifier = if (feedback.isNotBlank()) {

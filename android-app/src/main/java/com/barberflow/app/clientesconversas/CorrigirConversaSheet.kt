@@ -34,6 +34,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -108,7 +109,7 @@ internal fun CorrigirConversaConteudo(
         text = ClientesTextos.corrigirEstaConversa(item.nomeNoWhatsApp),
         style = MaterialTheme.typography.labelMedium,
         color = cores.onSurfaceVariant,
-        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp),
+        modifier = Modifier.padding(top = 24.dp, bottom = 8.dp).semantics { heading() },
     )
     OpcaoCorrigir(Icons.Outlined.SwapHoriz, ClientesTextos.OUTRO_CLIENTE, ClientesTextos.OUTRO_CLIENTE_SUB, !ocupado, onOutroCliente)
     if (!item.bloqueada) {
@@ -167,7 +168,12 @@ internal fun EscolherClienteConteudo(
     val telaBaixa = config.screenHeightDp < 480
     val botoesLadoALado = telaBaixa && config.screenWidthDp >= 480
     val lista = rememberLazyListState()
-    val posicao = candidatos.indexOfFirst { it.id == escolhido }
+    val posicao = remember(candidatos, escolhido) { candidatos.indexOfFirst { it.id == escolhido } }
+    val confirmarHabilitado = remember(ocupado, escolhido, candidatos) {
+        !ocupado && escolhido != null && candidatos.any { it.id == escolhido }
+    }
+    val antesDoAviso = remember(candidatos, posicao) { candidatos.take(posicao + 1) }
+    val depoisDoAviso = remember(candidatos, posicao) { candidatos.drop(posicao + 1) }
     val letraGrande = LocalDensity.current.fontScale >= 1.5f
     // O aviso rola junto da lista, logo abaixo do escolhido: em tela baixa ou com letra grande ele não empurra o Confirmar para fora.
     LaunchedEffect(aviso, escolhido) {
@@ -219,7 +225,7 @@ internal fun EscolherClienteConteudo(
                     }
                 }
             }
-            items(candidatos.take(posicao + 1), key = { it.id }) { linha(it) }
+            items(antesDoAviso, key = { it.id }) { linha(it) }
             if (aviso != null && posicao >= 0) {
                 item(key = "__aviso__") {
                     Text(
@@ -230,7 +236,7 @@ internal fun EscolherClienteConteudo(
                     )
                 }
             }
-            items(candidatos.drop(posicao + 1), key = { it.id }) { linha(it) }
+            items(depoisDoAviso, key = { it.id }) { linha(it) }
         }
         ErroDaFolha(erro)
         if (botoesLadoALado) {
@@ -241,7 +247,7 @@ internal fun EscolherClienteConteudo(
             ) {
                 BotaoVoltarCliente(habilitado = !ocupado, onVoltar = onVoltar, modifier = Modifier.weight(1f))
                 BotaoConfirmarCliente(
-                    habilitado = !ocupado && escolhido != null,
+                    habilitado = confirmarHabilitado,
                     onConfirmar = onConfirmar,
                     modifier = Modifier.weight(1f),
                 )
@@ -249,7 +255,7 @@ internal fun EscolherClienteConteudo(
         } else {
             Spacer(Modifier.height(12.dp))
             BotaoConfirmarCliente(
-                habilitado = !ocupado && escolhido != null,
+                habilitado = confirmarHabilitado,
                 onConfirmar = onConfirmar,
                 modifier = Modifier.fillMaxWidth(),
             )
