@@ -24,7 +24,7 @@ $ProgressPreference = 'SilentlyContinue'
 
 # A chave PUBLICA que esta dentro dos aparelhos. Nao e' parametro de proposito: manifesto assinado com outra chave
 # e' recusado por todo celular. Vazia: o Rango em Dia ainda nao tem canal, e cria-lo depende da autorizacao do Gabriel.
-$ChavePublica = ''
+$ChavePublica = 'MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEJ7YQZ0K3z/cSzM3hUpWUcBhv9xhLP5lGB+mDeiQtgYD6JuCogGxT96GGf/V5UJJbhiNUp68HDhCn4vRuDvKPeA=='
 $UrlRelogio = 'https://github.com'
 $RepoGitHub = 'BielWeed/rango-em-dia'
 $Pacote = 'com.robopedidos.app'
