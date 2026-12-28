@@ -2,6 +2,10 @@ package com.barberflow.app.messaging
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Log
 import com.barberflow.app.adega.conversation.OrderConversationCoordinator
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.OutboxEntity
@@ -10,7 +14,194 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.KeyStore
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.Locale
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Cifra valores sensíveis curtos em repouso (ex.: avisos de confirmação com nome de cliente e chaves DEK).
+ * Em aparelhos Android reais usa AES-256-GCM com chave não-exportável no `AndroidKeyStore`.
+ */
+internal interface SecretBox {
+    /** Devolve o texto cifrado prefixado com `enc1:`, ou `null` quando a cifra não está disponível. */
+    fun encrypt(plaintext: String): String?
+
+    /** Decifra um texto produzido por [encrypt]; lança exceção em formato inválido, adulteração ou chave ausente. */
+    fun decrypt(ciphertext: String): String
+}
+
+/**
+ * Cifra blocos binários curtos em repouso (ex.: DEK de 32 bytes para envelope encryption).
+ * Em aparelhos Android reais usa AES-256-GCM com chave não-exportável no `AndroidKeyStore`.
+ */
+internal interface ByteSecretBox {
+    /** Devolve `iv (12 B) || ciphertext+tag`, ou `null` quando a cifra não está disponível. */
+    fun encryptBytes(plaintext: ByteArray): ByteArray?
+
+    /** Decifra um bloco produzido por [encryptBytes]; lança exceção em formato inválido, adulteração ou chave ausente. */
+    fun decryptBytes(wrapped: ByteArray): ByteArray
+}
+
+internal class AndroidKeyStoreSecretBox(
+    private val keyAlias: String,
+    aad: String,
+    private val tag: String,
+    private val encryptFailureMessage: String,
+    private val keyStoreUnavailableMessage: String,
+    private val prefix: String = MessagingSettings.DISMISSED_ENCRYPTED_PREFIX,
+) : SecretBox, ByteSecretBox {
+    private val aadBytes = aad.toByteArray(Charsets.UTF_8)
+    @Volatile private var testOnlyEphemeralKey: SecretKey? = null
+
+    override fun encrypt(plaintext: String): String? {
+        return try {
+            val (iv, encrypted) = encryptRaw(plaintext.toByteArray(Charsets.UTF_8)) ?: return null
+            val encoder = Base64.getEncoder()
+            "${prefix}${encoder.encodeToString(iv)}:${encoder.encodeToString(encrypted)}"
+        } catch (error: Exception) {
+            Log.w(tag, "$encryptFailureMessage: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
+            null
+        }
+    }
+
+    override fun decrypt(ciphertext: String): String {
+        require(ciphertext.startsWith(prefix)) { "Prefixo inválido." }
+        val body = ciphertext.removePrefix(prefix)
+        val separator = body.indexOf(':')
+        require(separator > 0 && separator < body.lastIndex && body.indexOf(':', separator + 1) == -1) {
+            "Formato inválido."
+        }
+        val decoder = Base64.getDecoder()
+        val iv = decoder.decode(body.substring(0, separator))
+        require(iv.size == GCM_IV_BYTES) { "IV inválido." }
+        val encrypted = decoder.decode(body.substring(separator + 1))
+        require(encrypted.size >= GCM_TAG_BYTES) { "Dados cifrados inválidos." }
+        return String(decryptRaw(iv, encrypted), Charsets.UTF_8)
+    }
+
+    override fun encryptBytes(plaintext: ByteArray): ByteArray? {
+        return try {
+            val (iv, encrypted) = encryptRaw(plaintext) ?: return null
+            val wrapped = ByteArray(iv.size + encrypted.size)
+            System.arraycopy(iv, 0, wrapped, 0, iv.size)
+            System.arraycopy(encrypted, 0, wrapped, iv.size, encrypted.size)
+            wrapped
+        } catch (error: Exception) {
+            Log.w(tag, "$encryptFailureMessage: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
+            null
+        }
+    }
+
+    override fun decryptBytes(wrapped: ByteArray): ByteArray {
+        require(wrapped.size >= GCM_IV_BYTES + GCM_TAG_BYTES) { "Envelope inválido." }
+        val iv = wrapped.copyOfRange(0, GCM_IV_BYTES)
+        val encrypted = wrapped.copyOfRange(GCM_IV_BYTES, wrapped.size)
+        return decryptRaw(iv, encrypted)
+    }
+
+    private fun encryptRaw(plaintext: ByteArray): Pair<ByteArray, ByteArray>? {
+        val (key, useExplicitIv) = resolveKeyForEncrypt() ?: return null
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        if (useExplicitIv) {
+            val iv = ByteArray(GCM_IV_BYTES).also { secureRandom.nextBytes(it) }
+            cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        } else {
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+        }
+        cipher.updateAAD(aadBytes)
+        val iv = cipher.iv
+        check(iv != null && iv.size == GCM_IV_BYTES)
+        val encrypted = cipher.doFinal(plaintext)
+        return iv to encrypted
+    }
+
+    private fun decryptRaw(iv: ByteArray, encrypted: ByteArray): ByteArray {
+        require(iv.size == GCM_IV_BYTES) { "IV inválido." }
+        require(encrypted.size >= GCM_TAG_BYTES) { "Dados cifrados inválidos." }
+        val key = resolveKeyForDecrypt() ?: throw IllegalStateException("Chave indisponível.")
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.updateAAD(aadBytes)
+        return cipher.doFinal(encrypted)
+    }
+
+    private fun resolveKeyForEncrypt(): Pair<SecretKey, Boolean>? = synchronized(keyLock) {
+        try {
+            getOrCreateKeyStoreKey() to false
+        } catch (error: Exception) {
+            if (isRobolectricTestRuntime) {
+                getOrCreateTestOnlyKey() to true
+            } else {
+                Log.w(tag, "$keyStoreUnavailableMessage: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
+                null
+            }
+        }
+    }
+
+    private fun resolveKeyForDecrypt(): SecretKey? = synchronized(keyLock) {
+        try {
+            val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+            keyStore.getKey(keyAlias, null) as? SecretKey
+        } catch (error: Exception) {
+            if (isRobolectricTestRuntime) {
+                testOnlyEphemeralKey
+            } else {
+                throw error
+            }
+        }
+    }
+
+    private fun getOrCreateKeyStoreKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                keyAlias,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private fun getOrCreateTestOnlyKey(): SecretKey {
+        testOnlyEphemeralKey?.let { return it }
+        return KeyGenerator.getInstance("AES").apply { init(256, secureRandom) }.generateKey()
+            .also { testOnlyEphemeralKey = it }
+    }
+
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val GCM_TAG_BITS = 128
+        private const val GCM_TAG_BYTES = 16
+        private const val GCM_IV_BYTES = 12
+        private val keyLock = Any()
+        private val secureRandom = SecureRandom()
+
+        // Robolectric 4.14 não inclui provedor AndroidKeyStore (chegou no 4.19); em testes JVM usa chave AES-256-GCM
+        // efêmera em memória (nunca texto claro em disco). Em APK de produção a classe RuntimeEnvironment não existe.
+        private val isRobolectricTestRuntime: Boolean by lazy {
+            Build.FINGERPRINT == "robolectric" && try {
+                Class.forName("org.robolectric.RuntimeEnvironment")
+                true
+            } catch (_: Throwable) {
+                false
+            }
+        }
+    }
+}
 
 /** [nome] nulo ou vazio: cliente sem nome, ou que apagou os dados. */
 internal fun respostaNaoEnviada(nome: String?): String =
@@ -38,10 +229,15 @@ internal enum class OperationalQuotaResult {
     REJECTED,
 }
 
-class MessagingSettings(
+class MessagingSettings internal constructor(
     context: Context,
-    private val now: () -> Long = System::currentTimeMillis,
+    private val now: () -> Long,
+    private val secretBox: SecretBox,
 ) {
+    constructor(
+        context: Context,
+        now: () -> Long = System::currentTimeMillis,
+    ) : this(context, now, DEFAULT_SECRET_BOX)
     private val appContext = context.applicationContext
     private val preferences = appContext.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
     var paused: Boolean
@@ -214,9 +410,18 @@ class MessagingSettings(
         atEpochMs: Long = now(),
         warnedOutboxIds: Collection<String> = emptyList(),
         clientId: String? = null,
-    ) = synchronized(operationalLock) {
+    ): Boolean = synchronized(operationalLock) {
+        storeDismissedConfirmationWarningLocked(message, atEpochMs, warnedOutboxIds, clientId)
+    }
+
+    private fun storeDismissedConfirmationWarningLocked(
+        message: String,
+        atEpochMs: Long,
+        warnedOutboxIds: Collection<String>,
+        clientId: String?,
+    ): Boolean {
         val clean = message.trim()
-        if (clean.isEmpty()) return@synchronized
+        if (clean.isEmpty()) return false
         val timestamp = if (atEpochMs > 0L) atEpochMs else now()
         // Aviso sem dono marcado (gravado pela versão anterior) com a mesma frase é o mesmo aviso.
         val existing = readDismissedConfirmationWarnings().filterNot { it.message == clean && (it.clientId == clientId || it.clientId == null) }
@@ -224,7 +429,12 @@ class MessagingSettings(
             .take(MAX_DISMISSED_CONFIRMATION_WARNINGS)
         val array = JSONArray()
         for (item in updated) array.put(item.json())
-        val editor = preferences.edit().putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
+        val encrypted = secretBox.encrypt(array.toString())
+        if (encrypted == null) {
+            Log.w(TAG, "aviso de confirmação não gravado: falha ao cifrar")
+            return false
+        }
+        val editor = preferences.edit().putString(KEY_DISMISSED_CONFIRMATIONS, encrypted)
         val newIds = warnedOutboxIds.asSequence().map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         if (newIds.isNotEmpty()) {
             val previousIds = readWarnedConfirmationOutboxIds().filterNot { it in newIds }
@@ -234,6 +444,7 @@ class MessagingSettings(
             editor.putString(KEY_WARNED_CONFIRMATION_OUTBOX_IDS, idsArray.toString())
         }
         check(editor.commit())
+        return true
     }
 
     internal fun isConfirmationWarningRecorded(outboxId: String): Boolean = synchronized(operationalLock) {
@@ -259,7 +470,13 @@ class MessagingSettings(
         if (sem != avisos) {
             val array = JSONArray()
             for (item in sem) array.put(item.json())
-            editor.putString(KEY_DISMISSED_CONFIRMATIONS, array.toString())
+            val encrypted = secretBox.encrypt(array.toString())
+            if (encrypted != null) {
+                editor.putString(KEY_DISMISSED_CONFIRMATIONS, encrypted)
+            } else {
+                Log.w(TAG, "aviso de confirmação removido após falha ao recifrar")
+                editor.remove(KEY_DISMISSED_CONFIRMATIONS)
+            }
         }
         val diagnostico = preferences.getString("diagnostic", null).orEmpty()
         val citado = limpos.firstOrNull { diagnostico.endsWith(" ($it)") }
@@ -283,7 +500,9 @@ class MessagingSettings(
         val unwarned = cleanIds.filter { it !in recorded }
         if (unwarned.isEmpty()) return@synchronized false
         val message = respostaNaoEnviada(clientName)
-        recordDismissedConfirmationWarning(message, atEpochMs, unwarned, clientId)
+        if (!storeDismissedConfirmationWarningLocked(message, atEpochMs, unwarned, clientId)) {
+            return@synchronized false
+        }
         diagnostic(message)
         true
     }
@@ -756,8 +975,19 @@ class MessagingSettings(
     private fun readDismissedConfirmationWarnings(): List<DismissedConfirmationWarning> {
         val raw = preferences.getString(KEY_DISMISSED_CONFIRMATIONS, null) ?: return emptyList()
         if (raw.isBlank()) return emptyList()
+        val jsonText = if (raw.startsWith(DISMISSED_ENCRYPTED_PREFIX)) {
+            try {
+                secretBox.decrypt(raw)
+            } catch (error: Exception) {
+                Log.w(TAG, "não consegui decifrar avisos de confirmação: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
+                return emptyList()
+            }
+        } else {
+            // Legado em texto claro: leitura transparente para migração; a próxima escrita regrava cifrado.
+            raw
+        }
         return try {
-            val array = JSONArray(raw)
+            val array = JSONArray(jsonText)
             buildList(array.length()) {
                 for (i in 0 until array.length()) {
                     val obj = array.optJSONObject(i) ?: continue
@@ -768,7 +998,8 @@ class MessagingSettings(
                     }
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui ler avisos de confirmação: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
             emptyList()
         }
     }
@@ -784,7 +1015,8 @@ class MessagingSettings(
                     if (id.isNotEmpty()) add(id)
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui ler ids de avisos de confirmação: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
             emptyList()
         }
     }
@@ -873,6 +1105,7 @@ class MessagingSettings(
                 preferences.getInt("op_failures", 0) >= 3)
 
     companion object {
+        private const val TAG = "MessagingSettings"
         @Volatile private var connected = false
         private val operationalLock = Any()
         private const val KEY_HOURLY_LIMIT_PAUSED = "op_hourly_limit_paused"
@@ -886,6 +1119,14 @@ class MessagingSettings(
         private const val SIGNAL_FAILURES = "failures"
         private const val SIGNAL_HOURLY_PREFIX = "hourly:"
         private const val KEY_DISMISSED_CONFIRMATIONS = "op_dismissed_confirmations"
+        internal const val DISMISSED_ENCRYPTED_PREFIX = "enc1:"
+        private val DEFAULT_SECRET_BOX = AndroidKeyStoreSecretBox(
+            keyAlias = "rango_dismissed_confirmations_v1",
+            aad = "op_dismissed_confirmations",
+            tag = TAG,
+            encryptFailureMessage = "não consegui cifrar avisos de confirmação",
+            keyStoreUnavailableMessage = "AndroidKeyStore indisponível ao cifrar avisos",
+        )
         private const val KEY_WARNED_CONFIRMATION_OUTBOX_IDS = "op_warned_confirmation_outbox_ids"
         internal const val MAX_DISMISSED_CONFIRMATION_WARNINGS = 5
         private const val MAX_WARNED_CONFIRMATION_OUTBOX_IDS = 64
@@ -1007,7 +1248,8 @@ internal suspend fun recordUnsentConfirmationWarning(
         settings.recordUnsentConfirmationWarningIfNew(clientName, ids, clientId = clientId)
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
+    } catch (error: Exception) {
         // A gravação no banco já valeu; falha ao registrar o aviso não pode fazer a ação parecer falhada.
+        Log.w("MessagingSettings", "aviso de confirmação não registrado: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
     }
 }
