@@ -215,7 +215,7 @@ internal object UpdateBackgroundCheck {
                 if (!fetchSucceeded) return false
 
                 val nowMs = clock()
-                runCatching { store.writeLastBackgroundSuccessMs(nowMs) }
+                runCatching { backgroundStore.commitSuccess(nowMs) }
                 val validCandidate = candidate?.takeIf {
                     it.versionCode > installedVersion && !isUpdateExpired(it, nowMs)
                 }
@@ -392,6 +392,9 @@ private class BackgroundCheckTimestampStore(
     private val store: SharedPrefsUpdateCheckStore,
     private val now: () -> Long,
 ) : UpdateCheckTimestampStore {
+    private var pendingCheckMs: Long? = null
+    private var pendingFailureClear: Boolean = false
+
     override fun readLastCheckMs(): Long {
         val currentNow = now()
         val lastBackground = store.readLastBackgroundCheckMs().takeIf { it in 1L..currentNow } ?: 0L
@@ -400,7 +403,7 @@ private class BackgroundCheckTimestampStore(
     }
 
     override fun writeLastCheckMs(timestampMs: Long) {
-        store.writeLastBackgroundCheckMs(timestampMs)
+        pendingCheckMs = timestampMs
     }
 
     override fun readLastFailureMs(): Long {
@@ -409,6 +412,18 @@ private class BackgroundCheckTimestampStore(
     }
 
     override fun writeLastFailureMs(timestampMs: Long) {
-        store.writeLastBackgroundFailureMs(timestampMs)
+        if (timestampMs <= 0L) {
+            pendingFailureClear = true
+        } else {
+            store.writeLastBackgroundFailureMs(timestampMs)
+        }
+    }
+
+    fun commitSuccess(successMs: Long) {
+        store.commitBackgroundSuccess(
+            checkMs = pendingCheckMs ?: successMs,
+            successMs = successMs,
+            clearFailure = pendingFailureClear,
+        )
     }
 }
