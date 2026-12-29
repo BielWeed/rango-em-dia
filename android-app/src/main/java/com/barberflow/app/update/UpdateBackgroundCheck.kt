@@ -47,8 +47,6 @@ internal object UpdateBackgroundCheck {
     const val HARD_TIMEOUT_MS: Long = 6_000L
     /** Orçamento seguro dentro do teto de ~10 s do `goAsync()` de [UpdateCheckReceiver]. */
     internal const val SAFE_RECEIVER_BUDGET_MS: Long = 7_500L
-    /** Margem mínima restante (ms) para admitir, publicar ou notificar sem estourar o orçamento do receptor. */
-    internal const val MIN_PUBLISH_BUDGET_MS: Long = 250L
     private const val ALARM_REQUEST_CODE: Int = 7107
 
     /** Costura de teste: relógio monotônico usado para controlar o orçamento do receptor. */

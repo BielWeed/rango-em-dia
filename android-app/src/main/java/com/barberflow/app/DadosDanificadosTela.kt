@@ -256,6 +256,8 @@ internal fun DadosDanificadosTela(
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
+        } catch (vm: VirtualMachineError) {
+            throw vm
         } catch (_: Throwable) {
             if (BancoDanificado.observar(context).value == dano) {
                 EstadoSaidaDoDano.falha = dano to MENSAGEM_FALHA_CONCLUIR
@@ -286,6 +288,8 @@ internal fun DadosDanificadosTela(
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
                 } catch (_: Throwable) {
                     EstadoSaidaDoDano.falha = vista to MENSAGEM_FALHA_CONCLUIR
                 } finally {
@@ -368,6 +372,8 @@ internal fun DadosDanificadosTela(
                         }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
+                    } catch (vm: VirtualMachineError) {
+                        throw vm
                     } catch (erro: Throwable) {
                         val chave = BancoDanificado.chaveSentinelaRecuperacao(vistaAtual)
                         if (lerSentinelaRecuperacao(db, chave) == null) {
@@ -378,6 +384,8 @@ internal fun DadosDanificadosTela(
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (vm: VirtualMachineError) {
+                throw vm
             } catch (erro: Throwable) {
                 EstadoSaidaDoDano.falha = vista to falha(erro)
             } finally {

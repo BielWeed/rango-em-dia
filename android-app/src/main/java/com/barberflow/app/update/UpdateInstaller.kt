@@ -175,6 +175,9 @@ internal fun isOutOfSpaceError(error: Throwable): Boolean {
     return false
 }
 
+internal fun classifyInstallException(error: Throwable): UpdateFailureReason =
+    if (isOutOfSpaceError(error)) UpdateFailureReason.STORAGE_FULL else UpdateFailureReason.INSTALL_FAILED
+
 /**
  * Instala um APK já conferido usando `PackageInstaller` (`MODE_FULL_INSTALL`),
  * sempre exigindo a tela de confirmação do Android.

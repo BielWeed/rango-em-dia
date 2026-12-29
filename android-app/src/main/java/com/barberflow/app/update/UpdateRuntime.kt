@@ -1515,7 +1515,7 @@ object UpdateRuntime {
                     if (activeJob === self) {
                         val session = abandonActiveSessionLocked(appContext)
                         if (!cancelledNow) {
-                            enterInstallFailed(appContext, UpdateFailureReason.INSTALL_FAILED, update)
+                            enterInstallFailed(appContext, classifyInstallException(error), update)
                         }
                         session
                     } else {
