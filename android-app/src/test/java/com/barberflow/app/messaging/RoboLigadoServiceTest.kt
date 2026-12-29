@@ -9,6 +9,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.ActivationStorageException
@@ -71,6 +72,7 @@ class RoboLigadoServiceTest {
         RoboLigadoService.stopper = originalStopper
         KeepAlive.clock = originalClock
         ActivationRuntime.resetForTest()
+        AppDatabase.resetForTest()
     }
 
     private fun service(): Service = Robolectric.buildService(RoboLigadoService::class.java).create().get()

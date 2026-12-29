@@ -1,6 +1,7 @@
 package com.barberflow.app.messaging
 
 import android.content.Context
+import android.os.Looper
 
 /**
  * O que o vigia, o aviso e o contador de "parou sem avisar" precisam lembrar entre execuções (o processo pode morrer
@@ -9,7 +10,8 @@ import android.content.Context
  *
  * Tudo é gravado com apply(): são marcas informativas, algumas gravadas na thread principal, e um commit() bloqueante
  * aqui já travou a suíte inteira uma vez (16/12/2026). Leitura no mesmo processo enxerga o valor na hora. Exceções:
- * [markPauseReleasedAndAlive], [markOwnerResumed] e [recordOwnSpeechCutoff], que precisam saber se chegaram ao disco (gravações pequenas e raras).
+ * [markPauseReleasedAndAlive], [markOwnerResumed] e [recordOwnSpeechCutoff] (sempre `commit()` para garantir disco),
+ * e [connectHeartbeat] (usa `apply()` na Main thread e `commit()` fora dela).
  */
 internal class RobotWatchState(context: Context, private val now: () -> Long = System::currentTimeMillis) {
     private val preferences = (context.applicationContext ?: context).getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -121,40 +123,109 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
 
     /** Por que o Android recusou o modo "robô ligado" da última vez (a próxima abertura do app tenta de novo). */
     val keepAliveFailure: String?
-        get() = preferences.getString(KEY_FGS_FAILURE, null)
+        get() = synchronized(KEEP_ALIVE_LOCK) { preferences.getString(KEY_FGS_FAILURE, null) }
 
-    val keepAliveFailureAt: Long get() = preferences.getLong(KEY_FGS_FAILURE_AT, 0L)
+    val keepAliveFailureAt: Long
+        get() = synchronized(KEEP_ALIVE_LOCK) { preferences.getLong(KEY_FGS_FAILURE_AT, 0L) }
+
+    /** Leitura coerente de todo o estado do modo "robô ligado" sob [KEEP_ALIVE_LOCK]. */
+    fun keepAliveSnapshot(): KeepAliveSnapshot = synchronized(KEEP_ALIVE_LOCK) {
+        KeepAliveSnapshot(
+            failure = preferences.getString(KEY_FGS_FAILURE, null),
+            failureAt = preferences.getLong(KEY_FGS_FAILURE_AT, 0L),
+            stoppedForLicense = preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false),
+            stoppedForUnconfirmedClock = preferences.getBoolean(KEY_STOPPED_FOR_UNCONFIRMED_CLOCK, false),
+            startRefused = preferences.getBoolean(KEY_START_REFUSED, false),
+        )
+    }
 
     /** Grava a falha. Devolve `false` se o mesmo motivo já estava registrado (evita tocar no disco e repetir o log a cada rodada). */
-    fun recordKeepAliveFailure(reason: String): Boolean {
+    fun recordKeepAliveFailure(reason: String): Boolean = synchronized(KEEP_ALIVE_LOCK) {
         val trimmed = reason.take(MAX_REASON)
         // Recusa repetida com o mesmo motivo (ex.: vigia tentando a cada rodada): não regrava o registro toda vez.
-        if (keepAliveFailure == trimmed && preferences.contains(KEY_FGS_FAILURE_AT)) return false
+        if (preferences.getString(KEY_FGS_FAILURE, null) == trimmed && preferences.contains(KEY_FGS_FAILURE_AT)) {
+            return@synchronized false
+        }
         preferences.edit()
             .putString(KEY_FGS_FAILURE, trimmed)
             .putLong(KEY_FGS_FAILURE_AT, now())
             .apply()
-        return true
+        true
     }
 
-    fun clearKeepAliveFailure() {
-        if (!preferences.contains(KEY_FGS_FAILURE) && !preferences.contains(KEY_FGS_FAILURE_AT)) return
+    fun clearKeepAliveFailure() = synchronized(KEEP_ALIVE_LOCK) {
+        if (!preferences.contains(KEY_FGS_FAILURE) && !preferences.contains(KEY_FGS_FAILURE_AT)) return@synchronized
         preferences.edit().remove(KEY_FGS_FAILURE).remove(KEY_FGS_FAILURE_AT).apply()
+    }
+
+    /** Atualiza atomicamente as marcas de licença do modo "robô ligado" (e opcionalmente [keepAliveStartRefused]). */
+    fun setKeepAliveLicenseState(
+        stoppedForLicense: Boolean,
+        stoppedForUnconfirmedClock: Boolean,
+        startRefused: Boolean? = null,
+    ) {
+        synchronized(KEEP_ALIVE_LOCK) {
+            val editor = preferences.edit()
+            var changed = false
+            if (preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false) != stoppedForLicense) {
+                editor.putBoolean(KEY_STOPPED_FOR_LICENSE, stoppedForLicense)
+                changed = true
+            }
+            if (preferences.getBoolean(KEY_STOPPED_FOR_UNCONFIRMED_CLOCK, false) != stoppedForUnconfirmedClock) {
+                editor.putBoolean(KEY_STOPPED_FOR_UNCONFIRMED_CLOCK, stoppedForUnconfirmedClock)
+                changed = true
+            }
+            if (startRefused != null && preferences.getBoolean(KEY_START_REFUSED, false) != startRefused) {
+                editor.putBoolean(KEY_START_REFUSED, startRefused)
+                changed = true
+            }
+            if (changed) editor.apply()
+        }
+    }
+
+    /** Limpa as marcas de licença e recusa do modo "robô ligado" em um único editor. */
+    fun clearKeepAliveFlags() {
+        synchronized(KEEP_ALIVE_LOCK) {
+            val editor = preferences.edit()
+            var changed = false
+            if (preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false)) {
+                editor.putBoolean(KEY_STOPPED_FOR_LICENSE, false)
+                changed = true
+            }
+            if (preferences.getBoolean(KEY_STOPPED_FOR_UNCONFIRMED_CLOCK, false)) {
+                editor.putBoolean(KEY_STOPPED_FOR_UNCONFIRMED_CLOCK, false)
+                changed = true
+            }
+            if (preferences.getBoolean(KEY_START_REFUSED, false)) {
+                editor.putBoolean(KEY_START_REFUSED, false)
+                changed = true
+            }
+            if (changed) editor.apply()
+        }
+    }
+
+    /** Limpa apenas [keepAliveStartRefused] (quando `KeepAlive` está desativado). */
+    fun clearKeepAliveRetryFlags() {
+        synchronized(KEEP_ALIVE_LOCK) {
+            if (preferences.getBoolean(KEY_START_REFUSED, false)) {
+                preferences.edit().putBoolean(KEY_START_REFUSED, false).apply()
+            }
+        }
     }
 
     /** O modo "robô ligado" parou por falta de licença (só licença: permite rodar o vigia e religá-lo ao corrigir a data, mesmo sem aviso na bandeja). */
     var keepAliveStoppedForLicense: Boolean
-        get() = preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false)
-        set(value) {
-            if (keepAliveStoppedForLicense == value) return
+        get() = synchronized(KEEP_ALIVE_LOCK) { preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false) }
+        set(value) = synchronized(KEEP_ALIVE_LOCK) {
+            if (preferences.getBoolean(KEY_STOPPED_FOR_LICENSE, false) == value) return@synchronized
             preferences.edit().putBoolean(KEY_STOPPED_FOR_LICENSE, value).apply()
         }
 
     /** O Android recusou ligar o modo "robô ligado" (ex.: segundo plano no reinício): o vigia e a mudança de hora tentam de novo até um início ser aceito. */
     var keepAliveStartRefused: Boolean
-        get() = preferences.getBoolean(KEY_START_REFUSED, false)
-        set(value) {
-            if (keepAliveStartRefused == value) return
+        get() = synchronized(KEEP_ALIVE_LOCK) { preferences.getBoolean(KEY_START_REFUSED, false) }
+        set(value) = synchronized(KEEP_ALIVE_LOCK) {
+            if (preferences.getBoolean(KEY_START_REFUSED, false) == value) return@synchronized
             preferences.edit().putBoolean(KEY_START_REFUSED, value).apply()
         }
 
@@ -275,24 +346,41 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
                 .putLong(KEY_BLIND_MAX_MS, nextMax)
             opened = true
         }
-        editor.putLong(KEY_LAST_ALIVE_AT, at).apply()
+        editor.putLong(KEY_LAST_ALIVE_AT, at)
+        if (Looper.myLooper() == Looper.getMainLooper()) editor.apply() else editor.commit()
         ListenerHeartbeat(opened = opened, at = at)
     }
+
+    // Sinal ou janela gravados com relógio adiantado além da tolerância ficam presos no futuro até o relógio alcançá-los.
+    private fun isFutureBeyondTolerance(stamp: Long, at: Long): Boolean =
+        stamp > 0L && at > 0L && stamp > at && stamp - at > FUTURE_GENERATION_TOLERANCE_MS
 
     // Janela gravada com o relógio adiantado é limpa quando ele volta, para não "acordar" horas depois.
     private fun isBlindWindowStale(until: Long, at: Long): Boolean =
         until > 0L && at > 0L &&
             (at - until > OperationalEventAge.BLIND_ANSWER_LIMIT_MS || until - at > FUTURE_GENERATION_TOLERANCE_MS)
 
-    /** Limpa a janela se venceu (60 min depois de `blindUntil`) ou se o fim ficou no futuro. Devolve `true` se limpou. */
-    fun clearBlindWindowIfExpired(at: Long = now()): Boolean = synchronized(BLIND_LOCK) {
+    /**
+     * Limpa a janela se já passou mais de 60 min desde `blindUntil` ou se o fim ficou no futuro além da tolerância, e
+     * puxa `lastAliveAt` para o instante lido sob a trava se ficou no futuro além da tolerância (num único `apply()`).
+     * Sem [at], o relógio é lido DENTRO da trava (como [recordAlive] na caça K2a). Devolve `true` se limpou a janela.
+     */
+    fun clearBlindWindowIfExpired(at: Long? = null): Boolean = synchronized(BLIND_LOCK) {
+        val stamp = at ?: now()
+        if (stamp <= 0L) return@synchronized false
         val until = blindUntil
-        if (isBlindWindowStale(until, at)) {
-            preferences.edit().putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L).apply()
-            true
-        } else {
-            false
+        val staleWindow = isBlindWindowStale(until, stamp)
+        val staleAlive = isFutureBeyondTolerance(lastAliveAt, stamp)
+        if (!staleWindow && !staleAlive) return@synchronized false
+        val editor = preferences.edit()
+        if (staleWindow) {
+            editor.putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L)
         }
+        if (staleAlive) {
+            editor.putLong(KEY_LAST_ALIVE_AT, stamp)
+        }
+        editor.apply()
+        staleWindow
     }
 
     /** Devolve a janela `(blindFrom, blindUntil)` ativa em [at], limpando-a em disco se venceu ou ficou no futuro. */
@@ -318,6 +406,22 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         blindResumeAt.takeIf { it in from..until } ?: until
     }
 
+    /** Leitura atômica da janela ativa `(blindFrom, blindUntil, resumedAt)` em [at] sob uma única aquisição de [BLIND_LOCK], limpando-a em disco se venceu ou ficou no futuro além da tolerância. */
+    fun activeBlindWindowSnapshot(at: Long = now()): BlindWindowSnapshot = synchronized(BLIND_LOCK) {
+        val from = blindFrom
+        val until = blindUntil
+        if (isBlindWindowStale(until, at)) {
+            preferences.edit().putLong(KEY_BLIND_FROM, 0L).putLong(KEY_BLIND_UNTIL, 0L).putLong(KEY_BLIND_RESUME_AT, 0L).apply()
+            return@synchronized BlindWindowSnapshot.NONE
+        }
+        if (!OperationalEventAge.blindWindowActive(from, until, at)) return@synchronized BlindWindowSnapshot.NONE
+        BlindWindowSnapshot(
+            from = from,
+            until = until,
+            resumedAt = blindResumeAt.takeIf { it in from..until } ?: until,
+        )
+    }
+
     /**
      * Fim de uma pausa do robô que NÃO foi a da dona (a do limite por hora, que vence sozinha). Uma janela de cegueira que terminou
      * ANTES dele NUNCA se junta a uma queda posterior (a janela é um intervalo só: juntar engoliria o tempo pausado, e o que chegou
@@ -330,18 +434,25 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
     }
 
     /**
-     * Fim de uma pausa do limite por hora, em UMA gravação: a barreira de junção ([markPauseReleased]) e o sinal de vida puxado para o
-     * fim da pausa (só se já havia um sinal de vida, e nunca para trás). `commit()` e não `apply()`: quem chama grava `paused = false`
-     * DEPOIS desta gravação, e só pode fazê-lo se ela chegou ao disco. Um processo que morre entre as duas deixa o robô pausado e a
-     * liberação roda de novo; rodar duas vezes não muda nada (a barreira e o sinal de vida só crescem). Devolve `true` se gravou
-     * (ou se nada havia a mudar) e `false` se o disco recusou: nesse caso nada foi gravado e a pausa não deve ser liberada.
+     * Fim de uma pausa do limite por hora, em UMA gravação: a barreira de junção ([markPauseReleased]) em [at] e o sinal de vida
+     * (só se já havia um sinal de vida): avança para [at] quando está atrás dele, e só recua para [clockNow] quando ficou no futuro
+     * além de [FUTURE_GENERATION_TOLERANCE_MS] em relação a [clockNow] (evitando recuar um sinal de vida real mais novo que [at]
+     * quando a liberação roda atrasada). [at] é o fim da pausa (`resumeAt`, ou o relógio atual em `clockWentBack`) e [clockNow] é o
+     * instante atual do relógio (por padrão igual a [at]). `commit()` e não `apply()`: quem chama grava `paused = false` DEPOIS desta
+     * gravação, e só pode fazê-lo se ela chegou ao disco. Um processo que morre entre as duas deixa o robô pausado e a liberação roda
+     * de novo; rodar duas vezes não muda nada (a barreira só cresce e o sinal de vida só recua quando além da tolerância). Devolve
+     * `true` se gravou (ou se nada havia a mudar) e `false` se o disco recusou: nesse caso nada foi gravado e a pausa não deve ser
+     * liberada.
      */
-    fun markPauseReleasedAndAlive(at: Long): Boolean = synchronized(BLIND_LOCK) {
+    fun markPauseReleasedAndAlive(at: Long, clockNow: Long = at): Boolean = synchronized(BLIND_LOCK) {
         if (at <= 0L) return@synchronized true
         val editor = preferences.edit()
         if (at > mergeBarrierAt) editor.putLong(KEY_BLIND_MERGE_BARRIER_AT, at)
         val alive = lastAliveAt
-        if (alive > 0L && at > alive) editor.putLong(KEY_LAST_ALIVE_AT, at)
+        val staleFuture = isFutureBeyondTolerance(alive, clockNow)
+        if (alive > 0L && (at > alive || staleFuture)) {
+            editor.putLong(KEY_LAST_ALIVE_AT, if (staleFuture) clockNow else at)
+        }
         editor.commit()
     }
 
@@ -397,6 +508,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         val BLIND_LOCK = Any()
         val CUTOFF_LOCK = Any()
         val STRIKES_LOCK = Any()
+        val KEEP_ALIVE_LOCK = Any()
         const val FILE = "robot_watch"
         const val OWN_SPEECH_CUTOFF_MAX_AGE_MS = OperationalEventAge.OWN_OBSERVABLE_MS + OperationalEventAge.BLIND_ANSWER_LIMIT_MS
         const val MAX_REASON = 300
@@ -417,6 +529,7 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         const val KEY_FGS_FAILURE = "keepalive_failure"
         const val KEY_FGS_FAILURE_AT = "keepalive_failure_at"
         const val KEY_STOPPED_FOR_LICENSE = "keepalive_stopped_for_license"
+        const val KEY_STOPPED_FOR_UNCONFIRMED_CLOCK = "keepalive_stopped_for_unconfirmed_clock"
         const val KEY_START_REFUSED = "keepalive_start_refused"
         const val KEY_LAST_ALIVE_AT = "listener_last_alive_at"
         const val KEY_BLIND_FROM = "blind_window_from"
@@ -430,6 +543,28 @@ internal class RobotWatchState(context: Context, private val now: () -> Long = S
         const val KEY_OWN_SPEECH_CUTOFF_AT = "outbox_cleared_own_cutoff_at"
     }
 }
+
+/** Foto atômica da janela de cegueira ativa e de sua 1ª reconexão em `robot_watch`. */
+internal data class BlindWindowSnapshot(
+    val from: Long,
+    val until: Long,
+    val resumedAt: Long,
+) {
+    val isActive: Boolean get() = from > 0L && until > from
+
+    companion object {
+        val NONE = BlindWindowSnapshot(from = 0L, until = 0L, resumedAt = 0L)
+    }
+}
+
+/** Foto atômica das marcas do modo "robô ligado" em `robot_watch`. */
+internal data class KeepAliveSnapshot(
+    val failure: String?,
+    val failureAt: Long,
+    val stoppedForLicense: Boolean,
+    val stoppedForUnconfirmedClock: Boolean,
+    val startRefused: Boolean,
+)
 
 /** O que a reconexão do ouvinte gravou: se abriu uma janela de cegueira e o horário (`lastAliveAt`) que ela usou. */
 internal data class ListenerHeartbeat(val opened: Boolean, val at: Long)

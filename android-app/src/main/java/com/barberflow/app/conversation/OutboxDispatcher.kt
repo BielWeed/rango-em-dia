@@ -7,6 +7,7 @@ import com.barberflow.app.messaging.MAX_OUTBOUND_BODY_LENGTH
 import com.barberflow.app.messaging.MessagingAdapter
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.SendResult
+import com.barberflow.app.messaging.addSuppressedToSameClassRoot
 import com.barberflow.app.messaging.isLegacyHumanStep
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import com.barberflow.app.messaging.truncateOutboundBody
@@ -95,24 +96,30 @@ class OutboxDispatcher(
                     return@withTransaction null
                 }
                 val claimedAt = now()
-                if (dao.claimOutbox(id, claimedAt) != 1) return@withTransaction null
-                // Aviso/lembrete adiado: a janela de 10 min conta de quando a linha SAI, não de quando foi criada.
-                HumanWaiting.rekeyedAt(item.conversationId, item.deduplicationKey, claimedAt)?.let { dao.rekeyClaimedOutbox(id, it) }
-                val candidates = remainingConfirmations.distinct().filter { it != id }.mapNotNull { partnerId ->
+                val wanted = if (HumanWaiting.isNotice(item.deduplicationKey)) {
+                    remainingConfirmations.distinct().filter { it != id }
+                } else {
+                    emptyList()
+                }
+                val partnerRows = wanted.mapNotNull { partnerId ->
                     dao.outboxMessage(partnerId)?.takeIf {
                         it.conversationId == item.conversationId &&
                             HumanWaiting.isCommittedOrderConfirmation(it.deduplicationKey) &&
                             it.state == "PENDING" &&
-                            it.nextAttemptAt <= claimedAt &&
                             it.attempts < 3
                     }
                 }
+                // Não separa o aviso de uma confirmação parceira que ainda aguarda backoff.
+                if (partnerRows.any { it.nextAttemptAt > claimedAt }) return@withTransaction null
+                if (dao.claimOutbox(id, claimedAt) != 1) return@withTransaction null
+                // Aviso/lembrete adiado: a janela de 10 min conta de quando a linha SAI, não de quando foi criada.
+                HumanWaiting.rekeyedAt(item.conversationId, item.deduplicationKey, claimedAt)?.let { dao.rekeyClaimedOutbox(id, it) }
                 // Se o texto combinado passar do limite seguro (4000), envia SÓ a linha principal e mantém a confirmação como linha própria.
                 val partners = if (
-                    candidates.isNotEmpty() &&
-                    combinedFitsLimit(candidates.map { it.body }, item.body)
+                    partnerRows.isNotEmpty() &&
+                    combinedFitsLimit(partnerRows.map { it.body }, item.body)
                 ) {
-                    candidates.filter { partner -> dao.claimOutbox(partner.id, claimedAt) == 1 }
+                    partnerRows.filter { partner -> dao.claimOutbox(partner.id, claimedAt) == 1 }
                 } else {
                     emptyList()
                 }
@@ -153,11 +160,13 @@ class OutboxDispatcher(
             var activeSend: OutboxSend? = null
             var enteredAdapter = false
             var finishDecisionStarted = false
+            var unclaimStarted = false
             var currentMain = message
             var body = truncateOutboundBody(message.body)
             val result = try {
                 // Consent/license may have changed while the durable claim was being committed.
                 if (DataMaintenanceLock.isMaintenanceActive) {
+                    unclaimStarted = true
                     unclaimGroup(claimedPartners, onError = null)
                     return null
                 }
@@ -172,6 +181,7 @@ class OutboxDispatcher(
                     return null
                 }
                 if (deferGate(message.conversationId) || DataMaintenanceLock.isMaintenanceActive) {
+                    unclaimStarted = true
                     unclaimGroup(claimedPartners, onError = null)
                     return null
                 }
@@ -202,13 +212,14 @@ class OutboxDispatcher(
                 val sendStarted = activeSend?.sendStarted?.get() == true
                 val tracksSendStart = activeSend?.tracksSendStart?.get() == true
                 val safeToUnclaimBeforeSend = !finishDecisionStarted &&
+                    !unclaimStarted &&
                     delivered == null &&
                     !sendStarted &&
                     (!enteredAdapter || tracksSendStart)
                 if (safeToUnclaimBeforeSend) {
                     try {
                         unclaimGroup(partners) { unclaimError ->
-                            if (unclaimError !== cancelled) cancelled.addSuppressed(unclaimError)
+                            addSuppressedToSameClassRoot(cancelled, unclaimError)
                         }
                     } catch (_: CancellationException) {
                         // Na saída de withContext(NonCancellable), o stack-trace recovery pode relançar um clone do cancelamento.
@@ -217,9 +228,11 @@ class OutboxDispatcher(
                 }
                 delivered ?: throw cancelled
             } catch (error: Exception) {
-                if (!enteredAdapter) {
-                    // Antes de chamar o adaptador, nada saiu: desfaz o claim (salvo cancelamento já decidido) sem mascarar o erro.
-                    if (!finishDecisionStarted) {
+                val sendStarted = activeSend?.sendStarted?.get() == true
+                val tracksSendStart = activeSend?.tracksSendStart?.get() == true
+                if (!enteredAdapter || (tracksSendStart && !sendStarted && delivered == null)) {
+                    // Antes de iniciar o efeito externo, nada saiu: desfaz o claim (salvo cancelamento/unclaim já iniciado) sem mascarar o erro.
+                    if (!finishDecisionStarted && !unclaimStarted) {
                         try {
                             unclaimGroup(partners) { cleanupError ->
                                 if (cleanupError !== error) error.addSuppressed(cleanupError)

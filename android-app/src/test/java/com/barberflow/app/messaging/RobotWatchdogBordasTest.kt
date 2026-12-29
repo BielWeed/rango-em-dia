@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import com.barberflow.app.AppStartup
+import com.barberflow.app.data.AppDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -68,6 +69,7 @@ class RobotWatchdogBordasTest {
         StoppedWithoutWarning.bootCountProvider = originalBootCount
         MessagingSettings(context).setListenerConnected(false)
         grantListener(false)
+        AppDatabase.resetForTest()
     }
 
     // ---------- celular reiniciado: a bandeja nasce vazia, o "já avisei" não pode sobreviver ----------

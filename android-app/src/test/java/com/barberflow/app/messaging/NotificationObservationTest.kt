@@ -7,6 +7,7 @@ import android.os.BadParcelableException
 import android.os.Process
 import android.os.UserHandle
 import android.provider.Settings
+import com.barberflow.app.data.AppDatabase
 import android.service.notification.StatusBarNotification
 import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
@@ -43,6 +44,7 @@ class NotificationObservationTest {
 
     @After fun restoreListenerBackground() {
         WhatsAppNotificationService.background = originalListenerBackground
+        AppDatabase.resetForTest()
     }
 
     /**

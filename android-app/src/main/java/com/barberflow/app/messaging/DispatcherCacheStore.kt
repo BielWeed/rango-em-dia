@@ -35,15 +35,29 @@ internal data class DispatcherCacheSnapshot(
     }
 }
 
+internal sealed interface DispatcherCacheReadResult {
+    data class Loaded(val snapshot: DispatcherCacheSnapshot) : DispatcherCacheReadResult
+    data object Empty : DispatcherCacheReadResult
+    data object TemporarilyUnavailable : DispatcherCacheReadResult
+    data object KeyUnavailable : DispatcherCacheReadResult
+}
+
 /**
  * Persistência mínima e opcional do [OperationalEventDispatcher] (apenas `firstSeenAt` e memória de falas próprias).
  * Testes unitários puros passam `null` e não tocam o disco.
  */
 internal interface DispatcherCacheStore {
     fun read(): DispatcherCacheSnapshot
+    fun readResult(): DispatcherCacheReadResult = DispatcherCacheReadResult.Loaded(read())
     fun write(snapshot: DispatcherCacheSnapshot, capturedEpoch: Long): Boolean
     fun clear()
     fun currentClearEpoch(): Long = 0L
+
+    /**
+     * Chave lógica usada para coordenar o flush de encerramento da instância anterior antes de outra instância ler
+     * ou gravar o mesmo destino.
+     */
+    fun handoffKey(): Any = this
 
     companion object {
         const val MAX_PERSISTED_RECEIPTS = 512
@@ -57,8 +71,9 @@ internal interface DispatcherCacheStore {
  * na thread principal. Escrita atômica via arquivo temporário + `fd.sync()` + `renameTo` (com fallback `Files.move`
  * para sobrescrever em JVM/Windows durante testes Robolectric).
  *
- * Ordem de travas: [FILE_LOCK] pode adquirir apenas `AndroidKeyStoreSecretBox.keyLock` (folha; nenhuma delas
- * adquire `dispatcher.lock`, `operationalLock` nem `BLIND_LOCK`).
+ * Ordem de travas: `OperationalEventDispatcher.lock` -> [FILE_LOCK] -> `AndroidKeyStoreSecretBox.keyLock`.
+ * [FILE_LOCK] é folha em relação ao despachante (nunca adquire `dispatcher.lock`, `operationalLock`, `BLIND_LOCK`
+ * nem `handoffLock`); apenas `keyLock` pode ser adquirido abaixo dele.
  */
 internal class FileDispatcherCacheStore internal constructor(
     private val file: File,
@@ -67,21 +82,38 @@ internal class FileDispatcherCacheStore internal constructor(
     private val maxCacheBytes: Int = MAX_CACHE_BYTES,
 ) : DispatcherCacheStore {
     private val maxPlaintextBytes: Int = computeMaxPlaintextBytes(maxCacheBytes)
+    private val logicalKey: String = runCatching {
+        file.toPath().toAbsolutePath().normalize().toString()
+    }.getOrElse { file.absolutePath }
 
     override fun currentClearEpoch(): Long = clearEpoch.get()
 
-    override fun read(): DispatcherCacheSnapshot = synchronized(FILE_LOCK) {
-        if (!file.isFile) return@synchronized DispatcherCacheSnapshot.EMPTY
+    override fun handoffKey(): Any = logicalKey
+
+    override fun read(): DispatcherCacheSnapshot = when (val result = readResult()) {
+        is DispatcherCacheReadResult.Loaded -> result.snapshot
+        DispatcherCacheReadResult.Empty,
+        DispatcherCacheReadResult.TemporarilyUnavailable,
+        DispatcherCacheReadResult.KeyUnavailable,
+        -> DispatcherCacheSnapshot.EMPTY
+    }
+
+    override fun readResult(): DispatcherCacheReadResult = synchronized(FILE_LOCK) {
+        if (!file.isFile) return@synchronized DispatcherCacheReadResult.Empty
         val length = file.length()
         if (length <= 0L || length > maxCacheBytes) {
             runCatching { file.delete() }
-            return@synchronized DispatcherCacheSnapshot.EMPTY
+            return@synchronized DispatcherCacheReadResult.Empty
         }
         try {
             val raw = file.readText(Charsets.UTF_8)
             val jsonText = when {
                 raw.startsWith(ENCRYPTED_V2_PREFIX) -> decryptEnvelopeV2(raw)
-                raw.startsWith(ENCRYPTED_V1_PREFIX) -> legacySecretBox.decrypt(raw)
+                raw.startsWith(ENCRYPTED_V1_PREFIX) -> try {
+                    legacySecretBox.decrypt(raw)
+                } catch (error: Exception) {
+                    wrapIfPreservableReadFailure(error)
+                }
                 else -> {
                     // Legado em texto claro: leitura transparente para migração; próximo write() regrava em enc2:.
                     raw
@@ -90,7 +122,7 @@ internal class FileDispatcherCacheStore internal constructor(
             val root = JSONObject(jsonText)
             if (root.optInt("v", 0) != VERSION) {
                 runCatching { file.delete() }
-                return@synchronized DispatcherCacheSnapshot.EMPTY
+                return@synchronized DispatcherCacheReadResult.Empty
             }
             val firstSeen = LinkedHashMap<String, Long>()
             root.optJSONObject("firstSeen")?.let { obj ->
@@ -110,11 +142,22 @@ internal class FileDispatcherCacheStore internal constructor(
                     parseOwnConversation(item)?.let { ownList.add(it) }
                 }
             }
-            DispatcherCacheSnapshot(firstSeenAt = firstSeen, ownConversations = ownList)
+            DispatcherCacheReadResult.Loaded(
+                DispatcherCacheSnapshot(firstSeenAt = firstSeen, ownConversations = ownList),
+            )
+        } catch (error: KeyStoreTemporarilyUnavailableException) {
+            val cause = error.cause ?: error
+            val causeName = cause.javaClass.simpleName.ifBlank { "Exception" }
+            Log.w(TAG, "cache do dispatcher temporariamente indisponível; preservado: $causeName")
+            if (error.keyUnavailable) {
+                DispatcherCacheReadResult.KeyUnavailable
+            } else {
+                DispatcherCacheReadResult.TemporarilyUnavailable
+            }
         } catch (error: Exception) {
             Log.w(TAG, "cache do dispatcher ilegível; descartado: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
             runCatching { file.delete() }
-            DispatcherCacheSnapshot.EMPTY
+            DispatcherCacheReadResult.Empty
         }
     }
 
@@ -146,6 +189,21 @@ internal class FileDispatcherCacheStore internal constructor(
         } finally {
             if (tmp.exists()) runCatching { tmp.delete() }
         }
+    }
+
+    private class KeyStoreTemporarilyUnavailableException(
+        cause: Throwable,
+        val keyUnavailable: Boolean,
+    ) : RuntimeException(cause)
+
+    private fun wrapIfPreservableReadFailure(error: Exception): Nothing {
+        if (AndroidKeyStoreSecretBox.isTransientOrUserAuthFailure(error)) {
+            throw KeyStoreTemporarilyUnavailableException(error, keyUnavailable = false)
+        }
+        if (error is AndroidKeyStoreSecretBox.KeyUnavailableException) {
+            throw KeyStoreTemporarilyUnavailableException(error, keyUnavailable = true)
+        }
+        throw error
     }
 
     private sealed interface EncodeResult {
@@ -253,7 +311,11 @@ internal class FileDispatcherCacheStore internal constructor(
         require(iv.size == GCM_IV_BYTES) { "IV inválido." }
         val encrypted = decoder.decode(cipherB64)
         require(encrypted.size >= GCM_TAG_BYTES) { "Dados cifrados inválidos." }
-        val dekBytes = dekBox.decryptBytes(wrappedDek)
+        val dekBytes = try {
+            dekBox.decryptBytes(wrappedDek)
+        } catch (error: Exception) {
+            wrapIfPreservableReadFailure(error)
+        }
         var dekKey: SecretKeySpec? = null
         return try {
             require(dekBytes.size == DEK_BYTES) { "DEK inválida." }

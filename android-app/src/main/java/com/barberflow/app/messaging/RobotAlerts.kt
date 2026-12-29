@@ -15,6 +15,7 @@ import androidx.core.content.ContextCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
 import com.barberflow.app.activation.clockDoubtText
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.cardapio.hora
 import java.time.Instant
 import java.time.ZoneId
@@ -60,7 +61,7 @@ internal val RobotAlertsState.newOrderRings: Boolean
 internal class RobotAlerts(
     context: Context,
     private val now: () -> Long = System::currentTimeMillis,
-    private val zone: () -> ZoneId = { ZoneId.systemDefault() },
+    private val zone: () -> ZoneId = { DEFAULT_STORE_ZONE },
     /** Costura de teste: troca a entrega ao sistema (para simular `SecurityException`). */
     private val notifier: ((Int, Notification) -> Unit)? = null,
 ) {
@@ -86,7 +87,7 @@ internal class RobotAlerts(
     ): Boolean {
         // O fuso vem do banco: lido ANTES da trava, porque um banco danificado pede esta mesma trava para limpar os avisos.
         val fuso = if (kind == RobotAlertKind.PAUSA_HORA) runCatching(zone).getOrNull() else null
-        return post(kind, resumeAt, unconfirmedClock, fuso ?: ZoneId.systemDefault(), stillValid)
+        return post(kind, resumeAt, unconfirmedClock, fuso ?: DEFAULT_STORE_ZONE, stillValid)
     }
 
     private fun post(
@@ -110,6 +111,13 @@ internal class RobotAlerts(
                 state.activeAlertClockDoubt == unconfirmedClock &&
                 (kind != RobotAlertKind.PAUSA_HORA || state.activeAlertResumeAt == resumeAt)
             if (alreadyShown) return@synchronized false
+
+            // Avisos de licença (ATIVACAO, TESTE_VENCIDO, PLANO_VENCIDO) têm precedência sobre avisos operacionais
+            // (ex.: PERMISSAO em onListenerDisconnected sem licença): se sobrescritos, clearIfRunning(..., licensed = false)
+            // apagaria o aviso na volta do ouvinte e deixaria o robô sem licença e sem notificação.
+            if (!isActivationKind(kind.name) && isActivationKind(state.activeAlertKind)) {
+                return@synchronized false
+            }
 
             if (stillValid != null && !stillValid()) return@synchronized false
 

@@ -146,6 +146,7 @@ class WhatsAppNotificationReliability0587Test {
         File(context.noBackupFilesDir, "activation.v1").delete()
         File(context.noBackupFilesDir, ActivationRuntime.CLOCK_FILE_NAME).delete()
         keysDir.deleteRecursively()
+        AppDatabase.resetForTest()
     }
 
     private fun sbn(vararg messages: Pair<String, Long>, id: Int = 701): StatusBarNotification {

@@ -14,6 +14,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -318,6 +319,137 @@ class RobotAlertsTest {
         clock += 2 * 60 * minute // a primeira venceu sozinha (setTimeoutAfter) e ninguém limpou o estado
         assertTrue("pausa nova, hora de volta nova", alerts.raise(RobotAlertKind.PAUSA_HORA, resumeAt = clock + 55 * minute))
         assertEquals(55 * minute, requireNotNull(posted()).timeoutAfter)
+    }
+
+    @Test fun `license alerts are not overwritten by operational alerts and survive clearIfRunning without license`() {
+        val alerts = alerts()
+        val settings = MessagingSettings(context)
+        val licenseKinds = listOf(
+            RobotAlertKind.ATIVACAO to RobotAlerts.TEXT_ATIVACAO,
+            RobotAlertKind.TESTE_VENCIDO to RobotAlerts.TEXT_TESTE_VENCIDO,
+            RobotAlertKind.PLANO_VENCIDO to RobotAlerts.TEXT_PLANO_VENCIDO,
+        )
+
+        for ((licenseKind, expectedText) in licenseKinds) {
+            context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
+            alerts.clear()
+            settings.paused = false
+            settings.setListenerConnected(false)
+            clock += 40 * minute
+
+            assertTrue("$licenseKind deve ser postado", alerts.raise(licenseKind))
+            val originalNotification = requireNotNull(posted())
+            val originalPending = requireNotNull(originalNotification.contentIntent)
+            val originalIntent = Intent(shadowOf(originalPending).savedIntent)
+            val originalRequestCode = shadowOf(originalPending).requestCode
+            val originalSoundAt = RobotWatchState(context).lastSoundAt
+            assertEquals(clock, originalSoundAt)
+            assertEquals(RobotAlerts.CHANNEL_PARADO, originalNotification.channelId)
+            assertEquals(expectedText, originalNotification.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+            assertTrue(MainActivity.wantsOpenActivation(originalIntent))
+            assertFalse(MainActivity.wantsOpenRoboGuia(originalIntent))
+
+            val blockedKinds = if (licenseKind == RobotAlertKind.PLANO_VENCIDO) {
+                listOf(RobotAlertKind.PERMISSAO, RobotAlertKind.DESCONECTADO, RobotAlertKind.FALHAS)
+            } else {
+                listOf(RobotAlertKind.PERMISSAO)
+            }
+            for (operationalKind in blockedKinds) {
+                clock += 40 * minute
+                var stillValidCalled = false
+                assertFalse(
+                    "$operationalKind não pode sobrescrever $licenseKind",
+                    alerts.raise(operationalKind) {
+                        stillValidCalled = true
+                        true
+                    },
+                )
+                assertFalse("stillValid não deve rodar quando barrado por precedência de licença", stillValidCalled)
+                val current = requireNotNull(posted())
+                assertSame(originalNotification, current)
+                assertEquals(expectedText, current.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+                assertEquals(RobotAlerts.CHANNEL_PARADO, current.channelId)
+                val currentPending = requireNotNull(current.contentIntent)
+                val currentIntent = shadowOf(currentPending).savedIntent
+                assertEquals(originalIntent.dataString, currentIntent.dataString)
+                assertEquals(originalRequestCode, shadowOf(currentPending).requestCode)
+                assertTrue(MainActivity.wantsOpenActivation(currentIntent))
+                assertFalse(MainActivity.wantsOpenRoboGuia(currentIntent))
+                assertEquals(licenseKind.name, RobotWatchState(context).activeAlertKind)
+                assertEquals(originalSoundAt, RobotWatchState(context).lastSoundAt)
+            }
+
+            // Volta do ouvinte sem licença não apaga o aviso de licença.
+            settings.setListenerConnected(true)
+            alerts.clearIfRunning(settings, licensed = false)
+            val afterReconnect = requireNotNull(posted())
+            assertSame(originalNotification, afterReconnect)
+            assertEquals(expectedText, afterReconnect.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+            assertEquals(licenseKind.name, RobotWatchState(context).activeAlertKind)
+            assertEquals(originalSoundAt, RobotWatchState(context).lastSoundAt)
+        }
+    }
+
+    @Test fun `operational alerts keep working without license alert, upgrade to license alerts, and resume after clearActivationAlert`() {
+        val alerts = alerts()
+        val settings = MessagingSettings(context)
+        val licenseKinds = listOf(
+            RobotAlertKind.ATIVACAO to RobotAlerts.TEXT_ATIVACAO,
+            RobotAlertKind.TESTE_VENCIDO to RobotAlerts.TEXT_TESTE_VENCIDO,
+            RobotAlertKind.PLANO_VENCIDO to RobotAlerts.TEXT_PLANO_VENCIDO,
+        )
+
+        assertTrue(alerts.raise(RobotAlertKind.PERMISSAO))
+        assertEquals(RobotAlertKind.PERMISSAO.name, RobotWatchState(context).activeAlertKind)
+        assertEquals(RobotAlerts.TEXT_PERMISSAO, requireNotNull(posted()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+        settings.setListenerConnected(true)
+        alerts.clearIfRunning(settings, licensed = false)
+        assertNull("PERMISSAO sem licença ativa sai na volta do ouvinte", posted())
+        assertNull(RobotWatchState(context).activeAlertKind)
+
+        settings.setListenerConnected(false)
+        clock += 40 * minute
+        assertTrue(alerts.raise(RobotAlertKind.PAUSA_HORA, resumeAt = clock + 40 * minute))
+        assertTrue(alerts.raise(RobotAlertKind.PERMISSAO))
+        assertEquals(RobotAlertKind.PERMISSAO.name, RobotWatchState(context).activeAlertKind)
+        assertEquals(RobotAlerts.TEXT_PERMISSAO, requireNotNull(posted()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+        settings.setListenerConnected(true)
+        alerts.clearIfRunning(settings, licensed = false)
+        assertNull("PERMISSAO que substituiu PAUSA_HORA sai na volta do ouvinte", posted())
+        assertNull(RobotWatchState(context).activeAlertKind)
+
+        for (operationalKind in listOf(RobotAlertKind.PERMISSAO, RobotAlertKind.DESCONECTADO)) {
+            for ((licenseKind, expectedText) in licenseKinds) {
+                settings.setListenerConnected(false)
+                alerts.clear()
+                clock += 40 * minute
+                assertTrue(alerts.raise(operationalKind))
+                assertTrue("$operationalKind -> $licenseKind deve fazer upgrade", alerts.raise(licenseKind))
+                assertEquals(licenseKind.name, RobotWatchState(context).activeAlertKind)
+                val upgraded = requireNotNull(posted())
+                assertEquals(expectedText, upgraded.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+                assertEquals(RobotAlerts.CHANNEL_PAUSA, upgraded.channelId)
+                val upgradedIntent = shadowOf(requireNotNull(upgraded.contentIntent)).savedIntent
+                assertTrue(MainActivity.wantsOpenActivation(upgradedIntent))
+                assertFalse(MainActivity.wantsOpenRoboGuia(upgradedIntent))
+            }
+        }
+
+        alerts.clear()
+        clock += 40 * minute
+        assertTrue(alerts.raise(RobotAlertKind.ATIVACAO))
+        assertTrue(alerts.raise(RobotAlertKind.PLANO_VENCIDO))
+        assertEquals(RobotAlertKind.PLANO_VENCIDO.name, RobotWatchState(context).activeAlertKind)
+        assertEquals(RobotAlerts.TEXT_PLANO_VENCIDO, requireNotNull(posted()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
+
+        settings.setListenerConnected(false)
+        alerts.clearActivationAlert()
+        assertNull(posted())
+        assertNull(RobotWatchState(context).activeAlertKind)
+        clock += 40 * minute
+        assertTrue(alerts.raise(RobotAlertKind.PERMISSAO))
+        assertEquals(RobotAlertKind.PERMISSAO.name, RobotWatchState(context).activeAlertKind)
+        assertEquals(RobotAlerts.TEXT_PERMISSAO, requireNotNull(posted()).extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString())
     }
 
     @Test fun `many threads asking for the same alert at once ring exactly once`() {

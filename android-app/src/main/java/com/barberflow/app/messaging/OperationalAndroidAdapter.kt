@@ -23,6 +23,8 @@ class OperationalAndroidAdapter(
     private val blindFrom: Long = 0L,
     private val blindUntil: Long = 0L,
     private val onTrayUnreadable: () -> Unit = {},
+    private val blindResumedAt: Long = 0L,
+    private val persistedRetryEventKeys: Set<String> = emptySet(),
 ) : MessagingAdapter {
     private val applicationContext = context.applicationContext
     override suspend fun send(conversationId: String, body: String): SendResult {
@@ -33,13 +35,14 @@ class OperationalAndroidAdapter(
         if (customerEvents.isEmpty()) return SendResult.Unavailable("Evento indisponível")
         val instant = now()
         val extraMs = maxEventAgeMs().coerceIn(MAX_EVENT_AGE_MS, MAX_EVENT_AGE_MS + MAX_PACING_EXTENSION_MS) - MAX_EVENT_AGE_MS
+        val blindActive = OperationalEventAge.blindWindowActive(blindFrom, blindUntil, instant, extraMs)
         // Prazo contado da chegada ao robô (30 min se chegou fresca; 60 min se nasceu no escuro); sem hora de chegada vale 5 min.
         // O processador já gravou a resposta de uma mensagem que valia; uma mensagem posterior editada ou atrasada, fora do
         // prazo, não pode derrubar essa resposta. Basta uma do cliente valer; relógio adiantado ou inválido recusa.
         if (instant <= 0L ||
             expected.events.any { it.timestamp <= 0L || it.timestamp > instant } ||
             customerEvents.none {
-                val useBlind = !it.media
+                val useBlind = !it.media && blindActive
                 val receivedAt = eventReceivedAt[it.eventKey]
                 OperationalEventAge.answerable(
                     timestamp = it.timestamp,
@@ -49,10 +52,21 @@ class OperationalAndroidAdapter(
                     blindFrom = if (useBlind) blindFrom else 0L,
                     blindUntil = if (useBlind) blindUntil else 0L,
                 ) || (
-                    // Resposta já decidida numa varredura da janela que juntou com uma 2ª queda: a chegada gravada
-                    // ficou antes do novo blindUntil. Mesma condição do processador (que só deixa passar linha PENDING).
-                    useBlind && blindUntil > 0L && receivedAt != null && receivedAt >= blindFrom &&
+                    // Resposta já decidida numa varredura da janela que juntou com quedas seguintes: a chegada gravada
+                    // ficou antes do novo blindUntil. Mesma condição do processador (que só deixa passar linha PENDING),
+                    // exigindo janela ativa válida; respeita blindResumedAt para mensagens ainda não persistidas em PENDING,
+                    // enquanto persistedRetryEventKeys preserva retries legítimos já gravados em outbox (ex.: 3 quedas).
+                    useBlind && receivedAt != null &&
                         it.timestamp in blindFrom..blindUntil &&
+                        (
+                            if (blindResumedAt > 0L && it.eventKey !in persistedRetryEventKeys) {
+                                blindResumedAt < blindUntil &&
+                                    it.timestamp <= blindResumedAt &&
+                                    receivedAt >= blindResumedAt
+                            } else {
+                                receivedAt >= blindFrom
+                            }
+                        ) &&
                         run {
                             val age = instant - it.timestamp
                             age <= OperationalEventAge.BLIND_ANSWER_LIMIT_MS ||

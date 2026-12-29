@@ -13,6 +13,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.AppStartup
 import com.barberflow.app.MainActivity
 import com.barberflow.app.activation.ActivationClockStore
+import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
@@ -110,6 +111,7 @@ class PaidRobotTest {
         RobotWatchdog.background = originalBackground
         MessagingSettings(context).setListenerConnected(false)
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
+        AppDatabase.resetForTest()
     }
 
     private fun activatePaid(months: Int = 1): Instant {

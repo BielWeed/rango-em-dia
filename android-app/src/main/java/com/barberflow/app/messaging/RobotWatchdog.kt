@@ -9,6 +9,7 @@ import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.AppStartup
+import com.barberflow.app.activation.ActivationProblem
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.ActivationView
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
@@ -169,15 +170,15 @@ internal object RobotWatchdog {
                 batteryFree = RobotDiary.readBatteryFree(app),
                 listenerUp = listenerUp,
             )
-            watchState.clearBlindWindowIfExpired(currentTime)
-            val settings = MessagingSettings(app)
+            // Sem horário: o relógio é lido dentro da trava (como recordAlive), sem regredir a liberação de uma pausa.
+            watchState.clearBlindWindowIfExpired()
+            val settings = MessagingSettings(app, now = { clock() })
             if (!settings.operationalEnabled) {
                 cancel(app)
                 KeepAlive.stop(app)
-                watchState.keepAliveStoppedForLicense = false
-                watchState.keepAliveStartRefused = false
+                watchState.clearKeepAliveFlags()
                 // Robô desligado de vez (ou dados apagados): um aviso de parada que sobrou na bandeja perdeu o sentido.
-                RobotAlerts(app).clear()
+                RobotAlerts(app, now = { clock() }).clear()
                 BatteryReminder.cancel(app)
                 CasaFechadaReminder(app).cancel()
                 return
@@ -196,14 +197,8 @@ internal object RobotWatchdog {
                 // A dona pode ter ativado o aparelho durante licenseRound: confere de novo antes de avisar e desligar.
                 if (!robotLicenseProvider(app)) {
                     if (!settings.paused || settings.pausedOnlyForHourlyLimit()) {
-                        val kind = when {
-                            view?.trialExpired == true -> RobotAlertKind.TESTE_VENCIDO
-                            view?.paidExpired == true -> RobotAlertKind.PLANO_VENCIDO
-                            else -> RobotAlertKind.ATIVACAO
-                        }
-                        RobotAlerts(app).raise(kind, unconfirmedClock = dataEmDuvida) {
-                            settings.alertStillApplies(kind) &&
-                                (!settings.paused || settings.pausedOnlyForHourlyLimit()) &&
+                        raiseLicenseAlert(app, settings, view) {
+                            (!settings.paused || settings.pausedOnlyForHourlyLimit()) &&
                                 !robotLicenseProvider(app)
                         }
                     }
@@ -211,13 +206,17 @@ internal object RobotWatchdog {
                         // Data do celular ainda em dúvida: o alarme fica. É ele que confirma o vencimento ou, corrigida a data,
                         // tira o aviso e volta a vigiar sem ninguém abrir o app.
                         // Se o aviso saiu como dúvida, há mais uma rodada: é ela que troca o texto quando o vencimento se confirma.
-                        if (!dataEmDuvida && !expiredByUnconfirmedClock(app)) cancel(app)
-                        watchState.keepAliveStoppedForLicense = true
-                        watchState.keepAliveStartRefused = false
+                        val unconfirmedClock = dataEmDuvida || expiredByUnconfirmedClock(app)
+                        if (!unconfirmedClock) cancel(app)
+                        watchState.setKeepAliveLicenseState(
+                            stoppedForLicense = true,
+                            stoppedForUnconfirmedClock = unconfirmedClock,
+                            startRefused = false,
+                        )
                         KeepAlive.stop(app)
-                        // Sem licença o robô não roda: o lembrete de bateria ("para o robô não parar") perdeu o sentido.
-                        BatteryReminder.cancel(app)
-                        CasaFechadaReminder(app).cancel()
+                        // Sem licença o robô não roda: os lembretes de bateria, teste, plano e casa fechada perderam o sentido.
+                        // Com data em dúvida, preserva os lembretes caso o relógio volte ao normal.
+                        if (!unconfirmedClock) cancelExpiredPlanReminders(app)
                         return
                     }
                 }
@@ -286,7 +285,7 @@ internal object RobotWatchdog {
      * lembrete único (teste grátis a 2 dias ou plano pago a 5 dias). Devolve a vista da ativação (para o chamador
      * saber se o teste ou plano acabou) ou `null` se não deu para ler. Nunca lança.
      */
-    private fun licenseRound(app: Context): ActivationView? = try {
+    internal fun licenseRound(app: Context): ActivationView? = try {
         runBlocking {
             val activation = ActivationRuntime.get(app)
             activation.initialize()
@@ -301,6 +300,77 @@ internal object RobotWatchdog {
     } catch (error: Exception) {
         Log.w(TAG, "rodada da licença falhou: ${error.javaClass.simpleName}")
         null
+    }?.also { view ->
+        reconcilePlanReminders(app, view)
+    }
+
+    /** Cancela os lembretes de bateria, teste, plano pago e casa fechada de forma isolada, sem segurar `startStopLock` nem `RobotAlerts.LOCK`. */
+    internal fun cancelExpiredPlanReminders(app: Context) {
+        try {
+            BatteryReminder.cancel(app)
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "não consegui cancelar o lembrete de bateria: ${error.javaClass.simpleName}")
+        }
+        try {
+            TrialReminder(app).cancel()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "não consegui cancelar o lembrete do teste: ${error.javaClass.simpleName}")
+        }
+        try {
+            PaidReminder(app).cancel()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "não consegui cancelar o lembrete do plano: ${error.javaClass.simpleName}")
+        }
+        try {
+            CasaFechadaReminder(app).cancel()
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "não consegui cancelar o lembrete de casa fechada: ${error.javaClass.simpleName}")
+        }
+    }
+
+    private fun isTransientReadError(view: ActivationView): Boolean =
+        view.problem == ActivationProblem.NO_DEVICE_ID ||
+            (view.problem == ActivationProblem.STORAGE && !view.storageCorrupted)
+
+    /**
+     * Tira da bandeja o lembrete de plano inativo ou vencido (sem apagar em falha transitória de leitura
+     * ou vencimento por relógio ainda não confirmado, para não perder o aviso único já marcado enquanto
+     * o disco se recupera ou a data é corrigida).
+     */
+    private fun reconcilePlanReminders(app: Context, view: ActivationView) {
+        if (!view.initialized || isTransientReadError(view)) return
+        if (expiredByUnconfirmedClock(app)) return
+        if (!view.trialActive) {
+            try {
+                TrialReminder(app).cancel()
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "não consegui reconciliar lembrete do teste: ${error.javaClass.simpleName}")
+            }
+        }
+        if (!view.paidActive) {
+            try {
+                PaidReminder(app).cancel()
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "não consegui reconciliar lembrete do plano: ${error.javaClass.simpleName}")
+            }
+        }
+    }
+
+    internal fun raiseLicenseAlert(
+        app: Context,
+        settings: MessagingSettings,
+        view: ActivationView?,
+        stillInvalid: () -> Boolean,
+    ) {
+        val kind = when {
+            view?.trialExpired == true -> RobotAlertKind.TESTE_VENCIDO
+            view?.paidExpired == true -> RobotAlertKind.PLANO_VENCIDO
+            else -> RobotAlertKind.ATIVACAO
+        }
+        val unconfirmedClock = view?.expiredByUnconfirmedClock == true
+        RobotAlerts(app, now = { clock() }).raise(kind, unconfirmedClock = unconfirmedClock) {
+            settings.alertStillApplies(kind) && stillInvalid()
+        }
     }
 
     /**
@@ -334,9 +404,9 @@ internal object RobotWatchdog {
     }
 
     private fun runRobotChecks(app: Context, licensed: Boolean, countsAsRound: Boolean) {
-        val settings = MessagingSettings(app)
+        val settings = MessagingSettings(app, now = { clock() })
         val state = RobotWatchState(app)
-        val alerts = RobotAlerts(app, zone = { businessZone(app) })
+        val alerts = RobotAlerts(app, now = { clock() }, zone = { businessZone(app) })
         // Algum aviso que ficou gravado sem ninguém entregar (o processo morreu entre a pausa e o aviso).
         alerts.drain(settings)
         // Parado por falha (envio ou erro): o sinal do aviso é consumido uma vez só e a bandeja some no reinício do celular, então um
@@ -421,15 +491,85 @@ internal object RobotWatchdog {
             Log.w(TAG, "aviso de dados danificados no boot falhou: ${error.javaClass.simpleName}")
         }
         try {
-            val settings = MessagingSettings(app)
+            val settings = MessagingSettings(app, now = { clock() })
             if (!settings.operationalEnabled) {
-                RobotWatchState(app).apply {
-                    keepAliveStoppedForLicense = false
-                    keepAliveStartRefused = false
-                }
+                RobotWatchState(app).clearKeepAliveFlags()
                 return
             }
             val state = RobotWatchState(app)
+            arm(app)
+            // No reinício com data errada o serviço morreria logo em seguida; marcar aqui garante que a licença de volta o religue.
+            val licenseStatus = readRobotLicenseStatus(app)
+            when (licenseStatus) {
+                RobotLicenseRead.VALID -> {
+                    if (!state.keepAliveStoppedForLicense || licenseConfirmed(app)) {
+                        // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca, não a apaga.
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = false,
+                            stoppedForUnconfirmedClock = false,
+                        )
+                        // Na Adega o modo continua ligado em pausa. Recusado pelo Android: start() liga a marca própria, e o
+                        // vigia e a mudança de hora tentam de novo.
+                        KeepAlive.start(app)
+                    }
+                }
+                RobotLicenseRead.UNREADABLE -> {
+                    if (!state.keepAliveStoppedForLicense) {
+                        KeepAlive.start(app)
+                    }
+                }
+                RobotLicenseRead.INVALID -> {
+                    val unconfirmedClock = expiredByUnconfirmedClock(app)
+                    if (unconfirmedClock) {
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = true,
+                            stoppedForUnconfirmedClock = true,
+                            startRefused = false,
+                        )
+                        return
+                    }
+                    // Na Adega o modo continua ligado em pausa: avisa e cancela lembretes só se não for dúvida de relógio.
+                    val shouldAlert = (!settings.paused || settings.pausedOnlyForHourlyLimit()) && RobotAlerts.canPost(app)
+                    val view = if (shouldAlert) licenseRound(app) else null
+                    var postRoundStatus = if (shouldAlert) readRobotLicenseStatus(app) else RobotLicenseRead.INVALID
+                    var postRoundUnconfirmed = if (postRoundStatus == RobotLicenseRead.INVALID && shouldAlert) {
+                        expiredByUnconfirmedClock(app)
+                    } else {
+                        false
+                    }
+                    if (postRoundStatus == RobotLicenseRead.INVALID && !postRoundUnconfirmed && shouldAlert) {
+                        raiseLicenseAlert(app, settings, view) {
+                            readRobotLicenseStatus(app) == RobotLicenseRead.INVALID
+                        }
+                        postRoundStatus = readRobotLicenseStatus(app)
+                        if (postRoundStatus == RobotLicenseRead.INVALID) {
+                            postRoundUnconfirmed = expiredByUnconfirmedClock(app)
+                        }
+                    }
+                    if (postRoundStatus == RobotLicenseRead.INVALID) {
+                        if (!postRoundUnconfirmed) cancel(app)
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = true,
+                            stoppedForUnconfirmedClock = postRoundUnconfirmed,
+                            startRefused = false,
+                        )
+                        if (!postRoundUnconfirmed) cancelExpiredPlanReminders(app)
+                        return
+                    }
+                    if (!settings.operationalEnabled) {
+                        cancel(app)
+                        state.clearKeepAliveFlags()
+                        return
+                    }
+                    if (!state.keepAliveStoppedForLicense || licenseConfirmed(app)) {
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = false,
+                            stoppedForUnconfirmedClock = false,
+                        )
+                        KeepAlive.start(app)
+                    }
+                }
+            }
             // Só conta a primeira "queda" se o ouvinte realmente não voltou: o Android costuma religá-lo ANTES de o
             // aviso de boot/atualização chegar aqui, e contar 1 com ele já conectado tiraria a tolerância de duas rodadas.
             val disconnectedWithAccess = if (listenerAccess(app) == true) {
@@ -437,25 +577,6 @@ internal object RobotWatchdog {
             } else {
                 state.disconnectedStrikes = 0
                 false
-            }
-            arm(app)
-            // No reinício com data errada o serviço morreria logo em seguida; marcar aqui garante que a licença de volta o religue.
-            val licensed = try {
-                robotLicenseProvider(app)
-            } catch (_: Exception) {
-                true
-            }
-            if (licensed) {
-                if (!state.keepAliveStoppedForLicense || licenseConfirmed(app)) {
-                    // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca, não a apaga.
-                    state.keepAliveStoppedForLicense = false
-                    // Na Adega o modo continua ligado em pausa. Recusado pelo Android: start() liga a marca própria, e o
-                    // vigia e a mudança de hora tentam de novo.
-                    KeepAlive.start(app)
-                }
-            } else {
-                state.keepAliveStoppedForLicense = true
-                state.keepAliveStartRefused = false
             }
             if (disconnectedWithAccess) {
                 AppStartup.recover(app)

@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -486,7 +487,12 @@ suspend fun readRobotStatus(
         throw cancelled
     } catch (_: Exception) {
         // A contagem das conversas é acessória: falha só nela não pode travar o estado nem a chave do robô.
-        synchronized(statusCountsCaches) { statusCountsCaches[db]?.entry = null }
+        synchronized(statusCountsCaches) {
+            statusCountsCaches[db]?.let {
+                it.generation.incrementAndGet()
+                it.entry = null
+            }
+        }
         ConversationStatusCounts()
     }
     // Sem try de propósito: falha ao ler o cadastro deixa o estado desconhecido ("Conferindo…"), como a da ativação. Sem ter
@@ -529,6 +535,44 @@ suspend fun readRobotStatus(
     )
 }
 
+internal data class RobotStatusSample(
+    val pollTick: Long = 0L,
+    val status: RobotStatus? = null,
+)
+
+internal class RobotStatusPollState(
+    val sample: State<RobotStatusSample>,
+    private val startedSeq: AtomicLong,
+) {
+    fun currentStartedSeq(): Long = startedSeq.get()
+}
+
+@Composable
+internal fun rememberRobotStatusSamples(db: AppDatabase): RobotStatusPollState {
+    val context = LocalContext.current
+    val owner = LocalLifecycleOwner.current
+    val sample = remember(db) { mutableStateOf(RobotStatusSample()) }
+    val startedSeq = remember(db) { AtomicLong(0L) }
+    val pollState = remember(db) { RobotStatusPollState(sample = sample, startedSeq = startedSeq) }
+    LaunchedEffect(db, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val seq = startedSeq.incrementAndGet()
+                val read = try {
+                    readRobotStatus(context, db)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                sample.value = RobotStatusSample(pollTick = seq, status = read)
+                withContext(Dispatchers.Main.immediate) { delay(1500) }
+            }
+        }
+    }
+    return pollState
+}
+
 /**
  * Estado do robô para a tela: relido assim que a tela volta ao primeiro plano (o dono pode ter mexido nas
  * permissões do Android) e a cada 1,5 s enquanto ela está aberta. `null` = ainda não sei ou não consegui ler;
@@ -536,18 +580,8 @@ suspend fun readRobotStatus(
  */
 @Composable
 fun rememberRobotStatus(db: AppDatabase): State<RobotStatus?> {
-    val context = LocalContext.current
-    val owner = LocalLifecycleOwner.current
-    val status = remember(db) { mutableStateOf<RobotStatus?>(null) }
-    LaunchedEffect(db, owner) {
-        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            while (true) {
-                status.value = try { readRobotStatus(context, db) }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { null }
-                delay(1500)
-            }
-        }
+    val pollState = rememberRobotStatusSamples(db)
+    return remember(pollState) {
+        derivedStateOf { pollState.sample.value.status }
     }
-    return status
 }

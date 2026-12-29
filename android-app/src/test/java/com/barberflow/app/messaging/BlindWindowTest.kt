@@ -160,6 +160,7 @@ class BlindWindowTest {
         clock = baseClock
         fake.sent.clear()
         context.deleteDatabase("bw.db")
+        AppDatabase.resetForTest()
         context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
         context.getSharedPreferences(BlindWindowNotice.PREFS_FILE, Context.MODE_PRIVATE).edit().clear().commit()
@@ -220,6 +221,7 @@ class BlindWindowTest {
         manager.deleteNotificationChannel(BlindWindowNotice.CHANNEL_ID)
         db.close()
         context.deleteDatabase("bw.db")
+        AppDatabase.resetForTest()
     }
 
     // ---------- (1) restauração com notificações na bandeja não responde ----------
