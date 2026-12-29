@@ -90,8 +90,11 @@ class ShellInteractionTest : ShellHarness() {
     }
 
     @Test fun `Funcionamento shows simple status, saves chosen timezone, and keeps support tools collapsed`() {
+        // A barra "Em andamento" anima sem fim e o `idleFor` adiantava o relógio mais que os 4 s do aviso: ele sumia antes da primeira leitura.
+        preparaTrava(ApplicationProvider.getApplicationContext(), semAnimacao = true)
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows("Como está o robô", "Horário da casa", "Horário de Brasília", "Salvar horário", "Ferramentas de suporte")
+        // "Atual:" só mostra o fuso depois de o banco responder; antes disso o botão está desligado.
+        activity.shows("Como está o robô", "Horário da casa", "Atual: Horário de Brasília", "Salvar horário", "Ferramentas de suporte")
         assertFalse("as ferramentas de suporte começam recolhidas", texts(activity).any { it == "Saúde do sistema" })
         assertFalse("o teste de mensagens não pode estar aberto sem o dono pedir", texts(activity).any { it == "Teste de mensagens" })
 
