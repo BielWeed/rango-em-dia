@@ -325,8 +325,8 @@ class ScreenDefectsTest : ShellHarness() {
 
         // 1) ClientesScreen: edição de cliente sobrevive à rotação
         val clientes = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        clientes.shows("Maria")
-        clientes.click("Maria")
+        clientes.showsUnmerged("Maria")
+        clientes.clickLinha("Maria")
         clientes.click("Editar")
         clientes.shows("Editar cliente", "Salvar cliente")
         val clientesRotated = recreateActivity()
@@ -334,8 +334,8 @@ class ScreenDefectsTest : ShellHarness() {
 
         // 2) Folha de uma pessoa em Clientes (era o menu ⋮ da Conversas): aberta, sobrevive à rotação
         val conversas = relaunch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        conversas.shows("Maria")
-        conversas.click("Maria")
+        conversas.showsUnmerged("Maria")
+        conversas.clickLinha("Maria")
         conversas.shows("Corrigir", "Lucas Zap")
         val conversasRotated = recreateActivity()
         conversasRotated.shows("Corrigir", "Lucas Zap")

@@ -568,7 +568,8 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Bruno Lima", "Novo cliente")
+            activity.shows("Novo cliente")
+            activity.showsUnmerged("Bruno Lima")
             activity.click("Novo cliente")
             activity.shows("Novo cliente", "Nome", "Telefone", "Adicionar cliente")
 
@@ -597,7 +598,8 @@ class RotationSaveDefectsTest : ShellHarness() {
                 "folha de cliente precisa fechar sozinha após salvar e mostrar Cliente salvo.",
                 awaitCondition {
                     val on = texts(rotated)
-                    on.none { it == "Adicionar cliente" } && on.any { it == "Cliente salvo." } && on.any { it == "Ana Paula" }
+                    val unmerged = unmergedTexts(rotated)
+                    on.none { it == "Adicionar cliente" } && on.any { it == "Cliente salvo." } && unmerged.any { it == "Ana Paula" }
                 },
             )
             assertEquals("Cliente salvo. precisa aparecer uma única vez", 1, countExactText(rotated, "Cliente salvo."))
@@ -605,7 +607,7 @@ class RotationSaveDefectsTest : ShellHarness() {
             rotated.click("Cliente salvo.")
             rotated.doesNotShow("Cliente salvo.")
             val rotatedAgain = recreateActivity()
-            rotatedAgain.shows("Ana Paula")
+            rotatedAgain.showsUnmerged("Ana Paula")
             rotatedAgain.doesNotShow("Cliente salvo.", "Adicionar cliente")
         } finally {
             soltar.countDown()
@@ -647,8 +649,8 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows(estranho, "Bruno Lima")
-            activity.click(estranho)
+            activity.showsUnmerged(estranho, "Bruno Lima")
+            activity.clickLinha(estranho)
             activity.click("É um cliente que já tenho")
             activity.click("Bruno Lima")
             segurar.set(true)
@@ -670,9 +672,9 @@ class RotationSaveDefectsTest : ShellHarness() {
 
             assertTrue(
                 "o aviso precisa aparecer na tela nova; tem: ${texts(rotated)}",
-                awaitCondition { texts(rotated).any { it == "Bruno Lima" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+                awaitCondition { unmergedTexts(rotated).any { it == "Bruno Lima" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
             )
-            rotated.click("Bruno Lima")
+            rotated.clickLinha("Bruno Lima")
             rotated.shows("ROBÔ PARA ESTA PESSOA")
             settle()
             rotated.shows("ROBÔ PARA ESTA PESSOA")
@@ -747,8 +749,8 @@ class RotationSaveDefectsTest : ShellHarness() {
                 db.dao().saveConversation(ConversationSessionEntity(chatAna, "c-bruno", "HANDOFF", twoMinutesBeforeNow, "ord-bruno"))
             }
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Bruno Lima")
-            activity.click("Bruno Lima")
+            activity.showsUnmerged("Bruno Lima")
+            activity.clickLinha("Bruno Lima")
             activity.shows("ROBÔ PARA ESTA PESSOA", "Devolver ao robô")
 
             queryHook = { sql ->
@@ -797,8 +799,8 @@ class RotationSaveDefectsTest : ShellHarness() {
         try {
             runBlocking { db.dao().saveClient(ClientEntity("c-bruno", "Bruno Lima", "(34) 99702-3344")) }
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Bruno Lima")
-            activity.click("Bruno Lima")
+            activity.showsUnmerged("Bruno Lima")
+            activity.clickLinha("Bruno Lima")
             activity.click("Editar")
             activity.shows("Editar cliente", "Salvar cliente")
             activity.setText("Nome", "Bruno Souza")
@@ -850,8 +852,8 @@ class RotationSaveDefectsTest : ShellHarness() {
                 "CREATE TRIGGER recusa_clients_update BEFORE UPDATE ON clients BEGIN SELECT RAISE(ABORT, 'falha'); END",
             )
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Bruno Lima")
-            activity.click("Bruno Lima")
+            activity.showsUnmerged("Bruno Lima")
+            activity.clickLinha("Bruno Lima")
             activity.click("Editar")
             activity.shows("Editar cliente", "Salvar cliente")
             activity.setText("Nome", "Bruno Souza")
@@ -946,7 +948,8 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Bruno Lima", "Novo cliente")
+            activity.shows("Novo cliente")
+            activity.showsUnmerged("Bruno Lima")
             activity.click("Novo cliente")
             activity.shows("Novo cliente", "Nome", "Telefone", "Adicionar cliente")
 

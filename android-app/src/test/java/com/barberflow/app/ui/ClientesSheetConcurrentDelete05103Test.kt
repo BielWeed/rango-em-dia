@@ -1,5 +1,8 @@
 package com.barberflow.app.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.screens.ClientesTela
 import com.barberflow.app.screens.MISSING_CLIENT_EDIT_REFUSED_MESSAGE
@@ -25,6 +28,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp-xhdpi")
 class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
+
+    private fun clicarLinha(nome: String) {
+        val linha = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("linha '$nome' não encontrada; descrições: ${descriptions()}")
+        check(linha.config[SemanticsActions.OnClick].action!!.invoke()) { "linha '$nome' recusou o toque" }
+        settle()
+    }
 
     private fun abrirTelaControlada(
         atualizarDadosAposAcao: Boolean = true,
@@ -81,7 +94,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         })
 
         try {
-            clicar("Renato Dias")
+            clicarLinha("Renato Dias")
             mostra(ClientesTextos.BOTAO_EDITAR)
             clicar(ClientesTextos.BOTAO_EDITAR)
             esperar("folha de edição abriu") { texts().contains(ClientesTextos.EDITAR_TITULO) }
@@ -120,7 +133,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         })
 
         try {
-            clicar("Renato Dias")
+            clicarLinha("Renato Dias")
             clicar(ClientesTextos.BOTAO_EDITAR)
             esperar("folha de edição abriu com Remover cliente") { texts().contains(ClientesTextos.REMOVER_CLIENTE) }
             clicar(ClientesTextos.REMOVER_CLIENTE)
@@ -159,7 +172,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         })
 
         try {
-            clicar("Bruno Lima")
+            clicarLinha("Bruno Lima")
             mostra(ClientesTextos.SECAO_ROBO, ClientesTextos.BOTAO_DEVOLVER)
             clicar(ClientesTextos.BOTAO_DEVOLVER)
 
@@ -197,7 +210,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         })
 
         try {
-            clicar("Bruno Lima")
+            clicarLinha("Bruno Lima")
             mostra(ClientesTextos.SECAO_ROBO, ClientesTextos.BOTAO_BLOQUEAR)
             clicar(ClientesTextos.BOTAO_BLOQUEAR)
             clicar(ClientesTextos.BOTAO_BLOQUEAR)
@@ -228,7 +241,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         semear(clientes = listOf(renato, andre))
         abrirTelaControlada(atualizarDadosAposAcao = false)
 
-        clicar("Renato Dias")
+        clicarLinha("Renato Dias")
         clicar(ClientesTextos.BOTAO_EDITAR)
         esperar("folha de edição abriu") { texts().contains(ClientesTextos.EDITAR_TITULO) }
         mostra(ClientesTextos.EDITAR_TITULO, ClientesTextos.SALVAR_CLIENTE)
@@ -260,7 +273,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         semear(clientes = listOf(renato, andre))
         abrirTelaControlada(atualizarDadosAposAcao = false)
 
-        clicar("Renato Dias")
+        clicarLinha("Renato Dias")
         clicar(ClientesTextos.BOTAO_EDITAR)
         esperar("folha de edição abriu") { texts().contains(ClientesTextos.EDITAR_TITULO) }
         mostra(ClientesTextos.EDITAR_TITULO, ClientesTextos.SALVAR_CLIENTE)
@@ -282,7 +295,7 @@ class ClientesSheetConcurrentDelete05103Test : ClientesTelaHarness() {
         settle()
         assertTrue("fechamento manual não pode encaminhar erro ao host", avisosDoTopo.isEmpty())
 
-        clicar("André Souza")
+        clicarLinha("André Souza")
         clicar(ClientesTextos.BOTAO_EDITAR)
         esperar("folha de André abriu") { texts().contains(ClientesTextos.EDITAR_TITULO) }
         runBlocking { db.clientesDao().deleteClient(andre.id) }

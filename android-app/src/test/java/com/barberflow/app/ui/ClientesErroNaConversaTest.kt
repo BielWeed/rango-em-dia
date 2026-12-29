@@ -1,5 +1,8 @@
 package com.barberflow.app.ui
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.InboundEventEntity
@@ -29,7 +32,17 @@ class ClientesErroNaConversaTest : ClientesTelaHarness() {
         )
         runBlocking { db.dao().insertEvent(InboundEventEntity(ErroNaConversa.marcaDeNovo(id), marcada)) }
         abrirTela()
-        clicar("André Souza")
+        clicarLinha("André Souza")
+    }
+
+    private fun clicarLinha(nome: String) {
+        val linha = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("linha '$nome' não encontrada; descrições: ${descriptions()}")
+        check(linha.config[SemanticsActions.OnClick].action!!.invoke()) { "linha '$nome' recusou o toque" }
+        settle()
     }
 
     @Test

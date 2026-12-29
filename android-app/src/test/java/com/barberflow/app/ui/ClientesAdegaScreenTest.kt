@@ -90,7 +90,7 @@ class ClientesAdegaScreenTest : ShellHarness() {
 
     /** Abre a folha de editar de [nome]: a linha abre o detalhe e o detalhe tem o botão Editar. */
     private fun ShellTestActivity.abrirEdicao(nome: String) {
-        click(nome)
+        clickLinha(nome)
         shows("Editar")
         click("Editar")
         shows("Editar cliente")
@@ -144,8 +144,10 @@ class ClientesAdegaScreenTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("2 CADASTRADOS", "Ana Paula", "(34) 99123-4567", "Pedido 17 dez", "Bruno Lima", "Cadastrado por você")
-        activity.doesNotShow("Cliente removido", "3 CADASTRADOS")
+        activity.shows("2 CADASTRADOS")
+        activity.showsUnmerged("Ana Paula", "(34) 99123-4567", "Pedido 17 dez", "Bruno Lima", "Cadastrado por você")
+        activity.doesNotShowUnmerged("Cliente removido")
+        activity.doesNotShow("3 CADASTRADOS")
 
         val allTexts = texts(activity)
         assertTrue("a lista não repete o selo nem o endereço; textos=$allTexts", allTexts.none { it == ClientesTextos.SELO_18_CONFIRMADO || it.contains("Rua das Flores") })
@@ -205,7 +207,8 @@ class ClientesAdegaScreenTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("2 CADASTRADOS", "Ana Paula", "Carlos Silva")
+        activity.shows("2 CADASTRADOS")
+        activity.showsUnmerged("Ana Paula", "Carlos Silva")
 
         // Novo cliente não mostra o botão "Apagar dados".
         activity.click("Novo cliente")
@@ -264,8 +267,9 @@ class ClientesAdegaScreenTest : ShellHarness() {
         assertNull(carlosAfter?.anonymizedAt)
         assertEquals("Carlos Silva", carlosAfter?.name)
 
-        activity.shows("Dados do cliente apagados.", "1 CADASTRADO", "Carlos Silva")
-        activity.doesNotShow("Ana Paula", "Cliente removido")
+        activity.shows("Dados do cliente apagados.", "1 CADASTRADO")
+        activity.showsUnmerged("Carlos Silva")
+        activity.doesNotShowUnmerged("Ana Paula", "Cliente removido")
     }
 
     @Test
@@ -294,7 +298,7 @@ class ClientesAdegaScreenTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Ana Paula", "Pedido 17 dez")
+        activity.showsUnmerged("Ana Paula", "Pedido 17 dez")
 
         activity.abrirEdicao("Ana Paula")
         activity.shows("Salvar cliente", "Endereço salvo: Av. Brasil, 400 — bloco B", ClientesTextos.SELO_18_CONFIRMADO)
@@ -302,7 +306,8 @@ class ClientesAdegaScreenTest : ShellHarness() {
         activity.setText("Telefone", "(34) 98888-7777")
         activity.click("Salvar cliente")
 
-        activity.shows("Cliente salvo.", "Ana Silva", "(34) 98888-7777")
+        activity.shows("Cliente salvo.")
+        activity.showsUnmerged("Ana Silva", "(34) 98888-7777")
         val updated = awaitDb({ db.adegaCustomers().client("cli-ana") }) { it?.name == "Ana Silva" }
         assertNotNull(updated)
         assertEquals("Ana Silva", updated?.name)
@@ -334,7 +339,7 @@ class ClientesAdegaScreenTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Ana Paula")
+        activity.showsUnmerged("Ana Paula")
 
         // Abre a folha e, enquanto ela está aberta, o cliente envia APAGAR no WhatsApp.
         activity.abrirEdicao("Ana Paula")
@@ -392,17 +397,17 @@ class ClientesAdegaScreenTest : ShellHarness() {
             db.dao().saveConversation(ConversationSessionEntity(chat, "cli-ana", "HANDOFF", fixedNow - 60_000L, "k-ana"))
         }
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Ana Paula")
+        activity.showsUnmerged("Ana Paula")
 
         // Devolver ao robô (pelo detalhe).
-        activity.click("Ana Paula")
+        activity.clickLinha("Ana Paula")
         activity.shows(ClientesTextos.BOTAO_DEVOLVER)
         activity.click(ClientesTextos.BOTAO_DEVOLVER)
         awaitDb({ runBlocking { db.dao().conversation(chat) } }) { it == null }
         assertEquals("devolver ao robô não toca o cadastro", original, runBlocking { db.adegaCustomers().client("cli-ana") })
 
         // Bloquear e desfazer.
-        activity.click("Ana Paula")
+        activity.clickLinha("Ana Paula")
         activity.click("Bloquear")
         activity.click("Bloquear")
         val bloqueada = awaitDb({ runBlocking { db.dao().messagingBinding(chat) } }) { it?.blocked == true }

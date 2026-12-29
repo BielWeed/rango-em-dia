@@ -42,6 +42,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -71,6 +72,12 @@ class ActivationHealthFuncionamentoGuards05113Test : ClientesHarness() {
     private val noronha: ZoneId = ZoneId.of("America/Noronha")
     private val openDbs = mutableListOf<AppDatabase>()
     private var keysDir: File? = null
+
+    @Before
+    fun setUpAndroidId() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+    }
 
     @After
     fun tearDown() {

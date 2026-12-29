@@ -176,6 +176,29 @@ class DatabaseReadFailureDefectsTest {
         roots(activity).flatMap { it.walk().toList() }
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
 
+    @OptIn(InternalComposeUiApi::class)
+    private fun unmergedTexts(activity: DatabaseFailureTestActivity): List<String> {
+        val windows = listOf(activity.window.decorView) +
+            ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
+        return windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
+            .also { check(it.isNotEmpty()) { "Compose não montou" } }
+            .flatMap { it.walk().toList() }
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+    }
+
+    private fun DatabaseFailureTestActivity.showsUnmerged(vararg expected: String) {
+        var on = unmergedTexts(this)
+        var tries = 0
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 40) {
+            Thread.sleep(25)
+            settle()
+            on = unmergedTexts(this)
+        }
+        for (text in expected) {
+            assertTrue("esperava '$text' na árvore sem mesclar; tem: $on", on.any { it.contains(text) })
+        }
+    }
+
     private fun DatabaseFailureTestActivity.shows(vararg expected: String) {
         var on = texts(this)
         var tries = 0
@@ -285,8 +308,9 @@ class DatabaseReadFailureDefectsTest {
         }
         clientes.shows(
             ClientesTextos.ERRO_TITULO, ClientesTextos.ERRO_TEXTO, ClientesTextos.ERRO_TENTAR_DE_NOVO,
-            "Clientes", "André Souza", "Novo cliente",
+            "Clientes", "Novo cliente",
         )
+        clientes.showsUnmerged("André Souza")
         clientes.assertPolite(ClientesTextos.ERRO_TITULO)
     }
 
@@ -338,7 +362,7 @@ class DatabaseReadFailureDefectsTest {
         activity.doesNotShow("Não deu para abrir seus dados", "Tentar novamente")
 
         activity.click("Clientes")
-        activity.shows("Maria Recuperada")
+        activity.showsUnmerged("Maria Recuperada")
     }
 
     @Test
@@ -529,32 +553,67 @@ class DatabaseReadFailureDefectsTest {
             }
         }
 
-        val clickedAtMs = System.nanoTime() / 1_000_000L
-        activity.click("Tentar de novo")
-        awaitCondition { attempts.get() >= 2 }
+        val retryButton = roots(activity).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.walk().any { child -> child.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Tentar de novo" } }
+        } ?: error("nenhum botão 'Tentar de novo' na tela; tem: ${texts(activity)}")
+        val clicked = retryButton.config[SemanticsActions.OnClick].action!!.invoke()
+        check(clicked) { "o botão 'Tentar de novo' recusou o toque" }
 
-        // A segunda leitura já falhou imediatamente, mas "Tentando…" segue visível, desligado e anunciado com liveRegion.
-        activity.shows("Não deu para carregar agora", "Tentando…")
+        var virtualElapsedMs = 0L
+        fun advanceMain(ms: Long) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+            flushPendingLayout()
+            virtualElapsedMs += ms
+        }
+
+        // Avança em passos curtos sem passar do piso de 600 ms para observar recomposição e delay em Main.immediate.
+        while (
+            (attempts.get() < 2 || texts(activity).none { it == "Tentando…" }) &&
+            virtualElapsedMs < CONVERSATIONS_RETRY_MIN_MS / 2
+        ) {
+            advanceMain(20L)
+        }
+        assertEquals("nova tentativa deve ter sido disparada", 2, attempts.get())
+        assertTrue(
+            "deve exibir 'Não deu para carregar agora'; tem: ${texts(activity)}",
+            texts(activity).any { it == "Não deu para carregar agora" },
+        )
+        assertTrue("deve exibir 'Tentando…'; tem: ${texts(activity)}", texts(activity).any { it == "Tentando…" })
         activity.doesNotShow("Tentar de novo")
         activity.assertPolite("Tentando…")
+
+        // A segunda leitura já falhou imediatamente, mas "Tentando…" segue visível até 600 ms no Looper principal.
+        val beforeDeadlineStep = CONVERSATIONS_RETRY_MIN_MS - 100L - virtualElapsedMs
+        if (beforeDeadlineStep > 0L) advanceMain(beforeDeadlineStep)
+        assertTrue(
+            "Tentando… deve seguir visível antes de ${CONVERSATIONS_RETRY_MIN_MS}ms (em ${virtualElapsedMs}ms)",
+            texts(activity).any { it == "Tentando…" },
+        )
+        activity.doesNotShow("Tentar de novo")
         val tentandoNode = roots(activity).flatMap { it.walk().toList() }.first { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Tentando…" }
         }
         assertTrue("o botão Tentando… fica desligado", tentandoNode.config.contains(SemanticsProperties.Disabled))
         tentandoNode.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
-        settle()
+        advanceMain(50L)
         assertEquals("segundo toque durante Tentando… é ignorado", 2, attempts.get())
+        assertTrue(
+            "Tentando… segue visível em ${virtualElapsedMs}ms (< ${CONVERSATIONS_RETRY_MIN_MS}ms)",
+            texts(activity).any { it == "Tentando…" },
+        )
 
-        // Depois do piso de 600 ms, volta para "Tentar de novo" sem esconder o cartão nem trocar o filtro.
-        var tries = 0
-        while (texts(activity).none { it == "Tentar de novo" } && tries++ < 120) {
-            Thread.sleep(25)
-            settle()
-        }
-        val elapsedMs = System.nanoTime() / 1_000_000L - clickedAtMs
-        assertTrue("esperava ao menos 550 ms segurando Tentando…; durou ${elapsedMs}ms", elapsedMs >= 550L)
-        activity.shows("Não deu para carregar agora", "Tentar de novo")
+        // Depois do piso de 600 ms (com folga de frame), volta para "Tentar de novo" sem esconder o cartão nem trocar o filtro.
+        advanceMain(CONVERSATIONS_RETRY_MIN_MS - virtualElapsedMs + 200L)
         activity.doesNotShow("Tentando…")
+        assertTrue(
+            "deve exibir 'Não deu para carregar agora'; tem: ${texts(activity)}",
+            texts(activity).any { it == "Não deu para carregar agora" },
+        )
+        assertTrue(
+            "deve voltar a exibir 'Tentar de novo'; tem: ${texts(activity)}",
+            texts(activity).any { it == "Tentar de novo" },
+        )
         val retryNode = roots(activity).flatMap { it.walk().toList() }.first { node ->
             node.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "Tentar de novo" }
         }

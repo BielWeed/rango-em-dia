@@ -230,7 +230,7 @@ class AccessibilityDefectsTest : ShellHarness() {
 
             // 1) ClientesScreen -> ClientSearchBar
             val clientes = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            clientes.shows("Cliente 01")
+            clientes.showsUnmerged("Cliente 01")
             val clientesFieldEmpty = clientes.findEditableByContentDescription(searchContentDescription)
             assertNotNull("ClientSearchBar precisa expor contentDescription vazio", clientesFieldEmpty)
             check(clientesFieldEmpty!!.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString("Cliente 05")))
