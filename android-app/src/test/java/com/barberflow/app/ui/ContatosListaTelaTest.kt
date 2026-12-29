@@ -576,7 +576,7 @@ internal class ContatosListaTelaTest : ContatosListaHarness() {
         abrir(conversas = emptyList())
         clicarFiltro("Já conversaram")
         mostra("Ninguém dos seus contatos conversou ainda")
-        clicar("Todos")
+        clicarFiltro("Todos")
         marcar("Cliente", "Carlos Mendes")
         clicarFiltro("Escolhidos")
         mostra("Carlos Mendes", "1 contato escolhido.")
