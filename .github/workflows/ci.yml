@@ -70,6 +70,12 @@ jobs:
         run: |
           # Memoria do runner e os 3 processos que mais usam RAM, a cada minuto (sem JVM extra).
           ./scripts/memoria-ci.sh &
+          MEM_PID=$!
+          trap 'kill "$MEM_PID" 2>/dev/null || true' EXIT
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:compileDebugUnitTestKotlin
+          ./gradlew --stop
+          pkill -f 'org\.jetbrains\.kotlin\.daemon\.KotlinCompileDaemon' || true
+          sleep 1
           TEST_SOMENTE=android ./scripts/test.sh
       - name: Upload test reports
         if: always()
@@ -118,6 +124,12 @@ jobs:
         run: |
           # Memoria do runner e os 3 processos que mais usam RAM, a cada minuto (sem JVM extra).
           ./scripts/memoria-ci.sh &
+          MEM_PID=$!
+          trap 'kill "$MEM_PID" 2>/dev/null || true' EXIT
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:compileDebugUnitTestKotlin
+          ./gradlew --stop
+          pkill -f 'org\.jetbrains\.kotlin\.daemon\.KotlinCompileDaemon' || true
+          sleep 1
           TEST_SOMENTE=android ./scripts/test.sh
       - name: Upload test reports
         if: always()
