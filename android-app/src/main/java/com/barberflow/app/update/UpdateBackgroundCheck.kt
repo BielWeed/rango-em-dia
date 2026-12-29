@@ -45,7 +45,13 @@ internal object UpdateBackgroundCheck {
     const val READ_TIMEOUT_MS: Int = 3_000
     const val HTTP_DEADLINE_NANOS: Long = 5_000_000_000L
     const val HARD_TIMEOUT_MS: Long = 6_000L
+    /** Orçamento seguro dentro do teto de ~10 s do `goAsync()` de [UpdateCheckReceiver]. */
+    internal const val SAFE_RECEIVER_BUDGET_MS: Long = 7_500L
     private const val ALARM_REQUEST_CODE: Int = 7107
+
+    /** Costura de teste: relógio monotônico usado para controlar o orçamento do receptor. */
+    @Volatile
+    internal var elapsedClock: () -> Long = SystemClock::elapsedRealtime
 
     private val inFlight = AtomicBoolean(false)
 
@@ -169,7 +175,7 @@ internal object UpdateBackgroundCheck {
      *
      * Nunca lança e nunca adquire travas do robô. Devolve `true` apenas quando uma notificação foi postada.
      */
-    fun runIfDue(context: Context): Boolean {
+    fun runIfDue(context: Context, maxTimeoutMs: Long = HARD_TIMEOUT_MS): Boolean {
         return try {
             val appContext = context.applicationContext ?: context
             val installedVersion = UpdateRuntime.installedVersionCodeProvider()
@@ -187,6 +193,7 @@ internal object UpdateBackgroundCheck {
                 var fetchSucceeded = false
                 // O que esta consulta leu do canal (inclusive o carimbo do manifesto quando não há versão nova).
                 var reading: ManifestReading? = null
+                val effectiveTimeoutMs = minOf(fetchTimeoutMs, maxTimeoutMs).coerceAtLeast(0L)
                 val checker = UpdateAutoChecker(
                     manifestUrl = activeConfig.manifestUrl,
                     publicKey = activeConfig.publicKey,
@@ -195,7 +202,7 @@ internal object UpdateBackgroundCheck {
                     intervalMs = INTERVAL_MS,
                     fetcher = { config ->
                         val fetched = try {
-                            fetchWithTimeout(config, installedVersion, clock)
+                            fetchWithTimeout(config, installedVersion, clock, effectiveTimeoutMs)
                         } catch (error: Exception) {
                             val code = diagnosticCodeFor(error)
                             Log.w(TAG, "checagem em segundo plano falhou ($code): ${error.javaClass.simpleName}")
@@ -215,7 +222,6 @@ internal object UpdateBackgroundCheck {
                 if (!fetchSucceeded) return false
 
                 val nowMs = clock()
-                runCatching { backgroundStore.commitSuccess(nowMs) }
                 val validCandidate = candidate?.takeIf {
                     it.versionCode > installedVersion && !isUpdateExpired(it, nowMs)
                 }
@@ -223,6 +229,7 @@ internal object UpdateBackgroundCheck {
                     // K4o: só uma oferta ACEITA vira aviso e diagnóstico; uma leitura atrasada que a K4d/K4j/K4l recusou não grava nada.
                     val accepted = UpdateRuntime.publishBackgroundUpdate(appContext, validCandidate, reading?.issuedAt ?: ManifestReading.UNKNOWN_ISSUED_AT)
                     if (accepted) {
+                        runCatching { backgroundStore.commitSuccess(nowMs) }
                         runCatching { store.writeLastBackgroundDiagnostic("available:${validCandidate.versionCode}") }
                         notifications.notifyIfNew(validCandidate, installedVersion, reading?.issuedAt ?: ManifestReading.UNKNOWN_ISSUED_AT)
                     } else {
@@ -230,11 +237,21 @@ internal object UpdateBackgroundCheck {
                     }
                 } else {
                     // Versão retirada do canal: o aviso dela não pode ficar na bandeja, e a tela, o cache e o APK saem em
-                    // `publishBackgroundNoUpdate`. Só com prova de que o manifesto lido é da oferta ou posterior a ela: um CDN atrasado
+                    // `publishBackgroundNoUpdateWithNoticeSnapshot`. Só com prova de que o manifesto lido é da oferta ou posterior a ela: um CDN atrasado
                     // também responde "sem versão nova", com um manifesto mais velho (K3b).
                     val readingStamp = reading?.issuedAt ?: ManifestReading.UNKNOWN_ISSUED_AT
-                    notifications.clearIfWithdrawn(installedVersion, readingStamp)
-                    if (UpdateRuntime.publishBackgroundNoUpdate(appContext, readingStamp)) {
+                    val noUpdateResult = UpdateRuntime.publishBackgroundNoUpdateWithNoticeSnapshot(appContext, readingStamp)
+                    if (noUpdateResult.admitted) {
+                        runCatching { backgroundStore.commitSuccess(nowMs) }
+                        val noticeSnapshot = noUpdateResult.noticeSnapshot
+                        if (noticeSnapshot != null) {
+                            notifications.clearIfWithdrawn(
+                                installedVersionCode = installedVersion,
+                                readingIssuedAt = readingStamp,
+                                expectedNotifiedVersionCode = noticeSnapshot.versionCode,
+                                expectedNotifiedIssuedAt = noticeSnapshot.issuedAt,
+                            )
+                        }
                         runCatching { store.writeLastBackgroundDiagnostic("up_to_date") }
                     }
                     false
@@ -252,6 +269,7 @@ internal object UpdateBackgroundCheck {
         config: UpdateConfiguration,
         installedVersion: Int,
         clock: () -> Long,
+        timeoutMs: Long = fetchTimeoutMs,
     ): ManifestReading {
         val reader = manifestReader
         val custom = manifestFetcher
@@ -276,7 +294,7 @@ internal object UpdateBackgroundCheck {
         }
         val future = networkExecutor.submit(callable)
         return try {
-            future.get(fetchTimeoutMs, TimeUnit.MILLISECONDS)
+            future.get(timeoutMs, TimeUnit.MILLISECONDS)
         } catch (timeout: TimeoutException) {
             future.cancel(true)
             throw timeout
@@ -309,6 +327,7 @@ internal object UpdateBackgroundCheck {
         manifestFetcher = null
         manifestReader = null
         fetchTimeoutMs = HARD_TIMEOUT_MS
+        elapsedClock = SystemClock::elapsedRealtime
         notificationNotifier = null
         alarmBackground = { task -> alarmWorker.execute(task) }
     }
@@ -321,31 +340,53 @@ internal object UpdateBackgroundCheck {
 class UpdateCheckReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (!UpdateRuntime.selfUpdateEnabled()) return
-        val work: () -> Unit = when (intent.action) {
+        val appContext = context.applicationContext ?: context
+        val work: (Long) -> Unit = when (intent.action) {
             UpdateBackgroundCheck.ACTION_CHECK -> {
-                {
-                    UpdateBackgroundCheck.alarmFired(context)
-                    UpdateBackgroundCheck.runIfDue(context)
+                { startedElapsed ->
+                    UpdateBackgroundCheck.alarmFired(appContext)
+                    val waitedMs = (UpdateBackgroundCheck.elapsedClock() - startedElapsed).coerceAtLeast(0L)
+                    val remainingBudgetMs = (UpdateBackgroundCheck.SAFE_RECEIVER_BUDGET_MS - waitedMs).coerceAtLeast(0L)
+                    UpdateBackgroundCheck.runIfDue(
+                        appContext,
+                        maxTimeoutMs = remainingBudgetMs.coerceAtMost(UpdateBackgroundCheck.HARD_TIMEOUT_MS),
+                    )
                 }
             }
-            Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                {
-                    UpdateNotification.clearIfInstalled(context)
-                    UpdateBackgroundCheck.armAlarm(context)
+            Intent.ACTION_BOOT_COMPLETED -> {
+                { _ ->
+                    UpdateNotification.clearIfInstalled(appContext)
+                    UpdateBackgroundCheck.armAlarm(appContext)
+                }
+            }
+            Intent.ACTION_MY_PACKAGE_REPLACED -> {
+                { _ ->
+                    UpdateNotification.clearIfInstalled(appContext)
+                    UpdateRuntime.cleanOldUpdatesAfterPackageReplaced(appContext)
+                    UpdateBackgroundCheck.armAlarm(appContext)
                 }
             }
             else -> return
         }
-        val pending = goAsync()
-        UpdateBackgroundCheck.alarmBackground(
-            Runnable {
-                try {
-                    work()
-                } finally {
-                    pending?.finish()
-                }
-            },
-        )
+        var pending: PendingResult? = null
+        val finished = AtomicBoolean(false)
+        try {
+            pending = goAsync()
+            val goAsyncStartedElapsed = UpdateBackgroundCheck.elapsedClock()
+            val pendingResult = pending
+            UpdateBackgroundCheck.alarmBackground(
+                Runnable {
+                    try {
+                        work(goAsyncStartedElapsed)
+                    } finally {
+                        if (finished.compareAndSet(false, true)) pendingResult?.finish()
+                    }
+                },
+            )
+        } catch (error: Throwable) {
+            if (finished.compareAndSet(false, true)) pending?.finish()
+            throw error
+        }
     }
 }
 
@@ -360,6 +401,8 @@ internal class StartupCheckTimestampStore(
     private val store: SharedPrefsUpdateCheckStore,
     private val now: () -> Long,
 ) : UpdateCheckTimestampStore {
+    private var pendingCheckMs: Long? = null
+
     override fun readLastCheckMs(): Long {
         val currentNow = now()
         val lastOpen = store.readLastCheckMs().takeIf { it in 1L..currentNow } ?: 0L
@@ -368,7 +411,8 @@ internal class StartupCheckTimestampStore(
     }
 
     override fun writeLastCheckMs(timestampMs: Long) {
-        store.writeLastCheckMs(timestampMs)
+        // Só é persistido em [commitSuccess], depois de admitReading/acceptReadingOfferLocked sob scopeLock aceitar a leitura.
+        pendingCheckMs = timestampMs
     }
 
     override fun readLastFailureMs(): Long {
@@ -377,7 +421,16 @@ internal class StartupCheckTimestampStore(
     }
 
     override fun writeLastFailureMs(timestampMs: Long) {
-        store.writeLastFailureMs(timestampMs)
+        // Limpeza (<= 0L) fica adiada para [commitSuccess], que grava check e remove falha em um único commit().
+        if (timestampMs > 0L) {
+            store.writeLastFailureMs(timestampMs)
+        }
+    }
+
+    fun commitSuccess(fallbackMs: Long) {
+        runCatching {
+            store.commitCheckDone(pendingCheckMs ?: fallbackMs)
+        }
     }
 }
 

@@ -3,9 +3,13 @@ package com.barberflow.licensetool
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.channels.SeekableByteChannel
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.FileSystem
+import java.nio.file.FileSystemException
 import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.nio.file.attribute.AclEntry
@@ -13,14 +17,34 @@ import java.nio.file.attribute.AclEntryFlag
 import java.nio.file.attribute.AclEntryPermission
 import java.nio.file.attribute.AclEntryType
 import java.nio.file.attribute.AclFileAttributeView
+import java.nio.file.attribute.BasicFileAttributes
 import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
 import java.nio.file.attribute.UserPrincipal
 import java.nio.file.attribute.UserPrincipalNotFoundException
 import java.util.EnumSet
 
+internal sealed class RegularFileOpenResult {
+    data class Opened(val channel: SeekableByteChannel) : RegularFileOpenResult()
+    object Missing : RegularFileOpenResult()
+    object SymbolicLink : RegularFileOpenResult()
+    object NotRegular : RegularFileOpenResult()
+    object TooLarge : RegularFileOpenResult()
+    object Unreadable : RegularFileOpenResult()
+}
+
+internal sealed class RegularFileReadResult {
+    data class Ok(val bytes: ByteArray) : RegularFileReadResult()
+    object Missing : RegularFileReadResult()
+    object SymbolicLink : RegularFileReadResult()
+    object NotRegular : RegularFileReadResult()
+    object TooLarge : RegularFileReadResult()
+    object Unreadable : RegularFileReadResult()
+}
+
 /**
- * Criação segura de pasta nova e arquivo novo de chave privada do cofre.
+ * Criação segura de pasta nova e arquivo novo de chave privada do cofre, e leitura segura sem
+ * seguir links simbólicos.
  *
  * - Em POSIX (Linux/macOS): diretório novo com `0700` e arquivo novo atomicamente com `0600`
  *   via [Files.newByteChannel] + `CREATE_NEW, WRITE`.
@@ -45,53 +69,116 @@ internal object VaultFileSecurity {
      */
     fun createRestrictedDirectory(dir: Path) {
         val normalized = dir.toAbsolutePath().normalize()
-        if (Files.isDirectory(normalized)) return
-        if (Files.exists(normalized)) {
-            Files.createDirectories(normalized)
+        val existingAttrs = readAttributesNoFollowOrNull(normalized)
+        if (existingAttrs != null) {
+            if (!isRealDirectory(existingAttrs)) {
+                throw FileAlreadyExistsException(normalized.toString())
+            }
             return
         }
-        normalized.parent?.let { Files.createDirectories(it) }
+
+        // Sobe apenas até o ancestral existente mais profundo para não alterar permissões de
+        // pastas pré-existentes nem falhar em symlinks de sistema acima dele (ex.: /var -> /private/var).
+        val missingSegments = mutableListOf(normalized)
+        var current: Path? = normalized.parent
+        var baseAttrs: BasicFileAttributes? = null
+        while (current != null) {
+            val attrs = readAttributesNoFollowOrNull(current)
+            if (attrs != null) {
+                baseAttrs = attrs
+                break
+            }
+            missingSegments.add(current)
+            current = current.parent
+        }
+
+        val base = current ?: throw FileSystemException(normalized.toString())
+        val resolvedBaseAttrs = baseAttrs ?: throw FileSystemException(normalized.toString())
+        if (!isRealDirectory(resolvedBaseAttrs)) {
+            throw FileAlreadyExistsException(base.toString())
+        }
+
         val views = normalized.fileSystem.supportedFileAttributeViews()
+        val currentUser = if ("posix" !in views && "acl" in views) {
+            lookupCurrentUser(normalized.fileSystem)
+        } else {
+            null
+        }
+        val createdByThisCall = mutableListOf<Path>()
+        try {
+            for (segment in missingSegments.asReversed()) {
+                if (createSingleRestrictedDirectory(segment, views, currentUser)) {
+                    createdByThisCall.add(segment)
+                }
+            }
+        } catch (e: Throwable) {
+            for (created in createdByThisCall.asReversed()) {
+                try {
+                    Files.deleteIfExists(created)
+                } catch (cleanupError: Throwable) {
+                    e.addSuppressed(cleanupError)
+                }
+            }
+            throw e
+        }
+    }
+
+    private fun readAttributesNoFollowOrNull(path: Path): BasicFileAttributes? = try {
+        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) {
+        null
+    }
+
+    private fun isRealDirectory(attrs: BasicFileAttributes): Boolean =
+        attrs.isDirectory && !attrs.isSymbolicLink && !attrs.isOther
+
+    private fun createSingleRestrictedDirectory(
+        segment: Path,
+        views: Set<String>,
+        currentUser: UserPrincipal?,
+    ): Boolean {
         var created = false
         try {
             when {
                 "posix" in views -> {
                     val attr = PosixFilePermissions.asFileAttribute(DIR_POSIX_PERMISSIONS)
                     try {
-                        Files.createDirectory(normalized, attr)
+                        Files.createDirectory(segment, attr)
                     } catch (_: UnsupportedOperationException) {
-                        Files.createDirectory(normalized)
+                        Files.createDirectory(segment)
                     }
                     created = true
                 }
                 "acl" in views -> {
-                    val current = lookupCurrentUser(normalized.fileSystem)
-                    if (current != null) {
-                        val attr = aclFileAttribute(listOf(buildAllowEntry(current, isDirectory = true)))
+                    if (currentUser != null) {
+                        val attr = aclFileAttribute(listOf(buildAllowEntry(currentUser, isDirectory = true)))
                         try {
-                            Files.createDirectory(normalized, attr)
+                            Files.createDirectory(segment, attr)
                         } catch (_: UnsupportedOperationException) {
-                            Files.createDirectory(normalized)
+                            Files.createDirectory(segment)
                         }
                     } else {
-                        Files.createDirectory(normalized)
+                        Files.createDirectory(segment)
                     }
                     created = true
-                    ensureOwnerIncludedInAcl(normalized, current, isDirectory = true)
+                    ensureOwnerIncludedInAcl(segment, currentUser, isDirectory = true)
                 }
                 else -> {
-                    Files.createDirectory(normalized)
+                    Files.createDirectory(segment)
                     created = true
                 }
             }
-        } catch (_: FileAlreadyExistsException) {
-            if (!Files.isDirectory(normalized)) {
-                throw FileAlreadyExistsException(normalized.toString())
+            return true
+        } catch (exists: FileAlreadyExistsException) {
+            val existing = readAttributesNoFollowOrNull(segment)
+            if (existing == null || !isRealDirectory(existing)) {
+                throw exists
             }
+            return false
         } catch (e: Throwable) {
             if (created) {
                 try {
-                    Files.deleteIfExists(normalized)
+                    Files.deleteIfExists(segment)
                 } catch (cleanupError: Throwable) {
                     e.addSuppressed(cleanupError)
                 }
@@ -224,6 +311,132 @@ internal object VaultFileSecurity {
             builder.setFlags(DIR_ACL_FLAGS)
         }
         return builder.build()
+    }
+
+    /**
+     * Abre um arquivo regular existente sem seguir links simbólicos e recusando tipos não regulares
+     * (diretório, junction NTFS, FIFO/device) ou tamanho acima de [maxBytes].
+     *
+     * Em POSIX/Linux, [LinkOption.NOFOLLOW_LINKS] envia `O_NOFOLLOW` ao `open()` (atômico).
+     * Em Windows NTFS, o `WindowsChannelFactory` usa `FILE_FLAG_OPEN_REPARSE_POINT` e este
+     * método faz reconferência explícita via `safeIsSymbolicLink(path)` após a abertura.
+     */
+    fun openRegularFileNoFollow(path: Path, maxBytes: Long): RegularFileOpenResult {
+        require(maxBytes >= 0L) { "Limite de leitura inválido." }
+        val attrs = try {
+            if (Files.isSymbolicLink(path)) return RegularFileOpenResult.SymbolicLink
+            Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            return RegularFileOpenResult.Missing
+        } catch (_: Exception) {
+            return if (safeIsSymbolicLink(path)) {
+                RegularFileOpenResult.SymbolicLink
+            } else {
+                RegularFileOpenResult.Unreadable
+            }
+        }
+        if (attrs.isSymbolicLink) return RegularFileOpenResult.SymbolicLink
+        if (!attrs.isRegularFile) return RegularFileOpenResult.NotRegular
+        if (attrs.size() > maxBytes) return RegularFileOpenResult.TooLarge
+
+        val channel = try {
+            Files.newByteChannel(path, StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)
+        } catch (_: NoSuchFileException) {
+            return RegularFileOpenResult.Missing
+        } catch (_: Exception) {
+            return if (safeIsSymbolicLink(path)) {
+                RegularFileOpenResult.SymbolicLink
+            } else {
+                RegularFileOpenResult.Unreadable
+            }
+        }
+
+        return try {
+            when {
+                safeIsSymbolicLink(path) -> {
+                    closeQuietly(channel)
+                    RegularFileOpenResult.SymbolicLink
+                }
+                channel.size() > maxBytes -> {
+                    closeQuietly(channel)
+                    RegularFileOpenResult.TooLarge
+                }
+                else -> RegularFileOpenResult.Opened(channel)
+            }
+        } catch (_: Exception) {
+            closeQuietly(channel)
+            if (safeIsSymbolicLink(path)) {
+                RegularFileOpenResult.SymbolicLink
+            } else {
+                RegularFileOpenResult.Unreadable
+            }
+        } catch (t: Throwable) {
+            closeQuietly(channel, t)
+            throw t
+        }
+    }
+
+    /**
+     * Lê até [maxBytes] bytes de um arquivo regular existente sem seguir links simbólicos,
+     * zerando o buffer temporário ao terminar (inclusive em erro ou estouro de tamanho).
+     */
+    fun readRegularFileBytesNoFollow(path: Path, maxBytes: Long): RegularFileReadResult {
+        require(maxBytes in 0L until Int.MAX_VALUE.toLong()) { "Limite de leitura inválido." }
+        return when (val opened = openRegularFileNoFollow(path, maxBytes)) {
+            RegularFileOpenResult.Missing -> RegularFileReadResult.Missing
+            RegularFileOpenResult.SymbolicLink -> RegularFileReadResult.SymbolicLink
+            RegularFileOpenResult.NotRegular -> RegularFileReadResult.NotRegular
+            RegularFileOpenResult.TooLarge -> RegularFileReadResult.TooLarge
+            RegularFileOpenResult.Unreadable -> RegularFileReadResult.Unreadable
+            is RegularFileOpenResult.Opened -> {
+                try {
+                    opened.channel.use { channel ->
+                        val scratch = ByteArray(maxBytes.toInt() + 1)
+                        try {
+                            val buffer = ByteBuffer.wrap(scratch)
+                            while (buffer.hasRemaining()) {
+                                val read = channel.read(buffer)
+                                if (read == -1) break
+                            }
+                            val totalRead = buffer.position()
+                            if (totalRead > maxBytes.toInt()) {
+                                RegularFileReadResult.TooLarge
+                            } else {
+                                RegularFileReadResult.Ok(scratch.copyOf(totalRead))
+                            }
+                        } finally {
+                            scratch.fill(0.toByte())
+                        }
+                    }
+                } catch (_: Exception) {
+                    if (safeIsSymbolicLink(path)) {
+                        RegularFileReadResult.SymbolicLink
+                    } else {
+                        RegularFileReadResult.Unreadable
+                    }
+                }
+            }
+        }
+    }
+
+    private fun safeIsSymbolicLink(path: Path): Boolean = try {
+        Files.isSymbolicLink(path)
+    } catch (_: Exception) {
+        false
+    }
+
+    private fun closeQuietly(channel: SeekableByteChannel, primary: Throwable? = null) {
+        try {
+            channel.close()
+        } catch (closeError: VirtualMachineError) {
+            if (primary != null) {
+                primary.addSuppressed(closeError)
+            } else {
+                throw closeError
+            }
+        } catch (closeError: Throwable) {
+            primary?.addSuppressed(closeError)
+        }
     }
 
     private fun aclFileAttribute(entries: List<AclEntry>): FileAttribute<List<AclEntry>> =

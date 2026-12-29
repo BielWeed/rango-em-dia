@@ -80,10 +80,10 @@ import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
 import kotlin.coroutines.coroutineContext
+import com.barberflow.app.data.withContextExactVm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
 
 enum class BackupValidationError(val userMessage: String) {
     FILE_TOO_LARGE("Arquivo grande demais para restaurar (limite de 25 MB)."),
@@ -511,7 +511,7 @@ class LocalDataTransfer internal constructor(
         @Suppress("UNUSED_PARAMETER") context: Context? = null,
     ): ExportSummary {
         coroutineContext.ensureActive()
-        return withContext(Dispatchers.IO + NonCancellable) {
+        return withContextExactVm(Dispatchers.IO + NonCancellable) {
             val exportNowMs = now().coerceAtLeast(0L)
             val exportedAt = Instant.ofEpochMilli(exportNowMs).toString()
             val counting = CountingOutputStream(output)
@@ -800,7 +800,7 @@ class LocalDataTransfer internal constructor(
 
     /** Replaces business data atomically from a stream in a single parse pass. */
     suspend fun restoreStream(input: InputStream, context: Context? = null) {
-        withContext(Dispatchers.IO) {
+        withContextExactVm(Dispatchers.IO) {
             val validated = validateBackupStream(input)
             restoreValidated(validated, context)
         }
@@ -808,7 +808,7 @@ class LocalDataTransfer internal constructor(
 
     /** Replaces business data atomically. Runtime delivery state is never replayed from a backup. */
     suspend fun restoreJson(json: String, context: Context? = null) {
-        withContext(Dispatchers.IO) {
+        withContextExactVm(Dispatchers.IO) {
             val validated = parseAndValidate(json)
             restoreValidated(validated, context)
         }
@@ -818,7 +818,8 @@ class LocalDataTransfer internal constructor(
         validated: ValidatedBackup,
         context: Context? = null,
         beforeTransactionCommit: () -> Unit = {},
-    ): RestoreCompletion = withContext(Dispatchers.IO) {
+        onCleanupOutcome: (cutoffOk: Boolean) -> Unit = {},
+    ): RestoreCompletion = withContextExactVm(Dispatchers.IO) {
         DataMaintenanceLock.withMaintenance {
             val targetContext = resolveContext(context)
             try {
@@ -895,9 +896,12 @@ class LocalDataTransfer internal constructor(
                     RobotWatchState(targetContext).recordOwnSpeechCutoff(now().coerceAtLeast(0L))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
                 } catch (_: Throwable) {
                     false
                 }
+                onCleanupOutcome(cutoffSaved)
                 if (cutoffSaved) RestoreCompletion.COMPLETE else RestoreCompletion.PREFERENCES_CLEANUP_PENDING
             } else {
                 RestoreCompletion.COMPLETE
@@ -2704,7 +2708,9 @@ class LocalDataTransfer internal constructor(
     internal suspend fun erase(
         context: Context? = null,
         manterGuardados: Boolean = false,
-    ): RestoreCompletion = withContext(Dispatchers.IO) {
+        beforeTransactionCommit: () -> Unit = {},
+        onCleanupOutcome: (cutoffOk: Boolean) -> Unit = {},
+    ): RestoreCompletion = withContextExactVm(Dispatchers.IO) {
         DataMaintenanceLock.withMaintenance {
             // "Apagar dados" leva também os arquivos danificados já guardados; a foto é de ANTES, para não levar um que nasça agora.
             val alvo = resolveContext(context)
@@ -2722,14 +2728,43 @@ class LocalDataTransfer internal constructor(
                 for (name in sortTablesForDeletion(writable, tables).filter { it != "erased_clients" }) {
                     writable.execSQL("DELETE FROM ${quoteIdentifier(name)}")
                 }
+                beforeTransactionCommit()
             }
             // Rebuild the file and then fold the write-ahead log into it, so deleted client data does not
             // linger in old pages. The rows are already gone at this point: a failure here (database busy)
             // must not surface as "your data was preserved", so it is best effort.
             // Must not be called from inside a caller's transaction (VACUUM would wait on its connection).
-            val file = runCatching { db.openHelper.writableDatabase }.getOrNull()
-            if (file != null) runCatching { if (!file.inTransaction()) file.execSQL("VACUUM") }
-            if (file != null) runCatching { file.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() } }
+            val file = try {
+                db.openHelper.writableDatabase
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (vm: VirtualMachineError) {
+                throw vm
+            } catch (_: Throwable) {
+                null
+            }
+            if (file != null) {
+                try {
+                    if (!file.inTransaction()) file.execSQL("VACUUM")
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // Melhor esforço após o commit do DELETE.
+                }
+            }
+            if (file != null) {
+                try {
+                    file.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // Melhor esforço após o commit do DELETE.
+                }
+            }
             val sobrou = guardados.count { !it.delete() && it.exists() } > 0
             // Esvaziou `outbox`: registra o corte em "robot_watch" para ecos velhos do robô não pausarem conversas novas.
             // O banco já foi apagado: qualquer erro aqui vira limpeza pendente, nunca "falhou antes de apagar".
@@ -2738,12 +2773,15 @@ class LocalDataTransfer internal constructor(
                     RobotWatchState(alvo).recordOwnSpeechCutoff(now().coerceAtLeast(0L))
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
                 } catch (_: Throwable) {
                     false
                 }
             } else {
                 true
             }
+            onCleanupOutcome(cutoffGravado)
             if (sobrou || !cutoffGravado) RestoreCompletion.PREFERENCES_CLEANUP_PENDING else RestoreCompletion.COMPLETE
         }
     }

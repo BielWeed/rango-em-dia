@@ -259,6 +259,7 @@ object UpdateRuntime {
         }
         val activeConfig = configProvider() ?: return
         val store = SharedPrefsUpdateCheckStore(appContext)
+        val startupStore = StartupCheckTimestampStore(store, clockMillis)
         var fetchSucceeded = false
         // O que esta consulta leu do canal (inclusive o carimbo do manifesto quando não há versão nova).
         var reading: ManifestReading? = null
@@ -266,7 +267,7 @@ object UpdateRuntime {
             manifestUrl = activeConfig.manifestUrl,
             publicKey = activeConfig.publicKey,
             // A janela de 1 h conta também a consulta que o vigia acabou de fazer em segundo plano.
-            store = StartupCheckTimestampStore(store, clockMillis),
+            store = startupStore,
             now = clockMillis,
             fetcher = { config ->
                 val read = readManifest(config)
@@ -284,15 +285,26 @@ object UpdateRuntime {
                 it.versionCode > installedVersionCodeProvider() && !isUpdateExpired(it, nowMs)
             }
             if (validCandidate != null) {
-                val result = synchronized(scopeLock) { acceptReadingOfferLocked(appContext, validCandidate, readingStamp) }
+                val result = synchronized(scopeLock) {
+                    val accepted = acceptReadingOfferLocked(appContext, validCandidate, readingStamp)
+                    if (accepted.accepted) {
+                        startupStore.commitSuccess(nowMs)
+                    }
+                    accepted
+                }
                 abandonSessionsOutsideLock(result.abandonedSession)
             } else {
                 // Só retira o que a leitura PROVA retirado (K3b): a abertura que leu o manifesto velho enquanto o vigia anunciava o novo
                 // não apaga a oferta, o cache nem o APK dele.
+                var shouldClearNotice = false
+                var expectedNotice: NotifiedNoticeSnapshot? = null
                 val abandoned = synchronized(scopeLock) {
                     if (admitReading(appContext, readingStamp)) {
+                        shouldClearNotice = true
                         val session = applyNoUpdateAvailableLocked(appContext, nowMs, readingStamp)
                         clearCachedOfferIfWithdrawn(appContext, readingStamp)
+                        expectedNotice = readNotifiedSnapshotLocked(store)
+                        startupStore.commitSuccess(nowMs)
                         session
                     } else {
                         null
@@ -301,7 +313,10 @@ object UpdateRuntime {
                 abandonSessionsOutsideLock(abandoned)
                 // A consulta deu certo e o canal não oferece versão válida: o aviso da versão retirada sai da bandeja, como no
                 // vigia. Sem isto a consulta gravava `last_check`, o vigia pulava a rede e o aviso ficava até 1 h a mais.
-                clearWithdrawnNotice(appContext, readingStamp)
+                val noticeSnapshot = expectedNotice
+                if (shouldClearNotice && noticeSnapshot != null) {
+                    clearWithdrawnNotice(appContext, readingStamp, noticeSnapshot)
+                }
             }
         } else {
             synchronized(scopeLock) {
@@ -318,14 +333,44 @@ object UpdateRuntime {
         }
     }
 
+    internal data class NotifiedNoticeSnapshot(
+        val versionCode: Int,
+        val issuedAt: Long,
+    )
+
+    internal data class BackgroundNoUpdateResult(
+        val admitted: Boolean,
+        val noticeSnapshot: NotifiedNoticeSnapshot? = null,
+    )
+
+    private fun readNotifiedSnapshotLocked(store: SharedPrefsUpdateCheckStore?): NotifiedNoticeSnapshot? =
+        store?.readLastNotifiedState()?.let {
+            NotifiedNoticeSnapshot(
+                versionCode = it.versionCode,
+                issuedAt = it.manifestIssuedAt,
+            )
+        }
+
     /**
      * Consulta que deu certo e não achou versão válida: tira da bandeja o aviso de uma versão MAIOR que a instalada que o canal
      * já não oferece (ver [UpdateNotification.clearIfWithdrawn]). Só depois de resposta do canal: sem resposta não se sabe. [readingIssuedAt]
-     * é o carimbo do manifesto que a consulta leu: leitura mais velha que o manifesto do aviso (ou sem carimbo) não limpa. Nunca lança.
+     * é o carimbo do manifesto que a consulta leu: leitura mais velha que o manifesto do aviso (ou sem carimbo) não limpa.
+     * [expectedNotice], capturado sob [scopeLock], evita cancelar aviso mais novo ou republicado após soltar a trava. Nunca lança.
      */
-    private fun clearWithdrawnNotice(context: Context?, readingIssuedAt: Long) {
+    private fun clearWithdrawnNotice(
+        context: Context?,
+        readingIssuedAt: Long,
+        expectedNotice: NotifiedNoticeSnapshot,
+    ) {
         val target = context?.let { it.applicationContext ?: it } ?: lastAppContext ?: return
-        runCatching { UpdateNotification(target).clearIfWithdrawn(installedVersionCodeProvider(), readingIssuedAt) }
+        runCatching {
+            UpdateNotification(target).clearIfWithdrawn(
+                installedVersionCode = installedVersionCodeProvider(),
+                readingIssuedAt = readingIssuedAt,
+                expectedNotifiedVersionCode = expectedNotice.versionCode,
+                expectedNotifiedIssuedAt = expectedNotice.issuedAt,
+            )
+        }
     }
 
     /**
@@ -598,21 +643,29 @@ object UpdateRuntime {
      * também. Sem isto o aviso ficava até 1 h (a abertura do app não repete a rede dentro da janela de 1 h do vigia).
      * Devolve `false` quando a leitura é velha demais para entrar ([admitReading]) e nada mudou.
      */
-    internal fun publishBackgroundNoUpdate(context: Context, readingIssuedAt: Long = ManifestReading.UNKNOWN_ISSUED_AT): Boolean {
-        if (!selfUpdateEnabled()) return false
+    internal fun publishBackgroundNoUpdateWithNoticeSnapshot(
+        context: Context,
+        readingIssuedAt: Long = ManifestReading.UNKNOWN_ISSUED_AT,
+    ): BackgroundNoUpdateResult {
+        if (!selfUpdateEnabled()) return BackgroundNoUpdateResult(admitted = false)
         val appContext = context.applicationContext ?: context
         lastAppContext = appContext
         var admitted = false
+        var noticeSnapshot: NotifiedNoticeSnapshot? = null
         val abandoned = synchronized(scopeLock) {
             if (!admitReading(appContext, readingIssuedAt)) return@synchronized null
             admitted = true
             val session = applyNoUpdateAvailableLocked(appContext, clockMillis(), readingIssuedAt)
             clearCachedOfferIfWithdrawn(appContext, readingIssuedAt)
+            noticeSnapshot = readNotifiedSnapshotLocked(storeFor(appContext))
             session
         }
         abandonSessionsOutsideLock(abandoned)
-        return admitted
+        return BackgroundNoUpdateResult(admitted = admitted, noticeSnapshot = noticeSnapshot)
     }
+
+    internal fun publishBackgroundNoUpdate(context: Context, readingIssuedAt: Long = ManifestReading.UNKNOWN_ISSUED_AT): Boolean =
+        publishBackgroundNoUpdateWithNoticeSnapshot(context, readingIssuedAt).admitted
 
     /**
      * Traz a oferta do cache para a tela. Ler, decidir e gravar rodam sob [scopeLock], a mesma trava de quem grava e retira a oferta (K4p):
@@ -672,15 +725,69 @@ object UpdateRuntime {
         return abandoned
     }
 
+    /**
+     * Decide sob [scopeLock] se a retirada detectada em [hydrateCachedUpdate] deve agendar
+     * [clearWithdrawnNotice] fora da trava, preservando aviso de outra oferta ainda válida
+     * (ou de versão válida em tela/banner com carimbo >= [watermark]). Zero IPC e zero
+     * `UpdateNotification.LOCK`.
+     */
+    private fun shouldClearWithdrawnNoticeInHydrateLocked(
+        store: SharedPrefsUpdateCheckStore,
+        installedVersion: Int,
+        nowMs: Long,
+        watermark: Long,
+    ): Boolean {
+        if (watermark <= ManifestReading.UNKNOWN_ISSUED_AT) return false
+        val noticeState = store.readLastNotifiedState()
+        val notifiedVersion = noticeState.versionCode
+        if (notifiedVersion <= 0 || notifiedVersion <= installedVersion) return false
+        if (noticeState.cleared) return false
+        val noticeIssuedAt = noticeState.manifestIssuedAt
+        if (noticeIssuedAt <= ManifestReading.UNKNOWN_ISSUED_AT || noticeIssuedAt >= watermark) {
+            return false
+        }
+        val hasValidOfferOnScreen = listOfNotNull(offerOnScreen(_state.value), _availableBannerUpdate.value)
+            .any { candidate ->
+                candidate.versionCode > installedVersion &&
+                    !isUpdateExpired(candidate, nowMs) &&
+                    offerIssuedAtLocked(store, candidate) >= watermark
+            }
+        return !hasValidOfferOnScreen
+    }
+
     private fun hydrateCachedUpdate(appContext: Context) {
         if (!selfUpdateEnabled() || configProvider() == null) return
         var withdrawnWatermark = ManifestReading.UNKNOWN_ISSUED_AT
+        var expectedNotice: NotifiedNoticeSnapshot? = null
         var abandoned: AbandonedSession? = null
         synchronized(scopeLock) {
             val store = SharedPrefsUpdateCheckStore(appContext)
-            val cached = runCatching { store.readCachedUpdate() }.getOrNull() ?: return
             val nowMs = clockMillis()
-            if (cached.versionCode <= installedVersionCodeProvider() || isUpdateExpired(cached, nowMs)) {
+            val installedVersion = installedVersionCodeProvider()
+            val cached = runCatching { store.readCachedUpdate() }.getOrNull()
+            if (cached == null) {
+                if (!isOperationRunningLocked()) {
+                    val onScreen = offerOnScreen(_state.value)
+                    if (onScreen != null) {
+                        if (isUpdateExpired(onScreen, nowMs)) {
+                            abandoned = expireUpdateLocked(appContext, onScreen)
+                        } else {
+                            val stamp = offerIssuedAtLocked(store, onScreen)
+                            val watermark = store.readMaxManifestIssuedAt()
+                            if (stamp > ManifestReading.UNKNOWN_ISSUED_AT && stamp < watermark) {
+                                discardWithdrawnOffer(appContext, onScreen)
+                                abandoned = clearWithdrawnOnScreenLocked(appContext, onScreen)
+                                if (shouldClearWithdrawnNoticeInHydrateLocked(store, installedVersion, nowMs, watermark)) {
+                                    withdrawnWatermark = watermark
+                                    expectedNotice = readNotifiedSnapshotLocked(store)
+                                }
+                            }
+                        }
+                    }
+                }
+                return@synchronized
+            }
+            if (cached.versionCode <= installedVersion || isUpdateExpired(cached, nowMs)) {
                 clearCachedUpdateIfVersion(appContext, cached.versionCode)
                 if (_availableBannerUpdate.value == cached) {
                     _availableBannerUpdate.value = null
@@ -710,7 +817,10 @@ object UpdateRuntime {
                         }
                     }
                 }
-                withdrawnWatermark = watermark
+                if (shouldClearWithdrawnNoticeInHydrateLocked(store, installedVersion, nowMs, watermark)) {
+                    withdrawnWatermark = watermark
+                    expectedNotice = readNotifiedSnapshotLocked(store)
+                }
                 return@synchronized
             }
             when (val current = _state.value) {
@@ -732,8 +842,9 @@ object UpdateRuntime {
         }
         abandonSessionsOutsideLock(abandoned)
         // O aviso dela sai da bandeja também: tocar nele não acharia versão nenhuma. Fora de [scopeLock], como nas outras retiradas.
-        if (withdrawnWatermark > ManifestReading.UNKNOWN_ISSUED_AT) {
-            clearWithdrawnNotice(appContext, withdrawnWatermark)
+        val noticeSnapshot = expectedNotice
+        if (withdrawnWatermark > ManifestReading.UNKNOWN_ISSUED_AT && noticeSnapshot != null) {
+            clearWithdrawnNotice(appContext, withdrawnWatermark, noticeSnapshot)
         }
     }
 
@@ -811,6 +922,57 @@ object UpdateRuntime {
         }
     }
 
+    /**
+     * Faxina de APKs antigos e arquivos `.part` após `ACTION_MY_PACKAGE_REPLACED`.
+     * Roda sob [scopeLock] e não faz nada enquanto houver operação em andamento, evitando
+     * apagar `.part` de um download ativo.
+     */
+    internal fun cleanOldUpdatesAfterPackageReplaced(context: Context): Int {
+        val appContext = context.applicationContext ?: context
+        return synchronized(scopeLock) {
+            if (isOperationRunningLocked()) {
+                0
+            } else {
+                runCatching {
+                    UpdateCleanup.cleanOldUpdates(
+                        updatesDir = UpdateCleanup.updatesDir(appContext),
+                        installedVersionCode = installedVersionCodeProvider(),
+                    )
+                }.getOrDefault(0)
+            }
+        }
+    }
+
+    private data class OfferCacheSnapshot(
+        val watermark: Long,
+        val cached: VerifiedUpdate?,
+        val cachedStamp: Long,
+    ) {
+        fun hasNewerOfferThan(before: OfferCacheSnapshot): Boolean =
+            cached != null && (
+                watermark > before.watermark ||
+                    cached != before.cached ||
+                    cachedStamp > before.cachedStamp
+                )
+    }
+
+    private fun readOfferCacheSnapshot(store: SharedPrefsUpdateCheckStore?): OfferCacheSnapshot {
+        if (store == null) {
+            return OfferCacheSnapshot(
+                watermark = ManifestReading.UNKNOWN_ISSUED_AT,
+                cached = null,
+                cachedStamp = ManifestReading.UNKNOWN_ISSUED_AT,
+            )
+        }
+        val cached = runCatching { store.readCachedUpdate() }.getOrNull()
+        val cachedStamp = cached?.let {
+            runCatching { store.readCachedOfferIssuedAt(it.versionCode) }.getOrNull()
+        } ?: ManifestReading.UNKNOWN_ISSUED_AT
+        val watermark = runCatching { store.readMaxManifestIssuedAt() }
+            .getOrDefault(ManifestReading.UNKNOWN_ISSUED_AT)
+        return OfferCacheSnapshot(watermark = watermark, cached = cached, cachedStamp = cachedStamp)
+    }
+
     fun checkForUpdates(context: Context? = null) {
         if (!selfUpdateEnabled()) return
         val abandoned = synchronized(scopeLock) { checkForUpdatesLocked(context) }
@@ -827,6 +989,7 @@ object UpdateRuntime {
         if (isOperationRunningLocked()) return null
         awaitingPermissionSettingsReturn = false
         val abandoned = abandonActiveSessionLocked(appContext)
+        val preCheckSnapshot = readOfferCacheSnapshot(storeFor(appContext))
         _state.value = UpdateCheckState.Checking
         val job = workScope.launch(start = CoroutineStart.LAZY) {
                 val self = coroutineContext[Job]
@@ -836,6 +999,7 @@ object UpdateRuntime {
                     coroutineContext.ensureActive()
                     var withdrawnContext: Context? = null
                     var withdrawn = false
+                    var expectedNotice: NotifiedNoticeSnapshot? = null
                     synchronized(scopeLock) {
                         if (activeJob === self) {
                             activeJob = null
@@ -861,8 +1025,12 @@ object UpdateRuntime {
                                     _state.value = UpdateCheckState.UpToDate
                                     // A oferta que o cache guarda pode ser de OUTRA versão que a da tela: ela tem a prova dela.
                                     clearCachedOfferIfWithdrawn(targetContext, reading.issuedAt)
-                                    withdrawn = true
-                                    withdrawnContext = targetContext
+                                    val noticeSnapshot = readNotifiedSnapshotLocked(store)
+                                    if (noticeSnapshot != null) {
+                                        withdrawn = true
+                                        withdrawnContext = targetContext
+                                        expectedNotice = noticeSnapshot
+                                    }
                                 } else {
                                     val kept = newestKnownOfferLocked(store) ?: offer
                                     _availableBannerUpdate.value = kept
@@ -891,7 +1059,10 @@ object UpdateRuntime {
                         }
                     }
                     // Fora da trava da tela: consulta manual que deu certo e não achou versão tira o aviso da versão retirada (como o vigia).
-                    if (withdrawn) clearWithdrawnNotice(withdrawnContext, reading.issuedAt)
+                    val noticeSnapshot = expectedNotice
+                    if (withdrawn && noticeSnapshot != null) {
+                        clearWithdrawnNotice(withdrawnContext, reading.issuedAt, noticeSnapshot)
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -903,8 +1074,26 @@ object UpdateRuntime {
                             activeJob = null
                             val kind = classifyUpdateError(error)
                             if (kind == UpdateErrorKind.SECURITY_REJECTED || kind == UpdateErrorKind.OUT_OF_VALIDITY) {
-                                _availableBannerUpdate.value = null
-                                clearCachedUpdate(appContext ?: lastAppContext)
+                                val targetContext = appContext ?: lastAppContext
+                                val store = storeFor(targetContext)
+                                val currentSnapshot = readOfferCacheSnapshot(store)
+                                if (currentSnapshot.hasNewerOfferThan(preCheckSnapshot)) {
+                                    val preserved = currentSnapshot.cached?.takeIf { candidate ->
+                                        candidate.versionCode > installedVersionCodeProvider() &&
+                                            !isUpdateExpired(candidate, clockMillis()) &&
+                                            run {
+                                                val stamp = offerIssuedAtLocked(store, candidate)
+                                                stamp <= ManifestReading.UNKNOWN_ISSUED_AT || stamp >= currentSnapshot.watermark
+                                            }
+                                    }
+                                    _availableBannerUpdate.value = preserved
+                                    if (preserved == null) {
+                                        clearCachedUpdate(targetContext)
+                                    }
+                                } else {
+                                    _availableBannerUpdate.value = null
+                                    clearCachedUpdate(targetContext)
+                                }
                             }
                             _state.value = UpdateCheckState.Failed(kind)
                         }
@@ -1326,7 +1515,7 @@ object UpdateRuntime {
                     if (activeJob === self) {
                         val session = abandonActiveSessionLocked(appContext)
                         if (!cancelledNow) {
-                            enterInstallFailed(appContext, UpdateFailureReason.INSTALL_FAILED, update)
+                            enterInstallFailed(appContext, classifyInstallException(error), update)
                         }
                         session
                     } else {
@@ -1364,22 +1553,23 @@ object UpdateRuntime {
      */
     private fun handleInstallEvent(event: InstallCallbackEvent) {
         if (!selfUpdateEnabled()) return
-        synchronized(scopeLock) { handleInstallEventLocked(event) }
+        val abandoned = synchronized(scopeLock) { handleInstallEventLocked(event) }
+        abandonSessionsOutsideLock(abandoned)
     }
 
-    private fun handleInstallEventLocked(event: InstallCallbackEvent) {
+    private fun handleInstallEventLocked(event: InstallCallbackEvent): AbandonedSession? {
         val expectedSession = activeSessionId
         if (expectedSession == -1) {
-            return
+            return null
         }
         if (event.sessionId != -1 && event.sessionId != expectedSession) {
-            return
+            return null
         }
         val update = activeInstallUpdate
             ?: (_state.value as? UpdateCheckState.AwaitingConfirmation)?.update
-            ?: return
+            ?: return null
 
-        when (event) {
+        return when (event) {
             is InstallCallbackEvent.PendingUserAction -> {
                 synchronized(confirmLock) {
                     pendingConfirmIntent = event.confirmIntent?.let { Intent(it) }
@@ -1387,6 +1577,7 @@ object UpdateRuntime {
                         (!isPanelResumed || !event.launchedFromReceiver)
                 }
                 _state.value = UpdateCheckState.AwaitingConfirmation(update)
+                null
             }
             is InstallCallbackEvent.Succeeded -> {
                 clearPendingConfirmation()
@@ -1396,12 +1587,42 @@ object UpdateRuntime {
                 clearCachedUpdate(lastAppContext)
                 lastAppContext?.let { UpdateNotification(it).clear() }
                 _state.value = UpdateCheckState.Installed(update)
+                null
             }
             is InstallCallbackEvent.Failed -> {
-                clearPendingConfirmation()
-                activeSessionId = -1
-                activeInstallUpdate = null
-                enterInstallFailed(lastAppContext, event.reason, update)
+                val target = lastAppContext
+                val store = storeFor(target)
+                val watermark = store?.readMaxManifestIssuedAt() ?: ManifestReading.UNKNOWN_ISSUED_AT
+                val stamp = offerIssuedAtLocked(store, update)
+                if (target != null && isUpdateExpired(update, clockMillis())) {
+                    expireUpdateLocked(target, update)
+                } else if (target != null && stamp > ManifestReading.UNKNOWN_ISSUED_AT && stamp < watermark) {
+                    val abandoned = abandonActiveSessionLocked(target)
+                    discardWithdrawnOffer(target, update)
+                    val other = validCachedOfferLocked(store)?.takeIf { otherOffer ->
+                        otherOffer.versionCode != update.versionCode &&
+                            offerIssuedAtLocked(store, otherOffer).let { s ->
+                                s <= ManifestReading.UNKNOWN_ISSUED_AT || s >= watermark
+                            }
+                    }
+                    if (other != null) {
+                        rememberOfferStamp(other.versionCode, offerIssuedAtLocked(store, other))
+                        _availableBannerUpdate.value = other
+                        _state.value = UpdateCheckState.Available(other)
+                    } else {
+                        if (_availableBannerUpdate.value?.versionCode == update.versionCode) {
+                            _availableBannerUpdate.value = null
+                        }
+                        _state.value = UpdateCheckState.UpToDate
+                    }
+                    abandoned
+                } else {
+                    clearPendingConfirmation()
+                    activeSessionId = -1
+                    activeInstallUpdate = null
+                    enterInstallFailed(target, event.reason, update)
+                    null
+                }
             }
         }
     }

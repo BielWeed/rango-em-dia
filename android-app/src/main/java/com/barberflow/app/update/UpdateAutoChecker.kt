@@ -13,6 +13,14 @@ interface UpdateCheckTimestampStore {
     fun writeCachedUpdate(update: VerifiedUpdate?) {}
 }
 
+/** Retrato consistente das quatro chaves do último aviso de atualização, lido sob [STORE_LOCK]. */
+internal data class LastNotifiedState(
+    val versionCode: Int,
+    val manifestIssuedAt: Long,
+    val withdrawnIssuedAt: Long,
+    val cleared: Boolean,
+)
+
 class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore {
     private val prefs = (context.applicationContext ?: context)
         .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -21,7 +29,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
 
     override fun writeLastCheckMs(timestampMs: Long) {
         synchronized(STORE_LOCK) {
-            prefs.edit().putLong(KEY_LAST_CHECK_MS, timestampMs).apply()
+            prefs.edit().putLong(KEY_LAST_CHECK_MS, timestampMs).commit()
         }
     }
 
@@ -31,7 +39,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         synchronized(STORE_LOCK) {
             val editor = prefs.edit()
             if (timestampMs <= 0L) editor.remove(KEY_LAST_FAILURE_MS) else editor.putLong(KEY_LAST_FAILURE_MS, timestampMs)
-            editor.apply()
+            editor.commit()
         }
     }
 
@@ -154,7 +162,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
 
     fun writeLastBackgroundCheckMs(timestampMs: Long) {
         synchronized(STORE_LOCK) {
-            prefs.edit().putLong(KEY_LAST_BACKGROUND_CHECK_MS, timestampMs).apply()
+            prefs.edit().putLong(KEY_LAST_BACKGROUND_CHECK_MS, timestampMs).commit()
         }
     }
 
@@ -163,7 +171,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
 
     fun writeLastBackgroundSuccessMs(timestampMs: Long) {
         synchronized(STORE_LOCK) {
-            prefs.edit().putLong(KEY_LAST_BACKGROUND_SUCCESS_MS, timestampMs).apply()
+            prefs.edit().putLong(KEY_LAST_BACKGROUND_SUCCESS_MS, timestampMs).commit()
         }
     }
 
@@ -204,14 +212,36 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         }
     }
 
+    /** Lê as quatro chaves do último aviso em uma única aquisição de [STORE_LOCK], evitando estado rasgado. */
+    internal fun readLastNotifiedState(): LastNotifiedState = synchronized(STORE_LOCK) {
+        LastNotifiedState(
+            versionCode = prefs.getInt(KEY_LAST_NOTIFIED_VERSION_CODE, 0),
+            manifestIssuedAt = prefs.getLong(KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT, ManifestReading.UNKNOWN_ISSUED_AT),
+            withdrawnIssuedAt = prefs.getLong(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT, ManifestReading.UNKNOWN_ISSUED_AT),
+            cleared = prefs.getBoolean(KEY_NOTIFICATION_CLEARED, false),
+        )
+    }
+
     /** Último `versionCode` para o qual uma notificação de nova versão foi entregue ao sistema. */
-    fun readLastNotifiedVersionCode(): Int = prefs.getInt(KEY_LAST_NOTIFIED_VERSION_CODE, 0)
+    fun readLastNotifiedVersionCode(): Int = synchronized(STORE_LOCK) {
+        prefs.getInt(KEY_LAST_NOTIFIED_VERSION_CODE, 0)
+    }
 
     /**
      * `issuedAt` do manifesto que gerou o último aviso: o único jeito de saber se uma leitura posterior do canal é mais nova ou mais
      * velha que ele. 0 = desconhecido (aviso gravado por versão anterior a este carimbo): nunca se prova que saiu.
      */
-    fun readLastNotifiedManifestIssuedAt(): Long = prefs.getLong(KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT, ManifestReading.UNKNOWN_ISSUED_AT)
+    fun readLastNotifiedManifestIssuedAt(): Long = synchronized(STORE_LOCK) {
+        prefs.getLong(KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT, ManifestReading.UNKNOWN_ISSUED_AT)
+    }
+
+    /**
+     * `issuedAt` do manifesto que retirou o último aviso (`clearIfWithdrawn`), ou 0 quando o aviso ainda não foi retirado.
+     * Permite renotificar a mesma versão caso ela seja republicada depois com `issuedAt` estritamente maior.
+     */
+    fun readLastNotifiedWithdrawnIssuedAt(): Long = synchronized(STORE_LOCK) {
+        prefs.getLong(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT, ManifestReading.UNKNOWN_ISSUED_AT)
+    }
 
     /** Versão avisada e carimbo do manifesto dela vão na MESMA gravação: nunca um sem o outro. */
     fun writeLastNotifiedVersionCode(versionCode: Int, manifestIssuedAt: Long = ManifestReading.UNKNOWN_ISSUED_AT) {
@@ -219,16 +249,36 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
             prefs.edit()
                 .putInt(KEY_LAST_NOTIFIED_VERSION_CODE, versionCode)
                 .putLong(KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT, manifestIssuedAt.coerceAtLeast(ManifestReading.UNKNOWN_ISSUED_AT))
+                .remove(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT)
                 .putBoolean(KEY_NOTIFICATION_CLEARED, false)
                 .commit()
         }
     }
 
-    fun isNotificationCleared(): Boolean = prefs.getBoolean(KEY_NOTIFICATION_CLEARED, false)
+    fun isNotificationCleared(): Boolean = synchronized(STORE_LOCK) {
+        prefs.getBoolean(KEY_NOTIFICATION_CLEARED, false)
+    }
 
     fun markNotificationCleared() {
         synchronized(STORE_LOCK) {
-            prefs.edit().putBoolean(KEY_NOTIFICATION_CLEARED, true).commit()
+            prefs.edit()
+                .putBoolean(KEY_NOTIFICATION_CLEARED, true)
+                .remove(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT)
+                .commit()
+        }
+    }
+
+    /**
+     * Marca o aviso como retirado pelo manifesto de carimbo [readingIssuedAt] preservando versão e carimbo do aviso
+     * (para os fallbacks K4g/K5) e permitindo renotificar caso a mesma versão seja republicada depois com carimbo maior.
+     */
+    fun markNotificationWithdrawn(readingIssuedAt: Long) {
+        synchronized(STORE_LOCK) {
+            val stamp = readingIssuedAt.coerceAtLeast(ManifestReading.UNKNOWN_ISSUED_AT)
+            prefs.edit()
+                .putBoolean(KEY_NOTIFICATION_CLEARED, true)
+                .putLong(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT, stamp)
+                .commit()
         }
     }
 
@@ -258,6 +308,7 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         internal const val KEY_NEXT_ALARM_AT: String = "next_alarm_elapsed_ms"
         internal const val KEY_LAST_NOTIFIED_VERSION_CODE: String = "last_notified_version_code"
         internal const val KEY_LAST_NOTIFIED_MANIFEST_ISSUED_AT: String = "last_notified_manifest_issued_at"
+        internal const val KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT: String = "last_notified_withdrawn_issued_at"
         internal const val KEY_NOTIFICATION_CLEARED: String = "update_notification_cleared"
         internal const val KEY_LAST_BACKGROUND_DIAGNOSTIC: String = "last_background_diagnostic"
         internal const val KEY_CACHED_VERSION_CODE: String = "cached_update_version_code"

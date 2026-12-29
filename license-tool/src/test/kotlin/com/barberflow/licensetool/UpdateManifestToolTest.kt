@@ -4,11 +4,14 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
 import java.io.PrintStream
+import java.nio.file.DirectoryNotEmptyException
+import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.MessageDigest
 import java.security.Signature
+import java.security.interfaces.ECPrivateKey
 import java.security.interfaces.ECPublicKey
 import java.security.spec.ECGenParameterSpec
 import java.security.spec.X509EncodedKeySpec
@@ -339,9 +342,9 @@ class UpdateManifestToolTest {
         )
         assertEquals(180L * UpdateManifestValidator.DAY_MS, verified.expiresAt - verified.issuedAt)
 
-        // > 180 dias ou <= 1 dia: recusado e não grava arquivo.
-        for (badDays in listOf("181", "365", "1", "0", "-10", "abc")) {
-            val badOut = File(tempFolder.root, "bad-$badDays.json")
+        // > 180 dias, <= 1 dia, sinal, zero à esquerda, espaço ou dígito não ASCII: recusado e não grava arquivo.
+        for ((index, badDays) in listOf("181", "365", "1", "0", "-10", "abc", "+7", "07", "007", " 7", "7 ", "７").withIndex()) {
+            val badOut = File(tempFolder.root, "bad-$index.json")
             val err = ByteArrayOutputStream()
             val badCode = runCli(
                 args = arrayOf(
@@ -966,7 +969,7 @@ class UpdateManifestToolTest {
         assertTrue("deve mostrar o horário do anterior: $olderMsg", olderMsg.contains("2026-12-15T15:00:00Z"))
         assertArrayEquals(originalBytes, manifestFile.readBytes())
 
-        // Recusa acontece ANTES de carregar a chave privada e assinar: mesmo com cofre vazio, falha pelo carimbo.
+        // Carregamento da chave acontece ANTES de comparar issuedAt (autentica a referência antes).
         val emptyVault = File(tempFolder.root, "cofre-vazio-carimbo")
         val errBeforeSign = ByteArrayOutputStream()
         val codeBeforeSign = runCli(
@@ -985,8 +988,36 @@ class UpdateManifestToolTest {
         )
         assertEquals(1, codeBeforeSign)
         val beforeSignMsg = errBeforeSign.toString(Charsets.UTF_8)
-        assertTrue("recusa deve vir do carimbo antes de abrir a chave: $beforeSignMsg", beforeSignMsg.contains("issuedAt"))
-        assertFalse("não deve chegar a pedir a chave privada: $beforeSignMsg", beforeSignMsg.contains("chave-atualizacao.pk8"))
+        assertTrue("cofre vazio deve falhar ao abrir a chave antes de comparar issuedAt: $beforeSignMsg", beforeSignMsg.contains("chave-atualizacao.pk8"))
+        assertFalse("não deve comparar issuedAt sem autenticar a chave do cofre: $beforeSignMsg", beforeSignMsg.contains("issuedAt"))
+        assertArrayEquals(originalBytes, manifestFile.readBytes())
+
+        // Com o cofre válido, a recusa de issuedAt ainda acontece ANTES de ler/hashear o APK e assinar.
+        val emptyApk = File(tempFolder.root, "android-app-release-vazio.apk").apply {
+            writeBytes(ByteArray(0))
+        }
+        assertTrue(emptyApk.isFile)
+        assertEquals(0L, emptyApk.length())
+        val meta7Empty = writeAgpMetadata(File(tempFolder.root, "meta-7-vazio.json"), applicationId = UpdateManifestPublisher.RANGO_PACKAGE_NAME, versionCode = 7, versionName = "0.6.0", outputFile = emptyApk.name)
+        val errBeforeHash = ByteArrayOutputStream()
+        val codeBeforeHash = runCli(
+            args = arrayOf(
+                "atualizacao-manifesto",
+                "--apk", emptyApk.absolutePath,
+                "--metadata", meta7Empty.absolutePath,
+                "--url", releaseUrl,
+                "--anterior", manifestFile.absolutePath,
+                "--saida", manifestFile.absolutePath,
+                "--pasta", dir.absolutePath,
+            ),
+            out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+            err = PrintStream(errBeforeHash, true, Charsets.UTF_8),
+            clock = { fixedNow },
+        )
+        assertEquals(1, codeBeforeHash)
+        val beforeHashMsg = errBeforeHash.toString(Charsets.UTF_8)
+        assertTrue("recusa deve vir do carimbo antes de ler/hashear o APK: $beforeHashMsg", beforeHashMsg.contains("issuedAt"))
+        assertFalse("não deve calcular hash do APK antes de validar issuedAt: $beforeHashMsg", beforeHashMsg.contains("está vazio"))
         assertArrayEquals(originalBytes, manifestFile.readBytes())
 
         // Carimbo maior (1 ms depois): passa e atualiza o arquivo.
@@ -1287,14 +1318,16 @@ class UpdateManifestToolTest {
     fun cli_atualizacaoManifesto_rejectsDifferentPackageAndInvalidIssuedAtWithoutTouchingOutput() {
         val dir = File(tempFolder.root, "cofre-invalidos")
         UpdateKeyVault(dir).create()
+        val privateKey = UpdateKeyVault(dir).loadPrivateKey()
         val apk = writeFakeApk(File(tempFolder.root, "android-app-release.apk"))
         val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-7.json"), applicationId = "com.robopedidos.app", versionCode = 7, versionName = "0.6.0")
         val validOldIssuedAt = fixedNow.minusSeconds(3600).toEpochMilli() - UpdateManifestValidator.DAY_MS
 
-        // Pacote diferente em --canal e em --anterior: recusa e mantém arquivo igual byte a byte.
+        // Pacote diferente em --canal e em --anterior (assinados com a chave do cofre): recusa e mantém arquivo igual byte a byte.
         val otherPkgManifest = writeRawManifest(
             File(tempFolder.root, "outro-pacote.json"),
             """{"packageName":"com.outro.app","versionCode":6,"issuedAt":$validOldIssuedAt}""",
+            privateKey,
         )
         val otherPkgBytes = otherPkgManifest.readBytes()
         for (flag in listOf("--canal", "--anterior")) {
@@ -1329,7 +1362,7 @@ class UpdateManifestToolTest {
             "negativo" to """{"packageName":"com.robopedidos.app","versionCode":6,"issuedAt":-1}""",
         )
         for ((caseName, payloadJson) in badPayloads) {
-            val badFile = writeRawManifest(File(tempFolder.root, "bad-issuedAt-$caseName.json"), payloadJson)
+            val badFile = writeRawManifest(File(tempFolder.root, "bad-issuedAt-$caseName.json"), payloadJson, privateKey)
             val badBytes = badFile.readBytes()
             for (flag in listOf("--canal", "--anterior")) {
                 val err = ByteArrayOutputStream()
@@ -1622,9 +1655,110 @@ class UpdateManifestToolTest {
         assertArrayEquals(originalOutBytes, outFile.readBytes())
     }
 
-    private fun writeRawManifest(file: File, payloadJson: String): File {
-        val payloadB64 = Base64.getEncoder().encodeToString(payloadJson.toByteArray(Charsets.UTF_8))
-        val sigB64 = Base64.getEncoder().encodeToString(ByteArray(64) { 1 })
+    @Test
+    fun updateVault_createPreservesCleanupSuppressedWhenPk8DeleteFailsAfterExists() {
+        val dir = File(tempFolder.root, "cofre-race-suppressed")
+        val vault = UpdateKeyVault(dir) { pubPath, _ ->
+            Files.writeString(pubPath, "chave-publica-vencedora", Charsets.UTF_8)
+            val pkPath = File(dir, UpdateKeyVault.PRIVATE_KEY_FILE).toPath()
+            Files.delete(pkPath)
+            Files.createDirectory(pkPath)
+            Files.writeString(pkPath.resolve("bloqueio"), "x", Charsets.UTF_8)
+            throw FileAlreadyExistsException(pubPath.toString())
+        }
+
+        val err = assertThrows(IllegalStateException::class.java) {
+            vault.create()
+        }
+
+        assertTrue(err.message!!.contains("Já existe uma chave de atualização"))
+        assertEquals(1, err.suppressed.size)
+        assertTrue(
+            "esperava DirectoryNotEmptyException como suppressed, veio ${err.suppressed[0]}",
+            err.suppressed[0] is DirectoryNotEmptyException,
+        )
+        assertEquals(
+            "chave-publica-vencedora",
+            Files.readString(File(dir, UpdateKeyVault.PUBLIC_KEY_FILE).toPath(), Charsets.UTF_8),
+        )
+    }
+
+    @Test
+    fun cli_atualizacaoManifesto_verifiesReferenceSignatureBeforeVersionIssuedAtAndApkHash() {
+        val dir = File(tempFolder.root, "cofre-sig-antes")
+        UpdateKeyVault(dir).create()
+        val emptyApk = File(tempFolder.root, "android-app-release.apk").apply {
+            writeBytes(ByteArray(0))
+        }
+        assertTrue(emptyApk.isFile)
+        assertEquals(0L, emptyApk.length())
+        val meta7 = writeAgpMetadata(File(tempFolder.root, "meta-sig-antes.json"), applicationId = UpdateManifestPublisher.RANGO_PACKAGE_NAME, versionCode = 7, versionName = "0.6.0")
+        val futureIssuedAt = fixedNow.plusSeconds(86_400).toEpochMilli()
+        val forgedPrevious = File(tempFolder.root, "anterior-v999-invalido.json").apply {
+            val payloadB64 = Base64.getEncoder().encodeToString(
+                """{"packageName":"${UpdateManifestPublisher.RANGO_PACKAGE_NAME}","versionCode":999,"issuedAt":$futureIssuedAt}"""
+                    .toByteArray(Charsets.UTF_8),
+            )
+            val sigB64 = Base64.getEncoder().encodeToString(ByteArray(70) { 1 })
+            writeText("""{"payload":"$payloadB64","signature":"$sigB64"}""", Charsets.UTF_8)
+        }
+        val outFile = File(tempFolder.root, "saida-sig-antes.json")
+
+        val errPrev = ByteArrayOutputStream()
+        val codePrev = runCli(
+            args = arrayOf(
+                "atualizacao-manifesto",
+                "--apk", emptyApk.absolutePath,
+                "--metadata", meta7.absolutePath,
+                "--url", releaseUrl,
+                "--anterior", forgedPrevious.absolutePath,
+                "--saida", outFile.absolutePath,
+                "--pasta", dir.absolutePath,
+            ),
+            out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+            err = PrintStream(errPrev, true, Charsets.UTF_8),
+            clock = { fixedNow },
+        )
+        val prevMsg = errPrev.toString(Charsets.UTF_8)
+        assertEquals(1, codePrev)
+        assertTrue("erro deve citar Assinatura ECDSA do manifesto anterior: $prevMsg", prevMsg.contains("Assinatura ECDSA do manifesto anterior"))
+        assertFalse("não deve comparar versionCode antes da assinatura: $prevMsg", prevMsg.contains("999"))
+        assertFalse("não deve comparar versionCode antes da assinatura: $prevMsg", prevMsg.contains("precisa ser maior"))
+        assertFalse("não deve calcular hash do APK antes da assinatura: $prevMsg", prevMsg.contains("está vazio"))
+        assertFalse(outFile.exists())
+
+        val errCanal = ByteArrayOutputStream()
+        val codeCanal = runCli(
+            args = arrayOf(
+                "atualizacao-manifesto",
+                "--apk", emptyApk.absolutePath,
+                "--metadata", meta7.absolutePath,
+                "--url", releaseUrl,
+                "--canal", forgedPrevious.absolutePath,
+                "--saida", outFile.absolutePath,
+                "--pasta", dir.absolutePath,
+            ),
+            out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
+            err = PrintStream(errCanal, true, Charsets.UTF_8),
+            clock = { fixedNow },
+        )
+        val canalMsg = errCanal.toString(Charsets.UTF_8)
+        assertEquals(1, codeCanal)
+        assertTrue("erro deve citar Assinatura ECDSA do manifesto do canal: $canalMsg", canalMsg.contains("Assinatura ECDSA do manifesto do canal"))
+        assertFalse("não deve comparar issuedAt antes da assinatura: $canalMsg", canalMsg.contains("issuedAt"))
+        assertFalse("não deve calcular hash do APK antes da assinatura: $canalMsg", canalMsg.contains("está vazio"))
+        assertFalse(outFile.exists())
+    }
+
+    private fun writeRawManifest(file: File, payloadJson: String, privateKey: ECPrivateKey): File {
+        val payloadBytes = payloadJson.toByteArray(Charsets.UTF_8)
+        val payloadB64 = Base64.getEncoder().encodeToString(payloadBytes)
+        val sigBytes = Signature.getInstance("SHA256withECDSA").run {
+            initSign(privateKey)
+            update(payloadBytes)
+            sign()
+        }
+        val sigB64 = Base64.getEncoder().encodeToString(sigBytes)
         file.writeText("""{"payload":"$payloadB64","signature":"$sigB64"}""", Charsets.UTF_8)
         return file
     }

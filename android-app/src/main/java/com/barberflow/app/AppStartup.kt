@@ -2,13 +2,17 @@ package com.barberflow.app
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.ContentResolver
 import android.content.Context
 import android.content.pm.PackageManager
+import android.os.SystemClock
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
+import android.util.Log
 import androidx.core.app.NotificationManagerCompat
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.WhatsAppNotificationService
+import kotlinx.coroutines.CancellationException
 
 /**
  * Post-boot and post-force-stop recovery, run once per app entry.
@@ -16,14 +20,40 @@ import com.barberflow.app.messaging.WhatsAppNotificationService
  * with no visible reason. The activation code is local and offline: nothing here touches the network.
  */
 internal object AppStartup {
+    internal const val RESUME_REBIND_COOLDOWN_MS = 2_000L
     private val rebindLock = Any()
 
     @Volatile
     internal var listenerRebinder: (Context) -> Unit = ::performRebindListener
 
+    /** Costura de teste para simular retornos e falhas de `Settings.Secure.putString`. */
+    @Volatile
+    internal var secureSettingWriter: (ContentResolver, String, String) -> Boolean = { resolver, name, value ->
+        Settings.Secure.putString(resolver, name, value)
+    }
+
     /** Costura de teste/distribuição: na versão Play `WRITE_SECURE_SETTINGS` é removida do manifesto. */
     @Volatile
     internal var playDistribution: () -> Boolean = { BuildConfig.PLAY_DISTRIBUTION }
+
+    /** Costura de teste: relógio monotônico usado para coalescer religamentos de ON_RESUME. */
+    @Volatile
+    internal var elapsedClock: () -> Long = SystemClock::elapsedRealtime
+
+    @Volatile
+    private var lastResumeRebindElapsedMs: Long? = null
+
+    internal fun resetForTest() {
+        synchronized(rebindLock) {
+            listenerRebinder = ::performRebindListener
+            secureSettingWriter = { resolver, name, value ->
+                Settings.Secure.putString(resolver, name, value)
+            }
+            playDistribution = { BuildConfig.PLAY_DISTRIBUTION }
+            elapsedClock = SystemClock::elapsedRealtime
+            lastResumeRebindElapsedMs = null
+        }
+    }
 
     /** Remove-then-readd values: two distinct writes force the system to observe a change. */
     fun listenerToggleValues(current: String, component: String): Pair<String, String> {
@@ -76,13 +106,47 @@ internal object AppStartup {
                     // Só religa o que o barbeiro já liberou: se ele desligou (ou nunca ligou) o acesso, abrir o app não liga.
                     // E só se ele continua desconectado: o Android pode tê-lo religado desde que quem chamou conferiu, e
                     // alternar a configuração derrubaria uma conexão saudável (e o aviso de "permissão" sairia falso).
-                    if (shouldToggleListener(current, component) && !MessagingSettings(context).listenerConnected) {
-                        val (without, withSelf) = listenerToggleValues(current, component)
-                        Settings.Secure.putString(resolver, "enabled_notification_listeners", without)
-                        Settings.Secure.putString(resolver, "enabled_notification_listeners", withSelf)
+                        if (shouldToggleListener(current, component) && !MessagingSettings(context).listenerConnected) {
+                            val (without, withSelf) = listenerToggleValues(current, component)
+                            val removed = secureSettingWriter(resolver, "enabled_notification_listeners", without)
+                            if (removed) {
+                                var readded = false
+                                var cancelledToRethrow: CancellationException? = null
+                                try {
+                                    readded = secureSettingWriter(resolver, "enabled_notification_listeners", withSelf)
+                                } catch (cancelled: CancellationException) {
+                                    cancelledToRethrow = cancelled
+                                } catch (error: RuntimeException) {
+                                    Log.w("AppStartup", "re-adição do listener falhou: ${error.javaClass.simpleName}")
+                                }
+                                if (!readded) {
+                                    try {
+                                        val rolledBack = secureSettingWriter(resolver, "enabled_notification_listeners", current)
+                                        if (!rolledBack) {
+                                            Log.w("AppStartup", "rollback do listener retornou false")
+                                        }
+                                    } catch (rollbackCancelled: CancellationException) {
+                                        val previousCancelled = cancelledToRethrow
+                                        if (previousCancelled != null) {
+                                            if (previousCancelled !== rollbackCancelled) {
+                                                previousCancelled.addSuppressed(rollbackCancelled)
+                                            }
+                                        } else {
+                                            cancelledToRethrow = rollbackCancelled
+                                        }
+                                    } catch (rollbackError: RuntimeException) {
+                                        Log.w("AppStartup", "rollback do listener falhou: ${rollbackError.javaClass.simpleName}")
+                                    }
+                                }
+                                cancelledToRethrow?.let { throw it }
+                            }
+                        }
                     }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: RuntimeException) {
+                    Log.w("AppStartup", "toggle do listener falhou: ${error.javaClass.simpleName}")
                 }
-            } catch (_: RuntimeException) { }
         }
     }
 
@@ -95,10 +159,16 @@ internal object AppStartup {
         }
     }
 
-    fun rebindListenerIfDisconnected(context: Context): Boolean {
-        if (!shouldRebindOnResume(context)) return false
+    fun rebindListenerIfDisconnected(context: Context): Boolean = synchronized(rebindLock) {
+        if (!shouldRebindOnResume(context)) return@synchronized false
+        val nowElapsed = elapsedClock()
+        val lastElapsed = lastResumeRebindElapsedMs
+        if (lastElapsed != null && nowElapsed >= lastElapsed && nowElapsed - lastElapsed < RESUME_REBIND_COOLDOWN_MS) {
+            return@synchronized false
+        }
         rebindListener(context)
-        return true
+        lastResumeRebindElapsedMs = elapsedClock()
+        true
     }
 
     /**

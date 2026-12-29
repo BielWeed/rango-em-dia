@@ -51,8 +51,23 @@ internal class UpdateNotification(
         try {
             if (update.versionCode <= installedVersionCode) return@synchronized false
             if (!canPost()) return@synchronized false
-            val lastNotified = store.readLastNotifiedVersionCode()
-            if (update.versionCode <= lastNotified) return@synchronized false
+            val noticeState = store.readLastNotifiedState()
+            val lastNotified = noticeState.versionCode
+            val lastNotifiedIssuedAt = noticeState.manifestIssuedAt
+            val lastWithdrawnIssuedAt = noticeState.withdrawnIssuedAt
+            val isNewerThanWithdrawn = lastWithdrawnIssuedAt <= ManifestReading.UNKNOWN_ISSUED_AT ||
+                manifestIssuedAt > lastWithdrawnIssuedAt
+            val isRepublishedSameVersion = update.versionCode == lastNotified &&
+                noticeState.cleared &&
+                lastWithdrawnIssuedAt > ManifestReading.UNKNOWN_ISSUED_AT &&
+                manifestIssuedAt > lastWithdrawnIssuedAt
+            val isChannelRollback = update.versionCode < lastNotified &&
+                lastNotifiedIssuedAt > ManifestReading.UNKNOWN_ISSUED_AT &&
+                manifestIssuedAt > lastNotifiedIssuedAt &&
+                isNewerThanWithdrawn
+            if (update.versionCode <= lastNotified && !isRepublishedSameVersion && !isChannelRollback) {
+                return@synchronized false
+            }
             ensureChannel()
             // Canal desligado pela dona: o Android descarta o aviso sem erro. Não marca a versão como avisada, para ela ser
             // avisada se ela religar o canal.
@@ -73,11 +88,12 @@ internal class UpdateNotification(
         installedVersionCode: Int = UpdateRuntime.installedVersionCodeProvider(),
     ): Boolean = synchronized(LOCK) {
         try {
-            val lastNotified = store.readLastNotifiedVersionCode()
+            val noticeState = store.readLastNotifiedState()
+            val lastNotified = noticeState.versionCode
             if (lastNotified <= 0 || installedVersionCode < lastNotified) {
                 return@synchronized false
             }
-            if (store.isNotificationCleared()) {
+            if (noticeState.cleared) {
                 return@synchronized false
             }
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
@@ -95,30 +111,46 @@ internal class UpdateNotification(
      * instalada é menor que a avisada. Manifesto VENCIDO ou inválido não chega aqui: o verificador o recusa como falha (sem leitura),
      * e falha nunca limpa o aviso.
      *
-     * Só limpa com PROVA de que a leitura é do manifesto do aviso ou de um posterior: [readingIssuedAt] (o `issuedAt` do manifesto que
-     * a consulta leu, que deu certo) >= o `issuedAt` guardado com o aviso. "Nenhuma versão nova" também é o que lê uma consulta que
+     * Só limpa com PROVA de que a leitura é do manifesto do aviso ou de um posterior e não está abaixo da marca d'água K5:
+     * [readingIssuedAt] (o `issuedAt` do manifesto que a consulta leu, que deu certo) >= o `issuedAt` guardado com o aviso e
+     * >= `max_manifest_issued_at`. "Nenhuma versão nova" também é o que lê uma consulta que
      * correu com o vigia, ou um CDN que ainda serve o manifesto ANTIGO por alguns minutos; apagar o aviso por isso o queimaria para
      * sempre (`notifyIfNew` recusa versão <= a avisada). Sem carimbo (leitura ou aviso de versão anterior a ele) não há prova e o aviso
-     * fica. Não mexe no carimbo da versão avisada: uma versão MAIOR que ela ainda avisa. Repetir é seguro. Nunca lança.
+     * fica. Preserva versão e carimbo do aviso (usados pelos fallbacks K4g/K5) e grava [readingIssuedAt] como carimbo de retirada,
+     * para que a mesma versão só volte a avisar se for republicada depois com `issuedAt` mais novo. Quando informados,
+     * [expectedNotifiedVersionCode] e [expectedNotifiedIssuedAt] aplicam CAS sob [LOCK], evitando cancelar um aviso
+     * mais novo ou republicado entre a leitura sob `scopeLock` e a entrada em [LOCK]. Repetir é seguro. Nunca lança.
      */
     fun clearIfWithdrawn(
         installedVersionCode: Int = UpdateRuntime.installedVersionCodeProvider(),
         readingIssuedAt: Long,
+        expectedNotifiedVersionCode: Int? = null,
+        expectedNotifiedIssuedAt: Long? = null,
     ): Boolean = synchronized(LOCK) {
         try {
-            val lastNotified = store.readLastNotifiedVersionCode()
+            val noticeState = store.readLastNotifiedState()
+            val lastNotified = noticeState.versionCode
+            if (expectedNotifiedVersionCode != null && lastNotified != expectedNotifiedVersionCode) {
+                return@synchronized false
+            }
             if (lastNotified <= installedVersionCode) {
                 return@synchronized false
             }
-            if (store.isNotificationCleared()) {
+            if (noticeState.cleared) {
                 return@synchronized false
             }
-            val noticeIssuedAt = store.readLastNotifiedManifestIssuedAt()
+            val noticeIssuedAt = noticeState.manifestIssuedAt
+            if (expectedNotifiedIssuedAt != null && noticeIssuedAt != expectedNotifiedIssuedAt) {
+                return@synchronized false
+            }
             if (noticeIssuedAt <= ManifestReading.UNKNOWN_ISSUED_AT || readingIssuedAt < noticeIssuedAt) {
                 return@synchronized false
             }
+            if (readingIssuedAt < store.readMaxManifestIssuedAt()) {
+                return@synchronized false
+            }
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
-            store.markNotificationCleared()
+            store.markNotificationWithdrawn(readingIssuedAt)
             true
         } catch (error: Exception) {
             Log.w(TAG, "não consegui limpar o aviso de versão retirada: ${error.javaClass.simpleName}")
