@@ -46,6 +46,7 @@ import java.time.Duration
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h900dp")
 class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
+    override val desabilitarAnimacoes: Boolean = false
     private var fechadas = 0
 
     private companion object {

@@ -76,6 +76,7 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w320dp-h640dp-xhdpi")
 class Lote4Ui320dpVoltarFolhaTest : ClientesHarness() {
+    override val desabilitarAnimacoes: Boolean = false
 
     private fun umQuadroPorVez() {
         ShadowChoreographer.setPaused(true)
