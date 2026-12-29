@@ -90,6 +90,7 @@ import com.barberflow.app.cardapio.momento
 import com.barberflow.app.cardapio.oQueTemHoje
 import com.barberflow.app.cardapio.podeAcompanhar
 import com.barberflow.app.cardapio.topoDoCardapio
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.ladosLivres
@@ -1003,7 +1004,7 @@ private fun DialogoNomeDoCardapio(nome: String, habilitado: Boolean, onCancelar:
         )
         OutlinedTextField(
             value = escrito,
-            onValueChange = { escrito = it.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_CARDAPIO) },
+            onValueChange = { escrito = safeTake(it.replace('\n', ' ').replace('\r', ' '), MAX_NOME_CARDAPIO) },
             label = { Text("Nome") },
             singleLine = true,
             isError = pronto.isEmpty(),

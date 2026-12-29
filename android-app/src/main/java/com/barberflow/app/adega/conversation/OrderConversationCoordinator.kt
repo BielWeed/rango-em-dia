@@ -34,6 +34,7 @@ import com.barberflow.app.messaging.InboundConversationEngine
 import com.barberflow.app.messaging.InboundTurn
 import com.barberflow.app.messaging.InboundTurnResult
 import com.barberflow.app.messaging.MediaKind
+import com.barberflow.app.messaging.safeTake
 
 private val WHITESPACE_COLLAPSE = Regex("\\s+")
 
@@ -367,7 +368,7 @@ class OrderConversationCoordinator(
             ) {
                 val addition = turn.body.trim().replace(WHITESPACE_COLLAPSE, " ")
                 if (addition.isNotEmpty()) {
-                    val mergedAddress = "${state.address}, $addition".take(OrderRules.MAX_TEXT_CHARS)
+                    val mergedAddress = safeTake("${state.address}, $addition", OrderRules.MAX_TEXT_CHARS)
                     runner.saveSession(
                         conversationId = turn.conversationId,
                         clientId = turn.clientId,

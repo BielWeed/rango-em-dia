@@ -30,6 +30,7 @@ import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.nextGeneration
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.finishDespiteRotation
 
 /**
@@ -374,7 +375,7 @@ class ClientesAcoes(
      * Repetir é seguro: o mesmo id grava a mesma linha.
      */
     internal suspend fun preBloquearCliente(clientId: String, nomeWhatsApp: String, now: Long = System.currentTimeMillis()): Boolean {
-        val rotulo = contactDisplayName(nomeWhatsApp).take(120)
+        val rotulo = safeTake(contactDisplayName(nomeWhatsApp), 120)
         if (!isMatchableLabel(rotulo)) return false
         return finishDespiteRotation {
             db.withTransaction {

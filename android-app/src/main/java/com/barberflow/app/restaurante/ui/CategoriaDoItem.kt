@@ -34,6 +34,7 @@ import com.barberflow.app.cardapio.comNomeDaCategoria
 import com.barberflow.app.cardapio.comNovaCategoria
 import com.barberflow.app.cardapio.comVariosDeUmaVez
 import com.barberflow.app.cardapio.podeVariosDeUmaVez
+import com.barberflow.app.messaging.safeTake
 
 private const val MAX_NOME_CATEGORIA = 40
 
@@ -93,7 +94,7 @@ internal fun DialogoCategoria(
         } else {
             OutlinedTextField(
                 value = escrito,
-                onValueChange = { escrito = it.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_CATEGORIA) },
+                onValueChange = { escrito = safeTake(it.replace('\n', ' ').replace('\r', ' '), MAX_NOME_CATEGORIA) },
                 label = { Text("Nome") },
                 singleLine = true,
                 supportingText = { Text("O cliente vê este nome na conversa.") },

@@ -112,6 +112,7 @@ import com.barberflow.app.cardapio.umAcrescimoSoApagaPrecos
 import com.barberflow.app.cardapio.semEtapa
 import com.barberflow.app.cardapio.semOpcao
 import com.barberflow.app.cardapio.textoDosDias
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 import java.text.Collator
@@ -280,7 +281,7 @@ internal fun MudarPergunta(
             erroNovaOpcao = "Limite de $tetoOpcoes opções nesta pergunta."
             return
         }
-        val atualizado = rascunho.comOpcao(etapa.id, limpo.take(MAX_NOME), novoId)
+        val atualizado = rascunho.comOpcao(etapa.id, safeTake(limpo, MAX_NOME), novoId)
         novaOpcao = ""
         erroNovaOpcao = null
         pedirFocoNovaOpcao += 1
@@ -486,7 +487,7 @@ internal fun MudarPergunta(
                     empilhar = empilhar,
                     focusRequester = focoNovaOpcao,
                     onTextoChange = { digitado ->
-                        novaOpcao = digitado.replace("\n", "").replace("\r", "").take(MAX_NOME)
+                        novaOpcao = safeTake(digitado.replace("\n", "").replace("\r", ""), MAX_NOME)
                         erroNovaOpcao = null
                     },
                     onAdicionar = { tentarAdicionarOpcao(novaOpcao) },
@@ -591,7 +592,7 @@ internal fun MudarPergunta(
             erro = erroNome,
             habilitado = !ocupado,
             onNomeChange = { digitado ->
-                nomeRascunho = digitado.replace("\n", "").replace("\r", "").take(MAX_NOME)
+                nomeRascunho = safeTake(digitado.replace("\n", "").replace("\r", ""), MAX_NOME)
                 erroNome = null
             },
             onCancelar = { editandoNome = false },
@@ -601,7 +602,7 @@ internal fun MudarPergunta(
                     erroNome = "Coloque um nome para a pergunta."
                 } else {
                     editandoNome = false
-                    mudarEtapa { it.copy(nome = limpo.take(MAX_NOME)) }
+                    mudarEtapa { it.copy(nome = safeTake(limpo, MAX_NOME)) }
                 }
             },
         )
@@ -614,7 +615,7 @@ internal fun MudarPergunta(
             erro = erroNomeDaOpcao,
             habilitado = !ocupado,
             onNomeChange = { digitado ->
-                nomeDaOpcao = digitado.replace("\n", "").replace("\r", "").take(MAX_NOME)
+                nomeDaOpcao = safeTake(digitado.replace("\n", "").replace("\r", ""), MAX_NOME)
                 erroNomeDaOpcao = null
             },
             onCancelar = { renomeandoOpcaoId = null },
@@ -641,7 +642,7 @@ internal fun MudarPergunta(
             erro = null,
             explicacao = "O cliente vê os sabores separados por grupo: Tradicionais, Especiais, Doces. Em branco, fica sem grupo.",
             habilitado = !ocupado,
-            onNomeChange = { grupoDaOpcao = it.replace("\n", "").replace("\r", "").take(MAX_NOME) },
+            onNomeChange = { grupoDaOpcao = safeTake(it.replace("\n", "").replace("\r", ""), MAX_NOME) },
             onCancelar = { grupoDaOpcaoId = null },
             onSalvar = {
                 grupoDaOpcaoId = null
@@ -668,7 +669,7 @@ internal fun MudarPergunta(
             empilhar = empilhar,
             erroNovo = erroTira,
             onMudarTexto = {
-                novoTira = it.replace("\n", " ").replace("\r", " ").take(MAX_NOME)
+                novoTira = safeTake(it.replace("\n", " ").replace("\r", " "), MAX_NOME)
                 erroTira = null
             },
             onAcrescentar = {

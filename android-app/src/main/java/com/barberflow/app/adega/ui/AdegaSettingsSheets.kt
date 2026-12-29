@@ -76,6 +76,7 @@ import com.barberflow.app.adega.domain.hasActiveNeighborhoodWithSameName
 import com.barberflow.app.mensagens.describePixKey
 import com.barberflow.app.mensagens.erroDaChavePix
 import com.barberflow.app.mensagens.normalizePixKey
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.FolhaSemVoltarProprio
 import com.barberflow.app.ui.VoltarDaFolha
 import com.barberflow.app.ui.rememberFechamentoDaFolha
@@ -1843,7 +1844,7 @@ internal fun AdegaKitchenPhoneSheet(
         )
         OutlinedTextField(
             value = escrito,
-            onValueChange = { tracker.clear(); escrito = it.take(40); erro = null },
+            onValueChange = { tracker.clear(); escrito = safeTake(it, 40); erro = null },
             label = { Text("Telefone com DDD") },
             placeholder = { Text("Ex.: 34 99999-0000") },
             singleLine = true,

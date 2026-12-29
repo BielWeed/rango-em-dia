@@ -242,6 +242,21 @@ class MontarItemTest : ClientesHarness() {
     }
 
     @Test
+    fun `emoji no limite do nome sai inteiro e nunca fica pela metade`() {
+        abrir()
+        clicar("+ Outra pergunta")
+        clicar("Escolha")
+
+        // 59 letras + emoji de 2 unidades = 61, uma acima do limite de 60: cortar por unidade deixaria meio emoji.
+        digitar("Nome da pergunta", "a".repeat(59) + "\uD83C\uDF55")
+        assertEquals("a".repeat(59), valorDoCampo("Nome da pergunta"))
+
+        digitar("Nome da pergunta", "a".repeat(58) + "\uD83C\uDF55")
+        clicar("Pronto")
+        assertEquals("a".repeat(58) + "\uD83C\uDF55", rascunhoEstado.etapas.single { it.tipo == TipoEtapa.ESCOLHA && it.nome.startsWith("aaa") }.nome)
+    }
+
+    @Test
     fun `tamanho disappears from dialog when item already has tamanho`() {
         abrir()
 

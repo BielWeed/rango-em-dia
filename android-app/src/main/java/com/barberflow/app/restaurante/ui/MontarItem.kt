@@ -113,6 +113,7 @@ import com.barberflow.app.cardapio.ondeFicaOPreco
 import com.barberflow.app.cardapio.precoEm
 import com.barberflow.app.cardapio.situacao
 import com.barberflow.app.cardapio.textoDosDias
+import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
@@ -607,17 +608,17 @@ internal fun MontarItem(
             descricao = descricaoDigitada,
             empilhar = empilhar,
             onMudarNome = { valor ->
-                nomeDigitado = valor.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_ITEM)
+                nomeDigitado = safeTake(valor.replace('\n', ' ').replace('\r', ' '), MAX_NOME_ITEM)
             },
             onMudarDescricao = { valor ->
-                descricaoDigitada = valor.take(MAX_DESCRICAO_ITEM)
+                descricaoDigitada = safeTake(valor, MAX_DESCRICAO_ITEM)
             },
             onCancelar = { editandoNome = false },
             onPronto = {
                 if (ocupado) return@DialogoNomeEDescricao
-                val nomeLimpo = nomeDigitado.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_ITEM)
+                val nomeLimpo = safeTake(nomeDigitado.trim().replace(Regex("[\r\n]+"), " "), MAX_NOME_ITEM)
                 if (nomeLimpo.isNotEmpty()) {
-                    val descLimpa = descricaoDigitada.trim().take(MAX_DESCRICAO_ITEM)
+                    val descLimpa = safeTake(descricaoDigitada.trim(), MAX_DESCRICAO_ITEM)
                     atualizarItem { it.comNome(nomeLimpo).copy(descricao = descLimpa) }
                     editandoNome = false
                 }
@@ -648,10 +649,10 @@ internal fun MontarItem(
                 pedindoNomeEscolha = true
             },
             onMudarNomeEscolha = { valor ->
-                nomeEscolha = valor.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_ETAPA)
+                nomeEscolha = safeTake(valor.replace('\n', ' ').replace('\r', ' '), MAX_NOME_ETAPA)
             },
             onConfirmarEscolha = {
-                val nomeLimpo = nomeEscolha.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_ETAPA)
+                val nomeLimpo = safeTake(nomeEscolha.trim().replace(Regex("[\r\n]+"), " "), MAX_NOME_ETAPA)
                 if (nomeLimpo.isNotEmpty()) {
                     criarEtapa(TipoEtapa.ESCOLHA, nomeLimpo, Limite(0, 1))
                 }
@@ -705,7 +706,7 @@ internal fun MontarItem(
             erroNovo = erroNovoIngrediente,
             empilhar = empilhar,
             onMudarTexto = { valor ->
-                novoIngredienteTexto = valor.replace('\n', ' ').replace('\r', ' ').take(MAX_NOME_INGREDIENTE)
+                novoIngredienteTexto = safeTake(valor.replace('\n', ' ').replace('\r', ' '), MAX_NOME_INGREDIENTE)
                 erroNovoIngrediente = null
             },
             onAcrescentar = {
@@ -2181,12 +2182,12 @@ private fun rotuloContem(contem: Contem): String = when (contem) {
 private fun nomeDaCopia(nomeOriginal: String): String {
     val sufixo = " 2"
     val limpo = nomeOriginal.trim()
-    val base = limpo.take(MAX_NOME_ITEM - sufixo.length).trimEnd()
+    val base = safeTake(limpo, MAX_NOME_ITEM - sufixo.length).trimEnd()
     return "$base$sufixo"
 }
 
 private fun limparNomeIngrediente(texto: String): String =
-    texto.trim().replace(Regex("[\r\n]+"), " ").take(MAX_NOME_INGREDIENTE)
+    safeTake(texto.trim().replace(Regex("[\r\n]+"), " "), MAX_NOME_INGREDIENTE)
 
 internal fun ingredienteJaExiste(lista: List<Ingrediente>, limpo: String): Boolean {
     val chave = limpo.lowercase(LOCALE_PT_BR_ITEM)

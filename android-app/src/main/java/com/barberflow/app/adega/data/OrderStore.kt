@@ -41,6 +41,7 @@ import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.adega.ui.OrderMessages
 import com.barberflow.app.clientes.phonesMatchForComparison
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.messaging.safeTake
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -340,7 +341,7 @@ class OrderStore(
             OrderStatus.CANCELLED -> current.copy(
                 status = to,
                 cancelledAt = now,
-                cancelReason = cancelReason?.trim()?.take(240),
+                cancelReason = cancelReason?.trim()?.let { safeTake(it, 240) },
             ) to "ORDER_CANCELLED"
             OrderStatus.NEW -> return@withTransaction StatusChangeResult.NotAllowed(from = current.status, to = to)
         }
