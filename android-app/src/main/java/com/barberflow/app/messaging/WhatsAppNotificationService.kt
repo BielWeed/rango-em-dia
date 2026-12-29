@@ -298,26 +298,18 @@ internal class OperationalEventDispatcher(
         }
     }
 
-    private fun takeFirst(): QueuedOperationalWork? {
-        var shouldWakePersist = false
-        val taken = synchronized(lock) {
-            val iterator = waiting.entries.iterator()
-            if (!iterator.hasNext()) return null
-            val first = iterator.next()
-            iterator.remove()
-            val work = first.value
-            inFlight = work
-            inFlightSuperseded = false
-            inFlightRedeliverable = false
-            inFlightSameSnapshotSeen = false
-            if (rememberOwn(work) && cacheStore != null) {
-                snapshotGeneration += 1L
-                shouldWakePersist = true
-            }
-            work
-        }
-        if (shouldWakePersist) persistWake.trySend(Unit)
-        return taken
+    private fun takeFirst(): QueuedOperationalWork? = synchronized(lock) {
+        val iterator = waiting.entries.iterator()
+        if (!iterator.hasNext()) return null
+        val first = iterator.next()
+        iterator.remove()
+        val work = first.value
+        inFlight = work
+        inFlightSuperseded = false
+        inFlightRedeliverable = false
+        inFlightSameSnapshotSeen = false
+        rememberOwn(work)
+        work
     }
 
     private fun ensureCacheLoadedLocked(currentTime: Long) {
@@ -1485,8 +1477,8 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 budgetExhausted = true
                 return@synchronized null
             }
-            // Em listas curtas de teste (<= 2 esperas) para no penúltimo passo; em produção (5 esperas) avança até 120 s (sem WakeLock).
-            val maxStart = if (delays.size <= 2) (delays.lastIndex - 1).coerceAtLeast(0) else delays.lastIndex
+            // Mantém o passo inicial no máximo no penúltimo item para sempre restarem duas tentativas de sweep quando delays.size >= 2.
+            val maxStart = (delays.lastIndex - 1).coerceAtLeast(0)
             val firstStep = if (withinMemory) nextSweepStep.coerceIn(0, maxStart) else 0
             scope.launch(start = CoroutineStart.LAZY) {
                 val self = coroutineContext[Job]
@@ -1633,10 +1625,10 @@ class WhatsAppNotificationService : NotificationListenerService() {
         }
 
     /** Grava a fala da dona de um item que a bandeja não confirma (ou que o ouvinte caído não deixa conferir). Nunca responde. */
-    private suspend fun recordOwnerSpeechOfStaleWork(work: QueuedOperationalWork) {
+    private suspend fun recordOwnerSpeechOfStaleWork(work: QueuedOperationalWork, wasConnectedOverride: Boolean? = null) {
         if (work.batch.events.none { it.own } && work.carriedOwnEvents.isEmpty()) return
         // Lido ANTES de gravar: reler dentro do catch acusa o estado de depois da falha, e o ouvinte pode ter mudado no meio.
-        val wasConnected = settings.listenerConnected
+        val wasConnected = wasConnectedOverride ?: settings.listenerConnected
         try {
             offlineProcessor().recordOwnerSpeechOfStaleBatch(work.batch, work.carriedOwnEvents)
         } catch (cancelled: CancellationException) {
@@ -1714,6 +1706,25 @@ class WhatsAppNotificationService : NotificationListenerService() {
     }
 
     private suspend fun processOperationalAttemptCore(work: QueuedOperationalWork): RetryDirective? {
+        val epochBeforeProcess = DataMaintenanceLock.currentMaintenanceEpoch
+        fun maintenanceChanged(): Boolean =
+            DataMaintenanceLock.isMaintenanceActive || DataMaintenanceLock.currentMaintenanceEpoch != epochBeforeProcess
+        if (maintenanceChanged()) return null
+        val currentDispatcher = synchronized(dispatcherLock) { operationalDispatcher }
+        // Captura antes de qualquer acesso lazy a `db` (o ouvinte pode cair ou voltar no meio da corrida).
+        val listenerConnectedBeforeDb = settings.listenerConnected
+        // Android unbound the listener (rebind, service teardown): the tray is not readable, so recording the message as
+        // "robô desligado" in inbound_events would burn it for good. Leave the database alone; onListenerConnected re-reads
+        // the active notifications and they come back through the queue.
+        if (settings.operationalEnabled && !listenerConnectedBeforeDb) {
+            currentDispatcher?.setInFlightRedeliverable(work, true)
+            // Só a fala da dona entra no banco, e nunca a mensagem do cliente (salvo a de antes do recado de cancelamento, que já a
+            // respondeu): se a notificação já foi dispensada, a releitura
+            // não a traz de volta e a fala se perderia (o robô responderia por cima da dona); se ela só ficou ilegível, a
+            // releitura traz a mesma fala, já gravada, que não pausa de novo.
+            recordOwnerSpeechOfStaleWork(work, wasConnectedOverride = false)
+            return null
+        }
         val roboAindaPendente = try {
             reconciliarLimpezaPendenteCopiaBloqueandoRobo(applicationContext, db) { clock() }
         } catch (cancelled: CancellationException) {
@@ -1729,26 +1740,15 @@ class WhatsAppNotificationService : NotificationListenerService() {
             Log.w("BarberFlow", "Limpeza pendente do robô não concluída; tentativa ignorada.")
             return null
         }
-        val epochBeforeProcess = DataMaintenanceLock.currentMaintenanceEpoch
-        fun maintenanceChanged(): Boolean =
-            DataMaintenanceLock.isMaintenanceActive || DataMaintenanceLock.currentMaintenanceEpoch != epochBeforeProcess
         if (maintenanceChanged()) return null
         if (!settings.operationalEnabled) {
             // Robô desligado com a resposta na fila: nada mais vai tentar enviá-la.
             offlineProcessor().closeUnsentConfirmations(work.batch.identityHash, replyOutboxIds(work.batch))
             return null
         }
-        val currentDispatcher = synchronized(dispatcherLock) { operationalDispatcher }
-        // Android unbound the listener (rebind, service teardown): the tray is not readable, so recording the message as
-        // "robô desligado" in inbound_events would burn it for good. Leave the database alone; onListenerConnected re-reads
-        // the active notifications and they come back through the queue.
-        if (!settings.listenerConnected) {
+        if (!listenerConnectedBeforeDb && !settings.listenerConnected) {
             currentDispatcher?.setInFlightRedeliverable(work, true)
-            // Só a fala da dona entra no banco, e nunca a mensagem do cliente (salvo a de antes do recado de cancelamento, que já a
-            // respondeu): se a notificação já foi dispensada, a releitura
-            // não a traz de volta e a fala se perderia (o robô responderia por cima da dona); se ela só ficou ilegível, a
-            // releitura traz a mesma fala, já gravada, que não pausa de novo.
-            recordOwnerSpeechOfStaleWork(work)
+            recordOwnerSpeechOfStaleWork(work, wasConnectedOverride = false)
             return null
         }
         if (!isAndroidSupportedForRobot()) {
@@ -1888,7 +1888,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             // conversa NO BANCO (a memória da fila some se o serviço for recriado).
             if (maintenanceChanged()) return null
             currentDispatcher?.setInFlightRedeliverable(work, true)
-            recordOwnerSpeechOfStaleWork(work)
+            recordOwnerSpeechOfStaleWork(work, wasConnectedOverride = listenerConnectedBeforeDb)
             val absentFromTray = initialMatch == false && initialTray != null && !hasSameConversationInTray(initialTray)
             val retry = closeLostConfirmations(initiallyAbsent = absentFromTray)
             if (retry == null && trayUnreadableSeen.get() && !maintenanceChanged() && authorized()) {

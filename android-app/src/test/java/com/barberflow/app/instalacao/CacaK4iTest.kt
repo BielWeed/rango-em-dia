@@ -60,8 +60,9 @@ class CacaK4iTest {
         )
         // O primeiro quadro: so a leitura pontual, uma vez, dentro de `remember` (nao a cada recomposicao).
         assertTrue(screen.contains("var acaoAvisos by remember(context) { mutableStateOf(currentAlertsAction(context, avisosLigados)) }"))
-        assertTrue("a retomada atualiza os estados", screen.contains("scope.launch { atualizarEstados() }"))
+        assertTrue("a retomada usa repeatOnLifecycle(RESUMED)", screen.contains("repeatOnLifecycle(Lifecycle.State.RESUMED)"))
         val polling = screen.substringAfter("repeatOnLifecycle(Lifecycle.State.RESUMED)").substringBefore("delay(POLL_INTERVAL_MS)")
+        assertTrue("a retomada atualiza os estados", polling.contains("atualizarEstados()"))
         assertTrue("o polling atualiza os estados", polling.contains("atualizarEstados()"))
     }
 }

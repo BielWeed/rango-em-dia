@@ -237,7 +237,7 @@ class BlindWindowTransient05116Test {
         )
 
     private fun newNotice(bridge: AndroidKeyStoreBridge): BlindWindowNotice =
-        BlindWindowNotice(context, secretBox = newSecretBox(bridge))
+        BlindWindowNotice(context, secretBox = newSecretBox(bridge), now = { windowFrom + 60_000L })
 
     private fun flipFirstCiphertextByte(ciphertext: String): String {
         val body = ciphertext.removePrefix(BlindWindowNotice.ENCRYPTED_PREFIX)

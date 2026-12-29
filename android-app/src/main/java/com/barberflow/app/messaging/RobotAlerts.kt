@@ -121,17 +121,18 @@ internal class RobotAlerts(
 
             if (stillValid != null && !stillValid()) return@synchronized false
 
+            val wantsSound = kind != RobotAlertKind.PAUSA_HORA
             val lastSound = state.lastSoundAt
             // Relógio que voltou (ajuste manual, rede): "tocou no futuro" não é "tocou há pouco". Sem isto, tudo ficava mudo.
             val guarded = lastSound != 0L && current >= lastSound && current - lastSound < SOUND_GUARD_MS
-            val withSound = !guarded
+            val withSound = wantsSound && !guarded
             var channel = if (withSound) CHANNEL_PARADO else CHANNEL_PAUSA
             var rings = withSound
             ensureChannels()
-            // Aviso dentro da guarda de som, com o canal silencioso desligado pela dona e o que toca aberto: soltar o
+            // Aviso grave dentro da guarda de som, com o canal silencioso desligado pela dona e o que toca aberto: soltar o
             // aviso seria deixar a parada (e, em licença vencida, o vigia que se desliga logo depois) sem nenhum aviso.
             // Um toque a mais, uma vez, é melhor que nenhum.
-            if (!withSound && isChannelBlocked(context, channel) && !isChannelBlocked(context, CHANNEL_PARADO)) {
+            if (wantsSound && !withSound && isChannelBlocked(context, channel) && !isChannelBlocked(context, CHANNEL_PARADO)) {
                 channel = CHANNEL_PARADO
                 rings = true
             }
