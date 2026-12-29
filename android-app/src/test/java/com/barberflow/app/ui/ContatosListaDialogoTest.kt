@@ -1,6 +1,7 @@
 package com.barberflow.app.ui
 
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.getOrNull
 import androidx.core.graphics.Insets
 import androidx.core.view.WindowInsetsCompat
 import com.barberflow.app.contatos.ContatoCelular
