@@ -78,43 +78,7 @@ class ClientesWaitingForStoreTest : ShellHarness() {
 
     private fun clientes(): ShellTestActivity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
 
-    private fun ShellTestActivity.count(text: String) = allTexts(this).count { it == text }
-
-    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
-    private fun unmergedRoots(activity: ShellTestActivity): List<SemanticsNode> {
-        val windows = listOf(activity.window.decorView) +
-            org.robolectric.shadows.ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
-        return windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
-    }
-
-    private fun allTexts(activity: ShellTestActivity): List<String> =
-        unmergedRoots(activity).flatMap { it.walk().toList() }
-            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
-
-    private fun ShellTestActivity.showsUnmerged(vararg expected: String) {
-        var on = allTexts(this)
-        var tries = 0
-        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) {
-            Thread.sleep(25)
-            settle()
-            on = allTexts(this)
-        }
-        for (text in expected) assertTrue("esperava '$text' na tela; tem: $on", on.any { it.contains(text) })
-    }
-
-    private fun ShellTestActivity.doesNotShowUnmerged(vararg unexpected: String) {
-        val on = allTexts(this)
-        for (text in unexpected) assertFalse("não esperava '$text' na tela; tem: $on", on.any { it == text })
-    }
-
-    private fun ShellTestActivity.clickByDesc(prefix: String) {
-        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
-            node.config.contains(SemanticsActions.OnClick) &&
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(prefix) }
-        } ?: error("nenhum botão com descrição '$prefix' na tela")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
-        settle()
-    }
+    private fun ShellTestActivity.count(text: String) = unmergedTexts(this).count { it == text }
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     private fun ShellTestActivity.returnButtons(): List<SemanticsNode> =
@@ -145,7 +109,7 @@ class ClientesWaitingForStoreTest : ShellHarness() {
         seedConversation(chatMaria, maria, step = null, reason = null)
         val activity = clientes()
         activity.showsUnmerged("Maria Teste")
-        assertTrue(allTexts(activity).none { it.startsWith("Esperando atendimento") })
+        assertTrue(unmergedTexts(activity).none { it.startsWith("Esperando atendimento") })
         assertEquals("sem pedido, ninguém aparece como 'Pediu atendimento'", 0, activity.count("Pediu atendimento"))
         assertTrue(activity.returnButtons().isEmpty())
     }
@@ -156,7 +120,7 @@ class ClientesWaitingForStoreTest : ShellHarness() {
         seedConversation(chatJose, jose, askedAt = now - 3 * 3_600_000L)
         val activity = clientes()
         activity.shows("Esperando atendimento (2)")
-        val on = allTexts(activity)
+        val on = unmergedTexts(activity)
         assertTrue(ClientesTextos.ESPERANDO_AJUDA in on)
         assertTrue("Pediu há 12 min" in on)
         assertTrue("Pediu há 3 h" in on)

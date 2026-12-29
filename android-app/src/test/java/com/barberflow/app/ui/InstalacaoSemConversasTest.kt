@@ -64,40 +64,6 @@ class InstalacaoSemConversasTest : ShellHarness() {
             .filter { node -> node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(nome) } }
             .firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.Selected) }
 
-    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
-    private fun allTexts(activity: ShellTestActivity): List<String> {
-        val windows = listOf(activity.window.decorView) +
-            org.robolectric.shadows.ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
-        return windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
-            .flatMap { it.walk().toList() }
-            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
-    }
-
-    private fun ShellTestActivity.showsUnmerged(vararg expected: String) {
-        var on = allTexts(this)
-        var tries = 0
-        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) {
-            Thread.sleep(25)
-            settle()
-            on = allTexts(this)
-        }
-        for (text in expected) assertTrue("esperava '$text' na tela; tem: $on", on.any { it.contains(text) })
-    }
-
-    private fun ShellTestActivity.doesNotShowUnmerged(vararg unexpected: String) {
-        val on = allTexts(this)
-        for (text in unexpected) assertFalse("não esperava '$text' na tela; tem: $on", on.any { it == text })
-    }
-
-    private fun ShellTestActivity.clickByDesc(prefix: String) {
-        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
-            node.config.contains(SemanticsActions.OnClick) &&
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(prefix) }
-        } ?: error("nenhum botão com descrição '$prefix' na tela")
-        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
-        settle()
-    }
-
     private fun ShellTestActivity.abaEscolhida(): String? = roots(this).flatMap { it.walk().toList() }
         .filter { it.config.getOrNull(SemanticsProperties.Selected) == true }
         .flatMap { node -> node.walk().toList() }

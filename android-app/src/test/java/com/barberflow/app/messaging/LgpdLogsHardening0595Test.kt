@@ -97,7 +97,7 @@ class LgpdLogsHardening0595Test {
             override fun encrypt(plaintext: String): String? = null
             override fun decrypt(ciphertext: String): String = error("unused")
         }
-        val notice = BlindWindowNotice(context, failingBox) { _, _ -> }
+        val notice = BlindWindowNotice(context, failingBox, notifier = { _, _ -> })
 
         assertFalse(notice.record(baseClock, chatAna, "Maria Sigilosa"))
         assertNull(blindPrefs.getString("entries", null))
@@ -117,7 +117,7 @@ class LgpdLogsHardening0595Test {
                     JSONArray().apply { entries.forEach { (id, name) -> put(JSONObject().put("id", id).put("name", name)) } }.toString()
                 }
         }
-        BlindWindowNotice(context, readOnlyBox) { _, _ -> }.esquecer(chatAna)
+        BlindWindowNotice(context, readOnlyBox, notifier = { _, _ -> }).esquecer(chatAna)
         assertNull("se falhar ao recifrar em esquecer, limpa para não reter nome apagado", blindPrefs.getString("entries", null))
     }
 
