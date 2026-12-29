@@ -35,7 +35,7 @@ object KeepAlive {
     /** Quantos pedidos de início o serviço ainda não atendeu (quem atende é [RoboLigadoService], com `startForeground`). */
     private val pendingStarts = AtomicInteger(0)
 
-    /** Trava externa só de [reconcile]: ordem fixa `reconcileLock -> (operationalLock | RobotAlerts.LOCK | startStopLock)`. */
+    /** Trava externa só de [reconcile]: ordem fixa `reconcileLock -> (operationalLock | RobotAlerts.LOCK | startStopLock | alarmLock)`. */
     private val reconcileLock = Any()
 
     /** Pedir e parar sob a MESMA trava (folha): nunca adquire `operationalLock`, `BLIND_LOCK`, `RobotAlerts.LOCK` ou `reconcileLock`. */
@@ -185,44 +185,153 @@ object KeepAlive {
         }
     }
 
-    /** Liga se o robô deve rodar, para se não deve. Lê a licença: chamar só fora da thread principal. */
+    private data class InvalidLicenseOutcome(
+        val status: RobotLicenseRead,
+        val unconfirmedClock: Boolean,
+    )
+
+    /**
+     * Trata `INVALID` fora de [startStopLock] e de `RobotAlerts.LOCK` (ordem fixa de travas):
+     * roda rodada da licença e dispara `7101` (quando deve avisar) antes de cancelar os lembretes,
+     * preservando-os se a licença se recuperar durante `licenseRound` ou `stillInvalid` (inclusive `UNREADABLE`).
+     */
+    private fun handleInvalidLicenseOutsideStartStopLock(
+        app: Context,
+        settings: MessagingSettings,
+    ): InvalidLicenseOutcome {
+        var unconfirmedClock = RobotWatchdog.expiredByUnconfirmedClock(app)
+        if (unconfirmedClock) {
+            return InvalidLicenseOutcome(RobotLicenseRead.INVALID, unconfirmedClock = true)
+        }
+        val shouldAlert = (!settings.paused || settings.pausedOnlyForHourlyLimit()) && RobotAlerts.canPost(app)
+        val view = if (shouldAlert) RobotWatchdog.licenseRound(app) else null
+        var effectiveStatus = if (shouldAlert) readRobotLicenseStatus(app) else RobotLicenseRead.INVALID
+        if (effectiveStatus == RobotLicenseRead.INVALID) {
+            unconfirmedClock = if (shouldAlert) RobotWatchdog.expiredByUnconfirmedClock(app) else false
+        }
+        if (effectiveStatus == RobotLicenseRead.INVALID && !unconfirmedClock && shouldAlert) {
+            RobotWatchdog.raiseLicenseAlert(app, settings, view) {
+                readRobotLicenseStatus(app) == RobotLicenseRead.INVALID
+            }
+            effectiveStatus = readRobotLicenseStatus(app)
+            if (effectiveStatus == RobotLicenseRead.INVALID) {
+                unconfirmedClock = RobotWatchdog.expiredByUnconfirmedClock(app)
+            }
+        }
+        if (effectiveStatus == RobotLicenseRead.INVALID && !unconfirmedClock && settings.operationalEnabled) {
+            RobotWatchdog.cancelExpiredPlanReminders(app)
+        }
+        return InvalidLicenseOutcome(effectiveStatus, unconfirmedClock)
+    }
+
+    /**
+     * Liga se o robô deve rodar, para se não deve. Lê a licença: chamar só fora da thread principal.
+     *
+     * Contrato Rango: `paused == true` mantém o modo "robô ligado" ativo (não barra por `!settings.paused` nem
+     * `!settings.pausedAsStored`). Duas fases sob [reconcileLock]:
+     * - Fase 1 (fora de [startStopLock]): lê licença, trata `INVALID` (rodada/aviso/lembretes) e limpa alerta de ativação.
+     * - Fase 2 (sob [startStopLock], folha): atualiza marcas e `start`/`stop`.
+     */
     fun reconcile(context: Context) {
         val app = context.applicationContext
         synchronized(reconcileLock) {
+            val settings = MessagingSettings(app)
+            val state = RobotWatchState(app)
             // Fase 1 (fora de startStopLock): lê licença e estado sem segurar a trava folha.
             if (!enabled()) {
                 synchronized(startStopLock) {
-                    RobotWatchState(app).keepAliveStartRefused = false
+                    state.clearKeepAliveRetryFlags()
+                }
+                if (!settings.operationalEnabled) return
+                var licenseStatus = readRobotLicenseStatus(app)
+                var unconfirmedClock = false
+                if (licenseStatus == RobotLicenseRead.INVALID) {
+                    val outcome = handleInvalidLicenseOutsideStartStopLock(app, settings)
+                    licenseStatus = outcome.status
+                    unconfirmedClock = outcome.unconfirmedClock
+                }
+                when (licenseStatus) {
+                    RobotLicenseRead.VALID -> {
+                        RobotAlerts(app).clearActivationAlert()
+                        synchronized(startStopLock) {
+                            if (!settings.operationalEnabled) return
+                            state.setKeepAliveLicenseState(
+                                stoppedForLicense = false,
+                                stoppedForUnconfirmedClock = false,
+                            )
+                        }
+                    }
+                    RobotLicenseRead.INVALID -> {
+                        var cancelWatchdog = false
+                        synchronized(startStopLock) {
+                            if (!settings.operationalEnabled) return
+                            cancelWatchdog = !unconfirmedClock
+                            state.setKeepAliveLicenseState(
+                                stoppedForLicense = true,
+                                stoppedForUnconfirmedClock = unconfirmedClock,
+                            )
+                        }
+                        if (cancelWatchdog) RobotWatchdog.cancel(app)
+                    }
+                    RobotLicenseRead.UNREADABLE -> Unit
                 }
                 return
             }
-            val shouldRun = robotShouldRun(app)
-            val confirmed = if (shouldRun) {
-                val state = RobotWatchState(app)
-                val stoppedForLicense = state.keepAliveStoppedForLicense ||
-                    RobotAlerts.isActivationKind(state.activeAlertKind)
-                !stoppedForLicense || licenseConfirmed(app)
-            } else {
-                false
-            }
-            // Fase 2 (sob startStopLock folha): atualiza marcas e inicia/para atomicamente.
-            synchronized(startStopLock) {
-                val state = RobotWatchState(app)
-                if (!enabled()) {
-                    state.keepAliveStartRefused = false
-                    return
-                }
-                if (shouldRun) {
-                    if (!confirmed) return
-                    // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca (RoboLigadoService), não a apaga.
-                    state.keepAliveStoppedForLicense = false
-                    start(app)
-                } else {
-                    state.keepAliveStartRefused = false
-                    state.keepAliveStoppedForLicense = MessagingSettings(app).operationalEnabled
+            if (!settings.operationalEnabled) {
+                synchronized(startStopLock) {
+                    state.clearKeepAliveFlags()
                     stop(app)
                 }
+                return
             }
+            var licenseStatus = readRobotLicenseStatus(app)
+            var unconfirmedClock = false
+            when (licenseStatus) {
+                RobotLicenseRead.VALID -> RobotAlerts(app).clearActivationAlert()
+                RobotLicenseRead.INVALID -> {
+                    val outcome = handleInvalidLicenseOutsideStartStopLock(app, settings)
+                    licenseStatus = outcome.status
+                    unconfirmedClock = outcome.unconfirmedClock
+                    if (licenseStatus == RobotLicenseRead.VALID) {
+                        RobotAlerts(app).clearActivationAlert()
+                    }
+                }
+                RobotLicenseRead.UNREADABLE -> Unit
+            }
+            // Fase 2 (sob startStopLock folha): atualiza marcas e inicia/para atomicamente.
+            var cancelWatchdog = false
+            synchronized(startStopLock) {
+                if (!enabled()) {
+                    state.clearKeepAliveRetryFlags()
+                    return
+                }
+                if (!settings.operationalEnabled) {
+                    state.clearKeepAliveFlags()
+                    stop(app)
+                    return
+                }
+                when (licenseStatus) {
+                    RobotLicenseRead.VALID -> {
+                        // Limpa ANTES de start(): se o serviço subir já sem licença e religar a marca (RoboLigadoService), não a apaga.
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = false,
+                            stoppedForUnconfirmedClock = false,
+                        )
+                        start(app)
+                    }
+                    RobotLicenseRead.INVALID -> {
+                        cancelWatchdog = !unconfirmedClock
+                        state.setKeepAliveLicenseState(
+                            stoppedForLicense = true,
+                            stoppedForUnconfirmedClock = unconfirmedClock,
+                            startRefused = false,
+                        )
+                        stop(app)
+                    }
+                    RobotLicenseRead.UNREADABLE -> Unit
+                }
+            }
+            if (cancelWatchdog) RobotWatchdog.cancel(app)
         }
     }
 
@@ -262,6 +371,48 @@ internal fun readLicenseFromActivation(context: Context): Boolean =
 /** Costura de teste: a licença do robô. */
 @Volatile
 internal var robotLicenseProvider: (Context) -> Boolean = ::readLicenseFromActivation
+
+internal enum class RobotLicenseRead { VALID, INVALID, UNREADABLE }
+
+private fun readActivationLicenseStatus(context: Context): RobotLicenseRead =
+    try {
+        runBlocking {
+            val activation = ActivationRuntime.get(context)
+            activation.initialize()
+            val view = activation.view()
+            when (view.problem) {
+                ActivationProblem.STORAGE -> if (view.storageCorrupted) {
+                    Log.w("KeepAlive", "ativação corrompida (${view.problem})")
+                    RobotLicenseRead.INVALID
+                } else {
+                    Log.w("KeepAlive", "licença ilegível (${view.problem}), mantendo o vigia")
+                    RobotLicenseRead.UNREADABLE
+                }
+                ActivationProblem.NO_DEVICE_ID -> {
+                    Log.w("KeepAlive", "licença ilegível (${view.problem}), mantendo o vigia")
+                    RobotLicenseRead.UNREADABLE
+                }
+                else -> if (view.automationAllowed) RobotLicenseRead.VALID else RobotLicenseRead.INVALID
+            }
+        }
+    } catch (error: Exception) {
+        Log.w("KeepAlive", "licença ilegível, mantendo o vigia: ${error.javaClass.simpleName}")
+        RobotLicenseRead.UNREADABLE
+    }
+
+/** Separa licença válida, licença inválida e falha passageira de leitura sem ignorar [robotLicenseProvider]. */
+internal fun readRobotLicenseStatus(context: Context): RobotLicenseRead {
+    val provider = robotLicenseProvider
+    if (provider == ::readLicenseFromActivation) {
+        return readActivationLicenseStatus(context)
+    }
+    return try {
+        if (provider(context)) RobotLicenseRead.VALID else RobotLicenseRead.INVALID
+    } catch (error: Exception) {
+        Log.w("KeepAlive", "licença ilegível, mantendo o vigia: ${error.javaClass.simpleName}")
+        RobotLicenseRead.UNREADABLE
+    }
+}
 
 /**
  * Confirma que a ativação está válida de verdade (separa licença ativa de erro passageiro de leitura).

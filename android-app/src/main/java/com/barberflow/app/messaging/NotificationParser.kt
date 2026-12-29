@@ -9,6 +9,7 @@ import android.os.Build
 import kotlinx.coroutines.CancellationException
 import android.os.Bundle
 import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.os.BundleCompat
 import java.security.MessageDigest
 
@@ -136,58 +137,122 @@ internal fun truncateWithEllipsis(text: String, maxChars: Int): String {
 internal fun truncateOutboundBody(body: String): String =
     truncateWithEllipsis(body, MAX_OUTBOUND_BODY_LENGTH)
 
+internal sealed interface LegacyParseOutcome {
+    data class Parsed(val message: IncomingMessage) : LegacyParseOutcome
+    data object Ignored : LegacyParseOutcome
+    data object Corrupted : LegacyParseOutcome
+}
+
 object NotificationParser {
+    internal const val INCOMPATIBLE_OBSERVATION = "Metadados de notificação incompatíveis; conteúdo omitido."
+
+    private sealed interface PlatformUserOutcome {
+        data class Ok(val user: Person?) : PlatformUserOutcome
+        data object InvalidType : PlatformUserOutcome
+    }
+
+    private fun readPlatformUser(notification: Notification): PlatformUserOutcome =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val extras = notification.extras
+            if (extras != null && extras.containsKey(Notification.EXTRA_MESSAGING_PERSON)) {
+                @Suppress("DEPRECATION")
+                val rawUser = extras.get(Notification.EXTRA_MESSAGING_PERSON)
+                if (rawUser != null && rawUser !is android.app.Person) {
+                    PlatformUserOutcome.InvalidType
+                } else {
+                    val platformUser = BundleCompat.getParcelable(
+                        extras,
+                        Notification.EXTRA_MESSAGING_PERSON,
+                        android.app.Person::class.java,
+                    )
+                    PlatformUserOutcome.Ok(
+                        if (platformUser == null) {
+                            null
+                        } else {
+                            Person.Builder()
+                                .setName(platformUser.name)
+                                .setKey(platformUser.key)
+                                .setUri(platformUser.uri)
+                                .build()
+                        },
+                    )
+                }
+            } else {
+                PlatformUserOutcome.Ok(null)
+            }
+        } else {
+            PlatformUserOutcome.Ok(null)
+        }
+
     /** Fail closed when a notification cannot distinguish inbound messages from our own replies. */
-    @Suppress("DEPRECATION", "UNUSED_PARAMETER")
-    fun parse(packageName: String, key: String, notification: Notification, postedAt: Long): IncomingMessage? {
-        if (packageName != "com.whatsapp.w4b" || key.isBlank()) return null
-        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return null
-        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return null
-        if (style.isGroupConversation) return null
-        if (style.conversationTitle != null) return null
-        val latest = style.messages.lastOrNull() ?: return null
-        val sender = latest.sender?.toString()?.trim().orEmpty()
-        val body = latest.text?.toString()?.trim().orEmpty()
-        if (sender.isBlank() || body.isBlank() || latest.timestamp <= 0) return null
-        if (sender == style.userDisplayName?.toString()?.trim()) return null
-        val shortcut = notification.shortcutId
-        if (shortcut != null && OperationalNotificationParser.isNonPersonalJid(shortcut)) {
-            return null
+    fun parse(packageName: String, key: String, notification: Notification, postedAt: Long): IncomingMessage? =
+        (parseOutcome(packageName, key, notification, postedAt) as? LegacyParseOutcome.Parsed)?.message
+
+    @Suppress("UNUSED_PARAMETER")
+    internal fun parseOutcome(packageName: String, key: String, notification: Notification, postedAt: Long): LegacyParseOutcome {
+        if (packageName != "com.whatsapp.w4b" || key.isBlank()) return LegacyParseOutcome.Ignored
+        if (notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return LegacyParseOutcome.Ignored
+        val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification) ?: return LegacyParseOutcome.Ignored
+        if (style.isGroupConversation) return LegacyParseOutcome.Ignored
+        if (style.conversationTitle != null) return LegacyParseOutcome.Ignored
+        val latest = style.messages.lastOrNull() ?: return LegacyParseOutcome.Ignored
+        val platformUser = when (
+            val outcome = try {
+                readPlatformUser(notification)
+            } catch (_: RuntimeException) {
+                return LegacyParseOutcome.Corrupted
+            }
+        ) {
+            is PlatformUserOutcome.Ok -> outcome.user
+            PlatformUserOutcome.InvalidType -> return LegacyParseOutcome.Ignored
         }
         if (OperationalNotificationParser.hasNonPersonalJid(style.user) ||
-            latest.person?.let { OperationalNotificationParser.hasNonPersonalJid(it) } == true
+            (platformUser != null && OperationalNotificationParser.hasNonPersonalJid(platformUser))
         ) {
-            return null
+            return LegacyParseOutcome.Ignored
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val platformUser = try {
-                val extras = notification.extras
-                if (extras != null && extras.containsKey(Notification.EXTRA_MESSAGING_PERSON)) {
-                    @Suppress("DEPRECATION")
-                    val rawUser = extras.get(Notification.EXTRA_MESSAGING_PERSON)
-                    if (rawUser != null && rawUser !is android.app.Person) {
-                        return null
-                    }
-                    BundleCompat.getParcelable(extras, Notification.EXTRA_MESSAGING_PERSON, android.app.Person::class.java)
-                } else {
-                    null
+        val self = OperationalNotificationParser.selfProfile(style, platformUser)
+        val peers = mutableSetOf<Pair<OperationalIdentitySource, String>>()
+        var anonymousName: String? = null
+        for (message in style.messages) {
+            val person = message.person ?: continue
+            if (OperationalNotificationParser.hasNonPersonalJid(person)) {
+                return LegacyParseOutcome.Ignored
+            }
+            if (OperationalNotificationParser.isOwnPerson(person, self)) continue
+            val identity = OperationalNotificationParser.personIdentity(person)
+            if (identity != null) {
+                peers += identity
+            } else {
+                val msgSender = OperationalNotificationParser.normalizedVisibleName(person.name) ?: return LegacyParseOutcome.Ignored
+                if (self.displayName != null && msgSender == self.displayName) {
+                    return LegacyParseOutcome.Ignored
                 }
-            } catch (_: RuntimeException) {
-                return null
+                if (anonymousName != null && anonymousName != msgSender) {
+                    return LegacyParseOutcome.Ignored
+                }
+                anonymousName = msgSender
             }
-            if (platformUser != null && (
-                    platformUser.key?.let { OperationalNotificationParser.isNonPersonalJid(it) } == true ||
-                        platformUser.uri?.let { OperationalNotificationParser.isNonPersonalJid(it) } == true
-                )
-            ) {
-                return null
+            if (peers.size > 1 || (anonymousName != null && peers.isNotEmpty())) {
+                return LegacyParseOutcome.Ignored
             }
+        }
+        val latestPerson = latest.person ?: return LegacyParseOutcome.Ignored
+        if (OperationalNotificationParser.isOwnPerson(latestPerson, self)) return LegacyParseOutcome.Ignored
+        val sender = OperationalNotificationParser.normalizedVisibleName(latestPerson.name) ?: return LegacyParseOutcome.Ignored
+        val body = latest.text?.toString()?.trim().orEmpty()
+        if (!OperationalNotificationParser.hasVisibleBody(body) || latest.timestamp <= 0) {
+            return LegacyParseOutcome.Ignored
+        }
+        val shortcut = notification.shortcutId
+        if (shortcut != null && OperationalNotificationParser.isNonPersonalJid(shortcut)) {
+            return LegacyParseOutcome.Ignored
         }
         val conversation = shortcut?.takeIf { it.isNotBlank() } ?: key
         // Length prefixes make the encoding unambiguous even if a message includes separators.
         val identity = listOf(conversation, sender, body, latest.timestamp.toString())
             .joinToString("") { "${it.length}:$it" }
-        return IncomingMessage(digest(identity), conversation, sender, body, latest.timestamp)
+        return LegacyParseOutcome.Parsed(IncomingMessage(digest(identity), conversation, sender, body, latest.timestamp))
     }
 
     internal fun digest(value: String): String = MessageDigest.getInstance("SHA-256")
@@ -199,18 +264,26 @@ object NotificationParser {
         val raw = notification.extras?.getParcelableArray(Notification.EXTRA_MESSAGES).orEmpty()
         val style = NotificationCompat.MessagingStyle.extractMessagingStyleFromNotification(notification)
         val last = style?.messages?.lastOrNull()
-        fun command(value: CharSequence?) = value?.toString()?.trim()?.lowercase(java.util.Locale.ROOT) == "teste adega flow"
+        val self = if (style != null) {
+            val platformUser = (readPlatformUser(notification) as? PlatformUserOutcome.Ok)?.user
+            OperationalNotificationParser.selfProfile(style, platformUser)
+        } else {
+            null
+        }
+        fun command(value: CharSequence?) = value?.toString()?.trim()?.lowercase(java.util.Locale.ROOT) == "teste adega flow" || TestReplyProcessor.isTestCommand(value)
         fun yes(value: Boolean) = if (value) "sim" else "não"
         val rawLast = raw.lastOrNull() as? Bundle
-        val sender = last?.sender?.toString()?.trim().orEmpty()
+        val lastPerson = last?.person
+        val sender = OperationalNotificationParser.normalizedVisibleName(lastPerson?.name)
+        val own = lastPerson != null && self != null && OperationalNotificationParser.isOwnPerson(lastPerson, self)
         "Leitura segura: ${if (parsed != null) "aceita" else "recusada"}. " +
             "Comando reconhecido: ${yes(command(parsed?.body))}. " +
             "Mensagens Android/compat: ${raw.size}/${style?.messages?.size ?: 0}. " +
             "Último comando Android/compat: ${yes(command(rawLast?.get("text") as? CharSequence))}/${yes(command(last?.text))}. " +
             "Grupo: ${yes(style?.isGroupConversation == true)}; título: ${yes(style?.conversationTitle != null)}; " +
-            "remetente ausente: ${yes(sender.isBlank())}; próprio: ${yes(sender.isNotBlank() && sender == style?.userDisplayName?.toString())}."
+            "remetente ausente: ${yes(sender == null)}; próprio: ${yes(own)}."
     } catch (_: RuntimeException) {
-        "Metadados de notificação incompatíveis; conteúdo omitido."
+        INCOMPATIBLE_OBSERVATION
     }
 
     fun replyAction(notification: Notification): Pair<Notification.Action, RemoteInput>? = notification.actions.orEmpty()

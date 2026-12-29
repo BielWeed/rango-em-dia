@@ -665,7 +665,7 @@ internal class StoreRequestThrottle(context: Context) {
     }
 
     fun record(conversationId: String, at: Long) {
-        semAsVencidas(at).putLong(KEY_PREFIX + conversationId, at).apply()
+        semAsVencidas(at).putLong(KEY_PREFIX + conversationId, at).commit()
     }
 
     /** Sem aviso novo, ninguém tirava as vencidas: "passou mal" ficaria ligado à conversa por meses. */

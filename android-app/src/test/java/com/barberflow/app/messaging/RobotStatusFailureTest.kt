@@ -6,7 +6,14 @@ import android.content.pm.PackageInfo
 import android.provider.Settings
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationManager
+import java.time.ZoneId
+import java.util.TimeZone
+import org.junit.Assert.assertNotEquals
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.MemoryActivationStore
@@ -163,5 +170,28 @@ class RobotStatusFailureTest {
         val paused = readRobotStatus(context, db)
         assertTrue(paused.paused)
         assertFalse(paused.isActive)
+    }
+
+    @Test
+    fun `readRobotStatus falls back to DEFAULT_STORE_ZONE when store_settings lookup fails during hourly pause drain`() = runBlocking {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val prevTz = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+        try {
+            db.openHelper.writableDatabase.execSQL("DROP TABLE store_settings")
+            MessagingSettings(context).pauseForGlobalHourlyLimit()
+            val resumeAt = context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE)
+                .getLong("op_hourly_limit_resume_at", -1L)
+
+            // storeRegistered(db) relança quando store_settings some, mas drain() já publicou o aviso usando DEFAULT_STORE_ZONE.
+            runCatching { readRobotStatus(context, db) }
+            val manager = context.getSystemService(NotificationManager::class.java)
+            val notification = requireNotNull(shadowOf(manager).getNotification(RobotAlerts.NOTIFICATION_ID))
+            val actualTitle = notification.extras.getCharSequence(Notification.EXTRA_TITLE).toString()
+            assertEquals(RobotAlerts.pauseTitle(resumeAt, DEFAULT_STORE_ZONE), actualTitle)
+            assertNotEquals(RobotAlerts.pauseTitle(resumeAt, ZoneId.systemDefault()), actualTitle)
+        } finally {
+            TimeZone.setDefault(prevTz)
+        }
     }
 }

@@ -74,6 +74,7 @@ class RobotWithoutKeepAliveTest {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", listener)
         context.deleteDatabase("nk.db")
+        AppDatabase.resetForTest()
         db = Room.databaseBuilder(context, AppDatabase::class.java, "nk.db").build()
         db.dao().saveSettings(BotSettingsEntity(paused = true))
         db.dao().saveClient(ClientEntity("client", "Cliente", ""))
@@ -93,6 +94,7 @@ class RobotWithoutKeepAliveTest {
         Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", "")
         db.close()
         context.deleteDatabase("nk.db")
+        AppDatabase.resetForTest()
     }
 
     private fun alert(): Notification? = shadowOf(manager).getNotification(RobotAlerts.NOTIFICATION_ID)
