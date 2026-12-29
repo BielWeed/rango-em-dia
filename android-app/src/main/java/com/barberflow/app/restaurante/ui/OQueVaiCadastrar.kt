@@ -54,8 +54,9 @@ internal fun OQueVaiCadastrar(
             .background(cores.background)
             .statusBarsPadding()
             .ladosLivres()
-            .verticalScroll(rememberScrollState())
+            // Fora da rolagem: ele se mede pela posição na tela, e dentro dela cresceria junto com o conteúdo, sem fim.
             .safeBottomBarPadding()
+            .verticalScroll(rememberScrollState())
             .padding(bottom = 24.dp),
     ) {
         IconButton(onClick = onVoltar, enabled = !ocupado, modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {

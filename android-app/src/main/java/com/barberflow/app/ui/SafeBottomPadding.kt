@@ -30,6 +30,7 @@ import kotlin.math.roundToInt
  * padding is the larger of the window's own inset and how far the bar's bottom edge really goes past the
  * activity's safe area, measured on screen. The bar's bottom edge does not move when the padding grows
  * (it is anchored to the window bottom), so the measurement is stable.
+ * Never put it INSIDE a scroll: there the bottom edge does move, and padding and content grow without end.
  */
 fun Modifier.safeBottomBarPadding(): Modifier = composed {
     val density = LocalDensity.current
