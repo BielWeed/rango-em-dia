@@ -5,6 +5,7 @@ import android.content.ComponentName
 import android.os.PowerManager
 import android.os.Process
 import android.os.RemoteException
+import android.os.SystemClock
 import android.os.UserHandle
 import android.os.UserManager
 import android.service.notification.NotificationListenerService
@@ -67,12 +68,13 @@ internal data class QueuedOperationalWork(
     val trayAttempt: Int = 0,
 )
 
-/** [skew] = a nova tentativa é por relógio adiantado (conta em `skewAttempt`, não em `attempt`). [trayRetry] = falha transitória de bandeja/IPC (conta em `trayAttempt`). */
+/** [skew] = a nova tentativa é por relógio adiantado (conta em `skewAttempt`, não em `attempt`). [preserveAttempt] = nova tentativa por recuo/backoff de outbox sem consumir `attempt` (conta em `skewAttempt`). [trayRetry] = falha transitória de bandeja/IPC (conta em `trayAttempt`). */
 internal data class RetryDirective(
     val nextAttemptAt: Long,
     val skew: Boolean = false,
     val trayRetry: Boolean = false,
     val delayMs: Long? = null,
+    val preserveAttempt: Boolean = false,
 )
 
 /**
@@ -242,7 +244,7 @@ internal class OperationalEventDispatcher(
                         if (work.trayAttempt < MAX_TRAY_RETRIES) {
                             scheduleRetry(work.copy(trayAttempt = work.trayAttempt + 1), retry.nextAttemptAt, retry.delayMs)
                         }
-                    } else if (retry.skew) {
+                    } else if (retry.skew || retry.preserveAttempt) {
                         if (work.skewAttempt < MAX_SKEW_RETRIES) {
                             scheduleRetry(work.copy(skewAttempt = work.skewAttempt + 1), retry.nextAttemptAt, retry.delayMs)
                         }
@@ -1221,6 +1223,7 @@ internal suspend fun finalizeOperationalAttempt(
     findPendingRetryAt: suspend () -> Long?,
     futureSkewRetryAt: Long? = null,
     onFutureSkewExhausted: (suspend () -> Unit)? = null,
+    backoffRetryAt: Long? = null,
     maintenanceEpoch: Long? = null,
 ): RetryDirective? {
     fun maintenanceChanged(): Boolean =
@@ -1244,6 +1247,14 @@ internal suspend fun finalizeOperationalAttempt(
             }
         }
         return null
+    }
+    if ((result == null || result == SendResult.Sent) && backoffRetryAt != null) {
+        return if (work.skewAttempt < OperationalEventDispatcher.MAX_SKEW_RETRIES && canRetry()) {
+            if (maintenanceChanged()) return null
+            RetryDirective(backoffRetryAt, preserveAttempt = true)
+        } else {
+            null
+        }
     }
     val retry = if (
         result is SendResult.Unavailable &&
@@ -1355,6 +1366,9 @@ class WhatsAppNotificationService : NotificationListenerService() {
     internal var rebindRequester: ((ComponentName) -> Unit)? = null
     /** Costura de teste: relógio usado pelo sinal de vida, janela de cegueira, fila e processador. */
     internal var clock: () -> Long = System::currentTimeMillis
+    /** Costura de teste: relógio monotônico usado pelo backoff da releitura da bandeja. */
+    @Volatile
+    internal var elapsedClock: () -> Long = SystemClock::elapsedRealtime
 
     private fun watchState(): RobotWatchState = RobotWatchState(applicationContext, now = { clock() })
 
@@ -1435,7 +1449,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
             if (serviceDestroyed || !isCurrentConnectedInstance()) return
             if (closeOrphans) sweepCloseOrphans = true
             if (reconnectSweepJob?.isCompleted == false) return
-            val sinceGoodSweep = if (lastGoodSweepAt >= 0L) clock() - lastGoodSweepAt else -1L
+            val nowElapsed = elapsedClock()
+            val sinceGoodSweep = if (lastGoodSweepAt >= 0L && nowElapsed >= lastGoodSweepAt) {
+                nowElapsed - lastGoodSweepAt
+            } else {
+                -1L
+            }
             val withinMemory = sinceGoodSweep in 0..SWEEP_BACKOFF_MEMORY_MS
             if (!withinMemory) {
                 nextSweepStep = 0
@@ -1484,7 +1503,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                                 shouldCloseOrphans = synchronized(sweepLock) {
                                     if (reconnectSweepJob === self) {
                                         nextSweepStep = step + 1
-                                        lastGoodSweepAt = clock()
+                                        lastGoodSweepAt = elapsedClock()
                                         consecutiveGoodSweeps += 1
                                         sweepCloseOrphans.also { sweepCloseOrphans = false }
                                     } else {
@@ -1830,11 +1849,19 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 closer.hasUnsentConfirmation(batch.identityHash, null) && absentNow
             ) {
                 if (work.attempt == 0 && work.trayAttempt == 0) {
-                    return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
+                    return RetryDirective(
+                        clock() + TRAY_UNREADABLE_RETRY_MS,
+                        trayRetry = true,
+                        delayMs = TRAY_UNREADABLE_RETRY_MS,
+                    )
                 }
                 delay(TRAY_UNREADABLE_RETRY_MS)
                 if (trayUnreadableSeen.get() && work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES && authorized()) {
-                    return RetryDirective(clock() + TRAY_UNREADABLE_RETRY_MS, trayRetry = true)
+                    return RetryDirective(
+                        clock() + TRAY_UNREADABLE_RETRY_MS,
+                        trayRetry = true,
+                        delayMs = TRAY_UNREADABLE_RETRY_MS,
+                    )
                 }
             }
             // Sem nova tentativa (e com newerQueued protegendo retrato mais novo): encerra todas as confirmações da conversa,
@@ -2000,9 +2027,12 @@ class WhatsAppNotificationService : NotificationListenerService() {
             findPendingRetryAt = { findOperationalPendingRetryAt(db, batch, engine, processor.lastCarriedOutboxId) },
             futureSkewRetryAt = processor.futureSkewRetryAt,
             onFutureSkewExhausted = { processor.recordFutureSkewSilence(batch) },
+            backoffRetryAt = processor.pendingBackoffRetryAt,
             maintenanceEpoch = epochBeforeProcess,
         )
         if (maintenanceChanged()) return null
+        val skewBlocked = processor.futureSkewRetryAt != null
+        val backoffBlocked = processor.pendingBackoffRetryAt != null
         if (result == SendResult.Sent && !trayUnreadableSeen.get()) {
             synchronized(sweepLock) {
                 sweepBudgetsByConversation.remove(batch.identityHash)
@@ -2012,7 +2042,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
         // A espera terminou (ou a 1ª confirmação saiu), a bandeja falhou na leitura ou a notificação sumiu/foi rejeitada
         // limpamente (Seção 4 #1 Caminhos A e B) e restou confirmação PENDING gravada: tenta de novo enquanto houver
         // tentativas de bandeja ou encerra com aviso sem quebrar corrida de atualização válida da mesma conversa.
-        if (directive == null && processor.futureSkewRetryAt == null) {
+        if (directive == null && !skewBlocked) {
             if (trayUnreadableSeen.get() && work.trayAttempt < OperationalEventDispatcher.MAX_TRAY_RETRIES && authorized() &&
                 (result == null || processor.hasUnsentConfirmation(batch.identityHash, null) || unreadableInSend)
             ) {
@@ -2022,7 +2052,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
                     delayMs = TRAY_UNREADABLE_RETRY_MS,
                 )
             }
-            if (isRedeliverableOperationalOutcome(
+            if (!backoffBlocked && isRedeliverableOperationalOutcome(
                     result = result,
                     snapshotMismatchSeen = snapshotMismatchSeen.get(),
                     trayUnreadableSeen = trayUnreadableSeen.get(),
@@ -2032,12 +2062,14 @@ class WhatsAppNotificationService : NotificationListenerService() {
             ) {
                 currentDispatcher?.setInFlightRedeliverable(work, true)
             }
-            if (result == null && listenerDisconnectedSeen.get() && !maintenanceChanged()) {
+            if (result == null && !backoffBlocked && listenerDisconnectedSeen.get() && !maintenanceChanged()) {
                 recordOwnerSpeechOfStaleWork(work)
             }
             val shouldCheckLostConfirmations = trayUnreadableSeen.get() ||
-                (result == null && snapshotMismatchSeen.get()) ||
-                (result is SendResult.Unavailable && !MessagingSettings.isQuotaUnavailable(result))
+                (!backoffBlocked && (
+                    (result == null && snapshotMismatchSeen.get()) ||
+                        (result is SendResult.Unavailable && !MessagingSettings.isQuotaUnavailable(result))
+                    ))
             val retry = if (shouldCheckLostConfirmations && !listenerDisconnectedSeen.get() && !maintenanceChanged()) {
                 closeLostConfirmations()
             } else {

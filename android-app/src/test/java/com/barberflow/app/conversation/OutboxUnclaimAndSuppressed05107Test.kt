@@ -19,6 +19,7 @@ import com.barberflow.app.messaging.ConversationBindings
 import com.barberflow.app.messaging.FakeMessagingAdapter
 import com.barberflow.app.messaging.MessagingAdapter
 import com.barberflow.app.messaging.OperationalMessageProcessor
+import com.barberflow.app.messaging.OwnerNotice
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.addSuppressedToSameClassRoot
 import java.lang.reflect.InvocationTargetException
@@ -749,25 +750,31 @@ class OutboxUnclaimAndSuppressed05107Test {
         val root = CancellationException("observe root cancel")
         val outer = CancellationException("observe cloned cancel").apply { initCause(root) }
         val secondary = CancellationException("notice secondary cancel")
-        val observedLeftWaiting = mutableListOf(chat)
+        var labelBlocked = true
+        val notices = mutableListOf<OwnerNotice>()
         val processor = OperationalMessageProcessor(
             db = db,
             adapter = FakeMessagingAdapter(),
             enabled = { true },
             now = { 2_000L },
             settings = null,
-            onOwnerNotice = { throw secondary },
+            onOwnerNotice = { notice ->
+                notices += notice
+                throw secondary
+            },
         )
         val caught = AtomicReference<Throwable?>(null)
         lateinit var job: Job
         job = launch(start = CoroutineStart.LAZY) {
             try {
                 processor.runObserveWithLabelBlockDelivery(
+                    conversationId = chat,
                     observe = {
                         job.cancel(root)
                         throw outer
                     },
-                    observedLeftWaiting = observedLeftWaiting,
+                    wasLabelBlocked = { labelBlocked },
+                    clearLabelBlocked = { labelBlocked = false },
                     labelBlockedClientId = { null },
                     labelBlockedConfirmations = { emptyList() },
                 )
@@ -783,30 +790,37 @@ class OutboxUnclaimAndSuppressed05107Test {
         assertEquals(1, root.suppressed.size)
         assertSame(secondary, root.suppressed[0])
         assertTrue(outer.suppressed.isEmpty())
-        assertTrue(observedLeftWaiting.isEmpty())
+        assertFalse(labelBlocked)
+        assertEquals(listOf(OwnerNotice.LeftWaiting(chat, resetThrottle = true)), notices)
 
         // Quando o erro secundário é o próprio root da cadeia clonada, não lança IllegalArgumentException.
         val rootSelf = CancellationException("observe root self")
         val outerSelf = CancellationException("observe cloned self").apply { initCause(rootSelf) }
-        val selfLeftWaiting = mutableListOf(chat)
+        var selfLabelBlocked = true
+        val selfNotices = mutableListOf<OwnerNotice>()
         val selfProcessor = OperationalMessageProcessor(
             db = db,
             adapter = FakeMessagingAdapter(),
             enabled = { true },
             now = { 2_000L },
             settings = null,
-            onOwnerNotice = { throw rootSelf },
+            onOwnerNotice = { notice ->
+                selfNotices += notice
+                throw rootSelf
+            },
         )
         val caughtSelf = AtomicReference<Throwable?>(null)
         lateinit var selfJob: Job
         selfJob = launch(start = CoroutineStart.LAZY) {
             try {
                 selfProcessor.runObserveWithLabelBlockDelivery(
+                    conversationId = chat,
                     observe = {
                         selfJob.cancel(rootSelf)
                         throw outerSelf
                     },
-                    observedLeftWaiting = selfLeftWaiting,
+                    wasLabelBlocked = { selfLabelBlocked },
+                    clearLabelBlocked = { selfLabelBlocked = false },
                     labelBlockedClientId = { null },
                     labelBlockedConfirmations = { emptyList() },
                 )
@@ -821,7 +835,8 @@ class OutboxUnclaimAndSuppressed05107Test {
         assertSame(outerSelf, caughtSelf.get())
         assertTrue(rootSelf.suppressed.isEmpty())
         assertTrue(outerSelf.suppressed.isEmpty())
-        assertTrue(selfLeftWaiting.isEmpty())
+        assertFalse(selfLabelBlocked)
+        assertEquals(listOf(OwnerNotice.LeftWaiting(chat, resetThrottle = true)), selfNotices)
     }
 
     @Test(timeout = 30_000)
