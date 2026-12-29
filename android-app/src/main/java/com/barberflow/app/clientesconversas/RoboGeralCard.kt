@@ -32,8 +32,11 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,9 +44,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -164,8 +169,35 @@ internal fun RoboGeralCard(
     onResolver: (Destination) -> Unit,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
+    fecharConfirmacaoSeq: Int = 0,
 ) {
     var confirmando by rememberSaveable { mutableStateOf(false) }
+    var ultimoFecharSeq by rememberSaveable { mutableIntStateOf(0) }
+    LaunchedEffect(fecharConfirmacaoSeq) {
+        if (fecharConfirmacaoSeq > ultimoFecharSeq) {
+            ultimoFecharSeq = fecharConfirmacaoSeq
+            confirmando = false
+        }
+    }
+    val podeDesligarAgora = when (estado) {
+        is RoboGeralEstado.Ligado -> true
+        is RoboGeralEstado.FaltaPasso -> estado.podeDesligar
+        RoboGeralEstado.Desligado,
+        is RoboGeralEstado.EmPausaDaHora,
+        RoboGeralEstado.Conferindo -> false
+    }
+    // Em rotação, rememberRobotStatus começa nulo (Conferindo) no 1º frame antes de re-emitir o estado real;
+    // preserva o diálogo restaurado por rememberSaveable até receber o primeiro estado resolvido desta composição,
+    // mas fecha normalmente se o estado transitar para Conferindo depois de já resolvido.
+    val viuEstadoResolvido = remember { booleanArrayOf(false) }
+    LaunchedEffect(estado, busy) {
+        if (estado !is RoboGeralEstado.Conferindo) {
+            viuEstadoResolvido[0] = true
+        }
+        if (confirmando && (busy || (!podeDesligarAgora && (estado !is RoboGeralEstado.Conferindo || viuEstadoResolvido[0])))) {
+            confirmando = false
+        }
+    }
     when (estado) {
         is RoboGeralEstado.FaltaPasso -> CartaoFaltaPasso(
             estado = estado,
@@ -255,7 +287,15 @@ private fun CartaoDaChave(
                     text = texto,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium, lineHeight = LINHA_TEXTO),
                     color = corTexto,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier
+                        .weight(1f)
+                        .then(
+                            if (estado is RoboGeralEstado.Conferindo) {
+                                Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            } else {
+                                Modifier
+                            },
+                        ),
                 )
             }
             Spacer(Modifier.width(8.dp))

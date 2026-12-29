@@ -429,8 +429,11 @@ internal fun InstalacaoItemScreen(
     etapasPendentes: List<EtapaInstalacao>? = emptyList(),
     onProximoEtapa: ((EtapaInstalacao) -> Unit)? = null,
     backBlocked: Boolean = false,
+    onActivationBusyChange: (Boolean) -> Unit = {},
 ) {
-    val effectiveBackBlocked = isInstallItemBackBlocked(item, host.busy, backBlocked)
+    var activationBusy by remember(item) { mutableStateOf(false) }
+    val effectiveBackBlocked = isInstallItemBackBlocked(item, host.busy, backBlocked) ||
+        (item == InstallItem.ATIVACAO && activationBusy)
     val safeOnBack: () -> Unit = { if (!effectiveBackBlocked) onBack() }
     val backDispatcher = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     val onHeaderBack: () -> Unit = {
@@ -452,6 +455,10 @@ internal fun InstalacaoItemScreen(
                         onProximo = onProximoEtapa,
                         onVoltar = safeOnBack,
                         zone = data.zone,
+                        onBusyChange = { busy ->
+                            activationBusy = busy
+                            onActivationBusyChange(busy)
+                        },
                     )
                     InstallItem.FUNCIONAMENTO -> FuncionamentoPanel(
                         db = db,

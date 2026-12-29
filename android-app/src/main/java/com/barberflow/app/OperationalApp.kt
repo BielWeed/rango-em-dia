@@ -373,7 +373,7 @@ fun OperationalApp(
     onInitialStateConsumed: () -> Unit = {},
 ) {
     val defaultFlows = remember(db) { OperationalDataFlows.from(db) }
-    OperationalApp(
+    OperationalAppContent(
         db = db,
         initialState = initialState,
         dataFlows = defaultFlows,
@@ -400,8 +400,37 @@ internal fun OperationalApp(
     openBateriaRequest: Int = 0,
     onInitialStateConsumed: () -> Unit = {},
 ) {
+    OperationalAppContent(
+        db = db,
+        initialState = initialState,
+        dataFlows = dataFlows,
+        openUpdatesRequest = openUpdatesRequest,
+        openActivationRequest = openActivationRequest,
+        openTabRequest = openTabRequest,
+        openTab = openTab,
+        openRoboGuiaRequest = openRoboGuiaRequest,
+        openBateriaRequest = openBateriaRequest,
+        onInitialStateConsumed = onInitialStateConsumed,
+    )
+}
+
+// Corpo separado dos pontos de entrada de propósito: sem parâmetros padrão ($default) aqui, o D8 não deixa de
+// mover o parâmetro para um registrador baixo neste método grande (>255 registradores), evitando VerifyError em runtime.
+@Composable
+private fun OperationalAppContent(
+    db: AppDatabase,
+    initialState: AppNavigationState?,
+    dataFlows: OperationalDataFlows,
+    openUpdatesRequest: Int,
+    openActivationRequest: Int,
+    openTabRequest: Int,
+    openTab: MainTab?,
+    openRoboGuiaRequest: Int,
+    openBateriaRequest: Int,
+    onInitialStateConsumed: () -> Unit,
+) {
     val context = LocalContext.current
-    val appContext = context.applicationContext ?: context
+    val appContext = remember(context) { context.applicationContext ?: context }
     val executionState = rememberOperationalExecutionState()
     // Arquivos guardados de um dano antigo têm dados de clientes e expiram em 30 dias ao abrir o app.
     LaunchedEffect(appContext) {
@@ -467,6 +496,7 @@ internal fun OperationalApp(
     var openRequestTracker by rememberSaveable(stateSaver = OpenRequestTrackerState.Saver) {
         mutableStateOf(OpenRequestTrackerState())
     }
+    var dismissClientesOverlaysSeq by rememberSaveable { mutableIntStateOf(0) }
     // Se a notificação chegou durante uma gravação, preserva o aviso de erro/atenção que nascer dela ao navegar.
     var deferredNotificationFeedbackSeq by rememberSaveable { mutableIntStateOf(-1) }
     // Hora em que a aba Pedidos esteve na tela pela última vez. Guardada no aparelho: o pedido pode chegar com o app fechado.
@@ -640,6 +670,9 @@ internal fun OperationalApp(
             openTabRequest > handledOpenTabRequest
     fun applyNotificationNavigation(target: AppNavigationState) {
         restoreUriText = null
+        if (target.destination == Destination.Tab(MainTab.CLIENTES)) {
+            dismissClientesOverlaysSeq += 1
+        }
         val keepErrorFeedback = deferredNotificationFeedbackSeq >= 0 &&
             feedbackSeq > deferredNotificationFeedbackSeq &&
             feedback.isNotEmpty() &&
@@ -811,8 +844,15 @@ internal fun OperationalApp(
     val destination = nav.destination
     // Cada aba guarda o próprio estado (filtro, rolagem, folhas) quando o usuário sai para outra tela e volta.
     val tabStates = rememberSaveableStateHolder()
+    var activationBusy by remember { mutableStateOf(false) }
+    LaunchedEffect(destination) {
+        if (destination != Destination.InstalacaoItem(InstallItem.ATIVACAO)) {
+            activationBusy = false
+        }
+    }
     // Operação crítica da Instalação em andamento: o voltar (Android e seta) não descarta o painel no meio da gravação.
-    val backBlocked = isBackBlocked(busy, destination)
+    val backBlocked = isBackBlocked(busy, destination) ||
+        (destination == Destination.InstalacaoItem(InstallItem.ATIVACAO) && activationBusy)
     val pedidosNovos by remember(db) { db.orders().observeWaitingCount().distinctUntilChanged().catch { emit(0) } }.collectAsState(0)
     val pedidosAbertos by remember(db) { db.orders().openOrdersFlow().distinctUntilChanged().catch { emit(emptyList()) } }.collectAsState(emptyList())
     val pedidosChegaram = remember(pedidosAbertos, pedidosVistoEm) { contarPedidosNovosApos(pedidosAbertos, pedidosVistoEm) }
@@ -844,6 +884,7 @@ internal fun OperationalApp(
                                         dbRetry += 1
                                     }
                                 },
+                                dismissOverlaysSeq = dismissClientesOverlaysSeq,
                             )
                         }
                         MainTab.PEDIDOS -> PedidosScreen(db, data, host)
@@ -883,6 +924,7 @@ internal fun OperationalApp(
                             onBack = { if (!backBlocked) nav.onBack()?.let(go) },
                             etapasPendentes = etapasPendentes, onProximoEtapa = openEtapaInstalacao,
                             backBlocked = backBlocked,
+                            onActivationBusyChange = { activationBusy = it },
                         )
                     }
                 }

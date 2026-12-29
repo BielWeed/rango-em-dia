@@ -2,6 +2,9 @@ package com.barberflow.app.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.contatos.ContatosListaTela
@@ -59,5 +62,26 @@ class DicaDaBuscaTest : ClientesHarness() {
         mostra("Buscar")
         naoMostra("Buscar nos contatos")
         nodeWithDescription("Buscar nos contatos")
+    }
+
+    @Test(timeout = 30_000)
+    fun `the hint recomputes without staleness when text changes dynamically`() {
+        var dicaTexto by mutableStateOf("Ok")
+        mostrar(fontScale = 2.0f) {
+            Box(Modifier.width(248.dp)) {
+                DicaDaBusca(texto = dicaTexto, curta = "Buscar")
+            }
+        }
+
+        mostra("Ok")
+        dicaTexto = "Buscar por nome ou telefone"
+        settle()
+        mostra("Buscar")
+        naoMostra("Buscar por nome ou telefone")
+
+        dicaTexto = "Filtro"
+        settle()
+        mostra("Filtro")
+        naoMostra("Buscar")
     }
 }

@@ -127,6 +127,11 @@ internal class ContatosFluxo : ViewModel() {
         ultimasEscolhas = null
     }
 
+    /** Fecha o caminho quando uma notificação abre Clientes, descartando resultado visual de gravação em andamento. */
+    fun fecharParaNotificacao() {
+        encerrarTudo()
+    }
+
     /**
      * Restaurar uma cópia ou apagar os dados TERMINOU: o recibo, as escolhas e a lista são de um banco que já não é este. O caminho
      * fecha e o Desfazer morre (F1b). O gancho roda na thread da manutenção; o estado da tela só muda na principal.

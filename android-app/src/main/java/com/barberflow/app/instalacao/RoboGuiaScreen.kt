@@ -154,6 +154,33 @@ fun RoboGuiaScreen(
     onResolverFalta: (FaltaNaCasa) -> Unit = {},
     zone: ZoneId? = null,
 ) {
+    RoboGuiaScreenContent(
+        db = db,
+        onBack = onBack,
+        onCadastrarLoja = onCadastrarLoja,
+        etapasPendentes = etapasPendentes,
+        onProximo = onProximo,
+        onOpenActivation = onOpenActivation,
+        faltaNaCasa = faltaNaCasa,
+        onResolverFalta = onResolverFalta,
+        zone = zone,
+    )
+}
+
+// Corpo separado do ponto de entrada de propósito: sem parâmetros padrão ($default) aqui, o D8 não deixa de
+// mover o parâmetro para um registrador baixo neste método grande (>255 registradores), evitando VerifyError em runtime.
+@Composable
+private fun RoboGuiaScreenContent(
+    db: AppDatabase,
+    onBack: () -> Unit,
+    onCadastrarLoja: () -> Unit,
+    etapasPendentes: List<EtapaInstalacao>?,
+    onProximo: ((EtapaInstalacao) -> Unit)?,
+    onOpenActivation: (() -> Unit)?,
+    faltaNaCasa: FaltaNaCasa?,
+    onResolverFalta: (FaltaNaCasa) -> Unit,
+    zone: ZoneId?,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
@@ -616,6 +643,7 @@ fun RoboGuiaScreen(
                                         text = "Conferindo a conexão…",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         color = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     )
                                 }
                                 if (demorandoConectar) {
@@ -656,6 +684,7 @@ fun RoboGuiaScreen(
                                         text = "Conferindo a ativação do aparelho…",
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
                                     )
                                 }
                             }

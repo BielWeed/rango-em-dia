@@ -130,13 +130,16 @@ class DadosDanificadosTelaTest {
 
     private fun abrir() = AppDatabase.open(context)
 
-    private fun semear() = runBlocking {
+    private fun semear(): Unit = runBlocking {
         val db = Room.databaseBuilder(context, AppDatabase::class.java, AppDatabase.DATABASE_NAME)
             .addMigrations(*AppMigrations.ALL).build()
-        seedAdegaCatalog(db)
-        db.dao().saveClient(ClientEntity("antigo", "Bruno Lima", "(34) 99333-4444"))
-        db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
-        db.close()
+        try {
+            seedAdegaCatalog(db)
+            db.dao().saveClient(ClientEntity("antigo", "Bruno Lima", "(34) 99333-4444"))
+            db.openHelper.writableDatabase.query("PRAGMA wal_checkpoint(TRUNCATE)").use { it.moveToFirst() }
+        } finally {
+            db.close()
+        }
     }
 
     private fun estragarCabecalho(): ByteArray {
@@ -237,14 +240,17 @@ class DadosDanificadosTelaTest {
 
     private fun copiaBoa(pix: String = ""): ByteArray = runBlocking {
         val origem = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
-        origem.dao().saveSettings(BotSettingsEntity())
-        seedAdegaCatalog(origem)
-        origem.store().upsertSettings(requireNotNull(origem.store().settings()).copy(pixKey = pix))
-        origem.dao().saveClient(ClientEntity("da-copia", "Carlos Mendes", "(34) 99111-2222"))
-        val saida = ByteArrayOutputStream()
-        LocalDataTransfer(origem).exportToStream(saida, context)
-        origem.close()
-        saida.toByteArray()
+        try {
+            origem.dao().saveSettings(BotSettingsEntity())
+            seedAdegaCatalog(origem)
+            origem.store().upsertSettings(requireNotNull(origem.store().settings()).copy(pixKey = pix))
+            origem.dao().saveClient(ClientEntity("da-copia", "Carlos Mendes", "(34) 99111-2222"))
+            val saida = ByteArrayOutputStream()
+            LocalDataTransfer(origem).exportToStream(saida, context)
+            saida.toByteArray()
+        } finally {
+            origem.close()
+        }
     }
 
     private fun clientes(db: AppDatabase) = runBlocking { db.dao().clients().first().map { it.name } }
@@ -273,7 +279,7 @@ class DadosDanificadosTelaTest {
             no.arvore().any { f -> f.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == rotulo } }
     }
 
-    @Test fun `dano na abertura mostra a tela propria no lugar do app sem termo tecnico nem de barbearia`() {
+    @Test(timeout = 30_000) fun `dano na abertura mostra a tela propria no lugar do app sem termo tecnico nem de barbearia`() {
         val (_, tela) = appInteiroComDano()
 
         tela.mostra("O robô foi desligado para não responder sem o cardápio e os pedidos.")
@@ -288,7 +294,7 @@ class DadosDanificadosTelaTest {
         }
     }
 
-    @Test fun `dano com o app aberto troca para a tela`() {
+    @Test(timeout = 30_000) fun `dano com o app aberto troca para a tela`() {
         val db = abrir()
         val tela = montar { OperationalApp(db) }
         tela.mostra("Pedidos")
@@ -298,7 +304,7 @@ class DadosDanificadosTelaTest {
         tela.mostra(TITULO_DADOS_DANIFICADOS)
     }
 
-    @Test fun `comecar do zero pede confirmacao, zera, tira a marca e guarda o arquivo`() {
+    @Test(timeout = 30_000) fun `comecar do zero pede confirmacao, zera, tira a marca e guarda o arquivo`() {
         val (db, tela) = appInteiroComDano()
         runBlocking { db.dao().saveClient(ClientEntity("sobra", "Gustavo Reis", "(34) 99222-2222")) }
         val guardados = arquivosGuardados()
@@ -318,7 +324,7 @@ class DadosDanificadosTelaTest {
         assertEquals(guardados, arquivosGuardados())
     }
 
-    @Test fun `comecar do zero adota o fuso do celular sem reabrir o app nem religar o robo`() {
+    @Test(timeout = 30_000) fun `comecar do zero adota o fuso do celular sem reabrir o app nem religar o robo`() {
         val fusoAnterior = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
@@ -335,7 +341,7 @@ class DadosDanificadosTelaTest {
         }
     }
 
-    @Test fun `falha ao adotar o fuso no comecar do zero nao prende na tela nem vira erro`() {
+    @Test(timeout = 30_000) fun `falha ao adotar o fuso no comecar do zero nao prende na tela nem vira erro`() {
         val fusoAnterior = TimeZone.getDefault()
         try {
             TimeZone.setDefault(TimeZone.getTimeZone("America/Manaus"))
@@ -355,7 +361,7 @@ class DadosDanificadosTelaTest {
         }
     }
 
-    @Test fun `restaurar uma copia traz os dados e tira a marca`() {
+    @Test(timeout = 30_000) fun `restaurar uma copia traz os dados e tira a marca`() {
         val bytes = copiaBoa()
         val (db, tela) = appInteiroComDano()
 
@@ -368,7 +374,7 @@ class DadosDanificadosTelaTest {
         assertEquals(1, arquivosGuardados().size)
     }
 
-    @Test fun `restauracao com limpeza pendente mostra aviso antes de liberar o app`() {
+    @Test(timeout = 30_000) fun `restauracao com limpeza pendente mostra aviso antes de liberar o app`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -386,7 +392,7 @@ class DadosDanificadosTelaTest {
         esperar({ "a marca devia ter saído ao tocar Continuar" }) { marca.all.isEmpty() }
     }
 
-    @Test fun `limpeza pendente ao zerar cita contatos bloqueados e avisa se falhar ao concluir`() {
+    @Test(timeout = 30_000) fun `limpeza pendente ao zerar cita contatos bloqueados e avisa se falhar ao concluir`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -413,7 +419,7 @@ class DadosDanificadosTelaTest {
         esperar({ "a marca devia ter saído ao tentar Continuar de novo" }) { marca.all.isEmpty() }
     }
 
-    @Test fun `quando nao da para tirar a marca mostra erro para tentar de novo e libera quando o disco volta`() {
+    @Test(timeout = 30_000) fun `quando nao da para tirar a marca mostra erro para tentar de novo e libera quando o disco volta`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -436,7 +442,7 @@ class DadosDanificadosTelaTest {
         esperar({ "a marca devia ter saído quando o disco voltou" }) { marca.all.isEmpty() }
     }
 
-    @Test fun `girar durante a restauracao nao libera comecar do zero`() {
+    @Test(timeout = 30_000) fun `girar durante a restauracao nao libera comecar do zero`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -453,7 +459,7 @@ class DadosDanificadosTelaTest {
         esperar({ "a marca não saiu" }) { !marca.contains("arquivo") && !EstadoSaidaDoDano.emCurso }
     }
 
-    @Test fun `copia ruim avisa mesmo se o celular girou no meio`() {
+    @Test(timeout = 30_000) fun `copia ruim avisa mesmo se o celular girou no meio`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -470,7 +476,7 @@ class DadosDanificadosTelaTest {
         esperar({ "dá para tentar de novo" }) { !desligado("Restaurar uma cópia") }
     }
 
-    @Test fun `comecar do zero nao apaga dados restaurados se a marca saiu enquanto esperava a trava`() = runBlocking {
+    @Test(timeout = 30_000) fun `comecar do zero nao apaga dados restaurados se a marca saiu enquanto esperava a trava`() = runBlocking {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -497,7 +503,7 @@ class DadosDanificadosTelaTest {
         assertEquals(listOf("Carlos Mendes"), clientes(db))
     }
 
-    @Test fun `copia que nao presta mantem a marca sem prometer dados preservados`() {
+    @Test(timeout = 30_000) fun `copia que nao presta mantem a marca sem prometer dados preservados`() {
         val (_, tela) = appInteiroComDano()
 
         tela.escolherArquivo("isto nao e uma copia".toByteArray())
@@ -507,7 +513,7 @@ class DadosDanificadosTelaTest {
         assertFalse(textos().toString(), textos().any { it.contains("preservados") })
     }
 
-    @Test fun `copia cortada pela metade usa aviso simples, sem termo tecnico`() {
+    @Test(timeout = 30_000) fun `copia cortada pela metade usa aviso simples, sem termo tecnico`() {
         val bytes = copiaBoa()
         val (_, tela) = appInteiroComDano()
 
@@ -518,7 +524,7 @@ class DadosDanificadosTelaTest {
         assertFalse(textos().toString(), textos().any { it.contains("preservados") || it.contains("corrompido") })
     }
 
-    @Test fun `novo dano no meio da restauracao mantem a marca`() {
+    @Test(timeout = 30_000) fun `novo dano no meio da restauracao mantem a marca`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -536,7 +542,7 @@ class DadosDanificadosTelaTest {
         assertFalse("dano novo não mostra erro de conclusão", textos().any { it.contains(MENSAGEM_FALHA_CONCLUIR) })
     }
 
-    @Test fun `novo dano no meio do comecar do zero mantem a marca`() {
+    @Test(timeout = 30_000) fun `novo dano no meio do comecar do zero mantem a marca`() {
         semear()
         estragarCabecalho()
         val db = abrir()
@@ -555,7 +561,7 @@ class DadosDanificadosTelaTest {
         assertFalse("dano novo não mostra erro de conclusão", textos().any { it.contains(MENSAGEM_FALHA_CONCLUIR) })
     }
 
-    @Test fun `dano com o app aberto reabre o app ao sair, com a marca ja fora do disco`() {
+    @Test(timeout = 30_000) fun `dano com o app aberto reabre o app ao sair, com a marca ja fora do disco`() {
         val db = abrir()
         clientes(db)
         val tela = montar { OperationalApp(db) }
@@ -572,7 +578,7 @@ class DadosDanificadosTelaTest {
     }
 
     /** Quem trocou de conta depois da cópia receberia os próximos Pix na antiga, sem nada na tela dizendo que a chave voltou. */
-    @Test fun `copia restaurada depois do dano mostra a chave Pix que voltou, uma vez`() {
+    @Test(timeout = 30_000) fun `copia restaurada depois do dano mostra a chave Pix que voltou, uma vez`() {
         val (_, tela) = appInteiroComDano()
         tela.escolherArquivo(copiaBoa(pix = "+5534999990000"))
         tela.mostra("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.")
@@ -582,7 +588,7 @@ class DadosDanificadosTelaTest {
     }
 
     /** O dano com o app aberto encerra o processo ao sair: o aviso espera no aparelho. Quem começa do zero não tem chave a conferir. */
-    @Test fun `aviso da chave restaurada espera o app reabrir e nao aparece para quem comeca do zero`() {
+    @Test(timeout = 30_000) fun `aviso da chave restaurada espera o app reabrir e nao aparece para quem comeca do zero`() {
         ChaveRestaurada.lembrar(context); semear()
         val db = abrir(); runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "casa@exemplo.com")) }
         montar { OperationalApp(db) }.mostra("A chave Pix voltou a ser casa@exemplo.com. Confira em Casa se ainda é a sua.")
@@ -592,7 +598,7 @@ class DadosDanificadosTelaTest {
         assertNull("já foi dado", runBlocking { ChaveRestaurada.aviso(context, db) })
     }
 
-    @Test fun `dano achado ao abrir o app nao precisa reabrir e a lista acompanha o que se grava`() {
+    @Test(timeout = 30_000) fun `dano achado ao abrir o app nao precisa reabrir e a lista acompanha o que se grava`() {
         val (db, tela) = appInteiroComDano()
         tela.tocar("Começar do zero")
         tela.tocar("Sim, começar do zero")
@@ -609,7 +615,7 @@ class DadosDanificadosTelaTest {
         coleta.cancel()
     }
 
-    @Test fun `falha ao guardar o arquivo ainda mostra a tela de dados danificados sem apagar o original`() {
+    @Test(timeout = 30_000) fun `falha ao guardar o arquivo ainda mostra a tela de dados danificados sem apagar o original`() {
         semear()
         val robo = MessagingSettings(context)
         robo.operationalEnabled = true
@@ -630,7 +636,7 @@ class DadosDanificadosTelaTest {
         assertFalse("robô continua desligado", MessagingSettings(context).operationalEnabled)
     }
 
-    @Test fun `abrir o app apos 30 dias apaga o arquivo guardado expirado`() {
+    @Test(timeout = 30_000) fun `abrir o app apos 30 dias apaga o arquivo guardado expirado`() {
         val t0 = 1_797_500_000_000L
         var agora = t0
         BancoDanificado.relogio = { agora }
@@ -660,7 +666,7 @@ class DadosDanificadosTelaTest {
         }
     }
 
-    @Test fun `disco cheio, versao mais nova e falta de permissao nao acionam a tela de dados danificados`() {
+    @Test(timeout = 30_000) fun `disco cheio, versao mais nova e falta de permissao nao acionam a tela de dados danificados`() {
         val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().also { bancoAvulso = it }
         db.openHelper.writableDatabase
         val erros: List<Throwable> = listOf(
