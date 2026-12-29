@@ -113,9 +113,12 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         )
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     private fun ShellTestActivity.assertTopWindowClientOrder(expectedNames: List<String>) {
-        shows(*expectedNames.toTypedArray())
-        val topTexts = roots(this).last().walk().toList()
+        showsUnmerged(*expectedNames.toTypedArray())
+        val topRoot = findRoot(window.decorView)?.semanticsOwner?.unmergedRootSemanticsNode
+            ?: error("Compose não montou")
+        val topTexts = topRoot.walk().toList()
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
         val visible = topTexts.filter { it in expectedNames }
         assertEquals("esperava clientes em ordem alfabética pt-BR", expectedNames, visible)
@@ -129,7 +132,7 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Maria", "Carlos")
+        activity.showsUnmerged("Maria", "Carlos")
 
         // 1) Novo cliente com o mesmo telefone (+55) não salva de primeira e mostra o aviso
         activity.click("Novo cliente")
@@ -154,10 +157,10 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
             "Salvar mesmo assim",
             "Adicionar cliente",
         )
-        activity.shows("Maria", "(34) 99123-4567")
+        activity.showsUnmerged("Maria", "(34) 99123-4567")
         assertEquals(2, runBlocking { db.dao().clients().first() }.size)
         activity.clickByContentDescription("Limpar busca")
-        activity.shows("Carlos", "Maria")
+        activity.showsUnmerged("Carlos", "Maria")
 
         // 3) "Salvar mesmo assim" permite dividir telefone (ex.: pai e filho)
         activity.click("Novo cliente")
@@ -171,7 +174,7 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         assertTrue(afterSave.any { it.name == "João Filho" })
 
         // 4) Editar cliente trocando o telefone para um já existente também avisa sem salvar
-        activity.click("Carlos")
+        activity.clickLinha("Carlos")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.setText("Telefone", "34991234567")
@@ -217,15 +220,16 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Caloteiro", "Cadastrado pelo robô")
+        activity.showsUnmerged("Caloteiro", "Cadastrado pelo robô")
 
         // 1) Editar somente o telefone preserva source="whatsapp" e nameConfirmed=false.
-        activity.click("Caloteiro")
+        activity.clickLinha("Caloteiro")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.setText("Telefone", "(34) 99123-4567")
         activity.click("Salvar cliente")
-        activity.shows("Cliente salvo.", "(34) 99123-4567")
+        activity.shows("Cliente salvo.")
+        activity.showsUnmerged("(34) 99123-4567")
         activity.doesNotShow("Editar cliente")
         val afterPhoneEdit = awaitDb({ db.dao().client("wa-provisional") }, { it?.phone == "(34) 99123-4567" })
         assertEquals("Caloteiro", afterPhoneEdit?.name)
@@ -235,13 +239,14 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         // 2) Salvar com espaços extras em volta do mesmo nome (trim igual) também preserva nameConfirmed=false.
         activity.click("Cliente salvo.")
         activity.doesNotShow("Cliente salvo.")
-        activity.click("Caloteiro")
+        activity.clickLinha("Caloteiro")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.setText("Nome", "  Caloteiro  ")
         activity.setText("Telefone", "(34) 99888-7777")
         activity.click("Salvar cliente")
-        activity.shows("Cliente salvo.", "(34) 99888-7777")
+        activity.shows("Cliente salvo.")
+        activity.showsUnmerged("(34) 99888-7777")
         activity.doesNotShow("Editar cliente")
         val afterTrimSameName = awaitDb({ db.dao().client("wa-provisional") }, { it?.phone == "(34) 99888-7777" })
         assertEquals("Caloteiro", afterTrimSameName?.name)
@@ -251,12 +256,13 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         // 3) Alterar o nome de fato confirma nameConfirmed=true mantendo source="whatsapp".
         activity.click("Cliente salvo.")
         activity.doesNotShow("Cliente salvo.")
-        activity.click("Caloteiro")
+        activity.clickLinha("Caloteiro")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.setText("Nome", "Carlos Silva")
         activity.click("Salvar cliente")
-        activity.shows("Cliente salvo.", "Carlos Silva")
+        activity.shows("Cliente salvo.")
+        activity.showsUnmerged("Carlos Silva")
         activity.doesNotShow("Editar cliente")
         val afterRename = awaitDb({ db.dao().client("wa-provisional") }, { it?.name == "Carlos Silva" })
         assertEquals("whatsapp", afterRename?.source)
@@ -269,7 +275,8 @@ class ClientesAndBookingDefectsTest : ShellHarness() {
         activity.shows("Adicionar cliente")
         activity.setText("Nome", "Maria")
         activity.click("Adicionar cliente")
-        activity.shows("Cliente salvo.", "Maria")
+        activity.shows("Cliente salvo.")
+        activity.showsUnmerged("Maria")
         val created = awaitDb({ db.dao().clients().first() }, { list -> list.any { it.name == "Maria" } })
             .single { it.name == "Maria" }
         assertEquals(null, created.source)

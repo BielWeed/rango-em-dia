@@ -657,8 +657,9 @@ class ShellInteractionTest : ShellHarness() {
     @Test fun `tapping a client edits that same client and does not create another`() {
         runBlocking { db.dao().saveClient(ClientEntity("c1", "Maria", "34999990000")) }
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Maria", "1 CADASTRADO")
-        activity.click("Maria")
+        activity.shows("1 CADASTRADO")
+        activity.showsUnmerged("Maria")
+        activity.clickLinha("Maria")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.click("Salvar cliente")
@@ -682,8 +683,8 @@ class ShellInteractionTest : ShellHarness() {
     @Test fun `clients list shows masked phone, and feedback banner announces politely and dismisses on tap`() {
         runBlocking { db.dao().saveClient(ClientEntity("c1", "Maria", "34991234567")) }
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Maria", "(34) 99123-4567")
-        activity.click("Maria")
+        activity.showsUnmerged("Maria", "(34) 99123-4567")
+        activity.clickLinha("Maria")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.click("Salvar cliente")
@@ -701,13 +702,13 @@ class ShellInteractionTest : ShellHarness() {
         // Controle do teste acima: o mesmo mecanismo de espera fecha a mensagem de sucesso sozinho.
         runBlocking { db.dao().saveClient(ClientEntity("c1", "Maria", "34999990000")) }
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("Maria")
-        activity.click("Maria")
+        activity.showsUnmerged("Maria")
+        activity.clickLinha("Maria")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
         activity.click("Salvar cliente")
         activity.shows("Cliente salvo.")
-        Thread.sleep(4_500)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(4_500))
         settle()
         activity.doesNotShow("Cliente salvo.")
     }
@@ -752,6 +753,7 @@ class ShellInteractionTest : ShellHarness() {
         val previousLauncher = settingsActivityLauncher
         try {
             settingsActivityLauncher = { _, _ -> throw ActivityNotFoundException("sem navegador") }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800L))
             activity.click("Política de privacidade")
             assertFalse(activity.isFinishing)
             assertEquals(

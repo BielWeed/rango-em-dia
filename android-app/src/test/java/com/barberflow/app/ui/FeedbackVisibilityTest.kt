@@ -148,8 +148,8 @@ class FeedbackVisibilityTest : ShellHarness() {
         blockTableWrites("clients")
 
         val clientes = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        clientes.shows("Maria")
-        clientes.click("Maria")
+        clientes.showsUnmerged("Maria")
+        clientes.clickLinha("Maria")
         clientes.click("Editar")
         clientes.shows("Editar cliente", "Salvar cliente")
         clientes.click("Salvar cliente")

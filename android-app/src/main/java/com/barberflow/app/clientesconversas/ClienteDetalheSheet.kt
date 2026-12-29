@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -987,7 +988,8 @@ private fun DetalheConteudo(
                     Box(
                         modifier = Modifier
                             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                            .clickable(enabled = !ocupado, role = Role.Button) { onCorrigir(item.id) },
+                            .clickable(enabled = !ocupado, role = Role.Button) { onCorrigir(item.id) }
+                            .semantics { contentDescription = "Corrigir conversa ${item.nomeNoWhatsApp}" },
                         contentAlignment = Alignment.CenterEnd,
                     ) {
                         Text(

@@ -132,7 +132,10 @@ class UiBusyGuards05107Test : ClientesHarness() {
         hostBusy = false
         Snapshot.sendApplyNotifications()
         settle()
-        awaitHealthLoaded()
+        awaitCondition("esperava HealthPanel concluir leitura com erro preservado") {
+            descriptions().none { it == "Carregando diagnóstico…" } &&
+                texts().any { it.contains("Banco v") }
+        }
 
         mostra(BATTERY_SETTINGS_ERROR_05107)
         val buttonIdle = clickableWithText("Conferir configurações de bateria")

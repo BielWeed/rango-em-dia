@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.Insets
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -107,6 +108,8 @@ class ShellBannerUi05114Test : ClientesHarness() {
         navEsquerdaDp: Int = 0,
         navDireitaDp: Int = 0,
     ) {
+        WindowCompat.setDecorFitsSystemWindows(activity.window, false)
+        settle()
         val insets = WindowInsetsCompat.Builder()
             .setInsets(
                 WindowInsetsCompat.Type.displayCutout(),

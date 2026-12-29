@@ -445,11 +445,13 @@ class RoboGuiaScreenTest : ShellHarness() {
 
             // Quando a loja abre, o erro some.
             settingsActivityLauncher = { _, _ -> }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800L))
             rotated.click("Instalar WhatsApp Business")
             rotated.doesNotShow(fallbackLoja)
 
             // Falha de novo e o WhatsApp Business aparece instalado: erro some.
             settingsActivityLauncher = { _, _ -> throw ActivityNotFoundException("sem loja") }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(800L))
             rotated.click("Instalar WhatsApp Business")
             rotated.shows(fallbackLoja)
 
@@ -598,7 +600,7 @@ class RoboGuiaScreenTest : ShellHarness() {
             activity.shows("Falta só ligar o robô.", "Ligar o robô agora")
 
             activity.click("Ligar o robô agora")
-            activity.shows("Pronto! O robô está respondendo seus clientes.")
+            activity.shows("Robô ligado. Falta um passo para vender.")
 
             assertEquals("roboGuiaAntesDeLigarHook deve rodar uma vez", 1, hookCalls.get())
             assertEquals("roboGuiaAntesDeLigarHook deve rodar antes de paused = false", true, pausedDuringHook.get())

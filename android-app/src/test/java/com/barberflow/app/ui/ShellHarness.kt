@@ -180,6 +180,18 @@ abstract class ShellHarness {
     protected fun texts(activity: ShellTestActivity): List<String> = roots(activity).flatMap { it.walk().toList() }
         .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
 
+    @OptIn(InternalComposeUiApi::class)
+    protected fun unmergedTexts(activity: ShellTestActivity): List<String> {
+        val windows = listOf(activity.window.decorView) + ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
+        return windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
+            .also { check(it.isNotEmpty()) { "Compose não montou" } }
+            .flatMap { it.walk().toList() }
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+    }
+
+    protected fun descriptions(activity: ShellTestActivity): List<String> = roots(activity).flatMap { it.walk().toList() }
+        .flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+
     /** Os dados do Room chegam de outra thread: espera até 5 s antes de dar a tela por errada. */
     protected fun ShellTestActivity.shows(vararg expected: String) {
         var on = texts(this)
@@ -188,9 +200,63 @@ abstract class ShellHarness {
         for (text in expected) assertTrue("esperava '$text' na tela; tem: $on", on.any { it.contains(text) })
     }
 
+    /** Espera até cada trecho aparecer em `ContentDescription` da árvore mesclada (ex.: linhas de cliente). */
+    protected fun ShellTestActivity.showsInDescription(vararg expected: String) {
+        var on = descriptions(this)
+        var tries = 0
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) {
+            Thread.sleep(25)
+            settle()
+            on = descriptions(this)
+        }
+        for (text in expected) assertTrue("esperava '$text' nas descrições da tela; tem: $on", on.any { it.contains(text) })
+    }
+
+    protected fun ShellTestActivity.showsUnmerged(vararg expected: String) {
+        var on = unmergedTexts(this)
+        var tries = 0
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) { Thread.sleep(25); settle(); on = unmergedTexts(this) }
+        for (text in expected) assertTrue("esperava '$text' na árvore sem mesclar; tem: $on", on.any { it.contains(text) })
+    }
+
     protected fun ShellTestActivity.doesNotShow(vararg unexpected: String) {
         val on = texts(this)
         for (text in unexpected) assertFalse("não esperava '$text' na tela; tem: $on", on.any { it == text })
+    }
+
+    protected fun ShellTestActivity.doesNotShowUnmerged(vararg unexpected: String) {
+        val on = unmergedTexts(this)
+        for (text in unexpected) assertFalse("não esperava '$text' na árvore sem mesclar; tem: $on", on.any { it == text })
+    }
+
+    protected fun ShellTestActivity.clickByDesc(prefix: String) {
+        fun button() = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(prefix) }
+        }
+        var found = button()
+        var tries = 0
+        while (found == null && tries++ < 200) { Thread.sleep(25); settle(); found = button() }
+        val node = found ?: error("nenhum botão com descrição '$prefix' na tela; descrições: ${descriptions(this)}")
+        val ret = node.config[SemanticsActions.OnClick].action!!.invoke()
+        check(ret) { "o botão '$prefix' recusou o toque" }
+        settle()
+    }
+
+    protected fun ShellTestActivity.clickLinha(name: String) {
+        fun row() = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any {
+                    it == name || it.startsWith("$name, ")
+                }
+        }
+        var found = row()
+        var tries = 0
+        while (found == null && tries++ < 200) { Thread.sleep(25); settle(); found = row() }
+        val node = found ?: error("nenhuma linha de cliente '$name' na tela; descrições: ${descriptions(this)}")
+        val ret = node.config[SemanticsActions.OnClick].action!!.invoke()
+        check(ret) { "a linha '$name' recusou o toque" }
+        settle()
     }
 
     protected fun ShellTestActivity.click(label: String) {

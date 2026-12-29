@@ -40,6 +40,7 @@ import com.barberflow.app.contatos.LeituraContatos
 import com.barberflow.app.contatos.rememberContatosListaEstado
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.DanoNoBanco
+import com.barberflow.app.diagnostics.DiagnosticReport
 import com.barberflow.app.instalacao.CopiaPanel
 import com.barberflow.app.instalacao.EstadoPasso
 import com.barberflow.app.instalacao.FuncionamentoPanel
@@ -49,6 +50,7 @@ import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.screens.CopiaActions
 import com.barberflow.licensing.DeviceCode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -100,6 +102,7 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
     @After
     fun limpaEstado05104() {
         panelMounted = false
+        DiagnosticReport.beforeSnapshotQueryForTest = null
         if (extraDb != null) {
             runCatching { settle() }
         }
@@ -466,42 +469,43 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
     @Test(timeout = 30_000)
     fun `health panel expoe polite liveRegion e contentDescription durante carregamento`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
-        val backingExecutor = Executors.newSingleThreadExecutor().also { extraExecutor = it }
-        val pausableExecutor = Executor { command ->
-            val queued = synchronized(queueLock) {
-                if (pauseQueries) {
-                    pendingQueries.add(command)
-                    true
-                } else {
-                    false
-                }
-            }
-            if (!queued) backingExecutor.execute(command)
-        }
         val openedDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
-            .setQueryExecutor(pausableExecutor)
-            .setTransactionExecutor(pausableExecutor)
             .build()
         extraDb = openedDb
         openedDb.openHelper.writableDatabase
-        synchronized(queueLock) { pauseQueries = true }
-
-        mostrar {
-            if (panelMounted) {
-                Column(Modifier.verticalScroll(rememberScrollState())) {
-                    HealthPanel(db = openedDb)
-                }
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        DiagnosticReport.beforeSnapshotQueryForTest = {
+            if (entered.complete(Unit)) {
+                release.await()
             }
         }
 
-        val progressNode = allUnmergedNodes().firstOrNull { node ->
-            node.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
-                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
-                    .contains("Carregando diagnóstico…")
+        try {
+            mostrar {
+                if (panelMounted) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        HealthPanel(db = openedDb)
+                    }
+                }
+            }
+
+            esperar("esperava entrada em DiagnosticReport.capture antes da query") {
+                entered.isCompleted
+            }
+            val progressNode = allUnmergedNodes().firstOrNull { node ->
+                node.config.contains(SemanticsProperties.ProgressBarRangeInfo) &&
+                    node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                        .contains("Carregando diagnóstico…")
+            }
+            assertEquals(
+                LiveRegionMode.Polite,
+                progressNode?.config?.getOrNull(SemanticsProperties.LiveRegion),
+            )
+            release.complete(Unit)
+        } finally {
+            DiagnosticReport.beforeSnapshotQueryForTest = null
+            release.complete(Unit)
         }
-        assertEquals(
-            LiveRegionMode.Polite,
-            progressNode?.config?.getOrNull(SemanticsProperties.LiveRegion),
-        )
     }
 }

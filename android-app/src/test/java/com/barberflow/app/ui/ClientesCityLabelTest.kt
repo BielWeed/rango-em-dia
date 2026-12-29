@@ -126,11 +126,58 @@ class ClientesCityLabelTest {
         }
     }
 
+    @OptIn(InternalComposeUiApi::class)
+    private fun unmergedTexts(activity: ClientesSheetBusyTestActivity): List<String> {
+        val windows = listOf(activity.window.decorView) +
+            ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
+        val roots = windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
+        check(roots.isNotEmpty()) { "Compose não montou" }
+        fun SemanticsNode.walk(): Sequence<SemanticsNode> = sequence {
+            yield(this@walk)
+            children.forEach { yieldAll(it.walk()) }
+        }
+        return roots.flatMap { it.walk().toList() }
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+    }
+
+    private fun ClientesSheetBusyTestActivity.showsUnmerged(vararg expected: String) {
+        var on = unmergedTexts(this)
+        var tries = 0
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 40) {
+            Thread.sleep(25)
+            settle()
+            on = unmergedTexts(this)
+        }
+        for (text in expected) {
+            assertTrue("esperava '$text' na árvore sem mesclar; tem: $on", on.any { it.contains(text) })
+        }
+    }
+
     /** Toca a linha da pessoa (abre o detalhe) e depois em "Editar" (abre o cadastro). */
     private fun ClientesSheetBusyTestActivity.abrirCadastro(nome: String) {
-        tocar(this, nome)
+        tocarLinha(this, nome)
         shows(ClientesTextos.BOTAO_EDITAR)
         tocar(this, ClientesTextos.BOTAO_EDITAR)
+    }
+
+    @OptIn(InternalComposeUiApi::class)
+    private fun tocarLinha(activity: ClientesSheetBusyTestActivity, nome: String) {
+        val windows = listOf(activity.window.decorView) +
+            ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
+        fun SemanticsNode.walk(): Sequence<SemanticsNode> = sequence {
+            yield(this@walk)
+            children.forEach { yieldAll(it.walk()) }
+        }
+        val no = windows.mapNotNull { findRoot(it)?.semanticsOwner?.rootSemanticsNode }
+            .asReversed()
+            .flatMap { it.walk().toList() }
+            .firstOrNull { no ->
+                no.config.contains(SemanticsActions.OnClick) &&
+                    no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                        .any { it == nome || it.startsWith("$nome, ") }
+            } ?: error("nenhuma linha '$nome' na tela; textos: ${unmergedTexts(activity)}")
+        check(no.config[SemanticsActions.OnClick].action!!.invoke()) { "a linha '$nome' recusou o toque" }
+        settle()
     }
 
     @OptIn(InternalComposeUiApi::class)
@@ -179,7 +226,7 @@ class ClientesCityLabelTest {
         }
 
         // Na lista a linha mostra nome e telefone; o endereço salvo aparece no resumo do cadastro (folha "Editar").
-        activity.shows("Maria", "Bruno")
+        activity.showsUnmerged("Maria", "Bruno")
         activity.abrirCadastro("Maria")
         activity.shows(ClientesTextos.enderecoSalvo("Rua das Palmeiras, 123, Jardim — portão azul · Outro bairro"))
     }
@@ -201,7 +248,7 @@ class ClientesCityLabelTest {
             ClientesScreen(db = db, data = data, host = ScreenHost(busy = false, execute = {}, navigate = {}))
         }
 
-        activity.shows("Bruno")
+        activity.showsUnmerged("Bruno")
         activity.abrirCadastro("Bruno")
         activity.shows(ClientesTextos.enderecoSalvo("Rua das Flores, 45 · Centro"))
     }

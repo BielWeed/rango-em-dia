@@ -67,9 +67,10 @@ class LongListsVirtualizationTest : ShellHarness() {
         seedClients(totalClients)
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows("800 CADASTRADOS", "Cliente 001")
+        activity.shows("800 CADASTRADOS")
+        activity.showsUnmerged("Cliente 001")
 
-        val initialComposedNames = texts(activity).filter { clientNameRegex.matches(it) }
+        val initialComposedNames = unmergedTexts(activity).filter { clientNameRegex.matches(it) }
         assertTrue(
             "esperava apenas uma fração dos $totalClients clientes composta inicialmente; compostos=${initialComposedNames.size}",
             initialComposedNames.isNotEmpty() && initialComposedNames.size < totalClients,
@@ -82,16 +83,16 @@ class LongListsVirtualizationTest : ShellHarness() {
 
         // Índices do LazyColumn: 0 = header, 1 = search, 2..801 = 800 clientes.
         activity.scrollLazyColumnToIndex(totalClients + 1)
-        activity.shows("Cliente 800")
+        activity.showsUnmerged("Cliente 800")
 
-        val afterScrollComposedNames = texts(activity).filter { clientNameRegex.matches(it) }
+        val afterScrollComposedNames = unmergedTexts(activity).filter { clientNameRegex.matches(it) }
         assertTrue(
             "mesmo após rolar até o fim, apenas a janela visível deve estar composta; compostos=${afterScrollComposedNames.size}",
             afterScrollComposedNames.isNotEmpty() && afterScrollComposedNames.size < 50,
         )
         assertTrue("Cliente 800 precisa estar presente após rolar até o fim", "Cliente 800" in afterScrollComposedNames)
 
-        activity.click("Cliente 800")
+        activity.clickLinha("Cliente 800")
         activity.click("Editar")
         activity.shows("Editar cliente", "Salvar cliente")
     }
