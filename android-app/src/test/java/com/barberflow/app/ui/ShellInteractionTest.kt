@@ -97,7 +97,44 @@ class ShellInteractionTest : ShellHarness() {
 
         activity.click("Acre")
         activity.click("Salvar horário")
-        activity.shows("Fuso horário salvo. O horário dos pedidos já registrados foi preservado.")
+        val esperado = "Fuso horário salvo. O horário dos pedidos já registrados foi preservado."
+        var firstAcreTick = -1
+        var sawInUnmerged = false
+        val busyTicks = mutableListOf<Int>()
+        val snapshots = mutableListOf<String>()
+        var found = false
+        for (tick in 0..200) {
+            val curTexts = texts(activity)
+            if (curTexts.any { it.contains(esperado) }) {
+                found = true
+                break
+            }
+            val curDesc = descriptions(activity)
+            val isBusy = curDesc.any { it.contains("Em andamento") }
+            if (isBusy) busyTicks += tick
+            val hasAcre = curTexts.any { it == "Atual: Acre" }
+            if (hasAcre && firstAcreTick < 0) firstAcreTick = tick
+            val curUnmerged = unmergedTexts(activity)
+            val inUnmerged = curUnmerged.any { it.contains("Fuso horário salvo") }
+            if (inUnmerged) sawInUnmerged = true
+            if (tick < 30 || tick % 20 == 0) {
+                val hasPartial = curTexts.any { it.contains("Fuso horário salvo") }
+                snapshots += "t=$tick(acre=$hasAcre,busy=$isBusy,part=$hasPartial,unm=$inUnmerged)"
+            }
+            if (tick < 200) {
+                Thread.sleep(25)
+                settle()
+            }
+        }
+        if (!found) {
+            val dbZone = runBlocking { db.dao().settingsValue()?.timezone }
+            throw AssertionError(
+                "esperava '$esperado' na tela; firstAcreTick=$firstAcreTick; busyTicks=$busyTicks; " +
+                    "sawInUnmerged=$sawInUnmerged; dbZone=$dbZone; snapshots=$snapshots; " +
+                    "texts=${texts(activity)}; descriptions=${descriptions(activity)}; " +
+                    "unmerged=${unmergedTexts(activity)}",
+            )
+        }
         val saved = awaitDb({ db.dao().settingsValue() }, { it?.timezone == "America/Rio_Branco" })
         assertEquals("America/Rio_Branco", saved?.timezone)
 

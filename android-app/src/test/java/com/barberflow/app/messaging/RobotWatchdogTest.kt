@@ -555,7 +555,7 @@ class RobotWatchdogTest {
         RobotWatchdog.run(context)
         assertEquals("a 1ª rodada só religa", 1, rebinds)
         assertEquals("PAUSA_HORA", RobotWatchState(context).activeAlertKind)
-        assertEquals("pausa da hora sai pelo canal principal", RobotAlerts.CHANNEL_PARADO, requireNotNull(alert()).channelId)
+        assertEquals("pausa da hora sai pelo canal silencioso", RobotAlerts.CHANNEL_PAUSA, requireNotNull(alert()).channelId)
 
         // Simula 31 min entre as rodadas para a 2ª rodada ficar fora da guarda de som de 30 min.
         RobotWatchState(context).lastSoundAt = System.currentTimeMillis() - RobotAlerts.SOUND_GUARD_MS - 60_000L
@@ -582,7 +582,7 @@ class RobotWatchdogTest {
 
             val raised = requireNotNull(alert())
             val expectedHora = hora(Instant.ofEpochMilli(resumeAt), ZoneId.of("America/Manaus"))
-            assertEquals(RobotAlerts.CHANNEL_PARADO, raised.channelId)
+            assertEquals(RobotAlerts.CHANNEL_PAUSA, raised.channelId)
             assertEquals("Robô em pausa até $expectedHora", raised.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
             val bigText = raised.extras.getCharSequence(Notification.EXTRA_BIG_TEXT).toString()
             assertEquals(

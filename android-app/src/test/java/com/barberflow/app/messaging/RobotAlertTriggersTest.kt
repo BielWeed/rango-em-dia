@@ -114,7 +114,7 @@ class RobotAlertTriggersTest {
         val settings = settings()
         settings.pauseForGlobalHourlyLimit()
         alerts().drain(settings)
-        assertEquals(RobotAlerts.CHANNEL_PARADO, requireNotNull(posted()).channelId)
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, requireNotNull(posted()).channelId)
 
         // Depois da guarda de 30 min, a 3ª falha durante a pausa da hora toca de novo com o texto de falhas.
         clock += 31 * minute
@@ -236,7 +236,7 @@ class RobotAlertTriggersTest {
 
         alerts().drain(settings)
         val notification = requireNotNull(posted())
-        assertEquals(RobotAlerts.CHANNEL_PARADO, notification.channelId)
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, notification.channelId)
         assertEquals(resumeAt - clock, notification.timeoutAfter)
         assertEquals(RobotAlerts.pauseText(resumeAt, zone), notification.bigText())
     }
@@ -402,7 +402,7 @@ class RobotAlertTriggersTest {
         val real = MessagingSettings(context)
         real.pauseForGlobalHourlyLimit()
         RobotAlerts(context).drain(real)
-        assertEquals(RobotAlerts.CHANNEL_PARADO, requireNotNull(posted()).channelId)
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, requireNotNull(posted()).channelId)
 
         val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
         try {
