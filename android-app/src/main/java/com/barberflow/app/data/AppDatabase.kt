@@ -348,10 +348,14 @@ abstract class AppDatabase : RoomDatabase() {
                 }
         }
 
-        internal fun closeForTest() = synchronized(this) {
+        internal fun openInstanceOrNull(): AppDatabase? = instance
+
+        internal fun resetForTest() = synchronized(this) {
             instance?.close()
             instance = null
             instanceAppContext = null
         }
+
+        internal fun closeForTest() = resetForTest()
     }
 }

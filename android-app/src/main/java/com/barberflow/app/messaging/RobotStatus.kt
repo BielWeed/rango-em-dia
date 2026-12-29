@@ -252,6 +252,15 @@ private fun statusCountsCacheFor(db: AppDatabase): StatusCountsCache =
         statusCountsCaches.getOrPut(db) { StatusCountsCache() }
     }
 
+internal fun invalidateStatusCountsCache() {
+    synchronized(statusCountsCaches) {
+        for (cache in statusCountsCaches.values) {
+            cache.generation.incrementAndGet()
+            cache.entry = null
+        }
+    }
+}
+
 private fun ensureObserverRegistered(db: AppDatabase, cache: StatusCountsCache) {
     if (cache.observerRegistered.get()) return
     synchronized(cache.observerLock) {

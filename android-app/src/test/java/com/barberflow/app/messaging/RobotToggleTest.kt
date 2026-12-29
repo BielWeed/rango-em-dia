@@ -124,7 +124,7 @@ class RobotToggleTest {
 
     private fun ligar(): ResultadoRobo = runBlocking { ligarRobo(context, db) }
 
-    private fun desligar(): ResultadoRobo = desligarRobo(context)
+    private fun desligar(): ResultadoRobo = runBlocking { desligarRobo(context) }
 
     private fun alarmes() = shadowOf(alarmManager).scheduledAlarms
 

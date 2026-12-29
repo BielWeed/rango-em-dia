@@ -1,26 +1,39 @@
 package com.barberflow.app.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.IntState
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -196,6 +209,9 @@ internal fun operationalExecute(
     }
 }
 
+private const val FEEDBACK_BANNER_MAX_HEIGHT_FRACTION = 0.45f
+private val FEEDBACK_BANNER_FALLBACK_MAX_HEIGHT = 240.dp
+
 @Composable
 internal fun FeedbackBanner(
     message: String,
@@ -217,36 +233,77 @@ internal fun FeedbackBanner(
         FeedbackKind.ERROR -> Icons.Outlined.ErrorOutline
     }
     val regionMode = feedbackLiveRegion(kind)
-    Surface(
-        onClick = onDismiss,
-        modifier = modifier
-            .fillMaxWidth()
-            .semantics { liveRegion = regionMode },
-        shape = RoundedCornerShape(16.dp),
-        color = containerColor,
-        contentColor = contentColor,
-    ) {
-        Row(
-            modifier = Modifier
+    val scrollState = rememberScrollState()
+    LaunchedEffect(message) {
+        if (scrollState.value != 0) scrollState.scrollTo(0)
+    }
+    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val screenMaxHeight = if (screenHeightDp > 0) {
+        (screenHeightDp * FEEDBACK_BANNER_MAX_HEIGHT_FRACTION).dp.coerceAtLeast(48.dp)
+    } else {
+        FEEDBACK_BANNER_FALLBACK_MAX_HEIGHT
+    }
+    CompositionLocalProvider(LocalContentColor provides contentColor) {
+        Box(
+            modifier = modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = contentColor,
-                    modifier = Modifier.size(20.dp),
+                .heightIn(min = 48.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(containerColor)
+                .clickable(
+                    onClickLabel = "Fechar aviso",
+                    role = Role.Button,
+                    onClick = onDismiss,
                 )
+                .semantics { liveRegion = regionMode },
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val contentMaxHeight = if (constraints.hasBoundedHeight) {
+                    maxHeight.coerceAtMost(screenMaxHeight)
+                } else {
+                    screenMaxHeight
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = contentMaxHeight)
+                        .padding(start = 16.dp, end = 12.dp),
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .verticalScroll(scrollState)
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (icon != null) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = null,
+                                tint = contentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                        Text(
+                            text = message,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            color = contentColor,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Outlined.Close,
+                        contentDescription = null,
+                        tint = contentColor,
+                        modifier = Modifier
+                            .padding(top = 13.dp)
+                            .size(18.dp),
+                    )
+                }
             }
-            Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
-                color = contentColor,
-                modifier = Modifier.weight(1f),
-            )
         }
     }
 }

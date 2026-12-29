@@ -1,14 +1,17 @@
 package com.barberflow.app.data
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.database.sqlite.SQLiteException
+import android.util.Log
 import androidx.sqlite.db.SupportSQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.File
@@ -36,9 +39,16 @@ internal enum class SaidaDoDano {
  */
 internal object BancoDanificado {
     private const val PREFERENCIAS = "banco_danificado"
+    private const val CHAVE_MOVER_FALHOU = "mover_falhou"
+    private const val CHAVE_RECUPERACAO_EM_CURSO = "recuperacao_em_curso"
+    private const val CHAVE_POS_TRABALHO_CONCLUIDO = "pos_trabalho_concluido"
+    const val PREFIXO_SENTINELA_RECUPERACAO = "dano_recuperado:"
+    internal const val SENTINELA_ERASE = 0L
+    internal const val SENTINELA_RESTORE = 1L
     private const val SUFIXO = ".danificado-"
     private val LADOS = listOf("-wal", "-shm", "-journal")
     private const val CONJUNTOS_GUARDADOS = 2
+    private const val MAX_FECHAMENTOS_PREPARO = 3
     internal const val VALIDADE_GUARDADOS_MS: Long = 30L * 24L * 60L * 60L * 1_000L
 
     private val trava = Any()
@@ -51,17 +61,51 @@ internal object BancoDanificado {
     private var trocadoEmUso = false
 
     private val renomearPadrao: (File, File) -> Boolean = { de, para -> de.renameTo(para) }
-    private val reabrirAppPadrao: (Context) -> Unit = { context ->
-        runCatching { Thread.sleep(300) } // O que foi gravado com apply() ainda pode estar a caminho do disco.
-        runCatching {
-            val tela = context.packageManager.getLaunchIntentForPackage(context.packageName)?.component ?: return@runCatching
-            context.startActivity(Intent.makeRestartActivityTask(tela))
-        }
+    private val encerrarProcessoPadrao: () -> Unit = {
         Runtime.getRuntime().exit(0)
+    }
+    private val resolverTelaInicialPadrao: (Context) -> ComponentName? = { context ->
+        context.packageManager.getLaunchIntentForPackage(context.packageName)?.component
     }
 
     /** Costura de teste: a troca de nome que pode falhar. */
     @Volatile internal var renomear: (File, File) -> Boolean = renomearPadrao
+
+    /** Costura de teste: encerra o processo atual após trocar o arquivo em uso. */
+    @Volatile internal var encerrarProcesso: () -> Unit = encerrarProcessoPadrao
+
+    /** Costura de teste: descobre a Activity inicial para reabrir o app. */
+    @Volatile internal var resolverTelaInicial: (Context) -> ComponentName? = resolverTelaInicialPadrao
+
+    private inline fun <T> tentarMelhorEsforco(padrao: T, bloco: () -> T): T = try {
+        bloco()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (vm: VirtualMachineError) {
+        throw vm
+    } catch (_: Throwable) {
+        padrao
+    }
+
+    private val reabrirAppPadrao: (Context) -> Unit = { context ->
+        try {
+            val tela = resolverTelaInicial(context)
+            Thread.sleep(300) // O que foi gravado com apply() ainda pode estar a caminho do disco.
+            if (tela != null) {
+                context.startActivity(Intent.makeRestartActivityTask(tela))
+            }
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (vm: VirtualMachineError) {
+            throw vm
+        } catch (_: Throwable) {
+            // O processo precisa morrer de qualquer forma para não ficar numa conexão Room invalidada.
+        } finally {
+            encerrarProcesso()
+        }
+    }
 
     /** Costura de teste: reabre o app num processo novo (não volta). */
     @Volatile internal var reabrirApp: (Context) -> Unit = reabrirAppPadrao
@@ -116,6 +160,8 @@ internal object BancoDanificado {
         trocadoEmUso = false
         tratadas.clear()
         renomear = renomearPadrao
+        encerrarProcesso = encerrarProcessoPadrao
+        resolverTelaInicial = resolverTelaInicialPadrao
         reabrirApp = reabrirAppPadrao
         relogio = System::currentTimeMillis
         modificadoEm = File::lastModified
@@ -149,27 +195,212 @@ internal object BancoDanificado {
     internal fun mesmaMarca(atual: DanoNoBanco?, vista: DanoNoBanco): Boolean =
         atual == vista || (atual != null && !vista.guardado && atual.guardado && atual.hora == vista.hora)
 
+    internal fun chaveSentinelaRecuperacao(vista: DanoNoBanco): String =
+        "$PREFIXO_SENTINELA_RECUPERACAO${vista.hora}:${vista.arquivo}"
+
+    /** Marca a intenção de recuperação em disco antes de `trabalho()`, preservando `hora`/`arquivo`/`mover_falhou = false`. */
+    internal fun marcarRecuperacaoEmCurso(context: Context, vista: DanoNoBanco): Boolean {
+        val app = context.applicationContext ?: context
+        return synchronized(trava) {
+            if (ler(app) != vista) return@synchronized false
+            gravar(app, vista, moverFalhou = false, recuperacaoEmCurso = true, posTrabalhoConcluido = false)
+        }
+    }
+
+    /** Limpa apenas `recuperacao_em_curso` quando a tentativa falhou antes do commit, mantendo [vista]. */
+    internal fun limparRecuperacaoEmCurso(context: Context, vista: DanoNoBanco): Boolean {
+        val app = context.applicationContext ?: context
+        return synchronized(trava) {
+            if (ler(app) != vista) return@synchronized false
+            gravar(app, vista, moverFalhou = false, recuperacaoEmCurso = false, posTrabalhoConcluido = false)
+        }
+    }
+
+    /** Registra que o pós-trabalho (incluindo `AvisoLimpezaPosDano`) terminou antes de chamar [tirar]. */
+    internal fun marcarPosTrabalhoConcluido(context: Context, vista: DanoNoBanco): Boolean {
+        val app = context.applicationContext ?: context
+        return synchronized(trava) {
+            if (ler(app) != vista || !lerRecuperacaoEmCurso(app)) return@synchronized false
+            gravar(app, vista, moverFalhou = false, recuperacaoEmCurso = true, posTrabalhoConcluido = true)
+        }
+    }
+
+    internal fun temRecuperacaoEmCurso(context: Context, vista: DanoNoBanco): Boolean {
+        val app = context.applicationContext ?: context
+        val dados = preferencias(app).all
+        return (dados["arquivo"] as? String) == vista.arquivo &&
+            ((dados["hora"] as? Long) ?: 0L) == vista.hora &&
+            dados[CHAVE_RECUPERACAO_EM_CURSO] == true
+    }
+
+    internal fun recuperacaoEmCurso(context: Context): DanoNoBanco? {
+        val app = context.applicationContext ?: context
+        return synchronized(trava) {
+            ler(app)?.takeIf { lerRecuperacaoEmCurso(app) }
+        }
+    }
+
+    internal fun posTrabalhoConcluido(context: Context, vista: DanoNoBanco): Boolean {
+        val app = context.applicationContext ?: context
+        return synchronized(trava) {
+            ler(app) == vista && lerRecuperacaoEmCurso(app) && lerPosTrabalhoConcluido(app)
+        }
+    }
+
+    /** Indica se a conexão Room foi trocada em uso e [tirar] precisará reabrir e encerrar o processo. */
+    internal fun precisaReabrirAoTirar(): Boolean = synchronized(trava) { trocadoEmUso }
+
+    /** Grava a sentinela na mesma transação SQLite já aberta apenas se [vista] ainda estiver em recuperação. */
+    internal fun gravarSentinelaSeRecuperando(context: Context, db: AppDatabase, vista: DanoNoBanco, codigo: Long) {
+        if (recuperacaoEmCurso(context) != vista) return
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT OR REPLACE INTO inbound_events(eventKey, receivedAt) VALUES (?, ?)",
+            arrayOf<Any>(chaveSentinelaRecuperacao(vista), codigo),
+        )
+    }
+
     /** Tira a marca só se ainda for a que a dona viu: um dano novo no meio do caminho fica. */
-    fun tirar(context: Context, vista: DanoNoBanco): SaidaDoDano {
+    fun tirar(context: Context, vista: DanoNoBanco, aposLimpar: () -> Unit = {}): SaidaDoDano {
         val app = context.applicationContext ?: context
         val precisaReabrir = synchronized(trava) {
             if (!mesmaMarca(ler(app), vista) || !gravar(app, null)) return SaidaDoDano.MARCA_MANTIDA
             RobotAlerts(app).cancelDataDamaged()
             val emUso = trocadoEmUso
+            // Com troca em uso, mantém a tela de dano durante o reinício para não consumir AvisoLimpezaPosDano.
             if (!emUso) {
                 estado.value = null
             }
             emUso
         }
-        if (!precisaReabrir) return SaidaDoDano.LIBERADO
-        reabrirApp(app)
-        synchronized(trava) {
-            if (ler(app) == null) {
-                trocadoEmUso = false
-                estado.value = null
+        try {
+            try {
+                aposLimpar()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (vm: VirtualMachineError) {
+                throw vm
+            } catch (_: Throwable) {
+                // Melhor esforço: a marca já saiu do disco; segue para eventual reabertura.
+            }
+            if (precisaReabrir) {
+                try {
+                    reabrirApp(app)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // Se reabrirApp falhar sem matar o processo, o finally sincroniza estado.value se ler == null.
+                }
+            }
+        } finally {
+            // Se reabrirApp retornar ou aposLimpar/reabrirApp relançar erro fatal, só limpa se nenhum dano novo surgiu.
+            if (precisaReabrir) {
+                synchronized(trava) {
+                    if (ler(app) == null) {
+                        trocadoEmUso = false
+                        estado.value = null
+                    }
+                }
             }
         }
         return SaidaDoDano.LIBERADO
+    }
+
+    /**
+     * Se a guarda anterior deixou arquivos residuais em [principal] (ou `mover` falhou e ficou pendente), conclui a guarda
+     * antes de restaurar/zerar. Não mexe em banco saudável cuja marca já foi guardada com sucesso.
+     * Devolve a marca corrente (atualizada se precisou escolher um nome livre).
+     */
+    internal fun prepararRecuperacao(context: Context, db: AppDatabase, vista: DanoNoBanco): DanoNoBanco {
+        val app = context.applicationContext ?: context
+        var fechamentos = 0
+        var fechadaAposUltimoClose = false
+        var marcarTrocadoEmUso = false
+        while (true) {
+            var estavaAberta = false
+            val resultado: DanoNoBanco? = synchronized(trava) {
+                if (marcarTrocadoEmUso) {
+                    // Fechar o openHelper quebra o InvalidationTracker do Room 2.6.1; força reabrir o processo ao sair.
+                    trocadoEmUso = true
+                    marcarTrocadoEmUso = false
+                }
+                if (ler(app) != vista) return@synchronized vista
+                val nome = db.openHelper.databaseName?.takeUnless { it == ":memory:" } ?: return@synchronized vista
+                val principal = app.getDatabasePath(nome)
+                val destinoOriginal = File(principal.parentFile, vista.arquivo)
+                val moverFalhou = lerMoverFalhou(app)
+                val ladosExistentes = LADOS.filter { File(principal.path + it).exists() }
+                val ladosOrfaos = !principal.exists() && ladosExistentes.isNotEmpty()
+                val pendentePrincipal = (moverFalhou || !destinoOriginal.isFile) && (principal.exists() || ladosExistentes.isNotEmpty())
+                val abertaAgora = db.isOpen
+                val podeFechar = fechamentos == 0 || (abertaAgora && fechadaAposUltimoClose && fechamentos < MAX_FECHAMENTOS_PREPARO)
+                if (!ladosOrfaos && !pendentePrincipal) {
+                    if (podeFechar && (trocadoEmUso || (abertaAgora && !principal.exists()))) {
+                        estavaAberta = abertaAgora
+                        // Fechar o openHelper quebra o InvalidationTracker do Room 2.6.1; força reabrir o processo ao sair.
+                        trocadoEmUso = true
+                        return@synchronized null
+                    }
+                    if (moverFalhou && !gravar(app, vista, moverFalhou = false)) {
+                        throw SQLiteException("Não deu para atualizar o registro do arquivo danificado")
+                    }
+                    return@synchronized vista
+                }
+                if (podeFechar) {
+                    estavaAberta = abertaAgora
+                    if (abertaAgora) {
+                        // Fechar o openHelper quebra o InvalidationTracker do Room 2.6.1; força reabrir o processo ao sair.
+                        trocadoEmUso = true
+                    }
+                    return@synchronized null
+                }
+                val destinoLivre = if (ladosOrfaos) {
+                    ladosExistentes.none { File(destinoOriginal.path + it).exists() }
+                } else {
+                    !destinoOriginal.exists() && LADOS.none { File(destinoOriginal.path + it).exists() }
+                }
+                val danoAtual: DanoNoBanco
+                val destino: File
+                if (destinoLivre) {
+                    danoAtual = vista
+                    destino = destinoOriginal
+                } else {
+                    val hora = proximaHoraLivre(principal)
+                    destino = File(principal.path + SUFIXO + hora)
+                    val origemAtual = vista.origem.ifEmpty { destino.name }
+                    danoAtual = DanoNoBanco(hora = hora, arquivo = destino.name, guardado = true, origem = origemAtual)
+                    if (!gravar(app, danoAtual, moverFalhou = true)) {
+                        throw SQLiteException("Não deu para registrar o arquivo danificado")
+                    }
+                    estado.value = danoAtual
+                }
+                try {
+                    mover(principal, destino) { gravar(app, danoAtual, moverFalhou = true) }
+                } catch (falha: Throwable) {
+                    if (danoAtual != vista && tentarMelhorEsforco(false) { gravar(app, vista, moverFalhou = true) }) {
+                        estado.value = vista
+                    }
+                    throw falha
+                }
+                if (!gravar(app, danoAtual, moverFalhou = false)) {
+                    throw SQLiteException("Não deu para atualizar o registro do arquivo danificado")
+                }
+                estado.value = danoAtual
+                podarGuardados(principal, danoAtual.hora, danoAtual.origem)
+                danoAtual
+            }
+            if (resultado != null) return resultado
+            // Fecha o openHelper fora de trava para não inverter a ordem com OpenHelper.lock -> onCorruption -> guardar().
+            val abertaAntesDeFechar = estavaAberta || tentarMelhorEsforco(false) { db.isOpen }
+            val fechouOk = tentarMelhorEsforco(false) {
+                db.openHelper.close()
+                true
+            }
+            fechadaAposUltimoClose = fechouOk && !tentarMelhorEsforco(true) { db.isOpen }
+            marcarTrocadoEmUso = abertaAntesDeFechar
+            fechamentos++
+        }
     }
 
     /** Arquivos já guardados ao lado do banco [nome]. */
@@ -207,6 +438,17 @@ internal object BancoDanificado {
 
     private fun preferencias(context: Context) = context.getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE)
 
+    private fun existeConjunto(principal: File, hora: Long): Boolean {
+        val base = principal.path + SUFIXO + hora
+        return (listOf("") + LADOS).any { File(base + it).exists() }
+    }
+
+    private fun proximaHoraLivre(principal: File): Long {
+        var hora = relogio()
+        while (existeConjunto(principal, hora)) hora++
+        return hora
+    }
+
     private fun ler(context: Context): DanoNoBanco? {
         val p = preferencias(context)
         val arquivo = p.getString("arquivo", null) ?: return null
@@ -218,20 +460,46 @@ internal object BancoDanificado {
         )
     }
 
-    private fun gravar(context: Context, dano: DanoNoBanco?): Boolean {
+    private fun lerMoverFalhou(context: Context): Boolean =
+        preferencias(context).getBoolean(CHAVE_MOVER_FALHOU, false)
+
+    private fun lerRecuperacaoEmCurso(context: Context): Boolean =
+        preferencias(context).getBoolean(CHAVE_RECUPERACAO_EM_CURSO, false)
+
+    private fun lerPosTrabalhoConcluido(context: Context): Boolean =
+        preferencias(context).getBoolean(CHAVE_POS_TRABALHO_CONCLUIDO, false)
+
+    private fun gravar(
+        context: Context,
+        dano: DanoNoBanco?,
+        moverFalhou: Boolean = false,
+        recuperacaoEmCurso: Boolean = false,
+        posTrabalhoConcluido: Boolean = false,
+    ): Boolean {
         val p = preferencias(context)
         val anterior = ler(context)
-        fun montar(valor: DanoNoBanco?) = p.edit().clear().apply {
+        val anteriorMoverFalhou = lerMoverFalhou(context)
+        val anteriorRecuperacaoEmCurso = lerRecuperacaoEmCurso(context)
+        val anteriorPosTrabalhoConcluido = lerPosTrabalhoConcluido(context)
+        fun montar(
+            valor: DanoNoBanco?,
+            pendente: Boolean,
+            emCurso: Boolean,
+            posConcluido: Boolean,
+        ) = p.edit().clear().apply {
             if (valor != null) {
                 putLong("hora", valor.hora)
                     .putString("arquivo", valor.arquivo)
                     .putBoolean("guardado", valor.guardado)
                     .putString("origem", valor.origem)
+                if (pendente) putBoolean(CHAVE_MOVER_FALHOU, true)
+                if (emCurso) putBoolean(CHAVE_RECUPERACAO_EM_CURSO, true)
+                if (posConcluido) putBoolean(CHAVE_POS_TRABALHO_CONCLUIDO, true)
             }
         }
-        if (montar(dano).commit()) return true
+        if (montar(dano, moverFalhou, recuperacaoEmCurso, posTrabalhoConcluido).commit()) return true
         // commit() muda a memória antes do disco e não desfaz ao falhar: repõe o que estava antes.
-        montar(anterior).apply()
+        montar(anterior, anteriorMoverFalhou, anteriorRecuperacaoEmCurso, anteriorPosTrabalhoConcluido).commit()
         return false
     }
 
@@ -246,62 +514,120 @@ internal object BancoDanificado {
         val principal = File(requireNotNull(db.path))
         // Celular que voltou de bateria zerada com data antiga: vale a última gravação, senão o prazo já nasceria vencido.
         var horaArquivo = maxOf(relogio(), modificadoEm(principal), modificadoEm(File(principal.path + "-wal")))
-        while (
-            File(principal.path + SUFIXO + horaArquivo).exists() ||
-            LADOS.any { File(principal.path + SUFIXO + horaArquivo + it).exists() }
-        ) {
+        while (existeConjunto(principal, horaArquivo)) {
             horaArquivo++
         }
         val destino = File(principal.path + SUFIXO + horaArquivo)
         val anterior = ler(app)
+        val anteriorMoverFalhou = lerMoverFalhou(app)
+        val anteriorRecuperacaoEmCurso = lerRecuperacaoEmCurso(app)
+        val anteriorPosTrabalhoConcluido = lerPosTrabalhoConcluido(app)
         // Se um dano anterior não tinha conseguido guardar o arquivo (disco cheio), mantém a mesma hora ao concluir agora.
         val horaMarca = if (anterior != null && !anterior.guardado) anterior.hora else horaArquivo
         val origem = anterior?.origem.orEmpty()
         val danoPendente = DanoNoBanco(hora = horaMarca, arquivo = "", guardado = false, origem = origem)
         val danoGuardado = DanoNoBanco(hora = horaMarca, arquivo = destino.name, guardado = true, origem = origem.ifEmpty { destino.name })
 
-        // Ordem que importa: marca durável primeiro; se nem ela gravar, nada foi mexido (nem robô, nem arquivo).
-        if (!gravar(app, danoPendente)) {
-            throw SQLiteException("Não deu para registrar o dano; nada foi movido")
-        }
-
-        // A partir daqui o dano está registrado: o robô fica desligado e o aviso sai mesmo se mover o arquivo falhar.
-        runCatching {
+        var efeitoIrreversivel = false
+        var fechouAberta = false
+        var moveu = false
+        var copiaMarcada = false
+        try {
+            // Ordem que importa: marca durável primeiro; se nem ela gravar, nada foi mexido (nem robô, nem arquivo).
+            if (!gravar(app, danoPendente)) {
+                throw SQLiteException("Não deu para registrar o dano; nada foi movido")
+            }
+            efeitoIrreversivel = true
             clearLocalDataAndStopRobotExtras(app) {
                 MessagingSettings(app).run {
                     clearLocalData()
                     operationalEnabled = false
                 }
             }
-        }
-        val aberta = db.isOpen
-        if (aberta) {
-            runCatching { db.close() }
-            trocadoEmUso = true
-        }
-
-        try {
+            val aberta = db.isOpen
+            try {
+                db.close()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (vm: VirtualMachineError) {
+                throw vm
+            } catch (_: Throwable) {
+                // Mesmo se fechar a conexão falhar, segue guardando os arquivos danificados.
+            } finally {
+                fechouAberta = aberta
+            }
             // O SQLite pode já ter consumido o -wal ao fechar a conexão com defeito (as páginas válidas vão para o
             // arquivo principal). Guarda o que existir neste momento.
-            mover(principal, destino)
-        } catch (falha: Throwable) {
-            // Não volta atrás na marca nem deixa o robô desligado sem explicação; o original não foi apagado.
-            estado.value = danoPendente
+            mover(principal, destino) {
+                copiaMarcada = true
+                gravar(app, danoPendente, moverFalhou = true)
+            }
+            moveu = true
+            if (aberta) {
+                tratadas.add(db)
+                trocadoEmUso = true
+            }
+            val marcaFinal = if (gravar(app, danoGuardado, moverFalhou = false)) {
+                danoGuardado
+            } else {
+                if (copiaMarcada) {
+                    throw SQLiteException("Não deu para atualizar o registro do arquivo danificado")
+                }
+                danoPendente
+            }
+            estado.value = marcaFinal
             inicializado = true
             RobotAlerts(app).raiseDataDamaged()
+            podarGuardados(principal, horaArquivo, danoGuardado.origem)
+        } catch (falha: Throwable) {
+            if (efeitoIrreversivel) {
+                // Depois de desligar/apagar o robô ou fechar a conexão, não pode esconder o dano revertendo a marca.
+                if (fechouAberta) {
+                    tratadas.add(db)
+                    trocadoEmUso = true
+                }
+                estado.value = danoPendente
+                inicializado = true
+                if (!moveu) {
+                    try {
+                        gravar(app, danoPendente, moverFalhou = true)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (vm: VirtualMachineError) {
+                        throw vm
+                    } catch (_: Throwable) {
+                        // Melhor esforço: não esconde `falha` nem reverte o dano já marcado.
+                    }
+                }
+                try {
+                    RobotAlerts(app).raiseDataDamaged()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // Melhor esforço: não esconde `falha` quando só o alerta falhou.
+                }
+            } else {
+                gravar(
+                    app,
+                    anterior,
+                    anteriorMoverFalhou,
+                    anteriorRecuperacaoEmCurso,
+                    anteriorPosTrabalhoConcluido,
+                )
+                estado.value = anterior
+            }
             throw falha
         }
+    }
 
-        if (aberta) tratadas.add(db)
-        val marcaFinal = if (gravar(app, danoGuardado)) danoGuardado else danoPendente
-        estado.value = marcaFinal
-        inicializado = true
-        RobotAlerts(app).raiseDataDamaged()
+    private fun podarGuardados(principal: File, preservarHora: Long, origem: String) {
         val prefixo = principal.name + SUFIXO
-        val chaveOrigem = danoGuardado.origem.removePrefix(prefixo)
+        val chaveOrigem = origem.removePrefix(prefixo)
         // Fica o de agora e, dos outros, o do primeiro dano ainda sem escolha da dona; se não houver, o maior.
         aoLado(principal).groupBy { it.name.removePrefix(prefixo).substringBefore('-') }
-            .filterKeys { it != horaArquivo.toString() }
+            .filterKeys { it != preservarHora.toString() }
             .entries.sortedWith(
                 compareByDescending<Map.Entry<String, List<File>>> { it.key == chaveOrigem }
                     .thenByDescending { c -> c.value.sumOf { it.length() } }
@@ -312,9 +638,10 @@ internal object BancoDanificado {
     }
 
     /** Tudo ou nada: renomeia; o que não renomear é copiado e só some depois de TODAS as cópias darem certo. */
-    private fun mover(de: File, para: File) {
+    private fun mover(de: File, para: File, aoIniciarCopia: () -> Boolean = { true }) {
         val renomeados = mutableListOf<Pair<File, File>>()
         val copiados = mutableListOf<Pair<File, File>>()
+        var copiaMarcada = false
         try {
             for (lado in listOf("") + LADOS) {
                 val par = File(de.path + lado) to File(para.path + lado)
@@ -322,6 +649,12 @@ internal object BancoDanificado {
                 if (renomear(par.first, par.second)) {
                     renomeados += par
                 } else {
+                    if (!copiaMarcada) {
+                        if (!aoIniciarCopia()) {
+                            throw SQLiteException("Não deu para registrar início da cópia do arquivo danificado")
+                        }
+                        copiaMarcada = true
+                    }
                     copiados += par
                     par.first.copyTo(par.second)
                 }
@@ -330,18 +663,32 @@ internal object BancoDanificado {
                 if (!it.first.delete() && it.first.exists()) throw SQLiteException("Arquivo copiado, mas o original não saiu")
             }
         } catch (falha: Exception) {
-            // Um original que já saiu volta da cópia; só se apaga a cópia de quem continua no lugar.
-            copiados.forEach { (original, copia) ->
-                if (original.exists()) {
-                    copia.delete()
-                } else if (!copia.renameTo(original)) {
-                    runCatching {
-                        copia.copyTo(original)
-                        copia.delete()
+            fun restaurarArquivo(guardado: File, original: File) {
+                val voltou = try {
+                    renomear(guardado, original)
+                } catch (_: Exception) {
+                    false
+                }
+                if (!voltou && guardado.isFile) {
+                    try {
+                        guardado.copyTo(original, overwrite = true)
+                        if (original.isFile && original.length() == guardado.length()) {
+                            guardado.delete()
+                        }
+                    } catch (error: Exception) {
+                        // Mantém o arquivo guardado intacto se a cópia de volta falhar.
+                        Log.w("BancoDanificado", "não consegui restaurar arquivo do banco no rollback: ${error.javaClass.simpleName}")
                     }
                 }
             }
-            renomeados.forEach { it.second.renameTo(it.first) }
+            // Um original que já saiu volta da cópia; só se apaga a cópia de quem continua no lugar.
+            copiados.forEach { (original, copia) ->
+                if (original.exists()) copia.delete() else restaurarArquivo(copia, original)
+            }
+            renomeados.forEach { (original, destino) ->
+                restaurarArquivo(destino, original)
+            }
+            if (falha is CancellationException) throw falha
             throw SQLiteException("Não deu para guardar o arquivo danificado; nada foi apagado", falha)
         }
     }

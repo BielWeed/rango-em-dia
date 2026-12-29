@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -203,3 +204,6 @@ internal fun rememberOperationalExecutionState(): OperationalExecutionState {
 }
 
 internal val LocalOperationalExecutionState = staticCompositionLocalOf<OperationalExecutionState?> { null }
+
+/** `false` apenas no host antes de o Flow de configurações (`bot_settings`) emitir o fuso da loja pela primeira vez. */
+internal val LocalStoreZoneLoaded = compositionLocalOf { true }
