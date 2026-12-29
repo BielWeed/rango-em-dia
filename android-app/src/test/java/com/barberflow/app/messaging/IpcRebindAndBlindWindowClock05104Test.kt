@@ -115,7 +115,7 @@ class IpcRebindAndBlindWindowClock05104Test {
         KeepAlive.starter = { _, _ -> }
         robotLicenseProvider = { true }
         WhatsAppNotificationService.background = { it.run() }
-        MessagingSettings(context).setListenerConnected(false, persistLastKnown = false)
+        MessagingSettings(context).setListenerConnected(false)
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().also {
             it.openHelper.writableDatabase
@@ -129,7 +129,7 @@ class IpcRebindAndBlindWindowClock05104Test {
         robotLicenseProvider = originalLicense
         KeepAlive.enabled = originalKeepAliveEnabled
         KeepAlive.starter = originalKeepAliveStarter
-        MessagingSettings(context).setListenerConnected(false, persistLastKnown = false)
+        MessagingSettings(context).setListenerConnected(false)
         KeepAlive.resetPendingForTest()
         FileDispatcherCacheStore.clear(context)
         ActivationRuntime.resetForTest()
@@ -616,7 +616,7 @@ class IpcRebindAndBlindWindowClock05104Test {
     fun `WhatsAppNotificationService retries via trayRetry when adapter send hits transient negative serial at attempts 2`() = runBlocking {
         val keysDir = activateDevice()
         val settings = MessagingSettings(context).apply {
-            setListenerConnected(false, persistLastKnown = false)
+            setListenerConnected(false)
             clearLocalData()
             operationalEnabled = true
             paused = false
@@ -927,10 +927,10 @@ class IpcRebindAndBlindWindowClock05104Test {
         // Liga o robô ANTES de gravar a janela da queda: `paused = false` chama `markOwnerResumed()` (contrato H3),
         // que apaga propositalmente qualquer janela de cegueira anterior à retomada manual.
         val settings = MessagingSettings(context, now = { pulledClock }).apply {
-            setListenerConnected(false, persistLastKnown = false)
+            setListenerConnected(false)
             operationalEnabled = true
             paused = false
-            setListenerConnected(true, persistLastKnown = false)
+            setListenerConnected(true)
         }
         val state = RobotWatchState(context, now = { pulledClock })
         state.blindFrom = t0
