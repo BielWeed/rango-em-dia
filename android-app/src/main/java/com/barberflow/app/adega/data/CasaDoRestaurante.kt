@@ -122,8 +122,12 @@ sealed interface ResultadoDaMudanca {
 
 private fun RestauranteEntity?.guardado(): Guardado {
     val texto = this?.cardapioJson ?: return Guardado.Nenhum
-    return (CardapioCodec.decode(texto) ?: aspaDevolvida(texto)?.let(CardapioCodec::decode))?.let { Guardado.Pronto(it.first, it.second) } ?: Guardado.Estragado
+    return abrirCardapio(texto)?.let { Guardado.Pronto(it.first, it.second) } ?: Guardado.Estragado
 }
+
+/** O cardápio gravado, inclusive o que se estragou por meio emoji ([aspaDevolvida]). `null`: não abre. */
+internal fun abrirCardapio(texto: String?): Pair<CardapioDaCasa, List<Turno>>? =
+    CardapioCodec.decode(texto) ?: texto?.let(::aspaDevolvida)?.let { CardapioCodec.decode(it) }
 
 /** Tira a metade solta de um emoji cortado. O banco junta essa metade com a aspa que vem depois, e o cardápio inteiro deixa de abrir. */
 internal fun semMeioEmoji(texto: String): String = buildString(texto.length) {

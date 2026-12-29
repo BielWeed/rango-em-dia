@@ -259,6 +259,8 @@ internal class BlindWindowNotice internal constructor(
     /** A cifra do celular falhou e nome nenhum pode ser guardado: a casa ainda precisa saber que alguém ficou sem resposta. */
     private fun avisarSemNomes() {
         if (!RobotAlerts.canPost(context)) return
+        // O que já está na bandeja pode ter os nomes, e diz a mesma coisa.
+        if (context.getSystemService(NotificationManager::class.java)?.activeNotifications.orEmpty().any { it.id == NOTIFICATION_ID }) return
         ensureChannel()
         if (!RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) deliver(build(TITULO_SEM_NOMES, TEXTO_SEM_NOMES))
     }

@@ -121,7 +121,7 @@ internal object OwnerNoticeDelivery {
                 is OwnerNotice.OrderCreated -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CREATED)
                 is OwnerNotice.OrderCancelled -> deliverOrder(context, db, notice.orderId, OrderNoticeKind.CANCELLED)
             }
-            // Só depois de sair. Uma falha acima deixa a marca, e a próxima conferência tenta de novo.
+            // Só depois de tentar. Banco que falhou acima deixa a marca, e a próxima conferência tenta de novo; aviso que o Android recusou, não.
             AvisoDeConversaPendente.entregue(context, db, notice)
         } catch (cancelled: CancellationException) {
             throw cancelled

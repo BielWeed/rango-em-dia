@@ -8,9 +8,9 @@ import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.barberflow.app.MainActivity
 import com.barberflow.app.R
-import com.barberflow.app.adega.data.CardapioCodec
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.abrirCardapio
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.cardapio.momento
 import com.barberflow.app.ui.shell.MainTab
@@ -41,7 +41,7 @@ internal class CasaFechadaReminder(
             val prefs = prefs()
             val avisos = prefs.getInt(KEY_AVISOS, 0)
             if (avisos >= MAX_AVISOS) return@synchronized false
-            val (cardapio, turnos) = CardapioCodec.decode(casa.cardapioJson) ?: return@synchronized false
+            val (cardapio, turnos) = abrirCardapio(casa.cardapioJson) ?: return@synchronized false
             val nowMs = now.toEpochMilli()
             val anotada = prefs.getLong(KEY_VISTA_FECHADA_EM, SEM_MARCA)
             // Primeira rodada vendo fechada assim (ou relógio que voltou): quem fechou no meio do turno não leva aviso nele.

@@ -945,6 +945,20 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         }
     }
 
+    /** O app pode morrer entre gravar a fala da casa e avisar: os avisos têm de estar guardados antes de a gravação valer. */
+    @Test
+    fun `notices of the refusal message are kept before the owner speech is saved`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        reachSummary(); say("1"); assertHouseCalled("manda talher por favor")
+        now += 2_000L; val antes = event("sou alérgica a camarão"); val recado = casaRecusa(); avisos.clear()
+        val guardados = mutableListOf<OwnerNotice>()
+        OperationalMessageProcessor(
+            db = db, adapter = fake, enabled = { true }, now = { now }, snapshotCurrent = { false }, onOwnerNotice = { avisos += it },
+            antesDeGravarAvisos = { assertTrue(db.inTransaction()); assertTrue(avisos.isEmpty()); guardados += it },
+        ).recordOwnerSpeechOfStaleBatch(batch(antes, recado))
+        assertTrue(guardados.any { it is OwnerNotice.AssuntoNaEspera }); assertEquals(guardados, avisos.toList())
+    }
+
     /** O recado da recusa encerra a espera, e o que é grave toca como em toda espera: escrito antes dele, ou depois numa notificação já dispensada. */
     @Test
     fun `allergy and being sick around the refusal message ring as they ring in any wait`() = runBlocking<Unit> {

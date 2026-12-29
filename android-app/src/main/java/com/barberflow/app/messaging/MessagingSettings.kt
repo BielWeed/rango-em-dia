@@ -763,6 +763,24 @@ class MessagingSettings internal constructor(
         check(editor.commit())
     }
 
+    /**
+     * A linha do diagnóstico é trocada pela próxima resposta que sai, e o aviso sumiria. Sem lista guardada (nada a perder), ele fica nela em
+     * texto claro: não tem nome nem código do cliente. A próxima gravação que a cifra aceitar volta a cifrar tudo.
+     */
+    private fun guardarAvisoSemNomeLocked(atEpochMs: Long, outboxIds: List<String>): Boolean {
+        val semNome = DismissedConfirmationWarning(respostaNaoEnviada(null), if (atEpochMs > 0L) atEpochMs else now(), null)
+        val guardado = preferences.getString(KEY_DISMISSED_CONFIRMATIONS, null).orEmpty()
+        val soSemNome = guardado.isBlank() || !guardado.startsWith(DISMISSED_ENCRYPTED_PREFIX) &&
+            readDismissedConfirmationWarnings().let { lidos -> lidos.isNotEmpty() && lidos.all { it.message == semNome.message && it.clientId == null } }
+        if (!soSemNome) return false
+        val ids = (outboxIds + readWarnedConfirmationOutboxIds()).distinct().take(MAX_WARNED_CONFIRMATION_OUTBOX_IDS)
+        check(
+            preferences.edit().putString(KEY_DISMISSED_CONFIRMATIONS, JSONArray().put(semNome.json()).toString())
+                .putString(KEY_WARNED_CONFIRMATION_OUTBOX_IDS, JSONArray(ids).toString()).commit(),
+        )
+        return true
+    }
+
     /** Registra o aviso de confirmação não enviada se ao menos um `outboxId` ainda não foi avisado (checagem e gravação sob a mesma trava). */
     internal fun recordUnsentConfirmationWarningIfNew(
         clientName: String?,
@@ -780,7 +798,7 @@ class MessagingSettings internal constructor(
             // A cifra do celular falhou e o nome não pode ir em texto claro: a casa fica sabendo sem ele. Um aviso destes que já esteja
             // na tela (com nome, talvez) continua.
             if (!preferences.getString("diagnostic", null).orEmpty().startsWith(COMECO_RESPOSTA_NAO_ENVIADA)) diagnostic(respostaNaoEnviada(null))
-            return@synchronized false
+            return@synchronized guardarAvisoSemNomeLocked(atEpochMs, unwarned)
         }
         diagnostic(message)
         true

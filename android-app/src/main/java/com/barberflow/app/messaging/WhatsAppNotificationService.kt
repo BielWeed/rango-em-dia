@@ -1651,6 +1651,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
         now = { clock() },
         settings = settings,
         onOwnerNotice = { notice -> OwnerNoticeDelivery.deliver(applicationContext, db, notice) },
+        antesDeGravarAvisos = { avisos -> AvisoDeConversaPendente.vaiGravar(applicationContext, db, avisos) },
     )
 
     private fun replyOutboxIds(batch: OperationalBatch): Set<String> =

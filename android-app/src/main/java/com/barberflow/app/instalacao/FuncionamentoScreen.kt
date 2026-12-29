@@ -69,7 +69,6 @@ import com.barberflow.app.messaging.StoppedWithoutWarningCounts
 import com.barberflow.app.messaging.UNSAFE_METADATA_DIAGNOSTIC
 import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.rememberRobotStatus
-import com.barberflow.app.messaging.respostaNaoEnviada
 import com.barberflow.app.saveBusinessTimezone
 import com.barberflow.app.screens.Execute
 import com.barberflow.app.ui.FeedbackNotice
@@ -249,10 +248,7 @@ internal fun FuncionamentoPanel(
     val hasUncertainReplies = uncertainCount != null && uncertainCount > 0L
     val outboxPendingCheck = !health.failed && health.outbox == null
     val cleanDiagnostic = lastDiagnostic.trim()
-    val showGeneralDiagnostic = dismissedWarnings.isEmpty() || (
-        cleanDiagnostic != respostaNaoEnviada(null) &&
-            dismissedWarnings.none { it.message == cleanDiagnostic }
-        )
+    val showGeneralDiagnostic = dismissedWarnings.none { it.message == cleanDiagnostic }
     val generalDiagnosticText: String = when {
         !diagnosticLoaded && diagnosticFailed -> "Não foi possível conferir os avisos agora."
         !diagnosticLoaded -> "Conferindo avisos…"

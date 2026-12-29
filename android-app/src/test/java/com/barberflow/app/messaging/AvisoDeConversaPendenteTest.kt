@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.room.withTransaction
 import com.barberflow.app.adega.domain.AssuntoGrave
 import com.barberflow.app.adega.domain.AttentionReason
+import com.barberflow.app.data.AppDatabase
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -89,6 +90,21 @@ class AvisoDeConversaPendenteTest : OwnerNoticeHarness() {
         val aviso = requireNotNull(shadowOf(manager).getNotification(chat, AvisoDeOlhar.ASSUNTO_IDS[AssuntoGrave.ALERGIA.ordinal]))
         assertEquals("Lucas Teste falou de alergia", aviso.title()); assertTrue(aviso.bigText().startsWith("Pedido #14."))
         assertEquals(1, shadowOf(manager).allNotifications.size); assertTrue(marcas().isEmpty())
+    }
+
+    @Test fun `dying after a crash that handed the chat to the store still warns it`() = runBlocking {
+        val comDefeito = object : InboundConversationEngine by orderEngine() {
+            override fun open(db: AppDatabase, isBlocked: suspend (conversationId: String) -> Boolean) = object : InboundConversationCoordinator {
+                override suspend fun process(turn: InboundTurn, preservePendingPrompt: Boolean): InboundTurnResult = error("defeito")
+            }
+        }
+        OperationalMessageProcessor(
+            db = db, adapter = fake, enabled = { true }, now = { clock }, conversationEngine = comDefeito,
+            antesDeGravarAvisos = { AvisoDeConversaPendente.vaiGravar(context, db, it) },
+        ).process(batch(chat, event("quebra", "oi")))
+        assertTrue(marcas().single().startsWith(AvisoDeConversaPendente.PREFIXO + "parou:"))
+        PedidoEsperando.recuperarAvisos(context, db, clock + min)
+        assertNotNull(storeRequestPosted()); assertTrue(marcas().isEmpty())
     }
 
     @Test fun `every conversation notice is read back as it was written`() {

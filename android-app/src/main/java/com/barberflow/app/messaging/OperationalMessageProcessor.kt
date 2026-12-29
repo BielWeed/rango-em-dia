@@ -2670,6 +2670,7 @@ class OperationalMessageProcessor(
                     unsentConfirmationClientId = binding?.clientId ?: dao.conversation(conversationId)?.clientId
                 }
             }
+            if (avisos.isNotEmpty()) antesDeGravarAvisos(avisos.toList())
             OwnerSpeechTxOutcome(
                 notices = avisos,
                 unsentClientId = unsentConfirmationClientId,

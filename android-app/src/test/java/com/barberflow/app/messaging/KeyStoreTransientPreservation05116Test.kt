@@ -869,9 +869,12 @@ class KeyStoreTransientPreservation05116Test {
             override fun decrypt(ciphertext: String): String = error("nada cifrado")
         }
         val settings = MessagingSettings(context, now = { baseClock }, secretBox = semCifra)
-        assertFalse(settings.recordUnsentConfirmationWarningIfNew("Ana Teste", listOf("outbox-a"), baseClock))
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("Ana Teste", listOf("outbox-a"), baseClock, "cliente-a"))
         assertEquals(respostaNaoEnviada(null), settings.lastDiagnostic)
-        assertFalse(settings.isConfirmationWarningRecorded("outbox-a"))
+        assertEquals("fica depois da próxima resposta", listOf(respostaNaoEnviada(null)), settings.dismissedConfirmationWarnings.map { it.message })
+        assertFalse("uma vez só", settings.recordUnsentConfirmationWarningIfNew("Ana Teste", listOf("outbox-a"), baseClock, "cliente-a"))
+        assertTrue(settings.recordUnsentConfirmationWarningIfNew("Beto Teste", listOf("outbox-b"), baseClock, "cliente-b"))
+        assertFalse(safetyPrefs.all.values.any { v -> listOf("Ana", "Beto", "cliente-a", "cliente-b").any { it in v.toString() } })
     }
 
     companion object {
