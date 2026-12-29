@@ -610,6 +610,21 @@ class BlindWindowTransient05116Test {
         assertEquals(listOf(chatBia to "Bia"), orphanNotice.readEntries())
     }
 
+    @Test
+    fun `the store still hears about it, without names, when the phone cannot encrypt`() {
+        resetState()
+        val semCifra = object : SecretBox {
+            override fun encrypt(plaintext: String): String? = null
+            override fun decrypt(ciphertext: String): String = error("nada cifrado")
+        }
+        val notice = BlindWindowNotice(context, secretBox = semCifra, now = { windowFrom + 60_000L })
+        assertFalse(notice.record(windowFrom, chatAna, "Ana"))
+        val posted = requireNotNull(blindNotice())
+        assertEquals(BlindWindowNotice.TITULO_SEM_NOMES, posted.extras.getCharSequence(Notification.EXTRA_TITLE)?.toString())
+        assertFalse(posted.extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString().orEmpty().contains("Ana"))
+        assertFalse(blindPrefs.all.values.any { it.toString().contains("Ana") })
+    }
+
     companion object {
         private const val TAG = "BlindWindowNotice"
         private const val KEY_WINDOW_FROM = "window_from"

@@ -445,10 +445,12 @@ internal fun sanitizeClientDisplayNameOrNull(raw: String?): String? {
     return truncated.takeIf(::isReadableDisplayName)
 }
 
+private const val COMECO_RESPOSTA_NAO_ENVIADA = "A resposta do pedido de "
+
 /** [nome] nulo, vazio ou apenas invisíveis/controles: cliente sem nome, ou que apagou os dados. */
 internal fun respostaNaoEnviada(nome: String?): String {
     val resolved = sanitizeClientDisplayNameOrNull(nome) ?: "cliente"
-    return "A resposta do pedido de $resolved já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
+    return "$COMECO_RESPOSTA_NAO_ENVIADA$resolved já foi gravada, mas não foi enviada. Confira a conversa no WhatsApp."
 }
 
 data class DismissedConfirmationWarning(
@@ -775,6 +777,9 @@ class MessagingSettings internal constructor(
         if (unwarned.isEmpty()) return@synchronized false
         val message = respostaNaoEnviada(clientName)
         if (!storeDismissedConfirmationWarningLocked(message, atEpochMs, unwarned, clientId)) {
+            // A cifra do celular falhou e o nome não pode ir em texto claro: a casa fica sabendo sem ele. Um aviso destes que já esteja
+            // na tela (com nome, talvez) continua.
+            if (!preferences.getString("diagnostic", null).orEmpty().startsWith(COMECO_RESPOSTA_NAO_ENVIADA)) diagnostic(respostaNaoEnviada(null))
             return@synchronized false
         }
         diagnostic(message)

@@ -122,8 +122,31 @@ sealed interface ResultadoDaMudanca {
 
 private fun RestauranteEntity?.guardado(): Guardado {
     val texto = this?.cardapioJson ?: return Guardado.Nenhum
-    return CardapioCodec.decode(texto)?.let { Guardado.Pronto(it.first, it.second) } ?: Guardado.Estragado
+    return (CardapioCodec.decode(texto) ?: aspaDevolvida(texto)?.let(CardapioCodec::decode))?.let { Guardado.Pronto(it.first, it.second) } ?: Guardado.Estragado
 }
+
+/** Tira a metade solta de um emoji cortado. O banco junta essa metade com a aspa que vem depois, e o cardápio inteiro deixa de abrir. */
+internal fun semMeioEmoji(texto: String): String = buildString(texto.length) {
+    var i = 0
+    while (i < texto.length) {
+        val inteiro = texto[i].isHighSurrogate() && i + 1 < texto.length && texto[i + 1].isLowSurrogate()
+        if (inteiro) append(texto[i]).append(texto[i + 1]) else if (!texto[i].isSurrogate()) append(texto[i])
+        i += if (inteiro) 2 else 1
+    }
+}
+
+/**
+ * Até a 1.0.2 a tela podia gravar meio emoji no fim de um nome, e o banco engolia a aspa seguinte: os dois viravam um caractere só, que
+ * guarda o código dela nos 10 bits de baixo. `null` se não há o que devolver; quem chama só aceita se o cardápio abrir.
+ */
+internal fun aspaDevolvida(texto: String): String? = buildString(texto.length) {
+    var i = 0
+    while (i < texto.length) {
+        val codigo = texto.codePointAt(i)
+        if (codigo > 0xFFFF && codigo and 0x3FF == '"'.code) append('"') else appendCodePoint(codigo)
+        i += Character.charCount(codigo)
+    }
+}.takeIf { it != texto }
 
 /** O que as telas da casa leem e mudam. Tudo dentro de transação, sempre sobre o que está gravado naquele instante. */
 class RoomCasaRepository(private val db: AppDatabase) {
@@ -145,7 +168,12 @@ class RoomCasaRepository(private val db: AppDatabase) {
             Guardado.Nenhum -> CardapioDaCasa() to emptyList()
             is Guardado.Pronto -> g.cardapio to g.turnos
         }
-        val (depois, pedidos) = f(antes, turnosAntes)
+        val (depois, pedidos) = f(antes, turnosAntes).let { (c, t) ->
+            // Vale para qualquer tela, inclusive a que se esquecer de cortar o texto direito.
+            val texto = CardapioCodec.encode(c, t)
+            val limpo = semMeioEmoji(texto)
+            if (limpo == texto) c to t else CardapioCodec.decode(limpo) ?: return@withTransaction ResultadoDaMudanca.Recusada(emptyList(), emptyList())
+        }
         val ids = depois.cardapios.map { it.id }.toSet()
         val turnos = pedidos.filter { it.cardapioId in ids }
         val problemas = conferir(depois) - conferir(antes).toSet()

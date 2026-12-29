@@ -74,6 +74,27 @@ class CasaDoRestauranteTest {
         assertEquals(EstadoDaCasa.FORA_DO_HORARIO, naLoja(Instant.parse("2026-12-25T10:00:00Z")).casa.momento.estado)
     }
 
+    @Test fun meioEmojiNoNomeNaoEstragaOCardapio() = runBlocking {
+        monta("salgados"); val (um, dois) = pronto().cardapio.itens.map { it.id }
+        assertEquals(ResultadoDaMudanca.Gravada, troca(um) { it.copy(nome = "Coxinha \ud83c") })
+        assertEquals("Coxinha ", pronto().cardapio.itens.first { it.id == um }.nome)
+        assertEquals(ResultadoDaMudanca.Gravada, troca(dois) { it.copy(nome = "Kibe \ud83c\udf55") })
+        assertEquals("o emoji inteiro fica", "Kibe \ud83c\udf55", pronto().cardapio.itens.first { it.id == dois }.nome)
+    }
+
+    /** O texto como o banco do Android o devolvia: a metade do emoji e a aspa viraram um caractere só. */
+    @Test fun cardapioEstragadoPorMeioEmojiVoltaAAbrir() = runBlocking {
+        monta("salgados"); val id = pronto().cardapio.itens.first().id
+        troca(id) { it.copy(nome = "Coxinha") }
+        val linha = requireNotNull(db.restaurante().casa())
+        val estragado = requireNotNull(linha.cardapioJson).replaceFirst("Coxinha\"", "Coxinha" + String(Character.toChars(0x1F022)))
+        assertNotEquals(linha.cardapioJson, estragado)
+        db.restaurante().salvar(linha.copy(cardapioJson = estragado))
+        assertEquals("Coxinha", pronto().cardapio.itens.first { it.id == id }.nome)
+        assertEquals(ResultadoDaMudanca.Gravada, troca(id) { it.copy(nome = "Coxinha grande") })
+        assertEquals("Coxinha grande", pronto().cardapio.itens.first { it.id == id }.nome)
+    }
+
     @Test fun duasTelasAoMesmoTempoNaoSeApagam() = runBlocking {
         monta("salgados")
         // O "cento" tem o preço no tamanho: preço no item seria recusado, e com razão.

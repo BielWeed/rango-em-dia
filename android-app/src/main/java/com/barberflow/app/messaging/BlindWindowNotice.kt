@@ -62,7 +62,10 @@ internal class BlindWindowNotice internal constructor(
             val entries = if (storedWindow == windowFrom) {
                 when (val readResult = readEntriesState()) {
                     is ReadEntriesResult.Loaded -> readResult.entries.toMutableList()
-                    ReadEntriesResult.TransientUnavailable -> return@synchronized false
+                    ReadEntriesResult.TransientUnavailable -> {
+                        avisarSemNomes()
+                        return@synchronized false
+                    }
                     ReadEntriesResult.UnreadableOrCorrupt -> mutableListOf()
                 }
             } else {
@@ -85,7 +88,10 @@ internal class BlindWindowNotice internal constructor(
             if (storedWindow != 0L && storedWindow != windowFrom) {
                 cancelNotification()
             }
-            if (!saveEntries(windowFrom, entries)) return@synchronized false
+            if (!saveEntries(windowFrom, entries)) {
+                avisarSemNomes()
+                return@synchronized false
+            }
             schedulePostLocked()
         } catch (error: Exception) {
             Log.w(TAG, "aviso de clientes sem resposta não saiu: ${error.javaClass.simpleName.ifBlank { "Exception" }}")
@@ -209,7 +215,7 @@ internal class BlindWindowNotice internal constructor(
             if (!RobotAlerts.canPost(context)) return@synchronized
             ensureChannel()
             if (RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) return@synchronized
-            deliver(build(entries.map { it.second }))
+            deliver(build(title(entries.size), text(entries.map { it.second })))
             // Só limpa depois de entregar: falha na postagem mantém a pendência para a próxima tentativa.
             preferences.edit().putBoolean(KEY_POST_PENDING, false).apply()
         } catch (error: Exception) {
@@ -250,9 +256,14 @@ internal class BlindWindowNotice internal constructor(
         }
     }
 
-    private fun build(names: List<String>): Notification {
-        val title = title(names.size)
-        val body = text(names)
+    /** A cifra do celular falhou e nome nenhum pode ser guardado: a casa ainda precisa saber que alguém ficou sem resposta. */
+    private fun avisarSemNomes() {
+        if (!RobotAlerts.canPost(context)) return
+        ensureChannel()
+        if (!RobotAlerts.isChannelBlocked(context, CHANNEL_ID)) deliver(build(TITULO_SEM_NOMES, TEXTO_SEM_NOMES))
+    }
+
+    private fun build(title: String, body: String): Notification {
         val open = PendingIntent.getActivity(
             context,
             REQUEST_OPEN,
@@ -392,6 +403,10 @@ internal class BlindWindowNotice internal constructor(
                 handler.removeCallbacks(runnable)
             }
         }
+
+        // Sem número: sem poder guardar a lista, não se sabe quantos são.
+        internal const val TITULO_SEM_NOMES = "Teve cliente sem resposta"
+        internal const val TEXTO_SEM_NOMES = "O robô ficou parado e não deu tempo de responder. Confira as conversas no WhatsApp."
 
         fun title(count: Int): String =
             if (count == 1) "1 cliente ficou sem resposta" else "$count clientes ficaram sem resposta"

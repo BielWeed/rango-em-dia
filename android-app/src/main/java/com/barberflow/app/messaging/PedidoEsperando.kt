@@ -12,6 +12,7 @@ import android.util.Log
 import com.barberflow.app.adega.data.resolveStoreTimeZone
 import com.barberflow.app.adega.domain.CashierDay
 import com.barberflow.app.data.AppDatabase
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
@@ -155,6 +156,14 @@ internal object PedidoEsperando {
             if (AvisoRecuperavel.conferir(context, db, agora)) marca(context).edit().putLong(ATRASADO, agora).putLong(MARCADO, GASTO).commit()
         } catch (error: Exception) {
             Log.w(TAG, "não consegui conferir os avisos que faltam: ${error.javaClass.simpleName}")
+        }
+        // Depois do pedido, e à parte: a falha de um não cala o outro.
+        try {
+            AvisoDeConversaPendente.conferir(context, db, agora)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Log.w(TAG, "não consegui conferir os avisos de conversa que faltam: ${error.javaClass.simpleName}")
         }
     }
 

@@ -80,6 +80,8 @@ class OperationalMessageProcessor(
     private val onBlindOverdue: suspend (conversationId: String, displayName: String, windowFrom: Long) -> Unit = { _, _, _ -> },
     // Pass by name only: há um pedido novo nesta gravação, que ainda não valeu ([AvisoRecuperavel]). Chamado DENTRO da transação.
     private val antesDeGravarPedido: (orderId: String, agora: Long) -> Unit = { _, _ -> },
+    // Pass by name only: avisos de conversa deste lote, que ainda não valeu ([AvisoDeConversaPendente]). Chamado DENTRO da transação.
+    private val antesDeGravarAvisos: suspend (List<OwnerNotice>) -> Unit = {},
     // Pass by name only: leitura pura (zero E/S, zero commit) para conferência dentro da transação.
     private val enabledInTransaction: (() -> Boolean)? = null,
 ) {
@@ -711,6 +713,7 @@ class OperationalMessageProcessor(
                 col.clear()
                 try {
                     val txOutcome = evaluateContinueTransaction(ctx, col)
+                    if (col.ownerNotices.isNotEmpty()) antesDeGravarAvisos(col.ownerNotices.toList())
                     col.toResult(txOutcome)
                 } catch (erro: Throwable) {
                     col.erroDoTurno = erro
@@ -744,7 +747,8 @@ class OperationalMessageProcessor(
             } ?: throw ErroNaConversa.paraTudo(erro)
             entregue.aviso?.let { col.ownerNotices += it }
             col.droppedConfirmationClientId = entregue.confirmacaoCanceladaDe
-            deliverContinuePostCommit(col.toResult(entregue.outcome))
+            // Já gravou: o serviço que fecha agora não pode levar junto o aviso à casa, como no caminho normal.
+            withContext(NonCancellable) { deliverContinuePostCommit(col.toResult(entregue.outcome)) }
             entregue.outcome
         }
     }
@@ -2013,6 +2017,8 @@ class OperationalMessageProcessor(
         dao.saveMessagingBinding(salvo)
         if (deNovo) gravarMarcaComHora(dao, ErroNaConversa.marcaDeNovo(id), currentTime)
 
+        val aviso = OwnerNotice.RoboParou(id, comCarrinho = falaDoCarrinho, deNovo = deNovo, at = currentTime)
+        antesDeGravarAvisos(listOf(aviso))
         EntregueACasa(
             outcome = if (responde) {
                 TransactionOutcome.Dispatch(
@@ -2023,7 +2029,7 @@ class OperationalMessageProcessor(
             } else {
                 TransactionOutcome.Nothing
             },
-            aviso = OwnerNotice.RoboParou(id, comCarrinho = falaDoCarrinho, deNovo = deNovo, at = currentTime),
+            aviso = aviso,
             confirmacaoCanceladaDe = confirmacaoCanceladaDe,
         )
     }
@@ -2088,7 +2094,7 @@ class OperationalMessageProcessor(
         val nameBinding = when {
             binding == null -> ConversationBinding(
                 conversationId = batch.identityHash,
-                displayLabel = batch.displayLabel.take(120),
+                displayLabel = safeTake(batch.displayLabel, 120),
                 clientId = null,
                 paused = false,
                 lastSeenAt = currentTime,
@@ -2100,7 +2106,7 @@ class OperationalMessageProcessor(
             )
             (binding.displayLabel.isBlank() || binding.displayLabel == "Conversa") &&
                 batch.displayLabel.isNotBlank() && batch.displayLabel != "Conversa" ->
-                binding.copy(displayLabel = batch.displayLabel.take(120))
+                binding.copy(displayLabel = safeTake(batch.displayLabel, 120))
             else -> binding
         }
         val displayName = safeConversationName(nameBinding, client)
@@ -2512,7 +2518,7 @@ class OperationalMessageProcessor(
         currentTime: Long,
     ): ConversationBinding = ConversationBinding(
         conversationId = conversationId,
-        displayLabel = displayLabel.take(120),
+        displayLabel = safeTake(displayLabel, 120),
         clientId = null,
         paused = true,
         lastSeenAt = currentTime,

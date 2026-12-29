@@ -862,6 +862,18 @@ class KeyStoreTransientPreservation05116Test {
         assertEquals(snapshot, store.read())
     }
 
+    @Test
+    fun `an unsent confirmation is still told, without the name, when the phone cannot encrypt`() {
+        val semCifra = object : SecretBox {
+            override fun encrypt(plaintext: String): String? = null
+            override fun decrypt(ciphertext: String): String = error("nada cifrado")
+        }
+        val settings = MessagingSettings(context, now = { baseClock }, secretBox = semCifra)
+        assertFalse(settings.recordUnsentConfirmationWarningIfNew("Ana Teste", listOf("outbox-a"), baseClock))
+        assertEquals(respostaNaoEnviada(null), settings.lastDiagnostic)
+        assertFalse(settings.isConfirmationWarningRecorded("outbox-a"))
+    }
+
     companion object {
         private const val KEY_DISMISSED = "op_dismissed_confirmations"
         private const val KEY_WARNED_IDS = "op_warned_confirmation_outbox_ids"

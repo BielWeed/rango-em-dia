@@ -32,12 +32,25 @@ internal object AvisoRecuperavel {
     fun vaiGravar(context: Context, orderId: String, agora: Long) {
         try {
             PedidoVisto.vaiAvisar(context, orderId, agora)
-            val app = context.applicationContext ?: context
-            app.getSystemService(AlarmManager::class.java)
-                ?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ESPERA_MS, intencao(app))
+            marcarAlarme(context)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui guardar o aviso de pedido: ${error.javaClass.simpleName}")
         }
+    }
+
+    /** O mesmo alarme serve ao pedido e ao aviso de conversa ([AvisoDeConversaPendente]): a conferência olha os dois. */
+    @Synchronized
+    fun marcarAlarme(context: Context) {
+        val app = context.applicationContext ?: context
+        app.getSystemService(AlarmManager::class.java)
+            ?.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, SystemClock.elapsedRealtime() + ESPERA_MS, intencao(app))
+    }
+
+    @Synchronized
+    fun soltarAlarmeSeNadaFalta(context: Context) {
+        if (PedidoVisto.porAvisar(context).isNotEmpty() || AvisoDeConversaPendente.haPendente(context)) return
+        val app = context.applicationContext ?: context
+        app.getSystemService(AlarmManager::class.java)?.cancel(intencao(app))
     }
 
     /** O aviso saiu, ou já não faz falta. Sem mais nenhum anotado, o alarme sai: em repouso o Android dá poucos por hora. Nunca lança. */
@@ -45,9 +58,7 @@ internal object AvisoRecuperavel {
     fun resolvido(context: Context, orderId: String) {
         try {
             PedidoVisto.avisado(context, orderId)
-            if (PedidoVisto.porAvisar(context).isNotEmpty()) return
-            val app = context.applicationContext ?: context
-            app.getSystemService(AlarmManager::class.java)?.cancel(intencao(app))
+            soltarAlarmeSeNadaFalta(context)
         } catch (error: Exception) {
             Log.w(TAG, "não consegui riscar o aviso de pedido: ${error.javaClass.simpleName}")
         }
@@ -88,7 +99,7 @@ internal object AvisoRecuperavel {
         val app = context.applicationContext ?: context
         Thread({
             try {
-                if (PedidoVisto.porAvisar(app).isNotEmpty() || PedidoEsperando.temLembrete(app)) runBlocking { withTimeout(8_000L) { PedidoEsperando.recuperarAvisos(app, banco(app)) } }
+                if (PedidoVisto.porAvisar(app).isNotEmpty() || AvisoDeConversaPendente.haPendente(app) || PedidoEsperando.temLembrete(app)) runBlocking { withTimeout(8_000L) { PedidoEsperando.recuperarAvisos(app, banco(app)) } }
             } catch (error: Exception) {
                 Log.w(TAG, "avisos de pedido não conferidos ao abrir: ${error.javaClass.simpleName}")
             }
