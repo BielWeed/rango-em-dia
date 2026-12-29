@@ -79,9 +79,48 @@ data class RobotStatusAttentionRow(
     /** Clientes trazidos dos contatos: `source` é exatamente "contatos" ou começa com "contatos" + separador invisível (U+2063). */
     @Query("SELECT * FROM clients WHERE source = 'contatos' OR substr(source, 1, 9) = 'contatos' || char(8291) ORDER BY name, id")
     suspend fun clientsFromContacts(): List<ClientEntity>
+    /**
+     * Apenas o `source` de clientes trazidos dos contatos que ainda têm `nomeNoWhatsApp` ou `apelido` preenchido
+     * (exclui `'contatos'` puro e `'contatos\u2063\u2063\u2063...'`, sem filtrar por `messaging_bindings` para
+     * preservar a detecção de ambiguidade entre homônimos).
+     */
+    @Query(
+        "SELECT source FROM clients " +
+            "WHERE source > 'contatos\u2063' AND source < 'contatos\u2064' " +
+            "AND NOT (source >= 'contatos\u2063\u2063\u2063' AND source < 'contatos\u2063\u2063\u2064')",
+    )
+    suspend fun contactSourcesWithNames(): List<String>
+    /** Busca clientes pelo `source` exato após localizar um candidato único. */
+    @Query("SELECT * FROM clients WHERE source = :source")
+    suspend fun clientsBySource(source: String): List<ClientEntity>
     /** Todos os clientes e todas as linhas de conversa (marcadores inclusive), para checar se um nome já é de outra pessoa. */
     @Query("SELECT * FROM clients") suspend fun allClients(): List<ClientEntity>
     @Query("SELECT * FROM messaging_bindings") suspend fun allMessagingBindings(): List<MessagingBindingEntity>
+    /**
+     * Vínculos bloqueados (`blocked != 0`), usando duas buscas disjuntas (`blocked < 0` e `blocked > 0`) com
+     * `UNION ALL` (preserva valores crus não-1, como `2` e negativos).
+     */
+    @Query(
+        "SELECT * FROM messaging_bindings WHERE blocked < 0 " +
+            "UNION ALL " +
+            "SELECT * FROM messaging_bindings WHERE blocked > 0",
+    )
+    suspend fun blockedMessagingBindings(): List<MessagingBindingEntity>
+    /** Vínculos ativos (`blocked = 0`). */
+    @Query("SELECT * FROM messaging_bindings WHERE blocked = 0")
+    suspend fun activeMessagingBindings(): List<MessagingBindingEntity>
+    /** Ids distintos de clientes com sessão aberta, usando o índice de cobertura `index_conversation_sessions_clientId`. */
+    @Query("SELECT DISTINCT clientId FROM conversation_sessions")
+    suspend fun sessionClientIds(): List<String>
+    /** Vínculos pelos `conversationId` informados (quem chama checa `isEmpty()` e fatia em `chunked(500)`). */
+    @Query("SELECT * FROM messaging_bindings WHERE conversationId IN (:ids)")
+    suspend fun messagingBindingsByIds(ids: List<String>): List<MessagingBindingEntity>
+    /** Ids distintos de clientes que possuem algum vínculo (ativo ou bloqueado) no lote informado (quem chama checa `isEmpty()` e fatia em `chunked(500)`). */
+    @Query("SELECT DISTINCT clientId FROM messaging_bindings WHERE clientId IN (:clientIds)")
+    suspend fun bindingClientIdsForClients(clientIds: List<String>): List<String>
+    /** Vínculos ativos (`blocked = 0`) dos clientes no lote informado (quem chama checa `isEmpty()` e fatia em `chunked(500)`). */
+    @Query("SELECT * FROM messaging_bindings WHERE clientId IN (:clientIds) AND blocked = 0")
+    suspend fun bindingsForClients(clientIds: List<String>): List<MessagingBindingEntity>
     /**
      * Linhas enxutas para calcular `(needsYou, blocked)` sem ler `displayLabel`, `orderKey`,
      * conversas ativas comuns nem sessões fora de `HUMAN`/`HANDOFF`.

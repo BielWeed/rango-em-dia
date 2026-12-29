@@ -58,6 +58,7 @@ internal fun ClientesVazioTodos(
     onCadastrarAMao: () -> Unit,
     onBloquearDosContatos: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().padding(top = 36.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -74,12 +75,14 @@ internal fun ClientesVazioTodos(
             icone = Icons.Outlined.Contacts,
             onClick = onTrazerDosContatos,
             modifier = Modifier.padding(top = 32.dp),
+            habilitado = enabled,
         )
         BotaoContorno(
             texto = ClientesTextos.BOTAO_CADASTRAR_A_MAO,
             icone = Icons.Outlined.Add,
             onClick = onCadastrarAMao,
             modifier = Modifier.padding(top = 12.dp),
+            habilitado = enabled,
         )
         // Sem cliente nem bloqueado o filtro Bloqueados fica escondido: esta dica permite bloquear antes de ligar o robô.
         Texto(
@@ -92,6 +95,7 @@ internal fun ClientesVazioTodos(
             texto = ClientesTextos.LINK_BLOQUEAR_DOS_CONTATOS,
             onClick = onBloquearDosContatos,
             modifier = Modifier.padding(top = 4.dp),
+            habilitado = enabled,
         )
     }
 }
@@ -121,6 +125,7 @@ internal fun ClientesVazioComVoce(modifier: Modifier = Modifier, robo: RoboAgora
 internal fun ClientesVazioBloqueados(
     onBloquearDosContatos: () -> Unit,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().padding(top = 34.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -133,6 +138,7 @@ internal fun ClientesVazioBloqueados(
             onClick = onBloquearDosContatos,
             modifier = Modifier.padding(top = 32.dp),
             larguraTotal = false,
+            habilitado = enabled,
         )
     }
 }
@@ -218,25 +224,33 @@ private fun Texto(
 
 /** O botão cheio de cor do app (terracota), 56 dp, na largura toda. */
 @Composable
-private fun BotaoPrincipal(texto: String, icone: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun BotaoPrincipal(
+    texto: String,
+    icone: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    habilitado: Boolean = true,
+) {
     val cores = MaterialTheme.colorScheme
+    val fundo = if (habilitado) cores.primary else cores.surfaceVariant
+    val tom = if (habilitado) cores.onPrimary else cores.onSurfaceVariant
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(cores.primary)
-            .clickable(role = Role.Button, onClick = onClick)
+            .background(fundo)
+            .clickable(enabled = habilitado, role = Role.Button, onClick = { if (habilitado) onClick() })
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icone, contentDescription = null, tint = cores.onPrimary, modifier = Modifier.size(20.dp))
+        Icon(icone, contentDescription = null, tint = tom, modifier = Modifier.size(20.dp))
         Spacer(Modifier.width(12.dp))
         Text(
             text = texto,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
-            color = cores.onPrimary,
+            color = tom,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f, fill = false),
         )
@@ -261,7 +275,7 @@ private fun BotaoContorno(
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(24.dp))
             .background(cores.surface)
-            .border(1.dp, cores.outlineVariant, RoundedCornerShape(24.dp))
+            .border(1.dp, if (habilitado) cores.outline else cores.outlineVariant, RoundedCornerShape(24.dp))
             .clickable(enabled = habilitado, role = Role.Button, onClick = { if (habilitado) onClick() })
             .padding(horizontal = 24.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
@@ -285,19 +299,22 @@ private fun BotaoTexto(
     texto: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    habilitado: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
+    val tom = if (habilitado) cores.primary else cores.onSurfaceVariant
     Box(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(role = Role.Button, onClick = onClick)
+            .clickable(enabled = habilitado, role = Role.Button, onClick = { if (habilitado) onClick() })
             .padding(horizontal = 16.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = texto,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
+            color = tom,
             color = cores.primary,
             textAlign = TextAlign.Center,
         )

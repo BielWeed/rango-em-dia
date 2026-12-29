@@ -38,14 +38,39 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         assertTrue("$onde: poucos botões medidos ($conferidos)", conferidos >= 6)
     }
 
+    private fun clicarFiltro(nome: String) {
+        val aba = allNodes().firstOrNull { no ->
+            no.config.getOrNull(SemanticsProperties.Role) == androidx.compose.ui.semantics.Role.Tab &&
+                no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("aba '$nome' não encontrada; descrições: ${descriptions()}")
+        check(aba.config[SemanticsActions.OnClick].action!!.invoke()) { "aba '$nome' recusou o toque" }
+        settle()
+    }
+
+    private fun clicarLinha(nome: String) {
+        val linha = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("linha '$nome' não encontrada; descrições: ${descriptions()}")
+        check(linha.config[SemanticsActions.OnClick].action!!.invoke()) { "linha '$nome' recusou o toque" }
+        settle()
+    }
+
+    private fun mostraUnmerged(vararg esperados: String) {
+        val on = allUnmergedNodes().flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+        for (texto in esperados) assertTrue("esperava '$texto' na árvore sem mesclar; tem: $on", on.any { it == texto })
+    }
+
     @Test
     fun `large font 1_3x keeps 48dp touch targets`() {
         semearElenco()
         abrirTela(escala = 1.3f)
-        mostra("André Souza", "Bruno Lima")
+        mostraUnmerged("André Souza", "Bruno Lima")
         confereToque("tela 1,3x")
-        clicar("Com você")
-        mostra("Bruno Lima")
+        clicarFiltro("Com você")
+        mostraUnmerged("Bruno Lima")
         confereToque("com você 1,3x")
     }
 
@@ -58,7 +83,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         mostra("Buscar")
         naoMostra("Buscar por nome ou telefone")
         confereToque("tela 2x")
-        clicar("Com você")
+        clicarFiltro("Com você")
         mostra("Instalação")
         confereToque("com você 2x")
     }
@@ -78,8 +103,8 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         comFoto()
         semearElenco()
         abrirTela()
-        clicar("Com você")
-        mostra("Bruno Lima")
+        clicarFiltro("Com você")
+        mostraUnmerged("Bruno Lima")
         capturar("t7-02-com-voce")
     }
 
@@ -88,7 +113,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         comFoto()
         semearElenco()
         abrirTela()
-        clicar("Bruno Lima")
+        clicarLinha("Bruno Lima")
         clicar("Bloquear")
         clicar("Bloquear")
         esperar("a faixa apareceu") { texts().contains("Desfazer") }

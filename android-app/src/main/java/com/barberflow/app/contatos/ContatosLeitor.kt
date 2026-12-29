@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.database.Cursor
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import com.barberflow.app.clientes.MIN_PHONE_DIGITS
+import com.barberflow.app.clientes.hasCompletePhoneKey
 import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.clientes.phoneComparisonKey
 import com.barberflow.app.clientes.phonesMatchForComparison
@@ -14,7 +15,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-/** Quantos contatos a lista mostra, pelo menos (o corte só anda para frente, para não separar homônimos). Ficou gente de fora: [LeituraContatos.Lidos.truncado] avisa. */
+/** Quantos contatos a lista mostra, pelo menos (mantém os primeiros [TETO_CONTATOS] mais contatos posteriores com o mesmo [contactNameKey120], para não separar homônimos). Ficou gente de fora: [LeituraContatos.Lidos.truncado] avisa. */
 internal const val TETO_CONTATOS = 5000
 
 /** Um número de um contato, como o celular o guarda. */
@@ -87,7 +88,7 @@ internal fun NumeroContato.formasParaComparar(): List<String> {
     return formas
 }
 
-internal fun NumeroContato.temDdd(): Boolean = formasParaComparar().any { phoneComparisonKey(it).length >= 10 }
+internal fun NumeroContato.temDdd(): Boolean = formasParaComparar().any(::hasCompletePhoneKey)
 
 /**
  * O mesmo telefone: quando os dois têm alguma forma com DDD (inclusive pelo número normalizado), compara só as formas com
@@ -108,9 +109,9 @@ internal fun mesmoTelefoneSemDuvidaDeDdd(a: NumeroContato, b: NumeroContato): Bo
     val aTemDdd = a.temDdd()
     if (aTemDdd != b.temDdd()) return false
     if (!aTemDdd) return mesmoTelefone(a, b)
-    val formasB = b.formasParaComparar().filter { phoneComparisonKey(it).length >= 10 }
+    val formasB = b.formasParaComparar().filter(::hasCompletePhoneKey)
     return a.formasParaComparar()
-        .filter { phoneComparisonKey(it).length >= 10 }
+        .filter(::hasCompletePhoneKey)
         .any { fa -> formasB.any { fb -> phonesMatchForComparison(fa, fb) } }
 }
 
@@ -132,12 +133,12 @@ internal class TelefonesVistos {
     fun adicionar(numero: NumeroContato) {
         val formas = numero.formasParaComparar()
         if (formas.isEmpty()) return
-        val temDdd = formas.any { phoneComparisonKey(it).length >= 10 }
+        val temDdd = formas.any(::hasCompletePhoneKey)
         for (forma in formas) {
             val key = phoneComparisonKey(forma)
             val destino = when {
                 !temDdd -> deQuemNaoTemDdd
-                key.length >= 10 -> comDdd
+                hasCompletePhoneKey(forma) -> comDdd
                 else -> semDddDeQuemTemDdd
             }
             destino.getOrPut(key.takeLast(8)) { ArrayList(1) } += forma
@@ -147,7 +148,7 @@ internal class TelefonesVistos {
     fun contem(numero: NumeroContato): Boolean {
         val formas = numero.formasParaComparar()
         if (formas.isEmpty()) return false
-        val formasComDdd = formas.filter { phoneComparisonKey(it).length >= 10 }
+        val formasComDdd = formas.filter(::hasCompletePhoneKey)
         return if (formasComDdd.isNotEmpty()) {
             bate(comDdd, formasComDdd) || bate(deQuemNaoTemDdd, formas)
         } else {
@@ -179,7 +180,7 @@ internal fun juntarNumero(lista: MutableList<NumeroContato>, novo: NumeroContato
 }
 
 internal sealed interface LeituraContatos {
-    /** [truncado]: havia mais contatos que o corte em [TETO_CONTATOS] (que não separa homônimos); ficam os primeiros pelo nome. */
+    /** [truncado]: havia mais contatos que os mantidos pelo corte (os primeiros [TETO_CONTATOS] pelo nome mais contatos posteriores com o mesmo [contactNameKey120], para não separar homônimos). */
     data class Lidos(val contatos: List<ContatoCelular>, val truncado: Boolean) : LeituraContatos {
         /** Contato de cada id de marcador ([preBlockId]); nulo quando dois contatos têm a mesma chave. Nulo enquanto não calculado. */
         var contatoPorMarcador: Map<String, ContatoCelular?>? = null
@@ -277,11 +278,26 @@ internal class AndroidContatosFonte(
             ContatoCelular(pessoa.contactId, pessoa.chave, nome, pessoa.numeros.toList())
         }
         val ordenados = ordenarContatosPorNome(todos)
-        // O corte nunca separa dois contatos com o mesmo nome: se visse só um, o reconhecimento ligaria o telefone dele
-        // à conversa que também é do outro.
-        var fim = minOf(TETO_CONTATOS, ordenados.size)
-        while (fim in 1 until ordenados.size && contactNameKey120(ordenados[fim].nome) == contactNameKey120(ordenados[fim - 1].nome)) fim++
-        return LeituraContatos.Lidos(ordenados.subList(0, fim).toList(), truncado = fim < ordenados.size)
+        if (ordenados.size <= TETO_CONTATOS) {
+            return LeituraContatos.Lidos(ordenados, truncado = false)
+        }
+        // Nunca separa contatos com o mesmo contactNameKey120 mesmo quando o Collator(pt-BR, SECONDARY)
+        // intercala um nome distinto (ex.: "A"*119 + "Á" entre "A"*120 e "A"*120 + " Silva", ou caixa fora da tabela):
+        // mantém os primeiros TETO_CONTATOS mais contatos posteriores com mesmo contactNameKey120.
+        val chavesNoCorte = HashSet<String>(TETO_CONTATOS * 2)
+        for (i in 0 until TETO_CONTATOS) {
+            chavesNoCorte += contactNameKey120(ordenados[i].nome)
+        }
+        val mantidos = ArrayList<ContatoCelular>(TETO_CONTATOS)
+        for (i in 0 until TETO_CONTATOS) {
+            mantidos += ordenados[i]
+        }
+        for (i in TETO_CONTATOS until ordenados.size) {
+            if (contactNameKey120(ordenados[i].nome) in chavesNoCorte) {
+                mantidos += ordenados[i]
+            }
+        }
+        return LeituraContatos.Lidos(mantidos, truncado = mantidos.size < ordenados.size)
     }
 
     private fun acumular(cursor: Cursor, pessoas: MutableMap<Long, PessoaEmLeitura>) {

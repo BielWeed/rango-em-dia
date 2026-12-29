@@ -162,6 +162,7 @@ internal fun EscolherClienteConteudo(
     onEscolher: (String) -> Unit,
     onVoltar: () -> Unit,
     onConfirmar: () -> Unit,
+    dadosCarregados: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     val config = LocalConfiguration.current
@@ -169,8 +170,8 @@ internal fun EscolherClienteConteudo(
     val botoesLadoALado = telaBaixa && config.screenWidthDp >= 480
     val lista = rememberLazyListState()
     val posicao = remember(candidatos, escolhido) { candidatos.indexOfFirst { it.id == escolhido } }
-    val confirmarHabilitado = remember(ocupado, escolhido, candidatos) {
-        !ocupado && escolhido != null && candidatos.any { it.id == escolhido }
+    val confirmarHabilitado = remember(ocupado, dadosCarregados, escolhido, candidatos) {
+        !ocupado && dadosCarregados && escolhido != null && candidatos.any { it.id == escolhido }
     }
     val antesDoAviso = remember(candidatos, posicao) { candidatos.take(posicao + 1) }
     val depoisDoAviso = remember(candidatos, posicao) { candidatos.drop(posicao + 1) }
@@ -212,10 +213,14 @@ internal fun EscolherClienteConteudo(
                     modifier = Modifier
                         .fillMaxWidth()
                         .heightIn(min = 56.dp)
-                        .selectable(selected = escolhido == cliente.id, enabled = !ocupado, role = Role.RadioButton) { onEscolher(cliente.id) },
+                        .selectable(
+                            selected = escolhido == cliente.id,
+                            enabled = !ocupado && dadosCarregados,
+                            role = Role.RadioButton,
+                        ) { onEscolher(cliente.id) },
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    RadioButton(selected = escolhido == cliente.id, onClick = null, enabled = !ocupado)
+                    RadioButton(selected = escolhido == cliente.id, onClick = null, enabled = !ocupado && dadosCarregados)
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         Text(text = cliente.name, style = MaterialTheme.typography.bodyLarge, color = cores.onSurface)

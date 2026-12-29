@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.room.withTransaction
+import com.barberflow.app.clientes.hasCompletePhoneKey
 import com.barberflow.app.clientes.isValidClientPhone
 import com.barberflow.app.clientes.phoneComparisonKey
 import com.barberflow.app.clientesconversas.ClientesAcoes
@@ -879,12 +880,12 @@ internal class ContatosImportacao(
             for (numero in contato.numeros) {
                 val formas = numero.formasParaComparar()
                 if (formas.isEmpty()) continue
-                val temDdd = formas.any { phoneComparisonKey(it).length >= 10 }
+                val temDdd = formas.any(::hasCompletePhoneKey)
                 for (forma in formas) {
                     val key = phoneComparisonKey(forma)
                     if (key.isEmpty()) continue
                     val destino = when {
-                        temDdd && key.length >= 10 -> marcadosComDddPorSufixo
+                        temDdd && hasCompletePhoneKey(forma) -> marcadosComDddPorSufixo
                         !temDdd -> marcadosSemDddPorSufixo
                         else -> continue
                     }
@@ -922,7 +923,7 @@ internal class ContatosImportacao(
                 val key = phoneComparisonKey(forma)
                 if (key.isEmpty()) continue
                 val sufixo = key.takeLast(8)
-                if (key.length >= 10) coletar(marcadosComDddPorSufixo[sufixo])
+                if (hasCompletePhoneKey(forma)) coletar(marcadosComDddPorSufixo[sufixo])
                 coletar(marcadosSemDddPorSufixo[sufixo])
             }
             if (comONumero.size <= 1) return true
@@ -1041,13 +1042,13 @@ internal class ContatosImportacao(
                 for (numero in outro.numeros) {
                     val formas = numero.formasParaComparar()
                     if (formas.isEmpty()) continue
-                    val temDdd = formas.any { phoneComparisonKey(it).length >= 10 }
+                    val temDdd = formas.any(::hasCompletePhoneKey)
                     for (forma in formas) {
                         val key = phoneComparisonKey(forma)
                         if (key.isEmpty()) continue
                         val destino = when {
                             !temDdd -> deQuemNaoTemDddPorSufixo
-                            key.length >= 10 -> comDddPorSufixo
+                            hasCompletePhoneKey(forma) -> comDddPorSufixo
                             else -> semDddDeQuemTemDddPorSufixo
                         }
                         val balde = destino.getOrPut(key.takeLast(8)) { ArrayList(1) }
@@ -1063,7 +1064,7 @@ internal class ContatosImportacao(
                 for (numero in bloqueado.numeros) {
                     val formas = numero.formasParaComparar()
                     if (formas.isEmpty()) continue
-                    val temDdd = formas.any { phoneComparisonKey(it).length >= 10 }
+                    val temDdd = formas.any(::hasCompletePhoneKey)
                     fun conferir(balde: ArrayList<Int>?) {
                         if (balde == null) return
                         for (pos in balde) {
@@ -1082,7 +1083,7 @@ internal class ContatosImportacao(
                         if (key.isEmpty()) continue
                         val sufixo = key.takeLast(8)
                         if (temDdd) {
-                            if (key.length >= 10) conferir(comDddPorSufixo[sufixo])
+                            if (hasCompletePhoneKey(forma)) conferir(comDddPorSufixo[sufixo])
                             conferir(deQuemNaoTemDddPorSufixo[sufixo])
                         } else {
                             conferir(comDddPorSufixo[sufixo])
@@ -1192,14 +1193,29 @@ internal class ContatosImportacao(
             val idsComFoto = recibo.bloqueios.mapTo(HashSet()) { it.foto.binding.conversationId }
             val snapshot = SnapshotBloqueios(idsComFoto)
             garantirClientesEmLote(idsComFoto)
+            precarregarBindingsEmLote(snapshot)
             for (gravado in recibo.clientes) desfazerCliente(gravado, snapshot)
             for (gravado in recibo.telefones) desfazerTelefone(gravado)
-            desfazerBloqueios(snapshot, idsComFoto)
+            desfazerBloqueios(snapshot)
             if (executar) {
                 desfazerMarcadoresRenovados(snapshot)
                 desfazerJuntosCriados()
             }
             return EfeitoDesfazer(saem, desbloqueados, continuam, ficam, seguem, voltam, voltamComPedido, parciais)
+        }
+
+        private suspend fun precarregarBindingsEmLote(snapshot: SnapshotBloqueios) {
+            val conversaIds = LinkedHashSet<String>()
+            val clientIdsComBinding = LinkedHashSet<String>()
+            val clientIdsBloqueios = LinkedHashSet<String>()
+            for (b in recibo.bloqueios) {
+                conversaIds += b.foto.binding.conversationId
+                b.foto.binding.clientId?.let { clientIdsBloqueios += it }
+            }
+            for (m in recibo.marcadores) conversaIds += m.id
+            for (r in recibo.marcadoresRenovados) conversaIds += r.id
+            for (c in recibo.clientes) clientIdsComBinding += c.cliente.id
+            snapshot.precarregar(conversaIds, clientIdsComBinding, clientIdsBloqueios)
         }
 
         private suspend fun garantirClientesEmLote(idsComFoto: Set<String>) {
@@ -1210,6 +1226,17 @@ internal class ContatosImportacao(
             for (c in clientes.allClients()) {
                 clientesPorId[c.id] = c
             }
+        }
+
+        private var sessoesCarregadas = false
+        private val clientesComSessao = HashSet<String>()
+
+        private suspend fun clienteTemSessao(clientId: String): Boolean {
+            if (!sessoesCarregadas) {
+                sessoesCarregadas = true
+                clientesComSessao += clientes.sessionClientIds()
+            }
+            return clientId in clientesComSessao
         }
 
         private suspend fun obterCliente(clientId: String): ClientEntity? {
@@ -1253,7 +1280,7 @@ internal class ContatosImportacao(
             val atual = obterCliente(criado.id)?.takeIf { it.anonymizedAt == null } ?: return
             val pedidos = clientes.orderRowCount(atual.id)
             val temPedido = pedidos > 0
-            val temConversa = snapshot.clienteTemBinding(atual.id) || clientes.sessionCountOfClient(atual.id) > 0
+            val temConversa = snapshot.clienteTemBinding(atual.id) || clienteTemSessao(atual.id)
             val comoFoiGravado = atual.name == criado.name && atual.phone == criado.phone &&
                 atual.nameConfirmed == criado.nameConfirmed && atual.source == criado.source
             // A dona digitou um endereço para este cliente depois da importação: é dado dela, o cliente não sai (só perde o telefone
@@ -1313,13 +1340,49 @@ internal class ContatosImportacao(
         private inner class SnapshotBloqueios(private val idsComFoto: Set<String>) {
             private var carregado = false
             private val porId = HashMap<String, MessagingBindingEntity>()
+            private val conversasIdsPrecarregados = HashSet<String>()
+            private val conversasPorIdPrecarregadas = HashMap<String, MessagingBindingEntity>()
+            private val clientesIdsComBindingPrecarregados = HashSet<String>()
             private val clientesComBinding = HashSet<String>()
+            private val clientesComBindingsAtivosPrecarregados = HashSet<String>()
+            private val bindingsAtivosPorClientePrecarregados = HashMap<String, MutableList<MessagingBindingEntity>>()
             private val bindingsAtivosPorCliente = HashMap<String, MutableList<MessagingBindingEntity>>()
             private val idsAindaBloqueadas = HashSet<String>()
             private val chavesAindaBloqueadas = HashSet<String>()
             private val parecidasPorChave = HashMap<String, Int>()
 
-            fun jaCarregado(): Boolean = carregado
+            suspend fun precarregar(
+                conversaIds: Set<String>,
+                clientIdsComBinding: Set<String>,
+                clientIdsBloqueios: Set<String>,
+            ) {
+                if (conversaIds.isNotEmpty()) {
+                    conversasIdsPrecarregados += conversaIds
+                    for (lote in conversaIds.chunked(500)) {
+                        if (lote.isEmpty()) continue
+                        for (b in clientes.messagingBindingsByIds(lote)) {
+                            conversasPorIdPrecarregadas[b.conversationId] = b
+                        }
+                    }
+                }
+                if (clientIdsComBinding.isNotEmpty()) {
+                    clientesIdsComBindingPrecarregados += clientIdsComBinding
+                    for (lote in clientIdsComBinding.chunked(500)) {
+                        if (lote.isEmpty()) continue
+                        clientesComBinding += clientes.bindingClientIdsForClients(lote)
+                    }
+                }
+                if (clientIdsBloqueios.isNotEmpty()) {
+                    clientesComBindingsAtivosPrecarregados += clientIdsBloqueios
+                    for (lote in clientIdsBloqueios.chunked(500)) {
+                        if (lote.isEmpty()) continue
+                        for (b in clientes.bindingsForClients(lote)) {
+                            val donoId = b.clientId ?: continue
+                            bindingsAtivosPorClientePrecarregados.getOrPut(donoId) { ArrayList(1) } += b
+                        }
+                    }
+                }
+            }
 
             suspend fun garantir() {
                 if (carregado) return
@@ -1348,16 +1411,28 @@ internal class ContatosImportacao(
                 }
             }
 
-            suspend fun obterPorId(id: String): MessagingBindingEntity? =
-                if (carregado) porId[id] else dao.messagingBinding(id)
+            suspend fun obterPorId(id: String): MessagingBindingEntity? {
+                if (carregado) return porId[id]
+                if (id in conversasIdsPrecarregados) return conversasPorIdPrecarregadas[id]
+                return dao.messagingBinding(id)
+            }
 
             suspend fun clienteTemBinding(clientId: String): Boolean {
+                if (carregado || clientId in clientesIdsComBindingPrecarregados) {
+                    return clientId in clientesComBinding
+                }
                 garantir()
                 return clientId in clientesComBinding
             }
 
-            fun temOutraConversaAtivaDoCliente(clientId: String, grupo: Set<String>): Boolean =
-                bindingsAtivosPorCliente[clientId].orEmpty().any { it.conversationId !in grupo }
+            suspend fun temOutraConversaAtivaDoCliente(clientId: String, grupo: Set<String>): Boolean {
+                val ativos = when {
+                    carregado -> bindingsAtivosPorCliente[clientId]
+                    clientId in clientesComBindingsAtivosPrecarregados -> bindingsAtivosPorClientePrecarregados[clientId]
+                    else -> dao.bindingsForClient(clientId)
+                }
+                return ativos.orEmpty().any { it.conversationId !in grupo }
+            }
 
             suspend fun contemIdAindaBloqueada(id: String): Boolean {
                 if (recibo.jaBloqueadasAoGravar.isEmpty()) return false
@@ -1379,35 +1454,44 @@ internal class ContatosImportacao(
             }
 
             fun aoApagarMarcador(id: String) {
+                conversasPorIdPrecarregadas.remove(id)
                 if (carregado) porId.remove(id)
             }
 
             fun aoDesbloquearFotos(fotos: List<FotoBloqueio>) {
-                if (!carregado) return
                 for (foto in fotos) {
                     val id = foto.binding.conversationId
-                    val anterior = porId[id] ?: continue
+                    val anterior = (if (carregado) porId[id] else conversasPorIdPrecarregadas[id]) ?: continue
                     val restaurada = anterior.copy(
                         blocked = false,
                         paused = foto.binding.paused,
                         invalidStreak = foto.binding.invalidStreak,
                         pausedAt = foto.binding.pausedAt,
                     )
-                    porId[id] = restaurada
-                    idsAindaBloqueadas.remove(id)
+                    if (id in conversasIdsPrecarregados) {
+                        conversasPorIdPrecarregadas[id] = restaurada
+                    }
                     val donoId = restaurada.clientId
-                    if (donoId != null) {
-                        val lista = bindingsAtivosPorCliente.getOrPut(donoId) { ArrayList(1) }
+                    if (donoId != null && donoId in clientesComBindingsAtivosPrecarregados) {
+                        val lista = bindingsAtivosPorClientePrecarregados.getOrPut(donoId) { ArrayList(1) }
                         if (lista.none { it.conversationId == id }) lista += restaurada
+                    }
+                    if (carregado) {
+                        porId[id] = restaurada
+                        idsAindaBloqueadas.remove(id)
+                        if (donoId != null) {
+                            val lista = bindingsAtivosPorCliente.getOrPut(donoId) { ArrayList(1) }
+                            if (lista.none { it.conversationId == id }) lista += restaurada
+                        }
                     }
                 }
             }
         }
 
-        private suspend fun desfazerBloqueios(snapshot: SnapshotBloqueios, idsComFoto: Set<String>) {
+        private suspend fun desfazerBloqueios(snapshot: SnapshotBloqueios) {
             val marcadorDoNome = recibo.marcadores.associateBy { it.nomeContato }
             val fotosDoNome = recibo.bloqueios.groupBy { it.nomeContato }
-            val desfechoDasConversas = desfazerConversasPorGrupo(fotosDoNome, snapshot, idsComFoto)
+            val desfechoDasConversas = desfazerConversasPorGrupo(fotosDoNome, snapshot)
             // Na ordem das linhas da tela de resultado. "Já estava bloqueado" nunca é desbloqueado.
             for (linha in recibo.linhas) {
                 if (linha !is LinhaImportacao.Bloqueado || linha.jaEstava) continue
@@ -1483,10 +1567,8 @@ internal class ContatosImportacao(
         private suspend fun desfazerConversasPorGrupo(
             fotosDoNome: Map<String, List<BloqueioGravado>>,
             snapshot: SnapshotBloqueios,
-            idsComFoto: Set<String>,
         ): Map<String, Desfecho> {
             if (fotosDoNome.isEmpty()) return emptyMap()
-            if (idsComFoto.size > 1) snapshot.garantir()
             val grupos = LinkedHashSet<GrupoDeNomes>()
             val grupoPorCliente = HashMap<String, GrupoDeNomes>()
             val grupoPorConversa = HashMap<String, GrupoDeNomes>()
@@ -1563,18 +1645,14 @@ internal class ContatosImportacao(
          */
         private suspend fun desfazerConversas(fotos: List<FotoBloqueio>, snapshot: SnapshotBloqueios): Desfecho {
             if (fotos.isEmpty()) return Desfecho.NADA
-            if (snapshot.jaCarregado()) {
-                if (!podeVoltarPeloSnapshot(fotos, snapshot)) return Desfecho.SEGUE
-                if (!executar) return Desfecho.VOLTOU
-                return if (acoes.desfazerBloqueios(fotos, agoraMs)) {
-                    snapshot.aoDesbloquearFotos(fotos)
-                    Desfecho.VOLTOU
-                } else {
-                    Desfecho.SEGUE
-                }
+            if (!podeVoltarPeloSnapshot(fotos, snapshot)) return Desfecho.SEGUE
+            if (!executar) return Desfecho.VOLTOU
+            return if (acoes.desfazerBloqueios(fotos, agoraMs)) {
+                snapshot.aoDesbloquearFotos(fotos)
+                Desfecho.VOLTOU
+            } else {
+                Desfecho.SEGUE
             }
-            if (!executar) return if (acoes.podeDesfazerBloqueios(fotos)) Desfecho.VOLTOU else Desfecho.SEGUE
-            return if (acoes.desfazerBloqueios(fotos, agoraMs)) Desfecho.VOLTOU else Desfecho.SEGUE
         }
     }
 }

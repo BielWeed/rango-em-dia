@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -85,6 +86,7 @@ internal fun ClienteLinha(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     comDivisoria: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     val densidade = LocalDensity.current
@@ -117,14 +119,20 @@ internal fun ClienteLinha(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(min = if (linha.terceiraLinha != null) 80.dp else 72.dp)
-                .clickable(role = Role.Button, onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = { if (enabled) onClick() })
                 .semantics { contentDescription = descricao }
                 .padding(start = 16.dp, end = 14.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Avatar(linha)
             Spacer(Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Column(
+                // O contêiner limpa a árvore mesclada sem apagar os nós de texto da árvore sem mesclar (GetTextLayoutResult).
+                modifier = Modifier
+                    .weight(1f)
+                    .clearAndSetSemantics {},
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = linha.nome,
@@ -264,13 +272,15 @@ private fun Avatar(linha: ClienteLinhaModelo) {
         contentAlignment = Alignment.Center,
     ) {
         if (linha.iniciais != null) {
-            Text(
-                text = linha.iniciais,
-                style = estiloDoAvatar(),
-                color = tom,
-                maxLines = 1,
-                softWrap = false,
-            )
+            Box(Modifier.clearAndSetSemantics {}) {
+                Text(
+                    text = linha.iniciais,
+                    style = estiloDoAvatar(),
+                    color = tom,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         } else {
             Icon(imageVector = Icons.Outlined.PersonOutline, contentDescription = null, tint = tom, modifier = Modifier.size(20.dp))
         }

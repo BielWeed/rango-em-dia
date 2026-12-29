@@ -29,7 +29,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /** Quanto a faixa fica no ar, no mínimo (um toque de dedo hesitante e um leitor de tela precisam de tempo). */
 internal const val AVISO_DESFAZER_MS = 10_000L
@@ -51,7 +53,8 @@ internal fun FabOuAvisoDesfazer(
     modifier: Modifier = Modifier,
     avisoId: Int = 0,
     ocupado: Boolean = false,
-    esperar: suspend (Long) -> Unit = { delay(it) },
+    reabilitarDesfazer: Int = 0,
+    esperar: suspend (Long) -> Unit = { withContext(Dispatchers.Main.immediate) { delay(it) } },
 ) {
     Box(modifier) {
         if (aviso != null) {
@@ -62,6 +65,7 @@ internal fun FabOuAvisoDesfazer(
                     onSumir = onSumir,
                     modifier = Modifier.fillMaxWidth(),
                     ocupado = ocupado,
+                    reabilitarDesfazer = reabilitarDesfazer,
                     esperar = esperar,
                 )
             }
@@ -85,23 +89,30 @@ internal fun AvisoDesfazer(
     onSumir: () -> Unit,
     modifier: Modifier = Modifier,
     ocupado: Boolean = false,
-    esperar: suspend (Long) -> Unit = { delay(it) },
+    reabilitarDesfazer: Int = 0,
+    esperar: suspend (Long) -> Unit = { withContext(Dispatchers.Main.immediate) { delay(it) } },
 ) {
     val cores = MaterialTheme.colorScheme
     val sumir by rememberUpdatedState(onSumir)
     val acessibilidade = LocalAccessibilityManager.current
     var usado by remember(mensagem) { mutableStateOf(false) }
-    // Um toque que o host recusou (já havia outra gravação) deixa a faixa no ar: quando a fila esvazia ela volta a valer.
-    LaunchedEffect(ocupado) { if (!ocupado) usado = false }
-    LaunchedEffect(mensagem) {
-        val espera = acessibilidade?.calculateRecommendedTimeoutMillis(
-            AVISO_DESFAZER_MS,
-            containsIcons = false,
-            containsText = true,
-            containsControls = true,
-        ) ?: AVISO_DESFAZER_MS
-        esperar(espera)
-        sumir()
+    var expirado by remember(mensagem, ocupado) { mutableStateOf(false) }
+    // Um toque que o host recusou (ou que falhou na escrita do banco) deixa a faixa no ar: quando a fila esvazia ou
+    // reabilitarDesfazer muda, o botão volta a valer sem reiniciar os 10 s da faixa.
+    LaunchedEffect(ocupado, reabilitarDesfazer) { if (!ocupado) usado = false }
+    LaunchedEffect(mensagem, ocupado) {
+        expirado = false
+        if (!ocupado) {
+            val espera = acessibilidade?.calculateRecommendedTimeoutMillis(
+                AVISO_DESFAZER_MS,
+                containsIcons = false,
+                containsText = true,
+                containsControls = true,
+            ) ?: AVISO_DESFAZER_MS
+            esperar(espera)
+            expirado = true
+            sumir()
+        }
     }
     Surface(
         modifier = modifier,
@@ -125,9 +136,10 @@ internal fun AvisoDesfazer(
             Box(
                 modifier = Modifier
                     .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(enabled = !usado && !ocupado, role = Role.Button) {
-                        // Também aqui, não só no enabled: duas batidas no mesmo quadro chegam antes de a tela recompor.
-                        if (!usado && !ocupado) {
+                    .clickable(enabled = !usado && !ocupado && !expirado, role = Role.Button) {
+                        // Também aqui, não só no enabled: duas batidas no mesmo quadro ou um toque logo após o tempo vencer
+                        // chegam antes de a tela recompor.
+                        if (!usado && !ocupado && !expirado) {
                             usado = true
                             onDesfazer()
                         }

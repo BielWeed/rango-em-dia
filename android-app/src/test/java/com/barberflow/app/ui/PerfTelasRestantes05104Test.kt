@@ -10,6 +10,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
@@ -260,7 +262,13 @@ class PerfTelasRestantes05104Test : ClientesTelaHarness() {
         }
 
         // Muda para filtro Já conversaram: mostra "Marcar os 2 como cliente".
-        clicar("Já conversaram")
+        val abaJaConversaram = allNodes().firstOrNull { no ->
+            no.config.getOrNull(SemanticsProperties.Role) == Role.Tab &&
+                no.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == "Já conversaram" || it.startsWith("Já conversaram, ") }
+        } ?: error("aba 'Já conversaram' não encontrada")
+        check(abaJaConversaram.config[SemanticsActions.OnClick].action!!.invoke()) { "aba 'Já conversaram' recusou toque" }
+        settle()
         mostra(ContatosTextos.marcarOsN(2))
 
         // Quando ambos os contatos passam a ser clientes em `clientes`, podeMarcarTodos vira false e remove o cartão.

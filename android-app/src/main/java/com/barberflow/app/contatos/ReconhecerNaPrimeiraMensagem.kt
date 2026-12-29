@@ -10,6 +10,8 @@ import com.barberflow.app.data.OutboxEntity
 import java.util.concurrent.CancellationException
 
 private const val ROTULO_MAX = 120
+private const val SEPARADOR_ORIGEM = '\u2063'
+private const val PREFIXO_ORIGEM_CONTATOS = "contatos\u2063"
 internal const val DEVOLVIDA_EVENT_PREFIX = "devolvida:"
 internal const val SEPARADA_EVENT_PREFIX = "separada:"
 internal const val SOLTA_EVENT_PREFIX = "solta:"
@@ -555,20 +557,47 @@ private suspend fun mesmoTelefoneDeOutroMarcador(
 }
 
 /**
+ * Confere se o `source` de `clients` (no formato `"contatos\u2063nome\u2063apelido\u2063hash"`) casa [chave] em
+ * `nomeNoWhatsApp` (`partes[1]`) ou `apelido` (`partes[2]`), reproduzindo exatamente `split('\u2063', limit = 4)`
+ * de [decodeOrigem] sem alocar lista intermediária.
+ */
+private fun sourceMatchesContactKey(source: String, chave: String): Boolean {
+    if (!source.startsWith(PREFIXO_ORIGEM_CONTATOS)) return false
+    val inicioNome = PREFIXO_ORIGEM_CONTATOS.length
+    val sep2 = source.indexOf(SEPARADOR_ORIGEM, startIndex = inicioNome)
+    val fimNome = if (sep2 < 0) source.length else sep2
+    if (fimNome > inicioNome) {
+        val nome = source.substring(inicioNome, fimNome)
+        if (nome.isNotBlank() && contactNameKey(nome) == chave) return true
+    }
+    if (sep2 < 0) return false
+    val inicioApelido = sep2 + 1
+    val sep3 = source.indexOf(SEPARADOR_ORIGEM, startIndex = inicioApelido)
+    val fimApelido = if (sep3 < 0) source.length else sep3
+    if (fimApelido <= inicioApelido) return false
+    val apelido = source.substring(inicioApelido, fimApelido)
+    return apelido.isNotBlank() && contactNameKey(apelido) == chave
+}
+
+/**
  * O único cliente trazido dos contatos cujo nome no WhatsApp ou apelido tem a [chave], desde que ainda não tenha conversa
  * nenhuma (ativa, bloqueada ou marcador de bloqueio: quem já tem não é "primeira mensagem"). Dois clientes com o mesmo nome (ou o
  * nome de um igual ao apelido do outro): nenhum, porque ligar errado mostraria os pedidos de um ao outro.
  */
 private suspend fun candidatoDosContatos(db: AppDatabase, chave: String): Pair<ClientEntity, OrigemCliente.Contatos>? {
     val clientes = db.clientesDao()
-    val candidatos = clientes.clientsFromContacts().mapNotNull { cliente ->
-        val origem = decodeOrigem(cliente.source) as? OrigemCliente.Contatos ?: return@mapNotNull null
-        if (listOfNotNull(origem.nomeNoWhatsApp, origem.apelido).none { contactNameKey(it) == chave }) return@mapNotNull null
-        cliente to origem
+    var matchedSource: String? = null
+    for (source in clientes.contactSourcesWithNames()) {
+        if (!sourceMatchesContactKey(source, chave)) continue
+        if (matchedSource != null) return null
+        matchedSource = source
     }
-    val unico = candidatos.singleOrNull() ?: return null
-    if (clientes.bindingsOfClientAll(unico.first.id).isNotEmpty()) return null
-    return unico
+    val source = matchedSource ?: return null
+    val unico = clientes.clientsBySource(source).singleOrNull() ?: return null
+    val origem = decodeOrigem(unico.source) as? OrigemCliente.Contatos ?: return null
+    if (listOfNotNull(origem.nomeNoWhatsApp, origem.apelido).none { contactNameKey(it) == chave }) return null
+    if (clientes.bindingsOfClientAll(unico.id).isNotEmpty()) return null
+    return unico to origem
 }
 
 /**

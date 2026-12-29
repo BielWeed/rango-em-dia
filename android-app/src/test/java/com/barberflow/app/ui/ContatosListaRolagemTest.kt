@@ -49,11 +49,21 @@ class ContatosListaRolagemTest : ClientesHarness() {
         settle()
     }
 
+    private fun clicarFiltro(nome: String) {
+        val aba = allNodes().firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("aba '$nome' não encontrada; descrições: ${descriptions()}")
+        check(aba.config[SemanticsActions.OnClick].action!!.invoke()) { "aba '$nome' recusou o toque" }
+        settle()
+    }
+
     @Test
     fun `changing the tab after scrolling shows the mark all button`() {
         abrirContatos()
         rolarLista(150f * density)
-        clicar("Já conversaram")
+        clicarFiltro("Já conversaram")
         assertTrue("o botão está à vista: ${alturaVisivel("Marcar os 14 como cliente")}dp", alturaVisivel("Marcar os 14 como cliente") >= 40f)
     }
 
