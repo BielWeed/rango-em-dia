@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
@@ -41,6 +42,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.robolectric.Robolectric
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ActivityController
 import org.robolectric.shadows.ShadowDialog
@@ -98,9 +100,21 @@ class ClientesHarnessActivity : ComponentActivity() {
 abstract class ClientesHarness {
     protected lateinit var activity: ClientesHarnessActivity
     private var controller: ActivityController<ClientesHarnessActivity>? = null
+    private var escalaAnimacaoAnterior: Float = 1f
+    protected open val desabilitarAnimacoes: Boolean = true
 
     @Before
     fun abreHarness() {
+        if (desabilitarAnimacoes) {
+            val resolver = RuntimeEnvironment.getApplication().contentResolver
+            escalaAnimacaoAnterior = Settings.Global.getFloat(
+                resolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f,
+            )
+            // Sem animação contínua o indicador indeterminado (salvando = true) não estoura o heap do Recomposer no Robolectric.
+            Settings.Global.putFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        }
         ClientesHarnessActivity.fontScale = null
         ClientesHarnessActivity.contentProvider = null
     }
@@ -112,14 +126,22 @@ abstract class ClientesHarness {
         controller = null
         ClientesHarnessActivity.contentProvider = null
         ClientesHarnessActivity.fontScale = null
+        if (desabilitarAnimacoes) {
+            Settings.Global.putFloat(
+                RuntimeEnvironment.getApplication().contentResolver,
+                Settings.Global.ANIMATOR_DURATION_SCALE,
+                escalaAnimacaoAnterior,
+            )
+        }
     }
 
     protected fun mostrar(fontScale: Float? = null, content: @Composable () -> Unit): ClientesHarnessActivity {
         ClientesHarnessActivity.fontScale = fontScale
         ClientesHarnessActivity.contentProvider = content
-        val started = Robolectric.buildActivity(ClientesHarnessActivity::class.java).setup()
+        val started = Robolectric.buildActivity(ClientesHarnessActivity::class.java)
         controller = started
         activity = started.get()
+        started.setup()
         settle()
         return activity
     }
