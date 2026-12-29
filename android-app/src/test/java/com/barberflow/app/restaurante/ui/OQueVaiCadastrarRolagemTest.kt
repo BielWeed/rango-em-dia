@@ -2,9 +2,9 @@ package com.barberflow.app.restaurante.ui
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import com.barberflow.app.FreshSandboxRunner
 import com.barberflow.app.cardapio.TipoDeProduto
 import com.barberflow.app.ui.ClientesHarness
+import com.barberflow.app.ui.FreshSandboxRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
