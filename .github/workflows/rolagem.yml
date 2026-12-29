@@ -1,0 +1,69 @@
+name: Rolagem no celular simulado
+on:
+  push:
+    branches: [celular-rolagem]
+permissions:
+  contents: read
+concurrency:
+  group: celular-rolagem
+  cancel-in-progress: true
+jobs:
+  # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
+  rolagem:
+    name: ${{ matrix.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - nome: antes
+            sha: 9c633cca4145c1c07611e67db270d47b506d5db3
+          - nome: depois
+            sha: a2f57ced10aa032e9c72a373a19cd5965dc8ce0a
+    steps:
+      - uses: actions/checkout@v4
+      - name: Codigo
+        run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova
+          git -C /tmp/nova checkout -q --detach ${{ matrix.sha }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Montar
+        run: |
+          mkdir -p /tmp/ens; cp ensaio/* /tmp/ens/
+          sqlite3 /tmp/ens/banco.db < ensaio/banco9.sql
+          cd /tmp/nova; bash ./gradlew --no-daemon -q :android-app:assembleDebug
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/app.apk
+      - name: Ligar aceleracao do simulado
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Ensaio
+        uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 4
+          ram-size: 3072M
+          emulator-port: 5580
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash /tmp/ens/rolagem.sh
+      - name: Guardar o log e as telas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rolagem-${{ matrix.nome }}
+          if-no-files-found: warn
+          path: |
+            /tmp/ens/rolagem.log
+            /tmp/ens/*.png
