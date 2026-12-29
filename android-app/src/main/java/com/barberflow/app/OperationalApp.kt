@@ -1271,17 +1271,10 @@ internal suspend fun eraseAllLocalDataFromCopia(
             LocalDataTransfer(db).erase(
                 context = appContext,
                 beforeTransactionCommit = {
-                    try {
-                        CopiaLimpezaPendente.gravarSentinela(
-                            db = db,
-                            codigo = CopiaLimpezaPendente.SENTINELA_ERASE,
-                        )
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (vm: VirtualMachineError) {
-                        throw vm
-                    } catch (_: Throwable) {
-                    }
+                    CopiaLimpezaPendente.gravarSentinela(
+                        db = db,
+                        codigo = CopiaLimpezaPendente.SENTINELA_ERASE,
+                    )
                 },
             )
         },
