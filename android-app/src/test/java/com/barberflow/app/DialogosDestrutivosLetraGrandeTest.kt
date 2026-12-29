@@ -60,12 +60,15 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         EstadoSaidaDoDano.limpar()
         BancoDanificado.resetForTest()
+        context.getSharedPreferences("banco_danificado", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @After
     fun limparDepois() {
         EstadoSaidaDoDano.limpar()
         BancoDanificado.resetForTest()
+        ApplicationProvider.getApplicationContext<Context>()
+            .getSharedPreferences("banco_danificado", Context.MODE_PRIVATE).edit().clear().commit()
         db?.close()
         db = null
     }
@@ -318,6 +321,12 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
         val testDb = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().also { db = it }
         testDb.openHelper.writableDatabase
         val dano = DanoNoBanco(hora = 1_000L, arquivo = "rango.danificado-1", guardado = true)
+        context.getSharedPreferences("banco_danificado", Context.MODE_PRIVATE)
+            .edit()
+            .putLong("hora", dano.hora)
+            .putString("arquivo", dano.arquivo)
+            .putBoolean("guardado", dano.guardado)
+            .commit()
         var zerarCount = 0
 
         mostrar(fontScale = 2f) {

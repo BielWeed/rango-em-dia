@@ -66,6 +66,7 @@ import java.io.File
 import java.time.Duration
 import java.util.Collections
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
 class DadosDanificadosTestActivity : ComponentActivity() {
@@ -424,9 +425,17 @@ class DadosDanificadosTelaTest {
         estragarCabecalho()
         val db = abrir()
         clientes(db)
-        val tela = telaComSaidas(db)
         val disco = BrokenDisk(marca)
-        disco.breakIt()
+        val quebrarAoZerar = AtomicBoolean(true)
+        val tela = telaComSaidas(
+            db,
+            zerar = {
+                if (quebrarAoZerar.compareAndSet(true, false)) {
+                    disco.breakIt()
+                }
+                RestoreCompletion.COMPLETE
+            },
+        )
         try {
             tela.tocar("Começar do zero")
             tela.tocar("Sim, começar do zero")

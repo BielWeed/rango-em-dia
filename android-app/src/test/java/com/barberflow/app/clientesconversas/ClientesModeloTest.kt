@@ -1,5 +1,6 @@
 package com.barberflow.app.clientesconversas
 
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.contatos.preBlockId
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.ConversationSessionEntity
@@ -756,7 +757,7 @@ class ClientesModeloTest {
         val bBlocked = conversa("k4", "Aaron Bloqueado", cBlocked.id, at("08:00"), paused = true, pausedAt = 0L, blocked = true)
         val bVoltaCedo = conversa("k5", "Carlos Pausa", null, at("08:30"), paused = true, pausedAt = at("08:30"))
         val bVoltaTarde = conversa("k6", "Daniela Pausa", null, at("08:50"), paused = true, pausedAt = at("08:50"))
-        val bPediu = conversa("k7", "Eduardo Pediu", null, at("09:05"))
+        val bPediu = conversa("k7", "Eduardo Pediu", null, at("09:05"), attentionReason = AttentionReason.HUMAN.name)
         val sPediu = humana(bPediu, at("09:05"))
 
         val base = prepararClientesBase(

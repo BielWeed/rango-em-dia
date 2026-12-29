@@ -106,12 +106,20 @@ class FilePickerGuardRotation05115Test {
         assertFalse("Error também deve liberar a guarda", guard.isInFlight)
     }
 
+    @Composable
+    private fun SharedGuardSlot(target: AtomicReference<FilePickerGuard?>) {
+        target.set(rememberFilePickerGuard())
+    }
+
     @Test(timeout = 30_000)
     fun `rememberFilePickerGuard survives recreation on frame 0 and releases on ON_RESUME`() {
+        val activeGuardRef = AtomicReference<AtomicReference<FilePickerGuard?>>()
         val firstGuardRef = AtomicReference<FilePickerGuard?>(null)
-        FilePickerGuardRotation05115TestActivity.contentProvider = {
-            firstGuardRef.set(rememberFilePickerGuard())
+        activeGuardRef.set(firstGuardRef)
+        val sharedContent: @Composable () -> Unit = {
+            SharedGuardSlot(requireNotNull(activeGuardRef.get()))
         }
+        FilePickerGuardRotation05115TestActivity.contentProvider = sharedContent
         val first = Robolectric.buildActivity(FilePickerGuardRotation05115TestActivity::class.java).setup()
         controller = first
         settle()
@@ -131,9 +139,8 @@ class FilePickerGuardRotation05115Test {
         controller = null
 
         val secondGuardRef = AtomicReference<FilePickerGuard?>(null)
-        FilePickerGuardRotation05115TestActivity.contentProvider = {
-            secondGuardRef.set(rememberFilePickerGuard())
-        }
+        activeGuardRef.set(secondGuardRef)
+        FilePickerGuardRotation05115TestActivity.contentProvider = sharedContent
         val second = Robolectric.buildActivity(FilePickerGuardRotation05115TestActivity::class.java)
             .create(savedState)
             .start()

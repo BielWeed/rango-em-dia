@@ -263,7 +263,6 @@ class SharedPrefsUpdateCheckStore(context: Context) : UpdateCheckTimestampStore 
         synchronized(STORE_LOCK) {
             prefs.edit()
                 .putBoolean(KEY_NOTIFICATION_CLEARED, true)
-                .remove(KEY_LAST_NOTIFIED_WITHDRAWN_ISSUED_AT)
                 .commit()
         }
     }
