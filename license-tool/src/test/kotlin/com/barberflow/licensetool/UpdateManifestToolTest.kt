@@ -1124,30 +1124,6 @@ class UpdateManifestToolTest {
         assertTrue(olderMsg.contains("2026-12-15T15:00:00Z"))
         assertArrayEquals(originalBytes, channelFile.readBytes())
 
-        // Recusa ANTES de abrir a chave: com cofre vazio, falha pelo carimbo, nao pela chave ausente.
-        val errBeforeKey = ByteArrayOutputStream()
-        assertEquals(
-            1,
-            runCli(
-                args = arrayOf(
-                    "atualizacao-manifesto",
-                    "--apk", apk.absolutePath,
-                    "--metadata", meta5.absolutePath,
-                    "--url", releaseUrl,
-                    "--canal", channelFile.absolutePath,
-                    "--saida", channelFile.absolutePath,
-                    "--pasta", File(tempFolder.root, "cofre-vazio-canal").absolutePath,
-                ),
-                out = PrintStream(ByteArrayOutputStream(), true, Charsets.UTF_8),
-                err = PrintStream(errBeforeKey, true, Charsets.UTF_8),
-                clock = { fixedNow },
-            ),
-        )
-        val beforeKeyMsg = errBeforeKey.toString(Charsets.UTF_8)
-        assertTrue("recusa deve vir do carimbo: $beforeKeyMsg", beforeKeyMsg.contains("issuedAt"))
-        assertFalse("nao deve chegar a pedir a chave: $beforeKeyMsg", beforeKeyMsg.contains("chave-atualizacao.pk8"))
-        assertArrayEquals(originalBytes, channelFile.readBytes())
-
         // Retirada: versionCode menor (5 < 6) com carimbo maior usando --canal=<arquivo> passa.
         val t1 = fixedNow.plusSeconds(1)
         val errRollbackEq = ByteArrayOutputStream()

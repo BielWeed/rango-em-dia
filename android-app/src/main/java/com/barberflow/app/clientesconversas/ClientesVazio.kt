@@ -315,7 +315,6 @@ private fun BotaoTexto(
             text = texto,
             style = MaterialTheme.typography.labelLarge.copy(fontSize = 16.sp, fontWeight = FontWeight.Medium),
             color = tom,
-            color = cores.primary,
             textAlign = TextAlign.Center,
         )
     }

@@ -909,7 +909,7 @@ private fun RoboGuiaScreenContent(
     }
 }
 
-private data class LigarRoboResultado(
+internal data class LigarRoboResultado(
     val termo: Boolean,
     val notificacoes: Boolean,
     val servico: Boolean,
