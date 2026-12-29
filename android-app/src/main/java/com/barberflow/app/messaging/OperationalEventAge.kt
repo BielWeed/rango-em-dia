@@ -89,18 +89,20 @@ internal object OperationalEventAge {
         blindUntil: Long = 0L,
         seenInDb: Boolean = false,
     ): Boolean {
+        if (timestamp <= 0L || now < timestamp || extraMs < 0L) return false
+        val age = now - timestamp
         val regular = run {
             val limit = if (receivedAt == null) {
                 ARRIVAL_LIMIT_MS
             } else {
-                if (receivedAt - timestamp > ARRIVAL_LIMIT_MS) return@run false
+                if (receivedAt > timestamp && receivedAt - timestamp > ARRIVAL_LIMIT_MS) return@run false
                 ANSWER_LIMIT_MS
             }
-            now - timestamp <= limit + extraMs
+            age <= limit || age - limit <= extraMs
         }
         if (regular) return true
         return bornInBlindWindow(timestamp, receivedAt, now, blindFrom, blindUntil, seenInDb, extraMs) &&
-            now - timestamp <= BLIND_ANSWER_LIMIT_MS + extraMs
+            (age <= BLIND_ANSWER_LIMIT_MS || age - BLIND_ANSWER_LIMIT_MS <= extraMs)
     }
 
     /**

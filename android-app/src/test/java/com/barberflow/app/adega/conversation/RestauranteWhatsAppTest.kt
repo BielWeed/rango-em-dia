@@ -3520,7 +3520,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
     fun `a clock that went back never leaves the number two without an answer`() = runBlocking<Unit> {
         seedCasaDaPraca(); jaPediuFeijoada()
         assertEquals(SendResult.Sent, say("oi")); now -= 1_800_000L
-        assertEquals(SendResult.Sent, say("2")); assertEquals("$aindaNada\n\n$menuDoLucas", fake.sent.last().second)
+        assertEquals(SendResult.Sent, say("2")); assertEquals("👋 Olá, *Lucas*!\n\n$menuDoLucas", fake.sent.last().second)
         assertEquals(SendResult.Sent, say("2")); assertEquals(comAComida, fake.sent.last().second)
     }
 

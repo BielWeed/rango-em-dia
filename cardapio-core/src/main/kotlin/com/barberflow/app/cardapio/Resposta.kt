@@ -43,11 +43,14 @@ private fun isInvisibleReplyCodePoint(cp: Int): Boolean =
 
 private fun stripInvisibleReplyMarks(value: String): String = buildString(value.length) {
     var i = 0
+    var prevCp = -1
     while (i < value.length) {
         val cp = Character.codePointAt(value, i)
         val count = Character.charCount(cp)
-        if (!isInvisibleReplyCodePoint(cp)) {
+        val brokenDigitVs16 = cp == 0xFE0F && prevCp in '0'.code..'9'.code
+        if (brokenDigitVs16 || !isInvisibleReplyCodePoint(cp)) {
             append(value, i, i + count)
+            prevCp = cp
         }
         i += count
     }

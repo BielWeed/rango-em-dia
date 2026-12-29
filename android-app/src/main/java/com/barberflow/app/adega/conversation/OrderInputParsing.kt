@@ -1,7 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.Cents
-import com.barberflow.app.contatos.stripIgnoredNameProbeCodePoints
+import com.barberflow.app.contatos.isIgnoredNameProbeCodePoint
 import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
@@ -136,9 +136,23 @@ private val ADEGA_REJECTED_NAME_PREFIXES = listOf(
  * Normaliza texto para comparação de comandos: aparado, minúsculo, sem acentos e espaços colapsados.
  * Mesmo padrão que a antiga coordenadora da agenda usava.
  */
+private fun stripOrderInvisibleMarks(value: String): String = buildString(value.length) {
+    var i = 0
+    var prevCp = -1
+    while (i < value.length) {
+        val cp = value.codePointAt(i)
+        val preserve = cp == 0x20E3 || (cp == 0xFE0F && prevCp in '0'.code..'9'.code)
+        if (preserve || !isIgnoredNameProbeCodePoint(cp)) {
+            appendCodePoint(cp)
+            prevCp = cp
+        }
+        i += Character.charCount(cp)
+    }
+}
+
 internal fun normalizeCommand(text: String): String =
     parseMenuNumber(text)?.toString() ?: Normalizer.normalize(
-        stripIgnoredNameProbeCodePoints(text).trim().lowercase(Locale.ROOT),
+        stripOrderInvisibleMarks(text).trim().lowercase(Locale.ROOT),
         Normalizer.Form.NFD,
     )
         .replace(DIACRITICS_REGEX, "")
@@ -187,7 +201,7 @@ internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numero
  * emojis de tecla (`1️⃣`, `1️⃣0️⃣`, `🔟`). Recusa números dentro de frases, decimais e intervalos.
  */
 private fun numeroEnfeitado(text: String): Int? {
-    val trimmed = stripIgnoredNameProbeCodePoints(text).trim()
+    val trimmed = stripOrderInvisibleMarks(text).trim()
     if (trimmed.isEmpty()) return null
     val hasOuterStars = trimmed.length >= 2 && trimmed.startsWith('*') && trimmed.endsWith('*')
     var body = if (hasOuterStars) trimmed.substring(1, trimmed.length - 1).trim() else trimmed
@@ -220,7 +234,7 @@ internal fun parsePlainMenuNumber(text: String): Int? {
 
 /** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_` ou emoji de tecla/`🔟`. */
 internal fun parseQuantity(text: String): Int? {
-    val digits = parseDigitToken(semMarcaNasPontas(stripIgnoredNameProbeCodePoints(text)).trim()) ?: return null
+    val digits = parseDigitToken(semMarcaNasPontas(stripOrderInvisibleMarks(text)).trim()) ?: return null
     return digits.toIntOrNull()?.takeIf { it >= 1 }
 }
 

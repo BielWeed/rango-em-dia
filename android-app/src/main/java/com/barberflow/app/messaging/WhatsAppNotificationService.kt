@@ -875,6 +875,7 @@ internal suspend fun findOperationalPendingRetryAt(
     batch: OperationalBatch,
     engine: InboundConversationEngine = ProductionOrderEngine,
     carriedOutboxId: String? = null,
+    allowZeroNextAttempt: Boolean = false,
 ): Long? {
     val batchOutboxIds = batch.events.asSequence()
         .filter { !it.own && processorHandles(it, engine) }
@@ -899,7 +900,7 @@ internal suspend fun findOperationalPendingRetryAt(
                 HumanWaiting.isNotice(it.deduplicationKey) ||
                 (activePromptSession &&
                     !it.deduplicationKey.startsWith(CONFIRMATION_DEDUP_PREFIX))
-            matchesBatch && it.attempts in 0..2 && it.nextAttemptAt > 0L
+            matchesBatch && it.attempts in 0..2 && (it.nextAttemptAt > 0L || (allowZeroNextAttempt && it.nextAttemptAt == 0L))
         }
         ?.nextAttemptAt
 }
@@ -1516,7 +1517,13 @@ class WhatsAppNotificationService : NotificationListenerService() {
                 val stillNeedsLateSweep = result == null || (
                     result is SendResult.Unavailable &&
                         !MessagingSettings.isQuotaUnavailable(result) &&
-                        findOperationalPendingRetryAt(db, batch, engine, processor.lastCarriedOutboxId) != null
+                        findOperationalPendingRetryAt(
+                            db,
+                            batch,
+                            engine,
+                            processor.lastCarriedOutboxId,
+                            allowZeroNextAttempt = unreadableInSend,
+                        ) != null
                     )
                 if (stillNeedsLateSweep && authorized()) {
                     scheduleTraySweep()
