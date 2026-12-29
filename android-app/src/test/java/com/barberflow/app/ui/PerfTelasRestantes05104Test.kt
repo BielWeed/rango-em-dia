@@ -171,9 +171,14 @@ class PerfTelasRestantes05104Test : ClientesTelaHarness() {
 
         // Abre detalhe -> editar: clienteEmEdicao e remocao acompanham mudanças vivas.
         clicarLinha("André Renomeado")
-        mostra(ClientesTextos.BOTAO_EDITAR)
+        esperar("esperava abrir detalhe com '${ClientesTextos.BOTAO_EDITAR}'") {
+            texts().any { it == ClientesTextos.BOTAO_EDITAR }
+        }
         clicar(ClientesTextos.BOTAO_EDITAR)
-        mostra(ClientesTextos.EDITAR_TITULO, ClientesTextos.REMOVER_CLIENTE)
+        esperar("esperava abrir '${ClientesTextos.EDITAR_TITULO}' e '${ClientesTextos.REMOVER_CLIENTE}'") {
+            val on = texts()
+            on.any { it == ClientesTextos.EDITAR_TITULO } && on.any { it == ClientesTextos.REMOVER_CLIENTE }
+        }
 
         // Muda nome e inclui conversa do cliente em AppData: nomeNoWhatsApp acompanha sem staleness.
         val andreFinal = andre.copy(name = "André Final")
