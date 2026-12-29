@@ -21,6 +21,8 @@ private const val INVALID_DEVICE_CODE_MESSAGE =
 
 private const val REGISTER_LOCKED_MESSAGE =
     "O arquivo registro.csv está aberto em outro programa (ex.: Excel). Feche-o e tente de novo."
+private const val REGISTER_BACKUP_FAILED_MESSAGE =
+    "Não foi possível criar ou atualizar a cópia de segurança registro.csv.bak. Nenhum código foi gerado."
 private const val REGISTER_FAILED_MESSAGE =
     "Não foi possível gravar o registro.csv. Nenhum código foi gerado."
 
@@ -35,6 +37,8 @@ private const val PAID_ONLY_GERAR_MESSAGE = "As opções --meses, --do-zero e --
 private const val PAID_MONTHS_MESSAGE = "Informe 1 (mensal), 3 (trimestral) ou 6 (semestral)."
 
 private const val REVISOR_ONLY_GERAR_MESSAGE = "A opção --revisor só se aplica ao comando gerar."
+private const val REVIEW_DEVICE_CODE_GERAR_MESSAGE =
+    "Este código é reservado ao revisor do Google Play. Use: gerar --revisor"
 private const val REVIEW_WARNING_MESSAGE =
     "Código do REVISOR do Google Play: vale em qualquer aparelho, só na versão da Play Store. Não entregue a cliente."
 
@@ -526,7 +530,7 @@ private fun handleGenerate(
     } else if (diasRaw == null) {
         ActivationIssuer.DEFAULT_TRIAL_DAYS
     } else {
-        val days = diasRaw.toIntOrNull()
+        val days = parseStrictPositiveInt(diasRaw)
         if (days == null || days !in ActivationIssuer.MIN_TRIAL_DAYS..ActivationIssuer.MAX_TRIAL_DAYS) {
             err.println("Valor inválido para --dias: '$diasRaw'. $TRIAL_DAYS_RANGE_MESSAGE")
             return 1
@@ -553,6 +557,10 @@ private fun handleGenerate(
     if (deviceId == null) {
         err.println(INVALID_DEVICE_CODE_MESSAGE)
         return 2
+    }
+    if (deviceId == DeviceCode.REVIEW_DEVICE_ID) {
+        err.println(REVIEW_DEVICE_CODE_GERAR_MESSAGE)
+        return 1
     }
 
     // Plano pago: SEM saber o que o registro já diz do aparelho, nada é gerado (diferente do teste, que só avisa).
@@ -639,6 +647,10 @@ private fun handleGenerate(
             vence = expiresAt?.toString().orEmpty(),
             emitidoEm = issuedAt,
         )
+    } catch (_: RegisterBackupException) {
+        if (unknownTrialHistory) err.println(TRIAL_CHECK_FAILED_PREFIX)
+        err.println(REGISTER_BACKUP_FAILED_MESSAGE)
+        return 1
     } catch (_: FileSystemException) {
         if (unknownTrialHistory) err.println(TRIAL_CHECK_FAILED_PREFIX)
         err.println(REGISTER_LOCKED_MESSAGE)
@@ -705,6 +717,12 @@ private fun handleGenerateReview(
 }
 
 private val PAID_MONTHS_TEXT = ActivationIssuer.ALLOWED_PAID_MONTHS.map { it.toString() }.toSet()
+
+// Dígitos ASCII estritos, sem sinal nem zero à esquerda (toIntOrNull aceitaria "+7" e "07").
+private val STRICT_POSITIVE_INT_REGEX = Regex("[1-9][0-9]*")
+
+private fun parseStrictPositiveInt(raw: String): Int? =
+    if (STRICT_POSITIVE_INT_REGEX.matches(raw)) raw.toIntOrNull() else null
 
 private fun paidRecordType(months: Int): String = when (months) {
     1 -> KeyVault.TYPE_MONTHLY
@@ -833,7 +851,7 @@ private fun handleUpdateManifest(
     val validityDays = if (diasRaw == null) {
         UpdateManifestPublisher.DEFAULT_VALIDITY_DAYS
     } else {
-        diasRaw.toIntOrNull() ?: run {
+        parseStrictPositiveInt(diasRaw) ?: run {
             err.println("Valor inválido para --dias: '$diasRaw'. Informe um número inteiro de dias.")
             return 1
         }

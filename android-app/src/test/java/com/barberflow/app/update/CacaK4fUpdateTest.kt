@@ -47,25 +47,29 @@ class CacaK4fUpdateTest : CacaK4UpdateBase() {
         assertFalse(apk6.exists())
     }
 
-    @Test fun `caca K4f - the apk being verified for installation is not deleted under it when the withdrawal arrives`() {
+    @Test(timeout = 30_000)
+    fun `caca K4f - the apk being verified for installation is not deleted under it when the withdrawal arrives`() {
         val (offered, apk6) = cachedOffer(6, issuedAt = 2_000L)
         UpdateRuntime.setAvailableUpdateForTest(offered)
         val inValidation = CountDownLatch(1)
         val release = CountDownLatch(1)
         UpdateRuntime.apkValidator = { _, _, _ ->
             inValidation.countDown()
-            release.await(10, TimeUnit.SECONDS)
+            assertTrue("a conferencia nao foi liberada", release.await(10, TimeUnit.SECONDS))
             ApkValidationResult.Valid
         }
         UpdateRuntime.apkInstaller = { _, _, _, _, onCreated -> onCreated(61); 61 }
 
-        UpdateRuntime.startUpdate(app, offered)
-        assertTrue("o APK esta sendo conferido", inValidation.await(10, TimeUnit.SECONDS))
+        try {
+            UpdateRuntime.startUpdate(app, offered)
+            assertTrue("o APK esta sendo conferido", inValidation.await(10, TimeUnit.SECONDS))
 
-        UpdateRuntime.publishBackgroundNoUpdate(app, readingIssuedAt = 3_000L)
+            UpdateRuntime.publishBackgroundNoUpdate(app, readingIssuedAt = 3_000L)
 
-        assertTrue("o APK que esta sendo conferido nao e apagado debaixo da operacao", apk6.exists())
-        release.countDown()
+            assertTrue("o APK que esta sendo conferido nao e apagado debaixo da operacao", apk6.exists())
+        } finally {
+            release.countDown()
+        }
         val deadline = System.currentTimeMillis() + 10_000L
         while (UpdateRuntime.state.value !is UpdateCheckState.AwaitingConfirmation && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertEquals("a operacao terminou o que ja tinha comecado", UpdateCheckState.AwaitingConfirmation(offered), UpdateRuntime.state.value)

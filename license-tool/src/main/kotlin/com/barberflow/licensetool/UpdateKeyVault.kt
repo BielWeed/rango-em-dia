@@ -82,10 +82,15 @@ class UpdateKeyVault internal constructor(
         try {
             publicKeyWriter(publicKeyFile.toPath(), publicBase64)
         } catch (_: FileAlreadyExistsException) {
-            runCatching { Files.deleteIfExists(privateKeyFile.toPath()) }
-            throw IllegalStateException(
+            val exists = IllegalStateException(
                 "Já existe uma chave de atualização nesta pasta (${dir.absolutePath}). Por segurança, nada foi substituído.",
             )
+            try {
+                Files.deleteIfExists(privateKeyFile.toPath())
+            } catch (cleanupError: Throwable) {
+                exists.addSuppressed(cleanupError)
+            }
+            throw exists
         } catch (e: Throwable) {
             try {
                 Files.deleteIfExists(privateKeyFile.toPath())
@@ -100,25 +105,28 @@ class UpdateKeyVault internal constructor(
 
     /** Carrega e valida a chave privada EC P-256 de `chave-atualizacao.pk8`. */
     fun loadPrivateKey(): ECPrivateKey {
-        if (!privateKeyFile.isFile) {
-            throw IllegalStateException(
+        val privateKeyPath = privateKeyFile.toPath()
+        val privateBytes = when (
+            val result = VaultFileSecurity.readRegularFileBytesNoFollow(privateKeyPath, MAX_PRIVATE_KEY_FILE_BYTES)
+        ) {
+            is RegularFileReadResult.Ok -> result.bytes
+            RegularFileReadResult.Missing -> throw IllegalStateException(
                 "A chave de atualização ($PRIVATE_KEY_FILE) não foi encontrada em ${dir.absolutePath}. " +
                     "Confira o --pasta: ela fica em Documents\\RangoEmDia-Release (ou na cópia de segurança " +
                     "dessa pasta, no pen drive). Não crie outra: os aparelhos instalados recusam chave nova.",
             )
+            RegularFileReadResult.SymbolicLink -> throw IllegalStateException(
+                "O arquivo $PRIVATE_KEY_FILE não pode ser um link simbólico.",
+            )
+            RegularFileReadResult.NotRegular,
+            RegularFileReadResult.TooLarge,
+            RegularFileReadResult.Unreadable,
+            -> throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
         }
-
-        val privateKeyPath = privateKeyFile.toPath()
-        val privateSize = try {
-            Files.size(privateKeyPath)
-        } catch (_: Exception) {
-            throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
-        }
-        if (privateSize !in 1L..MAX_PRIVATE_KEY_FILE_BYTES) {
-            throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
-        }
-        val privateBytes = Files.readAllBytes(privateKeyPath)
         val privateKey = try {
+            if (privateBytes.isEmpty()) {
+                throw IllegalStateException("Não foi possível ler a chave de atualização em ${dir.absolutePath}.")
+            }
             val generated = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(privateBytes))
             generated as? ECPrivateKey
                 ?: throw IllegalStateException("O arquivo $PRIVATE_KEY_FILE não contém uma chave EC válida.")
@@ -146,21 +154,29 @@ class UpdateKeyVault internal constructor(
      */
     fun loadPublicKey(privateKey: ECPrivateKey): ECPublicKey {
         requireP256(privateKey.params)
-        if (!publicKeyFile.isFile) {
-            throw IllegalStateException(
+        val publicKeyPath = publicKeyFile.toPath()
+        val publicBytes = when (
+            val result = VaultFileSecurity.readRegularFileBytesNoFollow(publicKeyPath, MAX_PUBLIC_KEY_FILE_BYTES)
+        ) {
+            is RegularFileReadResult.Ok -> result.bytes
+            RegularFileReadResult.Missing -> throw IllegalStateException(
                 "A chave pública de atualização ($PUBLIC_KEY_FILE) não foi encontrada em ${dir.absolutePath}. " +
                     "Restaure o par completo da cópia de segurança (pen drive). Não crie outra chave: " +
                     "os aparelhos instalados recusam chave nova.",
             )
-        }
-        if (publicKeyFile.length() > MAX_PUBLIC_KEY_FILE_BYTES) {
-            throw IllegalStateException(
+            RegularFileReadResult.SymbolicLink -> throw IllegalStateException(
+                "O arquivo $PUBLIC_KEY_FILE não pode ser um link simbólico.",
+            )
+            RegularFileReadResult.TooLarge -> throw IllegalStateException(
                 "O arquivo $PUBLIC_KEY_FILE não contém uma chave pública EC P-256 válida (esperado X.509 SPKI em base64).",
             )
+            RegularFileReadResult.NotRegular,
+            RegularFileReadResult.Unreadable,
+            -> throw IllegalStateException("Não foi possível ler a chave pública de atualização em ${dir.absolutePath}.")
         }
 
         val raw = try {
-            decodeStrictUtf8(Files.readAllBytes(publicKeyFile.toPath()), PUBLIC_KEY_FILE, subject = "Arquivo")
+            decodeStrictUtf8(publicBytes, PUBLIC_KEY_FILE, subject = "Arquivo")
                 .trimStart('\uFEFF')
                 .trim()
         } catch (_: Exception) {

@@ -41,39 +41,48 @@ fun AppEntry(
     onInitialStateConsumed: () -> Unit = {},
 ) {
     val context = LocalContext.current
+    val appContext = context.applicationContext ?: context
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) {
-        try {
-            withContext(Dispatchers.IO) {
+    LaunchedEffect(appContext, db) {
+        withContext(Dispatchers.IO) {
+            try {
+                reconciliarLimpezaPendenteCopia(appContext, db)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (vm: VirtualMachineError) {
+                throw vm
+            } catch (_: Exception) {
+                // Melhor esforço na partida: nunca atrasa nem derruba a abertura do app.
+            }
+            try {
                 // Primeiro uso do processo: lê o código de ativação guardado.
-                ActivationRuntime.get(context).initialize()
-                AppStartup.recover(context)
+                ActivationRuntime.get(appContext).initialize()
+                AppStartup.recover(appContext)
                 // Abrir o app é o momento certo (primeiro plano) para religar o modo "robô ligado", se a flag deixa e o
                 // robô deve rodar, e para garantir o alarme do vigia. Os dois nunca lançam.
-                reconcileRobotExtras(context)
+                reconcileRobotExtras(appContext)
                 // Se o app abriu já na versão avisada (ou superior), limpa a notificação de atualização da bandeja.
-                UpdateNotification.clearIfInstalled(context)
+                UpdateNotification.clearIfInstalled(appContext)
                 // Alarme inexato próprio de atualização (independe de robô/ativação).
-                UpdateBackgroundCheck.ensureAlarmArmed(context)
+                UpdateBackgroundCheck.ensureAlarmArmed(appContext)
                 // Na versão Play, a sobra do atualizador do APK sai já na abertura, sem depender da aba Pedidos.
-                UpdateRuntime.clearInheritedUpdaterIfDisabled(context)
+                UpdateRuntime.clearInheritedUpdaterIfDisabled(appContext)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                /* a Instalação mostra o estado da ativação; o app continua abrindo */
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { /* a Instalação mostra o estado da ativação; o app continua abrindo */ }
-    }
-    LaunchedEffect(db) {
-        try {
-            withContext(Dispatchers.IO) {
+            try {
                 // Aparelho novo sem marca de dano: adota o fuso do celular se o banco ainda estiver vazio.
-                if (BancoDanificado.observar(context.applicationContext ?: context).value == null) {
+                if (BancoDanificado.observar(appContext).value == null) {
                     initializeStoreTimezoneIfEmpty(db)
                 }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Melhor esforço na partida: nunca atrasa nem derruba a abertura do app.
             }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            // Melhor esforço na partida: nunca atrasa nem derruba a abertura do app.
         }
     }
     DisposableEffect(lifecycleOwner, context) {

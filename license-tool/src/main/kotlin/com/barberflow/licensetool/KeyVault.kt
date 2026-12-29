@@ -5,11 +5,13 @@ import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
 import java.nio.charset.Charset
+import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
 import java.security.interfaces.ECPrivateKey
@@ -20,6 +22,16 @@ import java.time.temporal.ChronoUnit
 import java.util.Base64
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Erro ao criar ou substituir `registro.csv.bak` antes de gravar no registro principal.
+ * Herda de [IOException] (não de [java.nio.file.FileSystemException]) para distinguir falhas na
+ * cópia de segurança de travas no próprio `registro.csv`, sem expor caminhos crus do sistema.
+ */
+internal class RegisterBackupException(cause: Throwable) : IOException(
+    "Não foi possível criar ou atualizar a cópia de segurança ${KeyVault.REGISTER_BACKUP_FILE}.",
+    cause,
+)
 
 /**
  * Cofre local da chave de venda e do registro de códigos de ativação emitidos.
@@ -110,25 +122,33 @@ class KeyVault internal constructor(
 
     /** Carrega o identificador (`chave-venda.kid`) e a chave privada (`chave-venda.pk8`). */
     fun load(): Pair<String, ECPrivateKey> {
-        if (!privateKeyFile.exists() || !kidFile.exists()) {
-            throw IllegalStateException(
-                "A chave de venda não foi encontrada em ${dir.absolutePath}. " +
-                    "Se este computador é novo, copie para essa pasta a cópia de segurança (pen drive) " +
-                    "da pasta RangoEmDia-Licencas. Sem a chave não é possível gerar códigos de ativação.",
-            )
+        val privateKeyPath = privateKeyFile.toPath()
+        val kidPath = kidFile.toPath()
+        if (Files.isSymbolicLink(privateKeyPath)) {
+            throw IllegalStateException("O arquivo $PRIVATE_KEY_FILE não pode ser um link simbólico.")
+        }
+        if (Files.isSymbolicLink(kidPath)) {
+            throw IllegalStateException("O arquivo $KID_FILE não pode ser um link simbólico.")
+        }
+        if (!Files.exists(privateKeyPath, LinkOption.NOFOLLOW_LINKS) ||
+            !Files.exists(kidPath, LinkOption.NOFOLLOW_LINKS)
+        ) {
+            throw IllegalStateException(missingKeyMessage())
         }
 
-        val kidPath = kidFile.toPath()
-        val kidSize = try {
-            Files.size(kidPath)
-        } catch (_: Exception) {
-            throw IllegalStateException("O arquivo $KID_FILE está vazio ou inválido.")
-        }
-        if (kidSize > MAX_KID_FILE_BYTES) {
-            throw IllegalStateException("O arquivo $KID_FILE está vazio ou inválido.")
+        val kidBytes = when (val result = VaultFileSecurity.readRegularFileBytesNoFollow(kidPath, MAX_KID_FILE_BYTES)) {
+            is RegularFileReadResult.Ok -> result.bytes
+            RegularFileReadResult.Missing -> throw IllegalStateException(missingKeyMessage())
+            RegularFileReadResult.SymbolicLink -> throw IllegalStateException(
+                "O arquivo $KID_FILE não pode ser um link simbólico.",
+            )
+            RegularFileReadResult.NotRegular,
+            RegularFileReadResult.TooLarge,
+            RegularFileReadResult.Unreadable,
+            -> throw IllegalStateException("O arquivo $KID_FILE está vazio ou inválido.")
         }
         val kid = try {
-            decodeStrictUtf8(Files.readAllBytes(kidPath), KID_FILE, subject = "Arquivo")
+            decodeStrictUtf8(kidBytes, KID_FILE, subject = "Arquivo")
                 .trimStart('\uFEFF')
                 .trim()
         } catch (e: IllegalArgumentException) {
@@ -140,17 +160,21 @@ class KeyVault internal constructor(
             throw IllegalStateException("O arquivo $KID_FILE está vazio ou inválido.")
         }
 
-        val privateKeyPath = privateKeyFile.toPath()
-        val privateSize = try {
-            Files.size(privateKeyPath)
-        } catch (_: Exception) {
-            throw IllegalStateException("Não foi possível ler a chave de venda em ${dir.absolutePath}.")
+        val privateBytes = when (val result = VaultFileSecurity.readRegularFileBytesNoFollow(privateKeyPath, MAX_PRIVATE_KEY_FILE_BYTES)) {
+            is RegularFileReadResult.Ok -> result.bytes
+            RegularFileReadResult.Missing -> throw IllegalStateException(missingKeyMessage())
+            RegularFileReadResult.SymbolicLink -> throw IllegalStateException(
+                "O arquivo $PRIVATE_KEY_FILE não pode ser um link simbólico.",
+            )
+            RegularFileReadResult.NotRegular,
+            RegularFileReadResult.TooLarge,
+            RegularFileReadResult.Unreadable,
+            -> throw IllegalStateException("Não foi possível ler a chave de venda em ${dir.absolutePath}.")
         }
-        if (privateSize !in 1L..MAX_PRIVATE_KEY_FILE_BYTES) {
-            throw IllegalStateException("Não foi possível ler a chave de venda em ${dir.absolutePath}.")
-        }
-        val privateBytes = Files.readAllBytes(privateKeyPath)
         val privateKey = try {
+            if (privateBytes.isEmpty()) {
+                throw IllegalStateException("Não foi possível ler a chave de venda em ${dir.absolutePath}.")
+            }
             val generated = KeyFactory.getInstance("EC").generatePrivate(PKCS8EncodedKeySpec(privateBytes))
             generated as? ECPrivateKey
                 ?: throw IllegalStateException("O arquivo $PRIVATE_KEY_FILE não contém uma chave EC válida.")
@@ -165,6 +189,11 @@ class KeyVault internal constructor(
         requireP256(privateKey.params)
         return kid to privateKey
     }
+
+    private fun missingKeyMessage(): String =
+        "A chave de venda não foi encontrada em ${dir.absolutePath}. " +
+            "Se este computador é novo, copie para essa pasta a cópia de segurança (pen drive) " +
+            "da pasta RangoEmDia-Licencas. Sem a chave não é possível gerar códigos de ativação."
 
     /**
      * Acrescenta uma linha no registro local (`registro.csv`) com o código de ativação emitido.
@@ -217,12 +246,54 @@ class KeyVault internal constructor(
         val mutex = REGISTER_LOCKS.computeIfAbsent(registerPath) { Any() }
 
         synchronized(mutex) {
-            FileChannel.open(
-                registerPath,
-                StandardOpenOption.CREATE,
-                StandardOpenOption.READ,
-                StandardOpenOption.WRITE,
-            ).use { channel ->
+            if (Files.isSymbolicLink(registerPath)) {
+                throw IllegalStateException(
+                    "O arquivo $REGISTER_FILE não pode ser um link simbólico. Nada foi gravado.",
+                )
+            }
+            if (!Files.exists(registerPath, LinkOption.NOFOLLOW_LINKS)) {
+                try {
+                    VaultFileSecurity.writeRestrictedNewFile(registerPath, ByteArray(0))
+                } catch (_: FileAlreadyExistsException) {
+                    // Outro processo criou registro.csv entre a checagem e a abertura: segue para abri-lo.
+                }
+            }
+            val openedChannel = try {
+                FileChannel.open(
+                    registerPath,
+                    StandardOpenOption.READ,
+                    StandardOpenOption.WRITE,
+                    LinkOption.NOFOLLOW_LINKS,
+                )
+            } catch (e: IOException) {
+                if (Files.isSymbolicLink(registerPath)) {
+                    throw IllegalStateException(
+                        "O arquivo $REGISTER_FILE não pode ser um link simbólico. Nada foi gravado.",
+                        e,
+                    )
+                }
+                throw e
+            }
+            openedChannel.use { channel ->
+                val attrs = try {
+                    Files.readAttributes(registerPath, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+                } catch (e: IOException) {
+                    if (Files.isSymbolicLink(registerPath)) {
+                        throw IllegalStateException(
+                            "O arquivo $REGISTER_FILE não pode ser um link simbólico. Nada foi gravado.",
+                            e,
+                        )
+                    }
+                    throw e
+                }
+                if (attrs.isSymbolicLink || Files.isSymbolicLink(registerPath)) {
+                    throw IllegalStateException(
+                        "O arquivo $REGISTER_FILE não pode ser um link simbólico. Nada foi gravado.",
+                    )
+                }
+                if (!attrs.isRegularFile || attrs.isOther) {
+                    throw AccessDeniedException(registerPath.toString())
+                }
                 channel.lock().use {
                     val size = channel.size()
                     val encoding: RegisterEncoding
@@ -352,6 +423,10 @@ class KeyVault internal constructor(
                         try {
                             VaultFileSecurity.writeRestrictedNewFile(tempBackup, channel, size)
                             moveManifestAtomically(tempBackup, backupPath)
+                        } catch (e: IOException) {
+                            val backupError = RegisterBackupException(e)
+                            primaryError = backupError
+                            throw backupError
                         } catch (e: Throwable) {
                             primaryError = e
                             throw e

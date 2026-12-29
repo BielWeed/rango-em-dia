@@ -1,7 +1,6 @@
 package com.barberflow.app.diagnostics
 
 import com.barberflow.app.data.AppDatabase
-import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -58,36 +57,77 @@ data class DiagnosticSnapshot(
 }
 
 object DiagnosticReport {
-    /** Counts form one database snapshot; safety flags describe the caller's separately observed runtime state. */
+    /** Gancho mínimo para testes determinísticos de recarga; em produção fica `null`. */
+    @Volatile
+    internal var beforeSnapshotQueryForTest: (suspend () -> Unit)? = null
+
+    private const val SNAPSHOT_SQL =
+        "SELECT 'schema', NULL, user_version FROM pragma_user_version " +
+            "UNION ALL " +
+            "SELECT 'clients', NULL, COUNT(*) FROM clients " +
+            "UNION ALL " +
+            "SELECT 'orders', NULL, COUNT(*) FROM orders " +
+            "UNION ALL " +
+            "SELECT 'outbox', state, COUNT(*) FROM outbox GROUP BY state"
+
+    /** Counts and schema version form one read-only SQL snapshot; safety flags describe the caller's separately observed runtime state. */
     suspend fun capture(db: AppDatabase, safety: DiagnosticSafetySnapshot): DiagnosticSnapshot {
         require(safety.androidApi >= 26 && safety.appVersionCode >= 1) { "Invalid diagnostic environment" }
         return withContext(Dispatchers.IO) {
-            db.withTransaction {
-                val sqlite = db.openHelper.readableDatabase
-                val clients = sqlite.query("SELECT COUNT(*) FROM clients").use { cursor ->
-                    check(cursor.moveToFirst()); cursor.getLong(0)
+            var schemaVersion = 0
+            var clients = 0L
+            var orders = 0L
+            var pending = 0L
+            var sent = 0L
+            var failed = 0L
+            var uncertain = 0L
+            var cancelled = 0L
+            var unknown = 0L
+            var sawSchema = false
+            var sawClients = false
+            var sawOrders = false
+            beforeSnapshotQueryForTest?.invoke()
+            // Fixed SQL returns numbers only. Unexpected status values never cross this boundary.
+            // MANUAL_NOTIFY rows are the owner's own "Avisar cliente" texts kept for echo recognition: known, never robot replies.
+            db.openHelper.readableDatabase.query(SNAPSHOT_SQL).use { cursor ->
+                while (cursor.moveToNext()) {
+                    val section = cursor.getString(0)
+                    val state = if (cursor.isNull(1)) null else cursor.getString(1)
+                    val count = cursor.getLong(2)
+                    when (section) {
+                        "schema" -> {
+                            schemaVersion = count.toInt()
+                            sawSchema = true
+                        }
+                        "clients" -> {
+                            clients = count
+                            sawClients = true
+                        }
+                        "orders" -> {
+                            orders = count
+                            sawOrders = true
+                        }
+                        "outbox" -> when (state) {
+                            "PENDING" -> pending += count
+                            "SENT" -> sent += count
+                            "FAILED" -> failed += count
+                            "UNCERTAIN" -> uncertain += count
+                            "CANCELLED" -> cancelled += count
+                            ManualNotifyEcho.STATE -> Unit
+                            null -> Unit
+                            else -> unknown += count
+                        }
+                    }
                 }
-                val orders = sqlite.query("SELECT COUNT(*) FROM orders").use { cursor ->
-                    check(cursor.moveToFirst()); cursor.getLong(0)
-                }
-                // Fixed SQL returns numbers only. Unexpected status values never cross this boundary.
-                // MANUAL_NOTIFY rows are the owner's own "Avisar cliente" texts kept for echo recognition: known, never robot replies.
-                val outbox = sqlite.query("""
-                    SELECT
-                        COALESCE(SUM(CASE WHEN state='PENDING' THEN 1 ELSE 0 END),0),
-                        COALESCE(SUM(CASE WHEN state='SENT' THEN 1 ELSE 0 END),0),
-                        COALESCE(SUM(CASE WHEN state='FAILED' THEN 1 ELSE 0 END),0),
-                        COALESCE(SUM(CASE WHEN state='UNCERTAIN' THEN 1 ELSE 0 END),0),
-                        COALESCE(SUM(CASE WHEN state='CANCELLED' THEN 1 ELSE 0 END),0),
-                        COALESCE(SUM(CASE WHEN state NOT IN ('PENDING','SENT','FAILED','UNCERTAIN','CANCELLED','${ManualNotifyEcho.STATE}') THEN 1 ELSE 0 END),0)
-                    FROM outbox
-                """.trimIndent()).use { cursor ->
-                    check(cursor.moveToFirst())
-                    DiagnosticOutboxCounts(cursor.getLong(0), cursor.getLong(1), cursor.getLong(2),
-                        cursor.getLong(3), cursor.getLong(4), cursor.getLong(5))
-                }
-                DiagnosticSnapshot(safety, sqlite.version, clients, orders, outbox)
             }
+            check(sawSchema && sawClients && sawOrders) { "Incomplete diagnostic snapshot" }
+            DiagnosticSnapshot(
+                safety,
+                schemaVersion,
+                clients,
+                orders,
+                DiagnosticOutboxCounts(pending, sent, failed, uncertain, cancelled, unknown),
+            )
         }
     }
 }
