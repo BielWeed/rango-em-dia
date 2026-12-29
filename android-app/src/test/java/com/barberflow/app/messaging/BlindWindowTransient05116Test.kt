@@ -48,19 +48,16 @@ class BlindWindowTransient05116Test {
     private val windowFrom = 1_760_000_000_000L
     private val chatAna = "wa:" + "1".repeat(64)
     private val chatBia = "wa:" + "2".repeat(64)
-    private val originalBlindBackground = BlindWindowNotice.background
 
     @Before
     fun setUp() {
         resetState()
-        BlindWindowNotice.background = { it.run() }
         shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     @After
     fun tearDown() {
         BlindWindowNotice(context).clear()
-        BlindWindowNotice.background = originalBlindBackground
         blindPrefs.edit().clear().commit()
         manager.cancelAll()
         manager.deleteNotificationChannel(BlindWindowNotice.CHANNEL_ID)

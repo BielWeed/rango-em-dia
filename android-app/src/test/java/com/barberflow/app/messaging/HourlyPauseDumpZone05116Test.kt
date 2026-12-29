@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.BotSettingsEntity
 import java.io.PrintWriter
 import java.io.StringWriter
 import java.time.Instant
@@ -105,7 +106,7 @@ class HourlyPauseDumpZone05116Test {
         TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
         try {
             runBlocking {
-                db.store().upsertSettings(StoreSettingsEntity(timezone = "America/Rio_Branco"))
+                db.dao().saveSettings(BotSettingsEntity(timezone = "America/Rio_Branco"))
             }
             RobotDiary(context, now = { recordedAt }).recordDisconnected()
             val service = controller.get()

@@ -66,7 +66,7 @@ class PerfDaoClientesContatos05111Test {
         assertFalse("contatos" in sources)
         assertFalse(sSoHash in sources)
 
-        val porNome = db.clientesDao().clientsBySource(sNome).map { it.id }.toSet()
+        val porNome = db.clientesDao().clientsBySource(requireNotNull(sNome)).map { it.id }.toSet()
         assertEquals(setOf("c-nome", "c-nome-dup"), porNome)
         assertTrue(db.clientesDao().clientsBySource("contatos\u2063inexistente").isEmpty())
     }

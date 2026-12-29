@@ -12,7 +12,6 @@ import android.service.notification.StatusBarNotification
 import androidx.room.Room
 import androidx.sqlite.db.SimpleSQLiteQuery
 import com.barberflow.app.activation.ActivationRuntime
-import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.DataMaintenanceLock
 import kotlinx.coroutines.runBlocking
 import org.junit.After

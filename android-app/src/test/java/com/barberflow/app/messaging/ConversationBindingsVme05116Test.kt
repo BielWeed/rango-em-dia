@@ -199,13 +199,8 @@ class ConversationBindingsVme05116Test {
                 conversationId = chatId,
                 clientId = clientId,
                 step = "HUMAN",
-                service = null,
-                professional = null,
-                date = null,
-                time = null,
-                paused = false,
                 updatedAt = 1_000L,
-                bookingKey = "bk-$chatId",
+                orderKey = "bk-$chatId",
             ),
         )
         dao.enqueue(

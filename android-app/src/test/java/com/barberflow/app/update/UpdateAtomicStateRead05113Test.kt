@@ -236,18 +236,18 @@ class UpdateAtomicStateRead05113Test {
         assertEquals(NOTICE_KEYS_ORDER, spyB.noticeReadKeys.toList())
         assertEquals(LastNotifiedState(7, 4_000L, 5_000L, true), writerStore.readLastNotifiedState())
 
-        // (c) Escritor tenta limpar o aviso enquanto readLastNotifiedState le as quatro chaves.
+        // (c) Escritor tenta marcar o aviso como limpo enquanto readLastNotifiedState le as quatro chaves.
         var snapshotC: LastNotifiedState? = null
         val (finishedDuringC, spyC) = runWithBlockedWriterOnVersionRead(
-            writerAction = { it.clearLastNotifiedVersionCode() },
+            writerAction = { it.markNotificationCleared() },
             readerAction = { spy ->
                 snapshotC = SharedPrefsUpdateCheckStore(PrefsContextWrapper(app, spy)).readLastNotifiedState()
             },
         )
-        assertFalse("clearLastNotifiedVersionCode deve aguardar STORE_LOCK durante readLastNotifiedState", finishedDuringC)
+        assertFalse("markNotificationCleared deve aguardar STORE_LOCK durante readLastNotifiedState", finishedDuringC)
         assertEquals(LastNotifiedState(7, 4_000L, 5_000L, true), snapshotC)
         assertEquals(NOTICE_KEYS_ORDER, spyC.noticeReadKeys.toList())
-        assertEquals(LastNotifiedState(0, 0L, 0L, false), writerStore.readLastNotifiedState())
+        assertEquals(LastNotifiedState(7, 4_000L, 5_000L, true), writerStore.readLastNotifiedState())
     }
 
     @Test(timeout = 30_000)
@@ -361,7 +361,6 @@ class UpdateAtomicStateRead05113Test {
                         store.markNotificationWithdrawn(1_500L)
                         store.writeLastNotifiedVersionCode(11, manifestIssuedAt = 2_000L)
                         store.markNotificationCleared()
-                        store.clearLastNotifiedVersionCode()
                     }
                 } catch (t: Throwable) {
                     error.compareAndSet(null, t)

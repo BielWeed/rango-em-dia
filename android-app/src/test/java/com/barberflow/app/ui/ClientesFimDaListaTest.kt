@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith

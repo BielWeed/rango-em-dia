@@ -35,7 +35,7 @@ import com.barberflow.app.instalacao.settingsActivityLauncher
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotDiary
 import com.barberflow.app.ui.shell.ScreenColumn
-import com.barberflow.licensing.ActivationPlan
+import com.barberflow.app.activation.ActivationPlan
 import com.barberflow.licensing.DeviceCode
 import kotlinx.coroutines.runBlocking
 import org.junit.After
