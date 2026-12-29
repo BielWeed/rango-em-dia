@@ -23,6 +23,7 @@ private val PHONE_CHARS = Regex("^\\+?[\\d\\s()\\-]+$")
 // não basta: com um a mais, "55 99234-56780" vira um telefone que existe, de outra pessoa.
 private const val COUNTRY_AND_AREA = "^(?:\\+?55[\\s-]*)?(?:\\(\\s*(\\d{2})\\s*\\)|(\\d{2}))[\\s-]*"
 private val CELLPHONE = Regex("$COUNTRY_AND_AREA(9[\\s-]*\\d{4}[\\s-]*\\d{4}|9\\d{2}[\\s-]+\\d{3}[\\s-]+\\d{3})$")
+private val LANDLINE = Regex("$COUNTRY_AND_AREA([2-5]\\d{3}[\\s-]*\\d{4})$")
 // "+34 99999-1234" ou "+5 34 99999-1234": o 55 ficou faltando. Com o "+", 34 e 53 viram Espanha e Cuba.
 private val PLUS_WITHOUT_55 = Regex("^\\+5?(\\d{2})9\\d{8}$")
 private val AREA_CODES = (
@@ -134,14 +135,46 @@ private fun brazilianPhone(raw: String): String? {
 private fun looksLikeCellphone(digits: String): Boolean =
     digits.length == 11 && digits[0] != '0' && digits[1] != '0' && digits[2] == '9'
 
+/** Telefone fixo: o Pix só aceita chave de CELULAR, então o cliente nunca conseguiria pagar para ele. Só serve para explicar a recusa. */
+internal fun isLandlinePixKey(raw: String): Boolean {
+    if (raw.any(::isPixLineBreak)) return false
+    val (areaInParens, bareArea) = LANDLINE.matchEntire(cleanPixKey(raw))?.destructured ?: return false
+    return areaInParens + bareArea in AREA_CODES
+}
+
+/**
+ * Chave de telefone daqui salva por versão antiga que hoje seria recusada: fixo, 8 números sem o 9, DDD que não existe.
+ * Só olha o +55: um CPF antigo salvo com pontos continua valendo.
+ */
+internal fun isUnpayableSavedPhone(key: String): Boolean {
+    val cleaned = cleanPixKey(key)
+    return isLandlinePixKey(key) || ('@' !in cleaned && cleaned.startsWith("+55") && normalizePixKey(key) == null)
+}
+
+/**
+ * "+34 99999-1234" salvo por versão antiga: quase sempre faltou o 55, e o dinheiro iria para um telefone da Espanha.
+ * Pode ser mesmo de fora (Peru e Paraguai têm celular com a mesma cara), então só pede para conferir.
+ */
+internal fun mayBeMissing55(key: String): Boolean {
+    val cleaned = cleanPixKey(key)
+    return '@' !in cleaned && cleaned.startsWith("+") && !cleaned.startsWith("+55") && normalizePixKey(key) == null
+}
+
+/** Pode ser certo (dono de fora), mas quase sempre é erro de digitação: a tela precisa dizer isso ANTES de salvar. */
+internal fun isForeignPhoneKey(key: String): Boolean {
+    val cleaned = cleanPixKey(key)
+    return '@' !in cleaned && cleaned.startsWith("+") && !cleaned.startsWith("+55")
+}
+
 /** Como a chave salva vai ser lida pelo banco, para o dono conferir antes de valer. */
 internal fun describePixKey(key: String): String {
     val cleaned = cleanPixKey(key)
     return when {
         '@' in cleaned -> "E-mail"
+        isForeignPhoneKey(cleaned) -> "telefone de outro país"
         cleaned.startsWith("+") -> "Celular"
-        cleaned.length == 11 && cleaned.all { it.isDigit() } -> "CPF"
-        cleaned.length == 14 -> "CNPJ"
+        CPF_MASK.matches(cleaned) || (cleaned.length == 11 && cleaned.all { it.isDigit() }) -> "CPF"
+        CNPJ_MASK.matches(cleaned) || (cleaned.length == 14 && cleaned.all { it in '0'..'9' || it in 'A'..'Z' || it in 'a'..'z' }) -> "CNPJ"
         UUID_REGEX.matches(cleaned) -> "Chave aleatória"
         else -> "Chave"
     }
