@@ -7,6 +7,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.SupportSQLiteStatement
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
@@ -192,13 +193,14 @@ class ConversationBindingsVme05116Test {
                 clientId = clientId,
                 paused = false,
                 lastSeenAt = 1_000L,
+                attentionReason = AttentionReason.HUMAN.name,
             ),
         )
         dao.saveConversation(
             ConversationSessionEntity(
                 conversationId = chatId,
                 clientId = clientId,
-                step = "HUMAN",
+                step = "HANDOFF",
                 updatedAt = 1_000L,
                 orderKey = "bk-$chatId",
             ),

@@ -249,7 +249,7 @@ class CacaK2bTest : OwnerNoticeHarness() {
         assertTrue(watch().markPauseReleasedAndAlive(t0 + 40 * minute))
         assertEquals(t0 + 40 * minute, watch().lastAliveAt)
         // Relógio que recuou (3 min depois da 1ª queda): não baixa nem o sinal de vida nem a barreira.
-        assertTrue(watch().markPauseReleasedAndAlive(t0 + 3 * minute))
+        assertTrue(watch().markPauseReleasedAndAlive(t0 + 3 * minute, clockNow = t0 + 40 * minute))
         assertEquals(t0 + 40 * minute, watch().lastAliveAt)
         // A barreira (21:40) segue valendo: a queda nova (reconexão às 21:50) não junta com a janela que acabou às 21:05.
         t = t0 + 50 * minute

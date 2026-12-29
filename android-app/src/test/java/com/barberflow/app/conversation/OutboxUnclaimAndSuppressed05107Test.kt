@@ -8,6 +8,7 @@ import androidx.sqlite.db.SupportSQLiteOpenHelper
 import androidx.sqlite.db.SupportSQLiteStatement
 import androidx.sqlite.db.framework.FrameworkSQLiteOpenHelperFactory
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.adega.domain.AttentionReason
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
@@ -297,13 +298,14 @@ class OutboxUnclaimAndSuppressed05107Test {
                 clientId = clientId,
                 paused = false,
                 lastSeenAt = 1_000L,
+                attentionReason = AttentionReason.HUMAN.name,
             ),
         )
         dao.saveConversation(
             ConversationSessionEntity(
                 conversationId = chatId,
                 clientId = clientId,
-                step = "HUMAN",
+                step = "HANDOFF",
                 updatedAt = 1_000L,
                 orderKey = "bk-$chatId",
             ),
@@ -324,7 +326,7 @@ class OutboxUnclaimAndSuppressed05107Test {
                     id = partnerId,
                     conversationId = chatId,
                     body = partnerBody,
-                    deduplicationKey = "confirm:05107-$chatId",
+                    deduplicationKey = "confirm:05107-$chatId|o:ord-$chatId",
                     state = "PENDING",
                     attempts = 0,
                 ),

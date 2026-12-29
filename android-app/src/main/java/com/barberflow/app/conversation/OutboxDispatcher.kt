@@ -96,11 +96,7 @@ class OutboxDispatcher(
                     return@withTransaction null
                 }
                 val claimedAt = now()
-                val wanted = if (HumanWaiting.isNotice(item.deduplicationKey)) {
-                    remainingConfirmations.distinct().filter { it != id }
-                } else {
-                    emptyList()
-                }
+                val wanted = remainingConfirmations.distinct().filter { it != id }
                 val partnerRows = wanted.mapNotNull { partnerId ->
                     dao.outboxMessage(partnerId)?.takeIf {
                         it.conversationId == item.conversationId &&

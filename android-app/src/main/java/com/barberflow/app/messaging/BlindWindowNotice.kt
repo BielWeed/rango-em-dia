@@ -33,6 +33,7 @@ internal class BlindWindowNotice internal constructor(
     private val secretBox: SecretBox,
     /** Costura de teste: troca a entrega ao sistema (para simular `SecurityException` ou capturar postagens). */
     private val notifier: ((Int, Notification) -> Unit)? = null,
+    private val now: () -> Long = System::currentTimeMillis,
 ) {
     constructor(
         context: Context,
@@ -97,13 +98,13 @@ internal class BlindWindowNotice internal constructor(
      * Preferência antiga sem a marca de pendência conta como já postada e nunca repete. Janela que começou há mais
      * de 24 h é descartada: o aviso já não ajuda. Nunca lança.
      */
-    fun retryPending(now: Long = System.currentTimeMillis()): Boolean = synchronized(LOCK) {
+    fun retryPending(now: Long = this.now()): Boolean = synchronized(LOCK) {
         try {
             if (preferences.getBoolean(KEY_POST_PENDING, false) &&
                 now - preferences.getLong(KEY_WINDOW_FROM, 0L) > PENDING_MAX_AGE_MS
             ) {
                 cancelScheduledPostLocked()
-                preferences.edit().putBoolean(KEY_POST_PENDING, false).apply()
+                persistExpiredClear()
                 return@synchronized false
             }
             retryPendingIfUnscheduledLocked()
@@ -329,7 +330,7 @@ internal class BlindWindowNotice internal constructor(
 
     private fun persistExpiredClear() {
         preferences.edit()
-            .putBoolean(KEY_POST_PENDING, false)
+            .remove(KEY_POST_PENDING)
             .remove(KEY_ENTRIES)
             .remove(KEY_WINDOW_FROM)
             .commit()
