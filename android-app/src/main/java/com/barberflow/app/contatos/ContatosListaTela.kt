@@ -95,6 +95,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -1444,7 +1445,7 @@ private fun BotaoDaCaixa(rotulo: String, preenchido: Boolean, perigoso: Boolean,
     val cores = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
+        modifier = modifier.heightIn(min = 48.dp).semantics { role = Role.Button },
         shape = RoundedCornerShape(24.dp),
         color = when {
             !preenchido -> cores.surface
