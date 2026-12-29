@@ -1,13 +1,19 @@
 package com.barberflow.app.ui
 
 import android.content.Context
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.OperationalApp
+import com.barberflow.app.OperationalExecutionViewModel
+import com.barberflow.app.activation.ActivationUiAttemptState
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.isBackBlocked
 import com.barberflow.app.screens.AppData
@@ -15,6 +21,7 @@ import com.barberflow.app.screens.CopiaActions
 import com.barberflow.app.screens.InstalacaoItemScreen
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.screens.isInstallItemBackBlocked
+import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -34,6 +41,7 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
 
     @After
     fun tearDown() {
+        ActivationUiAttemptState.resetForTest()
         fechaHarness()
         db?.close()
         db = null
@@ -47,26 +55,37 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
                 }
         } ?: error("nenhum botão 'Voltar' encontrado na tela")
 
+    private fun awaitCondition(description: String, condition: () -> Boolean) {
+        var tries = 0
+        while (!condition() && tries++ < 120) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertTrue("$description; textos: ${texts()}", condition())
+    }
+
     @Test(timeout = 30_000)
-    fun `isBackBlocked guards COPIA FUNCIONAMENTO ATIVACAO and ATUALIZACOES only while busy`() {
-        val protectedDestinations = listOf(
+    fun `isBackBlocked guards Instalacao COPIA FUNCIONAMENTO CLIENTES on busy and RoboGuia on roboGuiaBusy`() {
+        val protectedOnHostBusy = listOf(
+            Destination.Instalacao,
             Destination.InstalacaoItem(InstallItem.COPIA),
             Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
-            Destination.InstalacaoItem(InstallItem.ATIVACAO),
-            Destination.InstalacaoItem(InstallItem.ATUALIZACOES),
+            Destination.Tab(MainTab.CLIENTES),
         )
-        for (destination in protectedDestinations) {
+        for (destination in protectedOnHostBusy) {
             assertTrue("deve bloquear $destination quando busy=true", isBackBlocked(busy = true, destination = destination))
             assertFalse("não deve bloquear $destination quando busy=false", isBackBlocked(busy = false, destination = destination))
         }
 
+        assertFalse("RoboGuia não bloqueia só por host.busy", isBackBlocked(busy = true, destination = Destination.RoboGuia))
+        assertTrue("RoboGuia bloqueia quando roboGuiaBusy=true", isBackBlocked(busy = false, destination = Destination.RoboGuia, roboGuiaBusy = true))
+
         val unblockedDestinations = listOf(
+            Destination.InstalacaoItem(InstallItem.ATIVACAO),
+            Destination.InstalacaoItem(InstallItem.ATUALIZACOES),
             Destination.InstalacaoItem(InstallItem.AJUDA),
-            Destination.Instalacao,
             Destination.Bateria,
-            Destination.RoboGuia,
             Destination.Tab(MainTab.PEDIDOS),
-            Destination.Tab(MainTab.CLIENTES),
             Destination.Tab(MainTab.CARDAPIO),
             Destination.Tab(MainTab.ADEGA),
         )
@@ -77,17 +96,23 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
     }
 
     @Test(timeout = 30_000)
-    fun `isInstallItemBackBlocked matches OperationalApp guard and honors explicit backBlocked`() {
-        val guarded = setOf(
+    fun `isInstallItemBackBlocked matches OperationalApp guard and honors filePickerInFlight activationInFlight and backBlocked`() {
+        val guardedOnHostBusy = setOf(
             InstallItem.COPIA,
             InstallItem.FUNCIONAMENTO,
-            InstallItem.ATIVACAO,
-            InstallItem.ATUALIZACOES,
         )
         for (item in InstallItem.entries) {
-            assertEquals(item in guarded, isInstallItemBackBlocked(item, hostBusy = true, backBlocked = false))
+            assertEquals(item in guardedOnHostBusy, isInstallItemBackBlocked(item, hostBusy = true, backBlocked = false))
             assertFalse(isInstallItemBackBlocked(item, hostBusy = false, backBlocked = false))
             assertTrue(isInstallItemBackBlocked(item, hostBusy = false, backBlocked = true))
+            assertEquals(
+                item == InstallItem.COPIA,
+                isInstallItemBackBlocked(item, hostBusy = false, backBlocked = false, copiaFilePickerInFlight = true),
+            )
+            assertEquals(
+                item == InstallItem.ATIVACAO,
+                isInstallItemBackBlocked(item, hostBusy = false, backBlocked = false, activationInFlight = true),
+            )
         }
     }
 
@@ -149,5 +174,52 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
         reenabledBack.config[SemanticsActions.OnClick].action!!.invoke()
         settle()
         assertEquals(2, backCalls)
+    }
+
+    @Test(timeout = 30_000)
+    fun `operational app blocks system back and subheader back on funcionamento while busy`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val database = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build().also {
+            it.openHelper.writableDatabase
+            db = it
+        }
+        val launched = mostrar {
+            OperationalApp(
+                db = database,
+                initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)),
+            )
+        }
+        awaitCondition("esperava Funcionamento carregado") {
+            texts().contains("Como está o robô")
+        }
+        assertFalse("seta Voltar deve começar habilitada", findBackButton().config.contains(SemanticsProperties.Disabled))
+
+        val execState = ViewModelProvider(launched)[OperationalExecutionViewModel::class.java].state
+        execState.onBusyChange(true)
+        settle()
+
+        val blockedBack = findBackButton()
+        assertTrue("seta Voltar deve ficar desabilitada enquanto busy", blockedBack.config.contains(SemanticsProperties.Disabled))
+        blockedBack.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
+        settle()
+        mostra("Como está o robô")
+        naoMostra("Para o robô funcionar")
+
+        launched.onBackPressedDispatcher.onBackPressed()
+        settle()
+        mostra("Como está o robô")
+        naoMostra("Para o robô funcionar")
+        assertFalse(launched.isFinishing)
+
+        execState.onBusyChange(false)
+        settle()
+        assertFalse("seta Voltar deve reabilitar ao fim de busy", findBackButton().config.contains(SemanticsProperties.Disabled))
+
+        launched.onBackPressedDispatcher.onBackPressed()
+        settle()
+        awaitCondition("esperava voltar para Instalação após busy terminar") {
+            texts().contains("Para o robô funcionar")
+        }
+        assertFalse(launched.isFinishing)
     }
 }

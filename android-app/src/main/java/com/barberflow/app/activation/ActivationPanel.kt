@@ -1,6 +1,7 @@
 package com.barberflow.app.activation
 
 import com.barberflow.app.BuildConfig
+import com.barberflow.app.LocalStoreZoneLoaded
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -114,6 +115,7 @@ internal fun activationProblemMessage(
     expiresAt: Instant? = null,
     zone: ZoneId = DEFAULT_STORE_ZONE,
     unconfirmedClock: Boolean = false,
+    storeZoneLoaded: Boolean = true,
 ): String = when (problem) {
     ActivationProblem.NO_DEVICE_ID -> activationMessage(ActivationResult.NO_DEVICE_ID)
     ActivationProblem.WRONG_DEVICE -> activationMessage(ActivationResult.WRONG_DEVICE)
@@ -122,28 +124,42 @@ internal fun activationProblemMessage(
     ActivationProblem.TRIAL_EXPIRED ->
         if (unconfirmedClock) clockDoubtDetail(trial = true) else TRIAL_EXPIRED_MESSAGE
     ActivationProblem.PAID_EXPIRED ->
-        if (unconfirmedClock) clockDoubtDetail(trial = false) else paidExpiredMessage(expiresAt, zone)
+        if (unconfirmedClock) clockDoubtDetail(trial = false) else paidExpiredMessage(if (storeZoneLoaded) expiresAt else null, zone)
 }
 
 /** Mensagem enviada pelo WhatsApp: só o código do aparelho (nunca o código de ativação). */
 internal fun deviceShareText(deviceCode: String): String = "Código do meu aparelho (Rango em Dia): $deviceCode"
 
 /** O que a tela diz depois de ativar: com plano com prazo, até quando vale (o dia no fuso do negócio). */
-internal fun activationSuccessMessage(view: ActivationView, zone: ZoneId): String {
+internal fun activationSuccessMessage(
+    view: ActivationView,
+    zone: ZoneId,
+    storeZoneLoaded: Boolean = true,
+): String {
     val endsAt = view.expiresAt
     return when {
-        view.trialActive && endsAt != null -> "Pronto! Teste grátis ativado até ${formatTrialEndDay(endsAt, zone)}."
-        view.paidActive && endsAt != null -> "Pronto! Plano pago ativado até ${formatTrialEndDay(endsAt, zone)}."
-        else -> activationMessage(ActivationResult.ACTIVATED)
+        view.trialActive && endsAt != null && storeZoneLoaded ->
+            "Pronto! Teste grátis ativado até ${formatTrialEndDay(endsAt, zone)}."
+        view.paidActive && endsAt != null && storeZoneLoaded ->
+            "Pronto! Plano pago ativado até ${formatTrialEndDay(endsAt, zone)}."
+        view.trialActive && endsAt != null -> "Pronto! Teste grátis ativado."
+        view.paidActive && endsAt != null -> "Pronto! Plano pago ativado."
+        else -> activationMessage(ActivationResult.ACTIVATED, view)
     }
 }
 
 /** A linha de estado do topo da tela de Ativação (teste grátis, plano pago ou permanente). */
-internal fun activationStatusLine(view: ActivationView, zone: ZoneId): String {
+internal fun activationStatusLine(
+    view: ActivationView,
+    zone: ZoneId,
+    storeZoneLoaded: Boolean = true,
+): String {
     val endsAt = view.expiresAt
     return when {
-        view.trialActive && endsAt != null -> trialStatusText(endsAt, zone)
-        view.paidActive && endsAt != null -> paidStatusText(endsAt, zone)
+        view.trialActive && endsAt != null ->
+            if (storeZoneLoaded) trialStatusText(endsAt, zone) else "Teste grátis ativo — conferindo data…"
+        view.paidActive && endsAt != null ->
+            if (storeZoneLoaded) paidStatusText(endsAt, zone) else "Plano pago ativo — conferindo data…"
         view.activated -> "Ativado neste aparelho ✓"
         view.expiredByUnconfirmedClock -> CLOCK_DOUBT_STATUS
         view.trialExpired -> TRIAL_OVER_STATUS
@@ -234,7 +250,9 @@ fun ActivationPanel(
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val appContext = remember(context) { context.applicationContext ?: context }
+    val storeZoneLoaded = LocalStoreZoneLoaded.current
     val currentZone by rememberUpdatedState(zone)
+    val currentStoreZoneLoaded by rememberUpdatedState(storeZoneLoaded)
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
@@ -243,7 +261,7 @@ fun ActivationPanel(
     var view by remember { mutableStateOf<ActivationView?>(null) }
     var input by rememberSaveable { mutableStateOf("") }
     var pendingAttemptId by rememberSaveable { mutableStateOf(0L) }
-    var busy by remember { mutableStateOf(pendingAttemptId > 0L) }
+    var busy by remember { mutableStateOf(pendingAttemptId > 0L && ActivationUiAttemptState.hasAttempt(pendingAttemptId)) }
     val currentOnBusyChange by rememberUpdatedState(onBusyChange)
     BackHandler(enabled = busy) {}
     LaunchedEffect(busy) { currentOnBusyChange(busy) }
@@ -252,6 +270,7 @@ fun ActivationPanel(
     var feedbackIsError by rememberSaveable { mutableStateOf(false) }
     var activationBaselineReady by rememberSaveable { mutableStateOf(false) }
     var lastActiveLicenseKey by rememberSaveable { mutableStateOf<String?>(null) }
+    var lastFeedbackZoneId by rememberSaveable { mutableStateOf(if (storeZoneLoaded) zone.id else null) }
     val whatsappTapGuard = remember { AtomicLong(-1L) }
     val finalButtonTapGuard = remember { AtomicLong(-1L) }
 
@@ -260,13 +279,16 @@ fun ActivationPanel(
         val doneView = done.view ?: active.view()
         view = doneView
         feedback = if (doneResult == ActivationResult.ACTIVATED) {
-            activationSuccessMessage(doneView, currentZone)
+            activationSuccessMessage(doneView, currentZone, currentStoreZoneLoaded)
         } else {
             activationMessage(doneResult, doneView)
         }
         feedbackIsError = doneResult != ActivationResult.ACTIVATED
         if (doneResult == ActivationResult.ACTIVATED) {
             lastActiveLicenseKey = doneView.activeLicenseKey()
+            if (currentStoreZoneLoaded) {
+                lastFeedbackZoneId = currentZone.id
+            }
             activationBaselineReady = true
             input = ""
         }
@@ -296,7 +318,7 @@ fun ActivationPanel(
                 } else {
                     view = active.view()
                 }
-                delay(if (pendingAttemptId > 0L) 100 else 1000)
+                withContext(Dispatchers.Main.immediate) { delay(if (pendingAttemptId > 0L) 100 else 1000) }
             }
         }
     }
@@ -326,17 +348,28 @@ fun ActivationPanel(
                 activationBaselineReady = true
             } else if (activeLicenseKey != lastActiveLicenseKey) {
                 lastActiveLicenseKey = activeLicenseKey
+                if (!feedbackIsError) {
+                    feedback = ""
+                }
                 if (activeLicenseKey != null) {
                     input = ""
                 }
             }
         }
-        Text(activationStatusLine(state, zone))
+        LaunchedEffect(zone.id, storeZoneLoaded) {
+            if (!storeZoneLoaded) return@LaunchedEffect
+            val previousZoneId = lastFeedbackZoneId
+            lastFeedbackZoneId = zone.id
+            if (previousZoneId != null && zone.id != previousZoneId && !feedbackIsError) {
+                feedback = ""
+            }
+        }
+        Text(activationStatusLine(state, zone, storeZoneLoaded))
         val deviceCode = state.deviceCode
         val displayedProblem = state.problem
             ?.takeUnless { it == ActivationProblem.NO_DEVICE_ID && deviceCode == null }
         val problemMessage = displayedProblem?.let {
-            activationProblemMessage(it, state.expiresAt, zone, state.expiredByUnconfirmedClock)
+            activationProblemMessage(it, state.expiresAt, zone, state.expiredByUnconfirmedClock, storeZoneLoaded)
         }
         if (problemMessage != null && problemMessage != feedback) {
             Text(
@@ -527,7 +560,7 @@ fun ActivationPanel(
         if (feedback.isNotBlank()) {
             Text(
                 text = feedback,
-                color = if (feedback == problemMessage && feedbackIsError) {
+                color = if (feedbackIsError) {
                     MaterialTheme.colorScheme.error
                 } else {
                     Color.Unspecified
@@ -654,22 +687,39 @@ internal object ActivationUiAttemptState {
     @Volatile
     private var current: ActivationAttemptSnapshot? = null
 
+    private var inFlightState by mutableStateOf(false)
+
+    val isInFlight: Boolean get() = inFlightState
+
+    private fun setCurrent(next: ActivationAttemptSnapshot?) {
+        current = next
+        val nextInFlight = next?.inFlight == true
+        if (inFlightState != nextInFlight) {
+            inFlightState = nextInFlight
+        }
+    }
+
+    @Synchronized
+    fun hasAttempt(id: Long): Boolean = current?.id == id
+
     @Synchronized
     fun start(): Long {
         val id = ++nextId
-        current = ActivationAttemptSnapshot(id = id, inFlight = true)
+        setCurrent(ActivationAttemptSnapshot(id = id, inFlight = true))
         return id
     }
 
     @Synchronized
     fun finish(id: Long, result: ActivationResult, view: ActivationView?) {
         if (current?.id == id) {
-            current = ActivationAttemptSnapshot(
-                id = id,
-                inFlight = false,
-                completed = true,
-                result = result,
-                view = view,
+            setCurrent(
+                ActivationAttemptSnapshot(
+                    id = id,
+                    inFlight = false,
+                    completed = true,
+                    result = result,
+                    view = view,
+                ),
             )
         }
     }
@@ -679,7 +729,7 @@ internal object ActivationUiAttemptState {
         val snapshot = current ?: return ActivationAttemptPollResult.Missing
         if (snapshot.id != id) return ActivationAttemptPollResult.Missing
         if (snapshot.completed) {
-            current = null
+            setCurrent(null)
             return ActivationAttemptPollResult.Completed(snapshot)
         }
         return if (snapshot.inFlight) ActivationAttemptPollResult.InFlight else ActivationAttemptPollResult.Missing
@@ -691,12 +741,12 @@ internal object ActivationUiAttemptState {
 
     @Synchronized
     fun clear(id: Long) {
-        if (current?.id == id) current = null
+        if (current?.id == id) setCurrent(null)
     }
 
     @Synchronized
     fun resetForTest() {
-        current = null
+        setCurrent(null)
         nextId = 0L
     }
 }

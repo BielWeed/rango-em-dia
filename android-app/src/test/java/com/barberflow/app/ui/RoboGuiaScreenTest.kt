@@ -1,18 +1,26 @@
 package com.barberflow.app.ui
 
+import android.Manifest
+import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
+import android.os.Looper
 import android.os.PowerManager
 import android.provider.Settings
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.test.core.app.ApplicationProvider
+import com.barberflow.app.AppStartup
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.ActivationStore
 import com.barberflow.app.activation.MemoryActivationStore
 import com.barberflow.app.activation.MemoryClockStore
 import com.barberflow.app.activation.TestKeys
@@ -27,9 +35,15 @@ import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PLAY_WEB_URI
 import com.barberflow.app.instalacao.abrirLojaWhatsAppBusiness
 import com.barberflow.app.instalacao.isWhatsAppBusinessInstalled
+import com.barberflow.app.instalacao.roboGuiaAntesDeLigarHook
 import com.barberflow.app.instalacao.settingsActivityLauncher
+import com.barberflow.app.licensing.LicenseVerifier
+import com.barberflow.app.messaging.KeepAlive
+import com.barberflow.app.messaging.LIGAR_ROBO_DESCONECTADO_MESSAGE
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.OperationalQuotaResult
+import com.barberflow.app.messaging.RobotWatchState
+import com.barberflow.app.messaging.RobotWatchdog
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.robotSdkIntProvider
 import com.barberflow.app.ui.shell.AppNavigationState
@@ -37,6 +51,14 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.licensing.DeviceCode
 import java.io.File
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,14 +66,16 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.Instant
-import java.time.ZoneId
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34])
 class RoboGuiaScreenTest : ShellHarness() {
+    // Evita que o loop infinito do CircularProgressIndicator do passo 3 estoure o heap/timeout no Robolectric.
+    override val semAnimacao = true
 
     private fun recreateActivity(): ShellTestActivity {
         ShellTestActivity.initial = null
@@ -497,6 +521,300 @@ class RoboGuiaScreenTest : ShellHarness() {
         } finally {
             ActivationRuntime.resetForTest()
             MessagingSettings(context).setListenerConnected(false)
+            keysDir.deleteRecursively()
+        }
+    }
+
+    private fun prepareReadyToEnableGuide(
+        context: Context,
+        settings: MessagingSettings,
+        keysDir: File,
+    ): Triple<String, UUID, LicenseVerifier> {
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+        val keys = TestKeys(keysDir)
+        val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+        val token = keys.issuer().issue(deviceId)
+        val activationController = ActivationController(
+            MemoryActivationStore(token),
+            keys.verifier,
+            { deviceId },
+            MemoryClockStore(),
+        )
+        runBlocking { activationController.initialize() }
+        ActivationRuntime.setForTest(activationController)
+
+        installFakePackage(context, WHATSAPP_BUSINESS_PACKAGE)
+        Settings.Secure.putString(
+            context.contentResolver,
+            "enabled_notification_listeners",
+            "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+        )
+        settings.operationalEnabled = true
+        settings.paused = true
+        settings.setListenerConnected(true)
+        cadastrarLoja()
+
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        shadowOf(context.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(true)
+        return Triple(token, deviceId, keys.verifier)
+    }
+
+    @Test(timeout = 30_000)
+    fun `start robot button routes through RobotToggle clearing license flags arming watchdog and running hook before unpause`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = MessagingSettings(context)
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val watchState = RobotWatchState(context)
+        val originalKeepAliveEnabled = KeepAlive.enabled
+        val originalKeepAliveStarter = KeepAlive.starter
+        val originalWatchdogBackground = RobotWatchdog.background
+        val originalAntesDeLigarHook = roboGuiaAntesDeLigarHook
+        val keysDir = File(context.cacheDir, "test-keys-${System.nanoTime()}").apply { mkdirs() }
+        val pedidosDeServico = mutableListOf<Intent>()
+        val hookCalls = AtomicInteger(0)
+        val pausedDuringHook = AtomicReference<Boolean?>(null)
+        try {
+            prepareReadyToEnableGuide(context, settings, keysDir)
+            KeepAlive.enabled = { true }
+            RobotWatchdog.background = { it.run() }
+            RobotWatchdog.cancel(context)
+            watchState.keepAliveStoppedForLicense = true
+            watchState.keepAliveStartRefused = true
+            var stoppedForLicenseDuringStart: Boolean? = null
+            var startRefusedDuringStart: Boolean? = null
+            var alarmsDuringStart = -1
+            KeepAlive.starter = { _, intent ->
+                stoppedForLicenseDuringStart = watchState.keepAliveStoppedForLicense
+                startRefusedDuringStart = watchState.keepAliveStartRefused
+                alarmsDuringStart = shadowOf(alarmManager).scheduledAlarms.size
+                pedidosDeServico += intent
+            }
+            roboGuiaAntesDeLigarHook = {
+                hookCalls.incrementAndGet()
+                pausedDuringHook.set(settings.paused)
+            }
+
+            val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+            activity.shows("Falta só ligar o robô.", "Ligar o robô agora")
+
+            activity.click("Ligar o robô agora")
+            activity.shows("Pronto! O robô está respondendo seus clientes.")
+
+            assertEquals("roboGuiaAntesDeLigarHook deve rodar uma vez", 1, hookCalls.get())
+            assertEquals("roboGuiaAntesDeLigarHook deve rodar antes de paused = false", true, pausedDuringHook.get())
+            assertFalse("robô deve ficar despausado", settings.paused)
+            assertEquals("stoppedForLicense deve estar limpo antes de KeepAlive.start", false, stoppedForLicenseDuringStart)
+            assertEquals("startRefused deve estar limpo antes de KeepAlive.start", false, startRefusedDuringStart)
+            assertEquals("RobotWatchdog deve estar armado antes de KeepAlive.start", 1, alarmsDuringStart)
+            assertFalse("stoppedForLicense deve permanecer limpo", watchState.keepAliveStoppedForLicense)
+            assertFalse("startRefused deve permanecer limpo", watchState.keepAliveStartRefused)
+            assertEquals(1, pedidosDeServico.size)
+            assertEquals(1, shadowOf(alarmManager).scheduledAlarms.size)
+        } finally {
+            roboGuiaAntesDeLigarHook = originalAntesDeLigarHook
+            KeepAlive.enabled = originalKeepAliveEnabled
+            KeepAlive.starter = originalKeepAliveStarter
+            RobotWatchdog.background = originalWatchdogBackground
+            KeepAlive.resetPendingForTest()
+            RobotWatchdog.cancel(context)
+            settings.setListenerConnected(false)
+            Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", null)
+            context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
+            ActivationRuntime.resetForTest()
+            keysDir.deleteRecursively()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `start robot button with disconnected listener shows step 3 without error and still unpauses`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = MessagingSettings(context)
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val originalKeepAliveEnabled = KeepAlive.enabled
+        val originalKeepAliveStarter = KeepAlive.starter
+        val originalWatchdogBackground = RobotWatchdog.background
+        val originalAntesDeLigarHook = roboGuiaAntesDeLigarHook
+        val keysDir = File(context.cacheDir, "test-keys-${System.nanoTime()}").apply { mkdirs() }
+        val storeReads = AtomicInteger(0)
+        val hookCalls = AtomicInteger(0)
+        val pausedDuringHook = AtomicReference<Boolean?>(null)
+        try {
+            val (token, deviceId, verifier) = prepareReadyToEnableGuide(context, settings, keysDir)
+            KeepAlive.enabled = { false }
+            KeepAlive.starter = { _, _ -> }
+            RobotWatchdog.background = { it.run() }
+            RobotWatchdog.cancel(context)
+            roboGuiaAntesDeLigarHook = {
+                hookCalls.incrementAndGet()
+                pausedDuringHook.set(settings.paused)
+            }
+
+            val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+            activity.shows("Falta só ligar o robô.", "Ligar o robô agora")
+
+            val disconnectingStore = object : ActivationStore {
+                override fun read(): String? {
+                    storeReads.incrementAndGet()
+                    settings.setListenerConnected(false)
+                    return token
+                }
+
+                override fun write(value: String) = Unit
+                override fun clear() = Unit
+            }
+            ActivationRuntime.setForTest(
+                ActivationController(disconnectingStore, verifier, { deviceId }, MemoryClockStore()),
+            )
+
+            activity.click("Ligar o robô agora")
+            activity.shows("Passo 3 de 3", "Conectar o serviço", "Conferindo a conexão…")
+            activity.doesNotShow(
+                LIGAR_ROBO_DESCONECTADO_MESSAGE,
+                "Não foi possível ligar agora. Tente de novo.",
+                "Pronto! O robô está respondendo seus clientes.",
+            )
+
+            assertTrue("o controller de desconexão precisa ter rodado", storeReads.get() >= 1)
+            assertEquals("roboGuiaAntesDeLigarHook deve rodar antes de paused = false", 1, hookCalls.get())
+            assertEquals(true, pausedDuringHook.get())
+            assertFalse("robô deve ficar despausado mesmo com serviço desconectado", settings.paused)
+            assertEquals("RobotWatchdog deve ser armado", 1, shadowOf(alarmManager).scheduledAlarms.size)
+        } finally {
+            roboGuiaAntesDeLigarHook = originalAntesDeLigarHook
+            KeepAlive.enabled = originalKeepAliveEnabled
+            KeepAlive.starter = originalKeepAliveStarter
+            RobotWatchdog.background = originalWatchdogBackground
+            KeepAlive.resetPendingForTest()
+            RobotWatchdog.cancel(context)
+            settings.setListenerConnected(false)
+            Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", null)
+            context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
+            ActivationRuntime.resetForTest()
+            keysDir.deleteRecursively()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `start robot button skips hook and stays paused when prerequisites turn invalid before ligarRoboDetalhado`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = MessagingSettings(context)
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val originalKeepAliveEnabled = KeepAlive.enabled
+        val originalKeepAliveStarter = KeepAlive.starter
+        val originalWatchdogBackground = RobotWatchdog.background
+        val originalAntesDeLigarHook = roboGuiaAntesDeLigarHook
+        val keysDir = File(context.cacheDir, "test-keys-${System.nanoTime()}").apply { mkdirs() }
+        val pedidosDeServico = mutableListOf<Intent>()
+        val storeReads = AtomicInteger(0)
+        val hookCalls = AtomicInteger(0)
+        try {
+            val (_, deviceId, verifier) = prepareReadyToEnableGuide(context, settings, keysDir)
+            KeepAlive.enabled = { true }
+            KeepAlive.starter = { _, intent -> pedidosDeServico += intent }
+            RobotWatchdog.background = { it.run() }
+            RobotWatchdog.cancel(context)
+            roboGuiaAntesDeLigarHook = { hookCalls.incrementAndGet() }
+
+            val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+            activity.shows("Falta só ligar o robô.", "Ligar o robô agora")
+
+            val missingActivationStore = object : ActivationStore {
+                override fun read(): String? {
+                    storeReads.incrementAndGet()
+                    return null
+                }
+
+                override fun write(value: String) = Unit
+                override fun clear() = Unit
+            }
+            ActivationRuntime.setForTest(
+                ActivationController(missingActivationStore, verifier, { deviceId }, MemoryClockStore()),
+            )
+
+            activity.click("Ligar o robô agora")
+            activity.shows("Ative o aparelho primeiro")
+            activity.doesNotShow("Pronto! O robô está respondendo seus clientes.")
+
+            assertTrue("o controller sem ativação precisa ter rodado", storeReads.get() >= 1)
+            assertEquals("roboGuiaAntesDeLigarHook não pode rodar quando podeLigarRobo == false", 0, hookCalls.get())
+            assertTrue("robô deve continuar pausado", settings.paused)
+            assertTrue("não deve armar vigia", shadowOf(alarmManager).scheduledAlarms.isEmpty())
+            assertTrue("não deve iniciar KeepAlive", pedidosDeServico.isEmpty())
+        } finally {
+            roboGuiaAntesDeLigarHook = originalAntesDeLigarHook
+            KeepAlive.enabled = originalKeepAliveEnabled
+            KeepAlive.starter = originalKeepAliveStarter
+            RobotWatchdog.background = originalWatchdogBackground
+            KeepAlive.resetPendingForTest()
+            RobotWatchdog.cancel(context)
+            settings.setListenerConnected(false)
+            Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", null)
+            context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
+            ActivationRuntime.resetForTest()
+            keysDir.deleteRecursively()
+        }
+    }
+
+    @OptIn(InternalComposeUiApi::class, ExperimentalComposeUiApi::class)
+    @Test(timeout = 30_000)
+    fun `step 3 waits REBIND_WAIT_MS on main looper before showing Como religar o servico`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val settings = MessagingSettings(context)
+        val originalRebinder = AppStartup.listenerRebinder
+        val keysDir = File(context.cacheDir, "test-keys-${System.nanoTime()}").apply { mkdirs() }
+        val rebindDone = CountDownLatch(1)
+        try {
+            prepareReadyToEnableGuide(context, settings, keysDir)
+            settings.setListenerConnected(false)
+            AppStartup.listenerRebinder = { rebindDone.countDown() }
+
+            val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
+            assertTrue("rebindListener deve rodar ao entrar no passo 3", rebindDone.await(5, TimeUnit.SECONDS))
+
+            var virtualMs = 0L
+            fun advance(ms: Long) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
+                val windows = listOf(activity.window.decorView) +
+                    ShadowDialog.getShownDialogs()
+                        .filter { it.isShowing }
+                        .mapNotNull { it.window?.decorView }
+                windows.filter { it.isAttachedToWindow }.mapNotNull { findRoot(it) }.forEach { it.measureAndLayoutForTest() }
+                virtualMs += ms
+            }
+
+            advance(3_500L)
+            assertTrue(
+                "deve seguir conferindo a conexão antes de 5 s; tem: ${texts(activity)}",
+                texts(activity).any { it == "Conferindo a conexão…" },
+            )
+            assertFalse(
+                "não deve mostrar 'Como religar o serviço' antes de 5 s; tem: ${texts(activity)}",
+                texts(activity).any { it == "Como religar o serviço" },
+            )
+
+            advance(1_700L)
+            var extraSteps = 0
+            while (texts(activity).none { it == "Como religar o serviço" } && extraSteps++ < 10) {
+                advance(500L)
+            }
+            assertTrue(
+                "esperava 'Como religar o serviço' após ${virtualMs}ms no ShadowLooper; tem: ${texts(activity)}",
+                texts(activity).any { it == "Como religar o serviço" },
+            )
+            assertTrue(
+                "esperava 'Abrir acesso a notificações' junto do guia de demora; tem: ${texts(activity)}",
+                texts(activity).any { it == "Abrir acesso a notificações" },
+            )
+        } finally {
+            AppStartup.listenerRebinder = originalRebinder
+            settings.setListenerConnected(false)
+            Settings.Secure.putString(context.contentResolver, "enabled_notification_listeners", null)
+            context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+            context.getSharedPreferences("robot_watch", Context.MODE_PRIVATE).edit().clear().commit()
+            ActivationRuntime.resetForTest()
             keysDir.deleteRecursively()
         }
     }

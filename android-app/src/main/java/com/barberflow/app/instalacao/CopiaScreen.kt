@@ -21,8 +21,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +34,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.screens.CopiaActions
 import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.theme.BarberColors
@@ -41,6 +45,18 @@ import com.barberflow.app.ui.theme.BarberColors
  */
 @Composable
 internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
+    val executionState = LocalOperationalExecutionState.current
+    val currentExecutionState by rememberUpdatedState(executionState)
+    val busyNow by rememberUpdatedState(busy)
+    val busyEffective = busy || executionState?.busy == true
+    fun isBusyNow(): Boolean = busyNow ||
+        currentExecutionState?.busy == true ||
+        currentExecutionState?.inFlight?.get() == true
+    val restoreUri = actions.restoreUri
+    var eraseDialog by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(restoreUri) {
+        if (restoreUri != null) eraseDialog = false
+    }
     InstalacaoCard {
         Column(
             modifier = Modifier
@@ -66,8 +82,12 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
             )
             GuiaPrimaryStepButton(
                 label = "Fazer cópia agora",
-                enabled = !busy,
-                onClick = actions.onExport,
+                enabled = !busyEffective,
+                onClick = {
+                    if (!isBusyNow() && restoreUri == null && !eraseDialog) {
+                        actions.onExport()
+                    }
+                },
             )
         }
     }
@@ -113,7 +133,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                 }
             }
             OutlinedButton(
-                enabled = !busy,
+                enabled = !busyEffective,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp),
@@ -123,7 +143,11 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                     containerColor = MaterialTheme.colorScheme.surface,
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
-                onClick = actions.onPickBackup,
+                onClick = {
+                    if (!isBusyNow() && restoreUri == null && !eraseDialog) {
+                        actions.onPickBackup()
+                    }
+                },
             ) {
                 Text(
                     text = "Restaurar cópia",
@@ -133,19 +157,17 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
         }
     }
 
-    val restoreUri = actions.restoreUri
     if (restoreUri != null) {
         DialogoConfirmarApagar(
             titulo = "Restaurar substitui os dados atuais da casa. Continuar?",
             texto = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
             botao = "Restaurar",
-            habilitado = !busy,
-            onCancelar = actions.onRestoreDismiss,
-            onConfirmar = { actions.onRestoreConfirm(restoreUri) },
+            habilitado = !busyEffective,
+            onCancelar = { if (!isBusyNow()) actions.onRestoreDismiss() },
+            onConfirmar = { if (!isBusyNow()) actions.onRestoreConfirm(restoreUri) },
         )
     }
 
-    var eraseDialog by rememberSaveable { mutableStateOf(false) }
     InstalacaoCard {
         Column(
             modifier = Modifier
@@ -165,12 +187,16 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             TextButton(
-                enabled = !busy,
+                enabled = !busyEffective,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                onClick = { eraseDialog = true },
+                onClick = {
+                    if (!isBusyNow() && restoreUri == null && !actions.isFilePickerInFlight()) {
+                        eraseDialog = true
+                    }
+                },
             ) {
                 Text(
                     text = "Apagar dados do aparelho",
@@ -180,14 +206,15 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
         }
     }
 
-    if (eraseDialog) {
+    if (eraseDialog && restoreUri == null) {
         DialogoConfirmarApagar(
             titulo = "Apagar dados deste aparelho?",
             texto = "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
             botao = "Apagar dados",
-            habilitado = !busy,
-            onCancelar = { eraseDialog = false },
+            habilitado = !busyEffective,
+            onCancelar = { if (!isBusyNow()) eraseDialog = false },
             onConfirmar = {
+                if (!eraseDialog || isBusyNow()) return@DialogoConfirmarApagar
                 eraseDialog = false
                 actions.onEraseConfirmed()
             },

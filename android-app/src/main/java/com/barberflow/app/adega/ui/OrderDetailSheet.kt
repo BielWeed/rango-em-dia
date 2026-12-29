@@ -443,11 +443,12 @@ internal fun OrderDetailSheet(
         }
     }
 
+    val currentExecutionState by rememberUpdatedState(executionState)
     val fechamento = rememberFechamentoDaFolha(
         sheetState = sheetState,
         podeFechar = !host.busy,
         onFechar = { if (!busyNow) onDismiss() },
-        podeFecharAoVivo = { !busyNow && executionState?.busy != true },
+        podeFecharAoVivo = { !busyNow && currentExecutionState?.busy != true },
     )
     ModalBottomSheet(
         onDismissRequest = fechamento.aoDispensar,

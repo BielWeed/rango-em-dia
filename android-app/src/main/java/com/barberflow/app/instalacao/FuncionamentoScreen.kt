@@ -1,5 +1,7 @@
 package com.barberflow.app.instalacao
 
+import android.util.Log
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,8 +46,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +58,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.HealthPanel
+import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.LocalStoreZoneLoaded
+import com.barberflow.app.acknowledgeUncertainAndWarnings
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.DismissedConfirmationWarning
 import com.barberflow.app.messaging.MessagingSettings
@@ -61,8 +69,10 @@ import com.barberflow.app.messaging.StoppedWithoutWarningCounts
 import com.barberflow.app.messaging.UNSAFE_METADATA_DIAGNOSTIC
 import com.barberflow.app.messaging.rememberEnableAlerts
 import com.barberflow.app.messaging.rememberRobotStatus
+import com.barberflow.app.messaging.respostaNaoEnviada
 import com.barberflow.app.saveBusinessTimezone
 import com.barberflow.app.screens.Execute
+import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.theme.BarberColors
@@ -92,14 +102,25 @@ internal fun FuncionamentoPanel(
 ) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
+    val storeZoneLoaded = LocalStoreZoneLoaded.current && zoneLoaded
+    val executionState = LocalOperationalExecutionState.current
+    val currentExecutionState by rememberUpdatedState(executionState)
+    val busyNow by rememberUpdatedState(busy)
+    val busyEffective = busy || executionState?.busy == true
+    fun isBusyNow(): Boolean = busyNow ||
+        currentExecutionState?.busy == true ||
+        currentExecutionState?.inFlight?.get() == true
+    BackHandler(enabled = busyEffective) {}
     val settings = remember(context) { MessagingSettings(context) }
 
     val robot by rememberRobotStatus(db)
     var health by remember(db) { mutableStateOf(InstallationHealth()) }
-    var lastDiagnostic by remember(settings) { mutableStateOf(settings.lastDiagnostic) }
-    var lastDiagnosticAt by remember(settings) { mutableStateOf(settings.lastDiagnosticAt) }
+    var lastDiagnostic by remember(settings) { mutableStateOf("Nenhum evento") }
+    var lastDiagnosticAt by remember(settings) { mutableStateOf(0L) }
+    var diagnosticLoaded by remember(settings) { mutableStateOf(false) }
+    var diagnosticFailed by remember(settings) { mutableStateOf(false) }
     var dismissedWarnings by remember(settings) {
-        mutableStateOf<List<DismissedConfirmationWarning>>(settings.dismissedConfirmationWarnings)
+        mutableStateOf<List<DismissedConfirmationWarning>>(emptyList())
     }
     var diagnosticNowMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var stoppedWithoutWarning by remember { mutableStateOf<StoppedWithoutWarningCounts?>(null) }
@@ -127,10 +148,14 @@ internal fun FuncionamentoPanel(
                     lastDiagnostic = diagnostic
                     lastDiagnosticAt = diagnosticAt
                     dismissedWarnings = dismissed
+                    diagnosticLoaded = true
+                    diagnosticFailed = false
                 } catch (cancelled: CancellationException) {
                     throw cancelled
-                } catch (_: Exception) {
-                    // Mantém os últimos valores conhecidos em caso de falha transitória.
+                } catch (error: Exception) {
+                    // Sem primeira leitura concluída ou sem aviso conhecido, exibe erro de leitura; se já há aviso exibido ou dispensado, mantém os últimos valores conhecidos.
+                    diagnosticFailed = true
+                    Log.w("FuncionamentoScreen", "não consegui ler diagnóstico do robô: ${error.javaClass.simpleName}")
                 }
                 try {
                     stoppedWithoutWarning = withContext(Dispatchers.IO) { StoppedWithoutWarning.read(context) }
@@ -140,13 +165,18 @@ internal fun FuncionamentoPanel(
                     // Sem o contador a linha some; o resto da tela segue.
                 }
                 diagnosticNowMs = System.currentTimeMillis()
-                delay(3_000L)
+                withContext(Dispatchers.Main.immediate) { delay(3_000L) }
             }
         }
     }
 
-    val avisosLines = remember(robot, stoppedWithoutWarning, zone) {
-        buildFuncionamentoAvisosLines(robot, stoppedWithoutWarning, zone)
+    val avisosLines = remember(robot, stoppedWithoutWarning, zone, storeZoneLoaded) {
+        val stoppedForDisplay = if (storeZoneLoaded) {
+            stoppedWithoutWarning
+        } else {
+            stoppedWithoutWarning?.copy(lastAt = 0L)
+        }
+        buildFuncionamentoAvisosLines(robot, stoppedForDisplay, zone)
     }
     // "Avisos ligados/desligados" fica no cartão principal. O contador "parou sem avisar" é de suporte: a dona pediu que
     // ficasse escondido (17/12), então só aparece dentro de "Ferramentas de suporte", recolhido por padrão.
@@ -203,8 +233,8 @@ internal fun FuncionamentoPanel(
         val clean = lastDiagnostic.trim()
         clean.isNotEmpty() && clean != "Nenhum evento"
     }
-    val diagnosticTimeLabel = remember(lastDiagnosticAt, diagnosticNowMs, zone) {
-        if (lastDiagnosticAt > 0L) {
+    val diagnosticTimeLabel = remember(lastDiagnosticAt, diagnosticNowMs, zone, storeZoneLoaded) {
+        if (storeZoneLoaded && lastDiagnosticAt > 0L) {
             formatRobotDiagnosticTime(
                 nowEpochMs = diagnosticNowMs,
                 atEpochMs = lastDiagnosticAt,
@@ -215,8 +245,26 @@ internal fun FuncionamentoPanel(
         }
     }
 
-    val showGeneralDiagnostic = dismissedWarnings.isEmpty() ||
-        dismissedWarnings.none { it.message == lastDiagnostic.trim() }
+    val uncertainCount: Long? = if (health.failed) null else health.outbox?.uncertain?.coerceAtLeast(0L)
+    val hasUncertainReplies = uncertainCount != null && uncertainCount > 0L
+    val outboxPendingCheck = !health.failed && health.outbox == null
+    val cleanDiagnostic = lastDiagnostic.trim()
+    val showGeneralDiagnostic = dismissedWarnings.isEmpty() || (
+        cleanDiagnostic != respostaNaoEnviada(null) &&
+            dismissedWarnings.none { it.message == cleanDiagnostic }
+        )
+    val generalDiagnosticText: String = when {
+        !diagnosticLoaded && diagnosticFailed -> "Não foi possível conferir os avisos agora."
+        !diagnosticLoaded -> "Conferindo avisos…"
+        !hasDiagnosticWarning && dismissedWarnings.isEmpty() && (health.failed || diagnosticFailed) ->
+            "Não foi possível conferir os avisos agora."
+        !hasDiagnosticWarning && dismissedWarnings.isEmpty() && outboxPendingCheck -> "Conferindo avisos…"
+        else -> diagnosticText
+    }
+    val generalDiagnosticChecking = (!diagnosticLoaded && !diagnosticFailed) ||
+        (diagnosticLoaded && !hasDiagnosticWarning && dismissedWarnings.isEmpty() && outboxPendingCheck)
+    val generalDiagnosticFailed = (!diagnosticLoaded && diagnosticFailed) ||
+        (diagnosticLoaded && !hasDiagnosticWarning && dismissedWarnings.isEmpty() && (health.failed || diagnosticFailed))
 
     InstalacaoCard {
         Column(
@@ -231,7 +279,7 @@ internal fun FuncionamentoPanel(
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() },
             )
-            if (dismissedWarnings.isNotEmpty()) {
+            if (hasUncertainReplies || dismissedWarnings.isNotEmpty()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
@@ -245,6 +293,17 @@ internal fun FuncionamentoPanel(
                             .padding(12.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        if (uncertainCount != null && uncertainCount > 0L) {
+                            Text(
+                                text = if (uncertainCount == 1L) {
+                                    "1 resposta com resultado incerto. Confira a conversa no WhatsApp."
+                                } else {
+                                    "$uncertainCount respostas com resultado incerto. Confira as conversas no WhatsApp."
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = BarberColors.WaitingTitle,
+                            )
+                        }
                         dismissedWarnings.forEach { warning ->
                             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
@@ -252,11 +311,15 @@ internal fun FuncionamentoPanel(
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = BarberColors.WaitingTitle,
                                 )
-                                val warningTime = formatRobotDiagnosticTime(
-                                    nowEpochMs = diagnosticNowMs,
-                                    atEpochMs = warning.recordedAt,
-                                    zone = zone,
-                                )
+                                val warningTime = if (storeZoneLoaded) {
+                                    formatRobotDiagnosticTime(
+                                        nowEpochMs = diagnosticNowMs,
+                                        atEpochMs = warning.recordedAt,
+                                        zone = zone,
+                                    )
+                                } else {
+                                    null
+                                }
                                 if (warningTime != null) {
                                     Text(
                                         text = warningTime,
@@ -267,25 +330,65 @@ internal fun FuncionamentoPanel(
                             }
                         }
                         OutlinedButton(
-                            enabled = !busy,
+                            enabled = !busyEffective,
                             modifier = Modifier.heightIn(min = 48.dp),
                             onClick = {
+                                if (isBusyNow()) return@OutlinedButton
                                 execute {
-                                    val (cleared, nextDiagnostic, nextDiagnosticAt) = finishDespiteRotation {
-                                        val count = settings.clearDismissedConfirmationWarnings()
-                                        Triple(count, settings.lastDiagnostic, settings.lastDiagnosticAt)
+                                    // Sob a mesma trava do envio: não marca como falha uma resposta ainda em envio
+                                    // nem limpa avisos durante restauração, exclusão ou novo aviso.
+                                    val (counts, nextPrefs) = try {
+                                        finishDespiteRotation {
+                                            acknowledgeUncertainAndWarnings(db) {
+                                                val clearedCount = settings.clearDismissedConfirmationWarnings()
+                                                clearedCount to Triple(
+                                                    settings.dismissedConfirmationWarnings,
+                                                    settings.lastDiagnostic,
+                                                    settings.lastDiagnosticAt,
+                                                )
+                                            }
+                                        }
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (notice: FeedbackNotice) {
+                                        throw notice
+                                    } catch (_: Exception) {
+                                        throw FeedbackNotice("Não foi possível atualizar o aviso agora. Tente novamente.")
                                     }
-                                    updateScreenAfterSave {
-                                        dismissedWarnings = emptyList()
-                                        lastDiagnostic = nextDiagnostic
-                                        lastDiagnosticAt = nextDiagnosticAt
-                                        healthPanelRefresh++
-                                        refreshTick++
+                                    val (updated, cleared) = counts
+                                    val (nextDismissed, nextDiagnostic, nextDiagnosticAt) = nextPrefs
+                                    if (
+                                        updateScreenAfterSave {
+                                            dismissedWarnings = nextDismissed
+                                            lastDiagnostic = nextDiagnostic
+                                            lastDiagnosticAt = nextDiagnosticAt
+                                            diagnosticLoaded = true
+                                            diagnosticFailed = false
+                                            healthPanelRefresh++
+                                        }
+                                    ) {
+                                        val nextHealth = try {
+                                            readInstallationHealth(context, db)
+                                        } catch (_: CancellationException) {
+                                            // Tela descartada pelo giro: a recriada lê o estado sozinha, mas o aviso segue.
+                                            null
+                                        } catch (_: Exception) {
+                                            null
+                                        }
+                                        updateScreenAfterSave {
+                                            if (nextHealth != null) health = nextHealth
+                                            refreshTick++
+                                        }
                                     }
-                                    if (cleared > 0) {
-                                        "Avisos de confirmação marcados como conferidos. Nada foi reenviado."
-                                    } else {
-                                        "Nenhum aviso de confirmação pendente."
+                                    when {
+                                        updated > 0 && cleared > 0 ->
+                                            "Respostas incertas e avisos de confirmação marcados como conferidos. Nada foi reenviado."
+                                        updated > 0 ->
+                                            "Respostas incertas marcadas como conferidas. Nada foi reenviado."
+                                        cleared > 0 ->
+                                            "Avisos de confirmação marcados como conferidos. Nada foi reenviado."
+                                        else ->
+                                            "Nenhum aviso pendente."
                                     }
                                 }
                             },
@@ -297,15 +400,21 @@ internal fun FuncionamentoPanel(
             }
             if (showGeneralDiagnostic) {
                 Text(
-                    text = diagnosticText,
+                    text = generalDiagnosticText,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = if (hasDiagnosticWarning) {
-                        MaterialTheme.colorScheme.onSurface
+                    color = when {
+                        generalDiagnosticFailed -> MaterialTheme.colorScheme.error
+                        generalDiagnosticChecking -> MaterialTheme.colorScheme.onSurfaceVariant
+                        hasDiagnosticWarning -> MaterialTheme.colorScheme.onSurface
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = if (generalDiagnosticChecking) {
+                        Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        Modifier
                     },
                 )
-                if (diagnosticTimeLabel != null) {
+                if (diagnosticLoaded && !generalDiagnosticChecking && !generalDiagnosticFailed && diagnosticTimeLabel != null) {
                     Text(
                         text = diagnosticTimeLabel,
                         style = MaterialTheme.typography.bodySmall,
@@ -317,14 +426,14 @@ internal fun FuncionamentoPanel(
     }
 
     var timezoneTouched by rememberSaveable { mutableStateOf(false) }
-    var selectedZoneId by rememberSaveable { mutableStateOf(zone.id) }
-    LaunchedEffect(zone.id) {
-        if (!timezoneTouched) {
+    var selectedZoneId by rememberSaveable { mutableStateOf(if (storeZoneLoaded) zone.id else "") }
+    LaunchedEffect(zone.id, storeZoneLoaded) {
+        if (storeZoneLoaded && !timezoneTouched) {
             selectedZoneId = zone.id
         }
     }
-    val timezoneOptions = remember(zone.id, selectedZoneId) {
-        val base = timezoneOptionsFor(zone.id)
+    val timezoneOptions = remember(zone.id, selectedZoneId, storeZoneLoaded) {
+        val base = if (storeZoneLoaded) timezoneOptionsFor(zone.id) else BRAZIL_TIMEZONE_OPTIONS
         val clean = selectedZoneId.trim()
         if (clean.isEmpty() || base.any { it.id == clean }) {
             base
@@ -348,7 +457,7 @@ internal fun FuncionamentoPanel(
                     modifier = Modifier.semantics { heading() },
                 )
                 Text(
-                    text = "Atual: ${timezoneLabel(zone.id)}",
+                    text = if (storeZoneLoaded) "Atual: ${timezoneLabel(zone.id)}" else "Atual: carregando…",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -363,9 +472,10 @@ internal fun FuncionamentoPanel(
                 timezoneOptions.forEach { option ->
                     TimezoneOptionCard(
                         option = option,
-                        selected = selectedZoneId == option.id,
-                        enabled = !busy,
+                        selected = (storeZoneLoaded || timezoneTouched) && selectedZoneId == option.id,
+                        enabled = !busyEffective,
                         onSelect = {
+                            if (isBusyNow()) return@TimezoneOptionCard
                             timezoneTouched = true
                             selectedZoneId = option.id
                         },
@@ -376,8 +486,9 @@ internal fun FuncionamentoPanel(
             GuiaPrimaryStepButton(
                 label = "Salvar horário",
                 // Antes de ler o banco, a tela mostra o fuso padrão: salvar aqui trocaria Manaus por São Paulo.
-                enabled = !busy && zoneLoaded,
+                enabled = !busyEffective && storeZoneLoaded && selectedZoneId.isNotBlank(),
                 onClick = {
+                    if (isBusyNow()) return@GuiaPrimaryStepButton
                     val chosenZoneId = selectedZoneId.trim()
                     execute {
                         val validZone = ZoneId.of(chosenZoneId)
@@ -401,7 +512,9 @@ internal fun FuncionamentoPanel(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 56.dp)
-                    .clickable(role = Role.Button) { supportToolsOpen = !supportToolsOpen }
+                    .clickable(enabled = !busyEffective, role = Role.Button) {
+                        if (!isBusyNow()) supportToolsOpen = !supportToolsOpen
+                    }
                     .semantics { stateDescription = if (supportToolsOpen) "Expandido" else "Recolhido" }
                     .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -449,7 +562,7 @@ internal fun FuncionamentoPanel(
                             dismissedWarnings = emptyList()
                             refreshTick++
                         },
-                        hostBusy = busy,
+                        hostBusy = busyEffective,
                         hostExecute = execute,
                     )
                 }
