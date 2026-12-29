@@ -1,17 +1,27 @@
 package com.barberflow.app.instalacao
 
 import com.barberflow.app.adega.ui.FaltaNaCasa
+import com.barberflow.app.ui.LocalFeedbackBottomReserve
+import com.barberflow.app.ui.estiloSemPartirPalavra
+import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.safeBottomBarPadding
+import com.barberflow.app.ui.tryAcquireTapWindow
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,30 +49,39 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.AppStartup
+import com.barberflow.app.CopiaLimpezaPendente
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.ActivationView
 import com.barberflow.app.activation.LicenseEnded
@@ -74,16 +93,14 @@ import com.barberflow.app.adega.ui.UNREGISTERED_STORE_WARNING
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.messaging.AlertsAction
-import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.RobotAlerts
 import com.barberflow.app.messaging.RobotAlertsState
-import com.barberflow.app.messaging.RobotWatchdog
 import com.barberflow.app.messaging.currentAlertsAction
+import com.barberflow.app.messaging.ligarRoboDetalhado
 import com.barberflow.app.messaging.newOrderRings
 import com.barberflow.app.messaging.rememberAskAlertsPermission
 import com.barberflow.app.messaging.rememberEnableAlerts
-import com.barberflow.app.messaging.setPausedByOwner
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.isAndroidSupportedForRobot
 import com.barberflow.app.ui.theme.BarberColors
@@ -94,6 +111,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
 import java.time.ZoneId
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 
 private const val POLL_INTERVAL_MS = 1_500L
 
@@ -153,6 +172,7 @@ fun RoboGuiaScreen(
     faltaNaCasa: FaltaNaCasa? = null,
     onResolverFalta: (FaltaNaCasa) -> Unit = {},
     zone: ZoneId? = null,
+    onBusyChange: (Boolean) -> Unit = {},
 ) {
     RoboGuiaScreenContent(
         db = db,
@@ -164,6 +184,7 @@ fun RoboGuiaScreen(
         faltaNaCasa = faltaNaCasa,
         onResolverFalta = onResolverFalta,
         zone = zone,
+        onBusyChange = onBusyChange,
     )
 }
 
@@ -180,11 +201,13 @@ private fun RoboGuiaScreenContent(
     faltaNaCasa: FaltaNaCasa?,
     onResolverFalta: (FaltaNaCasa) -> Unit,
     zone: ZoneId?,
+    onBusyChange: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext ?: context }
     val lifecycleOwner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
-    val settings = remember(context) { MessagingSettings(context) }
+    val settings = remember(context) { MessagingSettings(appContext) }
 
     var termoAceito by remember(context) { mutableStateOf(settings.operationalEnabled) }
     var notificacoesLiberadas by remember(context) { mutableStateOf(lerNotificacoesLiberadas(context)) }
@@ -195,7 +218,7 @@ private fun RoboGuiaScreenContent(
     var voltaDaHora by remember(context) { mutableStateOf<Long?>(null) }
     var agoraMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var fusoCasa by remember(zone) { mutableStateOf(zone ?: DEFAULT_STORE_ZONE) }
-    var licencaAtiva by remember(context) { mutableStateOf<Boolean?>(null) }
+    var licencaAtiva by rememberSaveable { mutableStateOf<Boolean?>(null) }
     var prazoAcabado by remember(context) { mutableStateOf<LicenseEnded?>(null) }
     var whatsappBusinessInstalado by remember(context) { mutableStateOf(isWhatsAppBusinessInstalled(context)) }
     var lojaCadastrada by remember(db) { mutableStateOf<Boolean?>(null) }
@@ -204,18 +227,23 @@ private fun RoboGuiaScreenContent(
     // O que um toque em "Ligar o robô agora" faz com os avisos. Lido uma vez no primeiro quadro (como está gravado) e depois só em
     // `atualizarEstados`, fora da thread principal: antes era recalculado a cada recomposição e lia o SharedPreferences toda vez (K4i).
     var acaoAvisos by remember(context) { mutableStateOf(currentAlertsAction(context, avisosLigados)) }
-    var salvandoTermo by remember { mutableStateOf(false) }
-    var ligandoRobo by remember { mutableStateOf(false) }
-    val backBlocked = salvandoTermo || ligandoRobo
+    val actionState = rememberRoboGuiaActionState()
+    val backBlocked = actionState.isBusy
+    val currentOnBusyChange by rememberUpdatedState(onBusyChange)
+    LaunchedEffect(backBlocked) { currentOnBusyChange(backBlocked) }
+    DisposableEffect(Unit) { onDispose { currentOnBusyChange(false) } }
     BackHandler { if (!backBlocked) onBack() }
-    var demorandoConectar by remember { mutableStateOf(false) }
+    // Identifica esta visita à tela: sobrevive à rotação (mesmo id), muda ao sair com Voltar e reabrir.
+    val visitId = rememberSaveable { UUID.randomUUID().toString() }
+    var demorandoConectar by rememberSaveable { mutableStateOf(false) }
     // A instrução fica na tela ao girar o celular e ao voltar das configurações: só sai quando o passo muda ou o atalho abre.
     var erroPasso by rememberSaveable { mutableStateOf<String?>(null) }
     var passoDoErro by rememberSaveable { mutableStateOf<Int?>(null) }
     var erroLigar by rememberSaveable { mutableStateOf<String?>(null) }
     var erroLoja by rememberSaveable { mutableStateOf<String?>(null) }
-    // Janela de avisos aberta por este botão: segura o segundo toque. Não é gravado, para o botão nunca nascer preso.
-    var perguntandoAvisos by remember { mutableStateOf(false) }
+    // Janela de avisos aberta por este botão: segura o segundo toque se a tela recriar sem passar por ON_RESUME.
+    // Se voltar ou relançar passando por ON_RESUME (ou quando a janela responde), volta para false para o botão nunca nascer preso.
+    var perguntandoAvisos by rememberSaveable { mutableStateOf(false) }
 
     val atualizarEstados: suspend () -> Unit = {
         val pausadoAgora = lerPausadoForaDaThreadPrincipal { settings.paused }
@@ -238,11 +266,9 @@ private fun RoboGuiaScreenContent(
         acaoAvisos = acaoAgora
     }
 
-    DisposableEffect(lifecycleOwner, context) {
+    DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                scope.launch { atualizarEstados() }
-                erroLigar = null
                 perguntandoAvisos = false
             }
         }
@@ -257,7 +283,7 @@ private fun RoboGuiaScreenContent(
                 val ativacao = lerAtivacao(context)
                 licencaAtiva = ativacao?.automationAllowed
                 prazoAcabado = ativacao?.licenseEnded
-                delay(POLL_INTERVAL_MS)
+                withContext(Dispatchers.Main.immediate) { delay(POLL_INTERVAL_MS) }
             }
         }
     }
@@ -277,127 +303,180 @@ private fun RoboGuiaScreenContent(
             lojaCadastrada = lojaCadastrada,
         ),
     )
+    val mostrarBotaoFinal = androidSuportado && progresso.tudoPronto && etapasPendentes != null
+    val densidade = LocalDensity.current
+    val reservaDoPe = LocalFeedbackBottomReserve.current
+    var footerHeightPx by remember { mutableIntStateOf(0) }
+    // Com rodapé fixo, desconta 8.dp porque o host já soma 16.dp em bottom: o banner fica 8.dp acima do topo.
+    val reservaAgora = if (mostrarBotaoFinal && footerHeightPx > 0) {
+        (with(densidade) { footerHeightPx.toDp() } - 8.dp).coerceAtLeast(0.dp)
+    } else {
+        0.dp
+    }
+    SideEffect { reservaDoPe?.value = reservaAgora }
+    DisposableEffect(reservaDoPe) { onDispose { reservaDoPe?.value = 0.dp } }
 
     LaunchedEffect(whatsappBusinessInstalado) {
         if (whatsappBusinessInstalado) erroLoja = null
     }
 
+    LaunchedEffect(progresso.estadoFinal) {
+        if (progresso.estadoFinal != EstadoFinalRoboGuia.PRONTO_PARA_LIGAR) {
+            erroLigar = null
+        }
+    }
+
+    LaunchedEffect(actionState.resultadoTermo, visitId) {
+        val entrega = actionState.resultadoTermo ?: return@LaunchedEffect
+        actionState.resultadoTermo = null
+        if (entrega.visitId != visitId) return@LaunchedEffect
+        termoAceito = entrega.value.first
+        pausado = entrega.value.second
+        erroPasso = null
+    }
+
+    LaunchedEffect(actionState.erroTermo, visitId) {
+        val entrega = actionState.erroTermo ?: return@LaunchedEffect
+        actionState.erroTermo = null
+        if (entrega.visitId != visitId) return@LaunchedEffect
+        if (progresso.passoAtual == entrega.value.second) {
+            erroPasso = entrega.value.first
+            passoDoErro = entrega.value.second
+        }
+    }
+
+    LaunchedEffect(actionState.resultadoLigar, visitId) {
+        val entrega = actionState.resultadoLigar ?: return@LaunchedEffect
+        actionState.resultadoLigar = null
+        if (entrega.visitId != visitId) return@LaunchedEffect
+        val resultado = entrega.value
+        termoAceito = resultado.termo
+        notificacoesLiberadas = resultado.notificacoes
+        servicoConectado = resultado.servico
+        pausado = resultado.pausado
+        voltaDaHora = resultado.voltaDaHora
+        agoraMs = System.currentTimeMillis()
+        licencaAtiva = resultado.licencaAtiva
+        prazoAcabado = resultado.prazoAcabado
+        whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
+        lojaCadastrada = resultado.lojaCadastrada
+        erroLigar = resultado.erro
+    }
+
+    LaunchedEffect(actionState.erroLigar, visitId) {
+        val entrega = actionState.erroLigar ?: return@LaunchedEffect
+        actionState.erroLigar = null
+        if (entrega.visitId != visitId) return@LaunchedEffect
+        if (progresso.estadoFinal == EstadoFinalRoboGuia.PRONTO_PARA_LIGAR) {
+            erroLigar = entrega.value
+        }
+    }
+
     LaunchedEffect(progresso.passoAtual, androidSuportado) {
         if (passoDoErro != progresso.passoAtual) erroPasso = null
         if (androidSuportado && progresso.passoAtual == 3) {
-            demorandoConectar = false
-            AppStartup.rebindListener(context)
-            delay(REBIND_WAIT_MS)
-            demorandoConectar = true
+            if (!demorandoConectar) {
+                withContext(Dispatchers.IO) { AppStartup.rebindListener(appContext) }
+                withContext(Dispatchers.Main.immediate) { delay(REBIND_WAIT_MS) }
+                demorandoConectar = true
+            }
         } else {
             demorandoConectar = false
         }
     }
 
+    val notificationSettingsTapGuard = remember { AtomicLong(-1L) }
+    val appDetailsTapGuard = remember { AtomicLong(-1L) }
+    val storeTapGuard = remember { AtomicLong(-1L) }
+
     val abrirAcessoNotificacoes = {
-        val abriu = abrirConfiguracao(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-        erroPasso = if (abriu) null else NOTIFICATION_SETTINGS_FALLBACK
-        passoDoErro = progresso.passoAtual
+        if (tryAcquireTapWindow(notificationSettingsTapGuard, SystemClock.elapsedRealtime())) {
+            val abriu = abrirConfiguracao(context, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            erroPasso = if (abriu) null else NOTIFICATION_SETTINGS_FALLBACK
+            passoDoErro = progresso.passoAtual
+        }
     }
     val abrirInformacoesApp = {
-        val intent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-            Uri.fromParts("package", context.packageName, null),
-        )
-        val abriu = abrirConfiguracao(context, intent)
-        erroPasso = if (abriu) null else APP_DETAILS_SETTINGS_FALLBACK
-        passoDoErro = progresso.passoAtual
+        if (tryAcquireTapWindow(appDetailsTapGuard, SystemClock.elapsedRealtime())) {
+            val intent = Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", context.packageName, null),
+            )
+            val abriu = abrirConfiguracao(context, intent)
+            erroPasso = if (abriu) null else APP_DETAILS_SETTINGS_FALLBACK
+            passoDoErro = progresso.passoAtual
+        }
     }
     val abrirLojaBusiness = {
-        val abriu = abrirLojaWhatsAppBusiness(context)
-        erroLoja = if (abriu) null else WHATSAPP_STORE_FALLBACK
+        if (tryAcquireTapWindow(storeTapGuard, SystemClock.elapsedRealtime())) {
+            val abriu = abrirLojaWhatsAppBusiness(context)
+            erroLoja = if (abriu) null else WHATSAPP_STORE_FALLBACK
+        }
     }
 
     // Avisos no celular (spec A): na instalação nova a pergunta vem junto de "Ligar o robô agora", com a frase aprovada.
     var aguardandoAvisos by rememberSaveable { mutableStateOf(false) }
     // Liga o robô (depois da pergunta de avisos, se houve). Roda a partir do botão ou da resposta da janela de permissão.
     val ligarRobo: () -> Unit = ligar@{
-        if (ligandoRobo) return@ligar
-        ligandoRobo = true
-        scope.launch {
-            try {
-                val resultado = withContext(Dispatchers.IO) {
-                    val activation = ActivationRuntime.get(context).also { it.initialize() }
-                    val ativacao = activation.view()
-                    val licenca = ativacao.automationAllowed
-                    val permissao = lerNotificacoesLiberadas(context)
-                    val termo = settings.operationalEnabled
-                    val whatsappBusiness = isWhatsAppBusinessInstalled(context)
-                    val suportado = isAndroidSupportedForRobot()
-                    val cadastrada = storeRegistered(db)
-                    val motivo = motivoNaoPodeLigarRobo(
-                        termoAceito = termo,
-                        notificacoesLiberadas = permissao,
-                        licencaAtiva = licenca,
-                        whatsappBusinessInstalado = whatsappBusiness,
-                        androidSuportado = suportado,
-                    )
-                    if (podeLigarRobo(termo, permissao, licenca, whatsappBusiness, suportado) && cadastrada) {
-                        roboGuiaAntesDeLigarHook()
-                        settings.setPausedByOwner(context, false)
-                        RobotWatchdog.ensureArmed(context)
-                        KeepAlive.start(context)
-                        LigarRoboResultado(
-                            termo = termo,
-                            notificacoes = permissao,
-                            servico = settings.listenerConnected,
-                            pausado = settings.paused,
-                            voltaDaHora = settings.hourlyLimitResumeAt(),
-                            licencaAtiva = licenca,
-                            prazoAcabado = ativacao.licenseEnded,
-                            whatsappBusinessInstalado = whatsappBusiness,
-                            lojaCadastrada = cadastrada,
-                            erro = null,
-                        )
-                    } else {
-                        val mensagem = when (motivo) {
-                            MotivoNaoPodeLigarRobo.ANDROID_NAO_SUPORTADO ->
-                                UNSUPPORTED_ANDROID_ROBOT_MESSAGE
-                            MotivoNaoPodeLigarRobo.FALTA_ATIVACAO ->
-                                ativacao.licenseEnded?.sentence ?: "Ative o aparelho primeiro."
-                            MotivoNaoPodeLigarRobo.FALTA_WHATSAPP_BUSINESS ->
-                                "Instale o WhatsApp Business para o robô responder."
-                            MotivoNaoPodeLigarRobo.FALTA_PASSO_A_PASSO ->
-                                "Termine os passos acima antes de ligar o robô."
-                            null -> UNREGISTERED_STORE_WARNING
+        if (actionState.ligandoRobo) return@ligar
+        val token = actionState.nextLigarToken()
+        actionState.ligandoRobo = true
+        actionState.resultadoLigar = null
+        actionState.erroLigar = null
+        erroLigar = null
+        try {
+            val job = scope.launch {
+                try {
+                    val resultado = finishDespiteRotation {
+                        withContext(Dispatchers.IO) {
+                            val exec = ligarRoboDetalhado(
+                                appContext,
+                                db,
+                                beforeEnable = roboGuiaAntesDeLigarHook,
+                            )
+                            val activation = ActivationRuntime.get(appContext).also { it.initialize() }
+                            val ativacao = activation.view()
+                            val cadastrada = storeRegistered(db)
+                            LigarRoboResultado(
+                                termo = exec.termo,
+                                notificacoes = exec.notificacoes,
+                                servico = exec.servico,
+                                pausado = exec.pausado,
+                                voltaDaHora = settings.hourlyLimitResumeAt(),
+                                licencaAtiva = exec.licencaAtiva,
+                                prazoAcabado = ativacao.licenseEnded,
+                                whatsappBusinessInstalado = exec.whatsappBusinessInstalado,
+                                lojaCadastrada = cadastrada,
+                                erro = if (exec.ligou) null else exec.resultado.mensagem,
+                            )
                         }
-                        LigarRoboResultado(
-                            termo = termo,
-                            notificacoes = permissao,
-                            servico = settings.listenerConnected,
-                            pausado = settings.paused,
-                            voltaDaHora = settings.hourlyLimitResumeAt(),
-                            licencaAtiva = licenca,
-                            prazoAcabado = ativacao.licenseEnded,
-                            whatsappBusinessInstalado = whatsappBusiness,
-                            lojaCadastrada = cadastrada,
-                            erro = mensagem,
-                        )
                     }
+                    actionState.resultadoLigar = RoboGuiaVisitDelivery(visitId, resultado)
+                    termoAceito = resultado.termo
+                    notificacoesLiberadas = resultado.notificacoes
+                    servicoConectado = resultado.servico
+                    pausado = resultado.pausado
+                    voltaDaHora = resultado.voltaDaHora
+                    agoraMs = System.currentTimeMillis()
+                    licencaAtiva = resultado.licencaAtiva
+                    prazoAcabado = resultado.prazoAcabado
+                    whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
+                    lojaCadastrada = resultado.lojaCadastrada
+                    erroLigar = resultado.erro
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    val mensagem = "Não foi possível ligar agora. Tente de novo."
+                    actionState.erroLigar = RoboGuiaVisitDelivery(visitId, mensagem)
+                    erroLigar = mensagem
+                } finally {
+                    actionState.releaseLigar(token)
                 }
-                termoAceito = resultado.termo
-                notificacoesLiberadas = resultado.notificacoes
-                servicoConectado = resultado.servico
-                pausado = resultado.pausado
-                voltaDaHora = resultado.voltaDaHora
-                agoraMs = System.currentTimeMillis()
-                licencaAtiva = resultado.licencaAtiva
-                prazoAcabado = resultado.prazoAcabado
-                whatsappBusinessInstalado = resultado.whatsappBusinessInstalado
-                lojaCadastrada = resultado.lojaCadastrada
-                erroLigar = resultado.erro
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                erroLigar = "Não foi possível ligar agora. Tente de novo."
-            } finally {
-                ligandoRobo = false
             }
+            job.invokeOnCompletion { actionState.releaseLigar(token) }
+        } catch (failure: Throwable) {
+            actionState.releaseLigar(token)
+            throw failure
         }
     }
 
@@ -438,12 +517,22 @@ private fun RoboGuiaScreenContent(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp),
             ) {
-                Text(
-                    text = "Ligar o robô do WhatsApp",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.semantics { heading() },
-                )
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val titulo = "Ligar o robô do WhatsApp"
+                    val density = LocalDensity.current
+                    val measurer = rememberTextMeasurer()
+                    val baseStyle = MaterialTheme.typography.headlineMedium
+                    val availablePx = constraints.maxWidth
+                    val titleStyle = remember(titulo, baseStyle, availablePx, density, measurer) {
+                        estiloSemPartirPalavra(titulo, baseStyle, availablePx, measurer)
+                    }
+                    Text(
+                        text = titulo,
+                        style = titleStyle,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
                 if (!androidSuportado) {
                     Spacer(Modifier.height(16.dp))
                     Surface(
@@ -563,26 +652,45 @@ private fun RoboGuiaScreenContent(
                         actionContent = {
                             GuiaPrimaryStepButton(
                                 label = "Aceito",
-                                enabled = !salvandoTermo,
-                                onClick = {
-                                    scope.launch {
-                                        salvandoTermo = true
-                                        try {
-                                            val (atualizado, pausadoAgora) = withContext(Dispatchers.IO) {
-                                                settings.operationalEnabled = true
-                                                settings.operationalEnabled to settings.paused
+                                enabled = !actionState.salvandoTermo,
+                                onClick = aceito@{
+                                    if (actionState.salvandoTermo) return@aceito
+                                    val token = actionState.nextTermoToken()
+                                    actionState.salvandoTermo = true
+                                    actionState.resultadoTermo = null
+                                    actionState.erroTermo = null
+                                    try {
+                                        val job = scope.launch {
+                                            try {
+                                                val (atualizado, pausadoAgora) = finishDespiteRotation {
+                                                    withContext(Dispatchers.IO) {
+                                                        CopiaLimpezaPendente.dispensarPendenciaRoboApos(
+                                                            db = db,
+                                                        ) {
+                                                            settings.operationalEnabled = true
+                                                            settings.operationalEnabled to settings.paused
+                                                        }
+                                                    }
+                                                }
+                                                actionState.resultadoTermo = RoboGuiaVisitDelivery(visitId, atualizado to pausadoAgora)
+                                                termoAceito = atualizado
+                                                pausado = pausadoAgora
+                                                erroPasso = null
+                                            } catch (cancelled: CancellationException) {
+                                                throw cancelled
+                                            } catch (_: Exception) {
+                                                val mensagem = "Não foi possível salvar agora. Tente de novo."
+                                                actionState.erroTermo = RoboGuiaVisitDelivery(visitId, mensagem to progresso.passoAtual)
+                                                erroPasso = mensagem
+                                                passoDoErro = progresso.passoAtual
+                                            } finally {
+                                                actionState.releaseTermo(token)
                                             }
-                                            termoAceito = atualizado
-                                            pausado = pausadoAgora
-                                            erroPasso = null
-                                        } catch (cancelled: CancellationException) {
-                                            throw cancelled
-                                        } catch (_: Exception) {
-                                            erroPasso = "Não foi possível salvar agora. Tente de novo."
-                                            passoDoErro = progresso.passoAtual
-                                        } finally {
-                                            salvandoTermo = false
                                         }
+                                        job.invokeOnCompletion { actionState.releaseTermo(token) }
+                                    } catch (failure: Throwable) {
+                                        actionState.releaseTermo(token)
+                                        throw failure
                                     }
                                 },
                             )
@@ -741,7 +849,7 @@ private fun RoboGuiaScreenContent(
                                 },
                                 erro = erroLigar,
                                 rotuloBotao = if (horaVolta != null) "Ligar agora" else "Ligar o robô agora",
-                                botaoHabilitado = !ligandoRobo && !perguntandoAvisos,
+                                botaoHabilitado = !actionState.ligandoRobo && !perguntandoAvisos,
                                 avisoAntesDoBotao = if (acaoAvisos == AlertsAction.ASK) AVISO_PERGUNTA_NOTIFICACAO else null,
                                 onClick = {
                                     if (perguntandoAvisos) {
@@ -767,7 +875,6 @@ private fun RoboGuiaScreenContent(
                     CuidadosWhatsAppCard()
                 }
 
-                val mostrarBotaoFinal = progresso.tudoPronto && etapasPendentes != null
                 if (!mostrarBotaoFinal) {
                     Spacer(Modifier.height(24.dp))
                     Spacer(Modifier.navigationBarsPadding())
@@ -778,11 +885,12 @@ private fun RoboGuiaScreenContent(
             }
         }
 
-        if (progresso.tudoPronto && etapasPendentes != null) {
+        if (androidSuportado && progresso.tudoPronto && etapasPendentes != null) {
             val proxima = if (onProximo != null) proximaEtapa(etapasPendentes, atual = EtapaInstalacao.ROBO) else null
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .onSizeChanged { footerHeightPx = it.height }
                     .safeBottomBarPadding()
                     .padding(start = 24.dp, end = 24.dp, top = 12.dp, bottom = 24.dp),
             ) {
@@ -813,6 +921,96 @@ private data class LigarRoboResultado(
     val lojaCadastrada: Boolean,
     val erro: String?,
 )
+
+internal data class RoboGuiaVisitDelivery<T>(
+    val visitId: String,
+    val value: T,
+)
+
+/**
+ * Estado em memória das ações assíncronas de [RoboGuiaScreen], mantido num [ViewModel] da [ComponentActivity].
+ * Assim, girar durante `finishDespiteRotation` segura o botão enquanto a gravação corre, mas garante volta a `false`
+ * e entrega do resultado/erro assim que ela termina — e nunca nasce preso após morte de processo.
+ * As entregas carregam o `visitId` da tela para que Voltar + reabrir nunca exiba resultado ou erro da visita anterior.
+ */
+internal class RoboGuiaActionState {
+    var salvandoTermo: Boolean by mutableStateOf(false)
+    var ligandoRobo: Boolean by mutableStateOf(false)
+    val isBusy: Boolean get() = salvandoTermo || ligandoRobo
+    var resultadoTermo: RoboGuiaVisitDelivery<Pair<Boolean, Boolean>>? by mutableStateOf(null)
+    var erroTermo: RoboGuiaVisitDelivery<Pair<String, Int?>>? by mutableStateOf(null)
+    var resultadoLigar: RoboGuiaVisitDelivery<LigarRoboResultado>? by mutableStateOf(null)
+    var erroLigar: RoboGuiaVisitDelivery<String>? by mutableStateOf(null)
+
+    private val lock = Any()
+    private var termoToken: Long = 0L
+    private var ligarToken: Long = 0L
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+
+    fun nextTermoToken(): Long = synchronized(lock) { ++termoToken }
+
+    fun nextLigarToken(): Long = synchronized(lock) { ++ligarToken }
+
+    fun releaseTermo(token: Long) {
+        runOnMain {
+            val matches = synchronized(lock) { termoToken == token }
+            if (matches && salvandoTermo) salvandoTermo = false
+        }
+    }
+
+    fun releaseLigar(token: Long) {
+        runOnMain {
+            val matches = synchronized(lock) { ligarToken == token }
+            if (matches && ligandoRobo) ligandoRobo = false
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+}
+
+internal class RoboGuiaActionViewModel : ViewModel() {
+    val state: RoboGuiaActionState = RoboGuiaActionState()
+}
+
+private val roboGuiaActionViewModelFactory = object : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T {
+        if (modelClass == RoboGuiaActionViewModel::class.java) {
+            return RoboGuiaActionViewModel() as T
+        }
+        throw IllegalArgumentException("Unknown ViewModel class: $modelClass")
+    }
+}
+
+private fun Context.findRoboGuiaActivity(): ComponentActivity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is ComponentActivity) return current
+        val base = current.baseContext
+        if (base === current) break
+        current = base
+    }
+    return current as? ComponentActivity
+}
+
+@Composable
+internal fun rememberRoboGuiaActionState(): RoboGuiaActionState {
+    val context = LocalContext.current
+    val activity = remember(context) { context.findRoboGuiaActivity() }
+    return remember(activity) {
+        if (activity != null) {
+            ViewModelProvider(activity, roboGuiaActionViewModelFactory)[RoboGuiaActionViewModel::class.java].state
+        } else {
+            RoboGuiaActionState()
+        }
+    }
+}
 
 /** O cuidado do dia a dia com o WhatsApp Business (spec E): a frase aprovada, sem acréscimo. */
 @Composable

@@ -194,6 +194,7 @@ private fun SettingsModalSheet(
 ) {
     val busyNow by rememberUpdatedState(busy)
     val executionState = LocalOperationalExecutionState.current
+    val currentExecutionState by rememberUpdatedState(executionState)
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target -> target != SheetValue.Hidden || !busyNow },
@@ -202,7 +203,7 @@ private fun SettingsModalSheet(
         sheetState = sheetState,
         podeFechar = !busy,
         onFechar = { if (!busyNow) onDismiss() },
-        podeFecharAoVivo = { !busyNow && executionState?.busy != true },
+        podeFecharAoVivo = { !busyNow && currentExecutionState?.busy != true },
     )
     ModalBottomSheet(
         onDismissRequest = fechamento.aoDispensar,

@@ -5,6 +5,7 @@ import androidx.activity.ComponentDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,6 +15,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import com.barberflow.app.LocalOperationalExecutionState
+import com.barberflow.app.OperationalExecutionState
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.ui.AdegaNeighborhoodsSheet
 import com.barberflow.app.adega.ui.AdegaStoreHoursSheet
@@ -559,5 +562,98 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
                 onBloqueou = { _, _ -> },
             )
         }
+    }
+
+    @Test
+    fun `store settings sheet follows updated executionState instance via rememberUpdatedState in podeFecharAoVivo`() {
+        val firstState = OperationalExecutionState()
+        val secondState = OperationalExecutionState()
+        var currentState by mutableStateOf(firstState)
+        mostrar {
+            CompositionLocalProvider(LocalOperationalExecutionState provides currentState) {
+                AdegaStoreNameSheet(
+                    settings = StoreSettings(storeName = "Casa Teste"),
+                    busy = false,
+                    onSaveSettings = { _, _, _, _ -> },
+                    onDismiss = { fechadas++ },
+                )
+            }
+        }
+        esperarTexto("Nome da casa")
+        assentar()
+        val topoInicial = topoDe("Nome da casa")
+
+        currentState = secondState
+        Snapshot.sendApplyNotifications()
+        assentar()
+
+        secondState.onBusyChange(true)
+        Snapshot.sendApplyNotifications()
+        assentar()
+
+        voltar()
+        assentar()
+        confereNoLugar("Nome da casa", topoInicial, "troca de executionState sem recriar rememberFechamentoDaFolha")
+
+        secondState.onBusyChange(false)
+        Snapshot.sendApplyNotifications()
+        assentar()
+        voltar()
+        var tentativas = 0
+        while (fechadas == 0 && tentativas++ < 40) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertEquals("ao liberar o executionState atualizado a folha fecha", 1, fechadas)
+    }
+
+    @Test
+    fun `order detail sheet follows updated executionState instance via rememberUpdatedState in podeFecharAoVivo`() {
+        runBlocking {
+            db.orders().insertOrder(testOrderEntity(id = "p-upd").copy(customerNameSnapshot = "Carlos Mendes"))
+        }
+        val firstState = OperationalExecutionState()
+        val secondState = OperationalExecutionState()
+        var currentState by mutableStateOf(firstState)
+        mostrar {
+            CompositionLocalProvider(LocalOperationalExecutionState provides currentState) {
+                OrderDetailSheet(
+                    db = db,
+                    host = hostAgora(),
+                    orderId = "p-upd",
+                    liveOrder = null,
+                    nowEpochMs = agora,
+                    zone = zone,
+                    mandarAoAceitar = false,
+                    onDismiss = { fechadas++ },
+                )
+            }
+        }
+        esperarTexto("Carlos Mendes")
+        assentar()
+        val topoInicial = topoDe("Carlos Mendes")
+
+        currentState = secondState
+        Snapshot.sendApplyNotifications()
+        assentar()
+
+        secondState.onBusyChange(true)
+        Snapshot.sendApplyNotifications()
+        assentar()
+
+        voltar()
+        assentar()
+        confereNoLugar("Carlos Mendes", topoInicial, "troca de executionState sem recriar rememberFechamentoDaFolha")
+
+        secondState.onBusyChange(false)
+        Snapshot.sendApplyNotifications()
+        assentar()
+        voltar()
+        var tentativas = 0
+        while (fechadas == 0 && tentativas++ < 40) {
+            Thread.sleep(25)
+            settle()
+        }
+        assertEquals("ao liberar o executionState atualizado a folha fecha", 1, fechadas)
     }
 }

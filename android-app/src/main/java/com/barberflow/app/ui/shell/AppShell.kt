@@ -1,13 +1,19 @@
 package com.barberflow.app.ui.shell
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
@@ -18,16 +24,25 @@ import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarDefaults
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** As quatro abas da barra inferior. [HOME] é a aba inicial: voltar de outra aba traz para ela e voltar dela fecha o app. */
@@ -63,16 +78,20 @@ sealed interface Destination {
     data object RoboGuia : Destination
 }
 
+internal val LocalBottomBarBlocked = staticCompositionLocalOf<MutableState<Boolean>?> { null }
+
 /**
  * Casca do app: barra inferior com as 4 abas (só quando o destino é uma aba) e o botão voltar do Android.
  * Cada tela de aba desenha o próprio cabeçalho com [TabHeader], que traz a pílula "Instalação".
- * Com [backBlocked] o voltar é engolido (ex.: exportando ou restaurando dados): sair no meio não ajudaria.
+ * Com [backBlocked] o voltar e a troca de aba são engolidos (ex.: exportando ou restaurando dados): sair no meio não ajudaria.
+ * [bottomBarBlocked] (e [LocalBottomBarBlocked]) bloqueiam apenas a troca de aba pela barra inferior, sem mexer no [BackHandler].
  */
 @Composable
 fun AppShell(
     state: AppNavigationState,
     onStateChange: (AppNavigationState) -> Unit,
     backBlocked: Boolean = false,
+    bottomBarBlocked: Boolean = backBlocked,
     /** Pedidos que ninguém aceitou nem recusou: o número fica na aba, para quem está em outra tela. */
     pedidosNovos: Int = 0,
     /** Pedidos NEW que chegaram depois da última vista de Pedidos: acendem a faixa fora da aba. */
@@ -81,68 +100,99 @@ fun AppShell(
 ) {
     val back = state.onBack()
     BackHandler(enabled = backBlocked || back != null) { if (!backBlocked) back?.let(onStateChange) }
+    val localBottomBarBlocked = remember { mutableStateOf(false) }
+    val effectiveBottomBarBlocked = backBlocked || bottomBarBlocked || localBottomBarBlocked.value
     val destination = state.destination
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
+        // Inclui o recorte da câmera sem puxar o teclado (ime), que cada tela já trata sem levantar o FAB.
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets.union(WindowInsets.displayCutout),
         bottomBar = {
             // Durante cópia ou restauração (backBlocked) e dentro de Pedidos a faixa nunca aparece.
-            val mostrarFaixa = !backBlocked && destination != Destination.Tab(MainTab.PEDIDOS) && pedidosChegaram > 0
+            val mostrarFaixa = !effectiveBottomBarBlocked && destination != Destination.Tab(MainTab.PEDIDOS) && pedidosChegaram > 0
             val temBarra = destination is Destination.Tab
             if (mostrarFaixa || temBarra) {
                 Column(Modifier.fillMaxWidth()) {
                     if (mostrarFaixa) {
                         FaixaPedidoNovo(
                             quantidade = pedidosChegaram,
-                            onVer = { onStateChange(state.navigate(Destination.Tab(MainTab.PEDIDOS))) },
+                            onVer = {
+                                if (!effectiveBottomBarBlocked && !localBottomBarBlocked.value) {
+                                    onStateChange(state.navigate(Destination.Tab(MainTab.PEDIDOS)))
+                                }
+                            },
                             // Sem a barra inferior (Instalação e guias), a própria faixa respeita a barra de gestos do aparelho.
                             modifier = if (temBarra) Modifier else Modifier.navigationBarsPadding(),
                         )
                     }
                     if (destination is Destination.Tab) {
-                        val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-                        // Em 320–360 dp com 4 abas fixas, cada item tem ~72–82 dp; sem teto, fonte 2.0x parte
-                        // "Pedidos", "Cardápio" e "Clientes" ao meio. Limitar só o rótulo da barra inferior em ~1.2x
-                        // mantém todas as abas legíveis em uma linha (inclusive fontes mais largas) sem perder toque ≥ 48 dp.
-                        val labelFontSize = minOf(12f, 12f * 1.2f / fontScale).sp
-                        NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                            MainTab.entries.forEach { tab ->
-                                val selected = destination.tab == tab
-                                NavigationBarItem(
-                                    selected = selected,
-                                    onClick = { onStateChange(state.navigate(Destination.Tab(tab))) },
-                                    icon = {
-                                        if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
-                                            BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos") } }) {
+                        val barWindowInsets = NavigationBarDefaults.windowInsets.union(
+                            WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal),
+                        )
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val density = LocalDensity.current
+                            val layoutDirection = LocalLayoutDirection.current
+                            val horizontalInsetsDp = with(density) {
+                                (barWindowInsets.getLeft(density, layoutDirection) +
+                                    barWindowInsets.getRight(density, layoutDirection)).toDp()
+                            }
+                            val usefulWidthDp = (maxWidth - horizontalInsetsDp).coerceAtLeast(0.dp)
+                            // Teto pela largura útil interna (descontando recorte e barra lateral): com letra grande, "Clientes" não pode partir.
+                            val tetoRotulo = (usefulWidthDp / 20f).coerceAtLeast(1.dp)
+                            val tamanhoRotulo = with(density) { minOf(12.sp.toDp(), tetoRotulo).toSp() }
+                            NavigationBar(
+                                containerColor = MaterialTheme.colorScheme.surface,
+                                windowInsets = barWindowInsets,
+                            ) {
+                                MainTab.entries.forEach { tab ->
+                                    val selected = destination.tab == tab
+                                    NavigationBarItem(
+                                        selected = selected,
+                                        enabled = !effectiveBottomBarBlocked,
+                                        onClick = {
+                                            if (!effectiveBottomBarBlocked && !localBottomBarBlocked.value) {
+                                                onStateChange(state.navigate(Destination.Tab(tab)))
+                                            }
+                                        },
+                                        icon = {
+                                            if (tab == MainTab.PEDIDOS && pedidosNovos > 0) {
+                                                BadgedBox(badge = { Badge { Text(if (pedidosNovos > 99) "99+" else "$pedidosNovos") } }) {
+                                                    Icon(tab.icon(), contentDescription = null)
+                                                }
+                                            } else {
                                                 Icon(tab.icon(), contentDescription = null)
                                             }
-                                        } else {
-                                            Icon(tab.icon(), contentDescription = null)
-                                        }
-                                    },
-                                    label = {
-                                        // A barra não lê o ícone em voz alta: o número vai no nome da aba.
-                                        val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
-                                        val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
-                                        Text(
-                                            text = tab.label,
-                                            modifier = fala,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                letterSpacing = 0.sp,
-                                                fontSize = labelFontSize,
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                            ),
-                                        )
-                                    },
-                                )
+                                        },
+                                        label = {
+                                            // A barra não lê o ícone em voz alta: o número vai no nome da aba.
+                                            val dito = if (pedidosNovos == 1) "1 pedido novo" else "$pedidosNovos pedidos novos"
+                                            val fala = if (tab == MainTab.PEDIDOS && pedidosNovos > 0) Modifier.semantics { contentDescription = "${tab.label}, $dito" } else Modifier
+                                            Text(
+                                                text = tab.label,
+                                                modifier = fala,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    letterSpacing = 0.sp,
+                                                    fontSize = tamanhoRotulo,
+                                                    lineHeight = tamanhoRotulo * 4 / 3,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                ),
+                                            )
+                                        },
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
         },
-    ) { inner -> Column(Modifier.padding(inner).consumeWindowInsets(inner).fillMaxSize(), content = content) }
+    ) { inner ->
+        CompositionLocalProvider(LocalBottomBarBlocked provides localBottomBarBlocked) {
+            Column(Modifier.padding(inner).consumeWindowInsets(inner).fillMaxSize(), content = content)
+        }
+    }
 }
 
 private fun MainTab.icon(): ImageVector = when (this) {
