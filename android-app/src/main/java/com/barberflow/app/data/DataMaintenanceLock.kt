@@ -68,7 +68,9 @@ object DataMaintenanceLock {
             try {
                 hook()
             } catch (e: RuntimeException) {
-                Log.w("BarberFlow", "maintenance reset hook failed: ${e.javaClass.simpleName}")
+                runCatching {
+                    Log.w("BarberFlow", "maintenance reset hook failed: ${e.javaClass.simpleName}")
+                }
             }
         }
     }

@@ -60,6 +60,7 @@ class DadosDanificadosBackGuardTest {
     fun setUp() {
         EstadoSaidaDoDano.limpar()
         BancoDanificado.resetForTest()
+        context.getSharedPreferences("banco_danificado", Context.MODE_PRIVATE).edit().clear().commit()
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
         db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).build()
     }
@@ -72,6 +73,7 @@ class DadosDanificadosBackGuardTest {
         shadowOf(Looper.getMainLooper()).idle()
         EstadoSaidaDoDano.limpar()
         BancoDanificado.resetForTest()
+        context.getSharedPreferences("banco_danificado", Context.MODE_PRIVATE).edit().clear().commit()
         db?.close()
         db = null
     }
@@ -79,6 +81,12 @@ class DadosDanificadosBackGuardTest {
     @Test(timeout = 30_000)
     fun `back press is swallowed while recovery is in progress and released once idle`() {
         val dano = DanoNoBanco(hora = 1_750_000_000_000L, arquivo = "rango-em-dia.db.danificado-1")
+        context.getSharedPreferences("banco_danificado", Context.MODE_PRIVATE)
+            .edit()
+            .putLong("hora", dano.hora)
+            .putString("arquivo", dano.arquivo)
+            .putBoolean("guardado", dano.guardado)
+            .commit()
         val release = CompletableDeferred<RestoreCompletion>()
         val started = CompletableDeferred<Unit>()
         val database = requireNotNull(db)

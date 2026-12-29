@@ -545,16 +545,18 @@ internal object BancoDanificado {
                 }
             }
             val aberta = db.isOpen
-            try {
-                db.close()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (vm: VirtualMachineError) {
-                throw vm
-            } catch (_: Throwable) {
-                // Mesmo se fechar a conexão falhar, segue guardando os arquivos danificados.
-            } finally {
-                fechouAberta = aberta
+            if (aberta) {
+                try {
+                    db.close()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // Mesmo se fechar a conexão falhar, segue guardando os arquivos danificados.
+                } finally {
+                    fechouAberta = true
+                }
             }
             // O SQLite pode já ter consumido o -wal ao fechar a conexão com defeito (as páginas válidas vão para o
             // arquivo principal). Guarda o que existir neste momento.

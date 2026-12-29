@@ -2,8 +2,10 @@ package com.barberflow.app.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -54,9 +56,14 @@ internal class FilePickerGuard(
     }
 }
 
+private val BooleanStateSaver = Saver<MutableState<Boolean>, Boolean>(
+    save = { it.value },
+    restore = { mutableStateOf(it) },
+)
+
 @Composable
 internal fun rememberFilePickerGuard(): FilePickerGuard {
-    val inFlightState = rememberSaveable { mutableStateOf(false) }
+    val inFlightState = rememberSaveable(saver = BooleanStateSaver) { mutableStateOf(false) }
     val guard = remember(inFlightState) {
         FilePickerGuard(
             onInFlightChange = { value -> inFlightState.value = value },

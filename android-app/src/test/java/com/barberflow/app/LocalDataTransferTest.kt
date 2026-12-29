@@ -2175,7 +2175,7 @@ class LocalDataTransferTest {
                 brokenWatch.heal()
             }
 
-            // Também sobrevive se a gravação do corte lançar Error (ex.: OutOfMemoryError) após o commit.
+            // Contrato 0.5.115: VirtualMachineError (ex.: OutOfMemoryError) após o commit é relançado, mantendo o banco commitado.
             val throwingContext = object : ContextWrapper(context) {
                 override fun getApplicationContext(): Context = this
                 override fun getSharedPreferences(name: String?, mode: Int): SharedPreferences {
@@ -2184,15 +2184,23 @@ class LocalDataTransferTest {
                 }
             }
             val validated = LocalDataTransfer(db, now = { tReal + 220_000L }).validateBackupStream(ByteArrayInputStream(backupBytes))
-            assertEquals(
-                RestoreCompletion.PREFERENCES_CLEANUP_PENDING,
-                LocalDataTransfer(db, now = { tReal + 220_000L }).restoreValidated(validated, throwingContext),
-            )
+            val restoreError = try {
+                LocalDataTransfer(db, now = { tReal + 220_000L }).restoreValidated(validated, throwingContext)
+                null
+            } catch (error: OutOfMemoryError) {
+                error
+            }
+            assertNotNull("restoreValidated deve relançar OutOfMemoryError", restoreError)
+            assertEquals("oom ao gravar corte", restoreError?.message)
             assertNotNull(dao.client("c-maria"))
-            assertEquals(
-                RestoreCompletion.PREFERENCES_CLEANUP_PENDING,
-                LocalDataTransfer(db, now = { tReal + 230_000L }).erase(throwingContext),
-            )
+            val eraseError = try {
+                LocalDataTransfer(db, now = { tReal + 230_000L }).erase(throwingContext)
+                null
+            } catch (error: OutOfMemoryError) {
+                error
+            }
+            assertNotNull("erase deve relançar OutOfMemoryError", eraseError)
+            assertEquals("oom ao gravar corte", eraseError?.message)
             assertNull(dao.client("c-maria"))
         } finally {
             MessagingSettings(context).clearLocalData()

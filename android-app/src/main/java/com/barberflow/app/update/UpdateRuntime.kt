@@ -770,7 +770,9 @@ object UpdateRuntime {
                     val onScreen = offerOnScreen(_state.value)
                     if (onScreen != null) {
                         if (isUpdateExpired(onScreen, nowMs)) {
-                            abandoned = expireUpdateLocked(appContext, onScreen)
+                            if (_state.value !is UpdateCheckState.NeedsPermission) {
+                                abandoned = expireUpdateLocked(appContext, onScreen)
+                            }
                         } else {
                             val stamp = offerIssuedAtLocked(store, onScreen)
                             val watermark = store.readMaxManifestIssuedAt()
@@ -808,7 +810,9 @@ object UpdateRuntime {
                 val onScreen = offerOnScreen(_state.value)
                 if (abandoned == null && onScreen != null && onScreen.versionCode != cached.versionCode) {
                     if (isUpdateExpired(onScreen, nowMs)) {
-                        abandoned = expireUpdateLocked(appContext, onScreen)
+                        if (_state.value !is UpdateCheckState.NeedsPermission) {
+                            abandoned = expireUpdateLocked(appContext, onScreen)
+                        }
                     } else {
                         val onScreenStamp = offerIssuedAtLocked(store, onScreen)
                         if (onScreenStamp > ManifestReading.UNKNOWN_ISSUED_AT && onScreenStamp < watermark) {

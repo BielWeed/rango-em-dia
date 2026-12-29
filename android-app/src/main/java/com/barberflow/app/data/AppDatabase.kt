@@ -175,7 +175,7 @@ interface AppDao {
             "EXISTS(SELECT 1 FROM conversation_sessions) OR " +
             "EXISTS(SELECT 1 FROM conversation_preferences) OR " +
             "EXISTS(SELECT 1 FROM conversation_menus) OR " +
-            "EXISTS(SELECT 1 FROM inbound_events) OR " +
+            "EXISTS(SELECT 1 FROM inbound_events WHERE eventKey NOT LIKE 'dano_recuperado:%' AND eventKey NOT LIKE 'copia_limpeza:%') OR " +
             "EXISTS(SELECT 1 FROM outbox) " +
             "THEN 1 ELSE 0 END",
     )
