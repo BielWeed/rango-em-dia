@@ -22,8 +22,10 @@ import com.barberflow.app.adega.domain.OpenOrderPolicy
 import com.barberflow.app.adega.domain.temParteNoPix
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.clientes.phonesMatchForComparison
+import com.barberflow.app.contatos.contactDisplayName
 import com.barberflow.app.contatos.ehCozinhaNosContatos
 import com.barberflow.app.contatos.gravarMarcaComHora
+import com.barberflow.app.contatos.isReadableDisplayName
 import com.barberflow.app.conversas.safeConversationName
 import com.barberflow.app.conversation.AvisoDeLimite
 import com.barberflow.app.conversation.HumanWaiting
@@ -1572,10 +1574,16 @@ class OperationalMessageProcessor(
     /** Conversa sem cadastro (ou de quem apagou os dados) ganha um cliente provisório. Só roda dentro da transação de quem chama. */
     private suspend fun comClienteProvisorio(binding: ConversationBinding, displayLabel: String, firstInboundAt: Long): ConversationBinding {
         val provisionalId = UUID.randomUUID().toString()
+        val cleanLabel = contactDisplayName(displayLabel)
+        val provisionalName = if (!isReadableDisplayName(cleanLabel)) {
+            "Cliente WhatsApp"
+        } else {
+            safeTake(cleanLabel, 40).trim().takeIf(::isReadableDisplayName) ?: "Cliente WhatsApp"
+        }
         db.dao().saveClient(
             ClientEntity(
                 id = provisionalId,
-                name = displayLabel.trim().take(40).ifBlank { "Cliente WhatsApp" },
+                name = provisionalName,
                 phone = "",
                 source = "whatsapp",
                 nameConfirmed = false,
@@ -2666,13 +2674,17 @@ class OperationalMessageProcessor(
 
         /**
          * Remove sufixo explícito de truncamento no fim de uma mensagem já normalizada:
-         * `(?:…|\.\.\.)(?:\s*(?:ler mais|read more))?` (sem diferenciar maiúsculas/minúsculas).
+         * `(?:…|\.\.\.)(?:\s*(?:ler mais|read more|ver mais|see more|leer más|leer mas))?` (sem diferenciar maiúsculas/minúsculas).
          * Retorna `null` se não houver reticências de truncamento no fim.
          */
         private fun stripExplicitTruncationSuffix(text: String): String? {
             val beforeLabel = when {
                 text.endsWith("ler mais", ignoreCase = true) -> text.dropLast("ler mais".length).trimEnd()
                 text.endsWith("read more", ignoreCase = true) -> text.dropLast("read more".length).trimEnd()
+                text.endsWith("ver mais", ignoreCase = true) -> text.dropLast("ver mais".length).trimEnd()
+                text.endsWith("see more", ignoreCase = true) -> text.dropLast("see more".length).trimEnd()
+                text.endsWith("leer más", ignoreCase = true) -> text.dropLast("leer más".length).trimEnd()
+                text.endsWith("leer mas", ignoreCase = true) -> text.dropLast("leer mas".length).trimEnd()
                 else -> text
             }
             return when {

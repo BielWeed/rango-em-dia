@@ -28,6 +28,7 @@ import com.barberflow.app.data.ConversationPreferencesEntity
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.data.mayHaveArrived
+import com.barberflow.app.messaging.FUTURE_GENERATION_TOLERANCE_MS
 import com.barberflow.app.messaging.InboundConversationCoordinator
 import com.barberflow.app.messaging.InboundConversationEngine
 import com.barberflow.app.messaging.InboundTurn
@@ -35,6 +36,19 @@ import com.barberflow.app.messaging.InboundTurnResult
 import com.barberflow.app.messaging.MediaKind
 
 private val WHITESPACE_COLLAPSE = Regex("\\s+")
+
+/**
+ * Sessão expira quando passou do tempo limite OU quando ficou presa no futuro além de [FUTURE_GENERATION_TOLERANCE_MS]
+ * (ex.: relógio adiantado corrigido). Preserva `now >= 0L` e `updatedAt >= 0L`.
+ */
+private fun isSessionTimedOut(updatedAt: Long, now: Long, timeoutMinutes: Int): Boolean =
+    updatedAt >= 0L &&
+        now >= 0L &&
+        if (now >= updatedAt) {
+            now - updatedAt > timeoutMinutes.toLong() * 60_000L
+        } else {
+            updatedAt - now > FUTURE_GENERATION_TOLERANCE_MS
+        }
 
 /**
  * O texto como o robô o lê: de várias linhas vazias seguidas fica uma. Linha vazia repetida não diz nada, e uma regra mal escrita leva
@@ -98,7 +112,7 @@ class OrderInboundEngine(
         val dao = db.dao()
         val session = dao.conversation(conversationId) ?: return false
         val timeoutMinutes = (dao.conversationPreferences() ?: ConversationPreferencesEntity()).timeoutMinutes
-        if (now - session.updatedAt > timeoutMinutes.toLong() * 60_000L) return false
+        if (isSessionTimedOut(session.updatedAt, now, timeoutMinutes)) return false
         return when (session.step) {
             OrderStep.REVIEW.name -> um && priorReplyDedupKey == null
             OrderStep.PEDIDO.name -> priorReplyDedupKey == null && noResumo(db, conversationId)
@@ -220,7 +234,7 @@ class OrderConversationCoordinator(
             )
         }
 
-        val timedOut = stored != null && (turn.now - stored.updatedAt) > timeoutMinutes.toLong() * 60_000L
+        val timedOut = stored != null && isSessionTimedOut(stored.updatedAt, turn.now, timeoutMinutes)
         val pendingPrompt = if (preservePendingPrompt && stored != null && !timedOut) {
             dao.pendingOutboxForConversation(turn.conversationId)
                 .lastOrNull {
@@ -485,17 +499,27 @@ class OrderConversationCoordinator(
             emptyList()
         }
         dao.cancelSupersededOutbox(turn.conversationId)
+        val baseStored = when {
+            numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
+            enderecoJunto != null -> stored?.let {
+                // Acima do limite, volta à pergunta do endereço sem o pedaço já salvo. "Voltar" e afins não perdem o que havia.
+                val longo = enderecoJunto.orEmpty().length > MAX_TEXTO
+                it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO, endereco = it.state.pedido.endereco.takeUnless { longo }), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
+            }
+            comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
+            else -> stored
+        }
+        val storedForRunner = baseStored?.let { current ->
+            when {
+                timedOut && current.updatedAt > turn.now ->
+                    current.copy(updatedAt = turn.now - timeoutMinutes.toLong() * 60_000L - 1L)
+                !timedOut && (current.updatedAt < 0L || turn.now < 0L) ->
+                    current.copy(updatedAt = turn.now)
+                else -> current
+            }
+        }
         val saida = runner.executeWithSession(
-            stored = when {
-                numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
-                enderecoJunto != null -> stored?.let {
-                    // Acima do limite, volta à pergunta do endereço sem o pedaço já salvo. "Voltar" e afins não perdem o que havia.
-                    val longo = enderecoJunto.orEmpty().length > MAX_TEXTO
-                    it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO, endereco = it.state.pedido.endereco.takeUnless { longo }), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
-                }
-                comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
-                else -> stored
-            },
+            stored = storedForRunner,
             conversationId = turn.conversationId,
             clientId = turn.clientId,
             input = numerosJuntos?.let { OrderInput(text = it.textos.joinToString(" "), baloes = it.textos) }

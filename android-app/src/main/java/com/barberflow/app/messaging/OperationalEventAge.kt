@@ -24,12 +24,18 @@ internal object OperationalEventAge {
     /** Intervalo mínimo entre gravações de sinal de vida (`lastAliveAt`) em disco. */
     const val HEARTBEAT_MIN_INTERVAL_MS: Long = 60_000L
 
-    /** Janela de cegueira ainda válida em [now] (até 60 min após o robô voltar, mais eventual folga [extraMs]). */
+    /** Janela de cegueira ainda válida em [now] (até 60 min após o robô voltar, ou sob recuo pequeno de relógio até 10 min, mais eventual folga [extraMs]). */
     fun blindWindowActive(blindFrom: Long, blindUntil: Long, now: Long, extraMs: Long = 0L): Boolean =
         blindFrom > 0L &&
             blindUntil > blindFrom &&
-            now >= blindUntil &&
-            now - blindUntil <= BLIND_ANSWER_LIMIT_MS + extraMs
+            now > 0L &&
+            extraMs >= 0L &&
+            if (now >= blindUntil) {
+                val elapsed = now - blindUntil
+                elapsed <= BLIND_ANSWER_LIMIT_MS || elapsed - BLIND_ANSWER_LIMIT_MS <= extraMs
+            } else {
+                blindUntil - now <= FUTURE_GENERATION_TOLERANCE_MS
+            }
 
     /**
      * Verdadeiro quando a mensagem nasceu no escuro durante `[blindFrom, blindUntil]`:
@@ -56,7 +62,14 @@ internal object OperationalEventAge {
         val firstSeen = receivedAt ?: now
         // Só vale para quem nasceu até a 1ª reconexão: depois dela o robô estava vivo, e a mensagem recusada ao vivo (velha
         // demais ao chegar) não volta a ser respondida só porque uma 2ª queda juntou as janelas.
-        val seenFrom = if (resumedAt in 1 until blindUntil && timestamp <= resumedAt) resumedAt else blindUntil
+        val baseSeenFrom = if (resumedAt in 1 until blindUntil && timestamp <= resumedAt) resumedAt else blindUntil
+        // Sob recuo pequeno de relogio (now < blindUntil dentro de FUTURE_GENERATION_TOLERANCE_MS), a 1a leitura da
+        // varredura recebe timestamp recuado; afrouxa apenas enquanto now < blindUntil, preservando o contrato H5 quando now >= blindUntil.
+        val seenFrom = if (now < blindUntil) {
+            minOf(baseSeenFrom, maxOf(blindFrom, blindUntil - FUTURE_GENERATION_TOLERANCE_MS))
+        } else {
+            baseSeenFrom
+        }
         return firstSeen >= seenFrom
     }
 

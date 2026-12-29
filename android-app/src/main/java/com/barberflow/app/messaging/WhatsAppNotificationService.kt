@@ -1439,6 +1439,11 @@ class WhatsAppNotificationService : NotificationListenerService() {
             eventReceivedAt = effectiveReceivedAt,
             blindFrom = blindFrom,
             blindUntil = blindUntil,
+            onTrayUnreadable = {
+                trayUnreadableSeen.set(true)
+                trayUnreadableInSend.set(true)
+                settings.diagnostic("Notificações do Android indisponíveis no momento.")
+            },
         )
         // O MESMO motor decide o que o processador atende e o que o reenvio considera.
         val engine = ProductionOrderEngine

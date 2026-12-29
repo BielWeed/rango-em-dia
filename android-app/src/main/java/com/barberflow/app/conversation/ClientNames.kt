@@ -1,5 +1,6 @@
 package com.barberflow.app.conversation
 
+import com.barberflow.app.contatos.stripIgnoredNameProbeCodePoints
 import java.text.Normalizer
 import java.util.Locale
 
@@ -99,7 +100,7 @@ private val APOSTROFO_CURVO = Regex("[\u2018\u2019\u00B4`]")
 /** Validates and formats a customer name replied on first WhatsApp contact (2..40 chars, <= 4 words, no digits, >= 1 letter). */
 internal fun parseClientName(raw: String): String? {
     if (raw.any { it == '\n' || it == '\r' || it.code < 32 }) return null
-    val nfc = Normalizer.normalize(raw, Normalizer.Form.NFC).replace(APOSTROFO_CURVO, "'")
+    val nfc = Normalizer.normalize(stripIgnoredNameProbeCodePoints(raw), Normalizer.Form.NFC).replace(APOSTROFO_CURVO, "'")
     val trimmed = trimEdgeNoise(nfc)
     if ('?' in trimmed) return null
     val collapsed = trimmed.replace(Regex("\\s+"), " ")

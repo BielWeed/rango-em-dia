@@ -175,6 +175,10 @@ class TruncatedEchoRecognitionTest {
             "1024 + ..." to "$cut1024...",
             "1024 + … Ler mais" to "$cut1024… Ler mais",
             "1024 + ... read more" to "$cut1024 ... read more",
+            "1024 + … Ver mais" to "$cut1024… Ver mais",
+            "1024 + ... See more" to "$cut1024... See more",
+            "1024 + … Leer más" to "$cut1024… Leer más",
+            "1024 + ... Leer mas" to "$cut1024... Leer mas",
             "1024 hard cut" to cut1024,
             "1024 + high surrogate + …" to "$cut1024\uD83C…",
             "1024 + U+FFFD hard cut" to "$cut1024\uFFFD",
@@ -407,10 +411,22 @@ class TruncatedEchoRecognitionTest {
         assertTrue(match(sent200, norm("B".repeat(60) + "...")))
         assertTrue(match(sent200, norm("B".repeat(60) + "… Ler mais")))
         assertTrue(match(sent200, norm("B".repeat(60) + "...\nRead More")))
+        assertTrue(match(sent200, norm("B".repeat(60) + "… Ver mais")))
+        assertTrue(match(sent200, norm("B".repeat(60) + "... See more")))
+        assertTrue(match(sent200, norm("B".repeat(60) + "… Leer más")))
+        assertTrue(match(sent200, norm("B".repeat(60) + "... LEER MÁS")))
+        assertTrue(match(sent200, norm("B".repeat(60) + "... Leer mas")))
 
-        // "Ler mais" / "Read more" SEM reticências não reduz o limiar nem remove o sufixo
+        // Marcadores de expansão SEM reticências não reduzem o limiar nem removem o sufixo
         assertFalse(match(sent200, norm("B".repeat(65) + " Ler mais")))
         assertFalse(match(sent200, norm("B".repeat(130) + " Read more")))
+        assertFalse(match(sent200, norm("B".repeat(65) + " Ver mais")))
+        assertFalse(match(sent200, norm("B".repeat(65) + " See more")))
+        assertFalse(match(sent200, norm("B".repeat(65) + " Leer más")))
+        assertFalse(match(sent200, norm("B".repeat(65) + " Leer mas")))
+        assertFalse(match(sent200, norm("B".repeat(59) + "… Ver mais")))
+        assertFalse(match(sent200, norm("B".repeat(59) + "... See more")))
+        assertFalse(match(sent200, norm("B".repeat(59) + "… Leer más")))
 
         // Limiar exato em corte seco (sem reticências): 119 rejeita, 120 aceita
         assertFalse(match(sent200, norm("B".repeat(119))))

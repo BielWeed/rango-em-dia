@@ -18,11 +18,40 @@ sealed interface Resposta {
 const val QUANTIDADE_MAXIMA: Int = 99
 
 /**
- * Número-emoji do teclado: dígito + (U+FE0F opcional) + U+20E3. Vira só o dígito, sem separar do seguinte: 1️⃣2️⃣ é como o cliente
+ * Número-emoji do teclado: dígito + (U+FE0E ou U+FE0F opcional) + U+20E3. Vira só o dígito, sem separar do seguinte: 1️⃣2️⃣ é como o cliente
  * escreve 12, e ler "1 e 2" venderia o que ele não pediu.
  */
-private val EMOJI_NUMERO = Regex("([0-9])\\uFE0F?\\u20E3")
+private val EMOJI_NUMERO = Regex("([0-9])[\\uFE0E\\uFE0F]?\\u20E3")
 private const val EMOJI_DEZ = "\uD83D\uDD1F"
+
+/**
+ * Code points invisíveis ou modificadores (ZWJ, seletores de variação, fillers invisíveis e categoria Unicode `Cf`)
+ * removidos ao ler comandos/números do cliente (espelha `isIgnoredNameProbeCodePoint` sem depender de `android-app`).
+ */
+private fun isInvisibleReplyCodePoint(cp: Int): Boolean =
+    cp == 0x200D ||
+        cp in 0xFE00..0xFE0F ||
+        cp == 0x034F ||
+        cp in 0x115F..0x1160 ||
+        cp in 0x17B4..0x17B5 ||
+        cp == 0x180E ||
+        cp == 0x2800 ||
+        cp == 0x3164 ||
+        cp == 0xFFA0 ||
+        cp in 0x2061..0x2064 ||
+        Character.getType(cp) == Character.FORMAT.toInt()
+
+private fun stripInvisibleReplyMarks(value: String): String = buildString(value.length) {
+    var i = 0
+    while (i < value.length) {
+        val cp = Character.codePointAt(value, i)
+        val count = Character.charCount(cp)
+        if (!isInvisibleReplyCodePoint(cp)) {
+            append(value, i, i + count)
+        }
+        i += count
+    }
+}
 private val SEPARADOR = Regex("[\\s\\u00A0,]+")
 private val FIM = Regex("[\\s.!)]+$")
 /** "opção 2", "número 2", "nº 2": a palavra só diz que vem um número. */
@@ -51,7 +80,12 @@ internal fun riscado(texto: String): Boolean = RISCADO.containsMatchIn(texto)
 private val RISCADO = Regex("~[^~\\n]+~")
 
 private fun lerNumeros(baloes: List<String>, nenhum: Int? = null, prefixo: Regex = ANTES_DO_NUMERO): List<Int>? {
-    val texto = baloes.joinToString("\n") { semMarcaNasPontas(it).replace(EMOJI_NUMERO, "$1").replace(EMOJI_DEZ, " 10 ").replace(FIM, "").replace(prefixo, "") }
+    val texto = baloes.joinToString("\n") {
+        semMarcaNasPontas(stripInvisibleReplyMarks(it.replace(EMOJI_NUMERO, "$1")))
+            .replace(EMOJI_DEZ, " 10 ")
+            .replace(FIM, "")
+            .replace(prefixo, "")
+    }
     val partes = texto.lowercase().split(SEPARADOR).filter { it.isNotEmpty() && it != "e" }
     if (partes.isEmpty()) return null
     return partes.map { parte ->
@@ -65,7 +99,8 @@ private fun lerNumeros(baloes: List<String>, nenhum: Int? = null, prefixo: Regex
 fun numeroSozinho(texto: String): Int? = lerNumeros(listOf(texto), prefixo = QUAL_NUMERO)?.singleOrNull()
 
 /** Os números dos balões, ou vazio se tem outra coisa no meio (palavra, 0). */
-internal fun numerosDe(baloes: List<String>): List<Int> = lerNumeros(baloes.map(::porVezes))?.takeIf { 0 !in it }.orEmpty()
+internal fun numerosDe(baloes: List<String>): List<Int> =
+    lerNumeros(baloes.map { porVezes(stripInvisibleReplyMarks(it.replace(EMOJI_NUMERO, "$1"))) })?.takeIf { 0 !in it }.orEmpty()
 
 /** O mesmo, numa lista numerada. */
 internal fun opcoesDe(baloes: List<String>): List<Int> = lerNumeros(baloes, prefixo = QUAL_NUMERO)?.takeIf { 0 !in it }.orEmpty()
@@ -115,13 +150,14 @@ private val QUERO_OU_SO = Regex("^\\s*((eu\\s+)?quero\\s+)?(s[oó]\\s+)?(?=\\S)|
 
 /** Na pergunta "vezes mesmo?": "só 1", "1 só", "quero 1" e "só uma" valem o número. */
 internal fun semSoEQuero(balao: String): String {
-    val resto = balao.replace(QUERO_OU_SO, "")
-    if (resto == balao) return balao
+    val limpo = stripInvisibleReplyMarks(balao)
+    val resto = limpo.replace(QUERO_OU_SO, "")
+    if (resto == limpo) return balao
     return POR_EXTENSO[resto.trim { !it.isLetterOrDigit() }.lowercase()] ?: resto
 }
 
 /** Escreveu "10 unidades": onde o nome já conta peças, pode ser peça e não vez. */
-internal fun escreveuUnidades(balao: String): Boolean = UNIDADES.containsMatchIn(balao)
+internal fun escreveuUnidades(balao: String): Boolean = UNIDADES.containsMatchIn(stripInvisibleReplyMarks(balao))
 
 /**
  * "Quantas de cada, nesta ordem?": a ordem conta e número repetido vale ("2 2" são duas de cada). [contaPecas]: algum nome já diz quantas
@@ -129,7 +165,12 @@ internal fun escreveuUnidades(balao: String): Boolean = UNIDADES.containsMatchIn
  */
 fun lerQuantidades(baloes: List<String>, esperadas: Int, contaPecas: Boolean = true): Resposta {
     if (terminaEmZero(baloes)) return Resposta.Menu
-    val numeros = lerNumeros(baloes.map { b -> porVezes(b).replace(VEZES, "$1").let { if (contaPecas) it else it.replace(UNIDADES, "$1") } }) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
+    val numeros = lerNumeros(
+        baloes.map { b ->
+            val limpo = stripInvisibleReplyMarks(b.replace(EMOJI_NUMERO, "$1"))
+            porVezes(limpo).replace(VEZES, "$1").let { if (contaPecas) it else it.replace(UNIDADES, "$1") }
+        },
+    ) ?: return Resposta.Ruim(MotivoRuim.NAO_ENTENDI)
     return when {
         numeros.any { it !in 1..QUANTIDADE_MAXIMA } -> Resposta.Ruim(MotivoRuim.QUANTIDADE_INVALIDA)
         numeros.size != esperadas -> Resposta.Ruim(MotivoRuim.QUANTIDADES_DIFERENTES)

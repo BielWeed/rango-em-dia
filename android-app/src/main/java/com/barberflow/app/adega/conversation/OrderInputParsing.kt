@@ -1,6 +1,7 @@
 package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.domain.Cents
+import com.barberflow.app.contatos.stripIgnoredNameProbeCodePoints
 import com.barberflow.app.conversation.parseClientName
 import java.text.Normalizer
 import java.util.Locale
@@ -21,7 +22,7 @@ private val WHITESPACE_REGEX = Regex("\\s+")
 
 private const val KEYCAP_TEN = "\uD83D\uDD1F"
 private val ASCII_DIGITS_REGEX = Regex("^[0-9]+$")
-private val KEYCAP_DIGITS_REGEX = Regex("^(?:[0-9]\\uFE0F?\\u20E3)+$")
+private val KEYCAP_DIGITS_REGEX = Regex("^(?:[0-9][\\uFE0E\\uFE0F]?\\u20E3)+$")
 
 private val CASH_WRAPPER_REGEX = Regex(
     "^(?:(?:troco\\s+)?(?:para|pra|pro)\\s+|(?:uma\\s+)?nota\\s+de\\s+)?(?:r\\$\\s*)?([0-9][0-9.,]*)(?:\\s*reais?)?$",
@@ -136,7 +137,10 @@ private val ADEGA_REJECTED_NAME_PREFIXES = listOf(
  * Mesmo padrão que a antiga coordenadora da agenda usava.
  */
 internal fun normalizeCommand(text: String): String =
-    parseMenuNumber(text)?.toString() ?: Normalizer.normalize(text.trim().lowercase(Locale.ROOT), Normalizer.Form.NFD)
+    parseMenuNumber(text)?.toString() ?: Normalizer.normalize(
+        stripIgnoredNameProbeCodePoints(text).trim().lowercase(Locale.ROOT),
+        Normalizer.Form.NFD,
+    )
         .replace(DIACRITICS_REGEX, "")
         .replace(WHITESPACE_REGEX, " ")
 
@@ -183,7 +187,7 @@ internal fun parseMenuNumber(text: String): Int? = numeroSozinho(text) ?: numero
  * emojis de tecla (`1️⃣`, `1️⃣0️⃣`, `🔟`). Recusa números dentro de frases, decimais e intervalos.
  */
 private fun numeroEnfeitado(text: String): Int? {
-    val trimmed = text.trim()
+    val trimmed = stripIgnoredNameProbeCodePoints(text).trim()
     if (trimmed.isEmpty()) return null
     val hasOuterStars = trimmed.length >= 2 && trimmed.startsWith('*') && trimmed.endsWith('*')
     var body = if (hasOuterStars) trimmed.substring(1, trimmed.length - 1).trim() else trimmed
@@ -216,7 +220,7 @@ internal fun parsePlainMenuNumber(text: String): Int? {
 
 /** Interpreta a quantidade digitada em `QUANTITY`: inteiro `>= 1` em dígitos puros, `*N*`, `_N_` ou emoji de tecla/`🔟`. */
 internal fun parseQuantity(text: String): Int? {
-    val digits = parseDigitToken(semMarcaNasPontas(text).trim()) ?: return null
+    val digits = parseDigitToken(semMarcaNasPontas(stripIgnoredNameProbeCodePoints(text)).trim()) ?: return null
     return digits.toIntOrNull()?.takeIf { it >= 1 }
 }
 
