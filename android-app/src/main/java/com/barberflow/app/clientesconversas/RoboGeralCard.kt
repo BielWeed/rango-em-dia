@@ -37,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,12 +57,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.adega.data.DEFAULT_STORE_ZONE
 import com.barberflow.app.cardapio.hora
 import com.barberflow.app.conversas.RobotHeaderTone
 import com.barberflow.app.conversas.robotHeaderStatus
 import com.barberflow.app.instalacao.evaluateRobotSwitch
 import com.barberflow.app.messaging.RobotStatus
+import com.barberflow.app.ui.estiloSemPartirPalavra
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -169,8 +172,16 @@ internal fun RoboGeralCard(
     onResolver: (Destination) -> Unit,
     modifier: Modifier = Modifier,
     busy: Boolean = false,
+    onConfirmando: (Boolean) -> Unit = {},
     fecharConfirmacaoSeq: Int = 0,
 ) {
+    val executionState = LocalOperationalExecutionState.current
+    val currentExecutionState by rememberUpdatedState(executionState)
+    val busyNow by rememberUpdatedState(busy)
+    val busyEffective = busy || executionState?.busy == true
+    fun isBusyNow(): Boolean = busyNow ||
+        currentExecutionState?.busy == true ||
+        currentExecutionState?.inFlight?.get() == true
     var confirmando by rememberSaveable { mutableStateOf(false) }
     var ultimoFecharSeq by rememberSaveable { mutableIntStateOf(0) }
     LaunchedEffect(fecharConfirmacaoSeq) {
@@ -186,40 +197,52 @@ internal fun RoboGeralCard(
         is RoboGeralEstado.EmPausaDaHora,
         RoboGeralEstado.Conferindo -> false
     }
+    val currentPodeDesligarAgora by rememberUpdatedState(podeDesligarAgora)
     // Em rotação, rememberRobotStatus começa nulo (Conferindo) no 1º frame antes de re-emitir o estado real;
     // preserva o diálogo restaurado por rememberSaveable até receber o primeiro estado resolvido desta composição,
     // mas fecha normalmente se o estado transitar para Conferindo depois de já resolvido.
     val viuEstadoResolvido = remember { booleanArrayOf(false) }
-    LaunchedEffect(estado, busy) {
+    LaunchedEffect(estado, busyEffective) {
         if (estado !is RoboGeralEstado.Conferindo) {
             viuEstadoResolvido[0] = true
         }
-        if (confirmando && (busy || (!podeDesligarAgora && (estado !is RoboGeralEstado.Conferindo || viuEstadoResolvido[0])))) {
+        val fecharPorEstado = !podeDesligarAgora &&
+            (estado !is RoboGeralEstado.Conferindo || viuEstadoResolvido[0])
+        if (confirmando && (busyEffective || fecharPorEstado)) {
             confirmando = false
         }
     }
+    LaunchedEffect(confirmando) { onConfirmando(confirmando) }
     when (estado) {
         is RoboGeralEstado.FaltaPasso -> CartaoFaltaPasso(
             estado = estado,
-            busy = busy,
-            onResolver = onResolver,
-            onDesligar = { confirmando = true },
+            busy = busyEffective,
+            onResolver = { destino -> if (!isBusyNow()) onResolver(destino) },
+            onDesligar = { if (!isBusyNow() && currentPodeDesligarAgora) confirmando = true },
             modifier = modifier,
         )
         else -> CartaoDaChave(
             estado = estado,
-            busy = busy,
-            onMudar = { ligar -> if (ligar) onLigar() else confirmando = true },
+            busy = busyEffective,
+            onMudar = { ligar ->
+                if (isBusyNow()) return@CartaoDaChave
+                if (ligar) onLigar() else confirmando = true
+            },
             modifier = modifier,
         )
     }
     if (confirmando) {
         ConfirmarDesligarDialogo(
+            habilitado = !busyEffective && podeDesligarAgora,
+            cancelarHabilitado = !busyEffective,
             onConfirmar = {
+                if (!confirmando || isBusyNow() || !currentPodeDesligarAgora) {
+                    return@ConfirmarDesligarDialogo
+                }
                 confirmando = false
                 onDesligar()
             },
-            onCancelar = { confirmando = false },
+            onCancelar = { if (!isBusyNow()) confirmando = false },
         )
     }
 }
@@ -437,10 +460,17 @@ private val LINHA_MOTIVO = 20.sp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ConfirmarDesligarDialogo(onConfirmar: () -> Unit, onCancelar: () -> Unit) {
+private fun ConfirmarDesligarDialogo(
+    habilitado: Boolean,
+    cancelarHabilitado: Boolean = true,
+    onConfirmar: () -> Unit,
+    onCancelar: () -> Unit,
+) {
     val cores = MaterialTheme.colorScheme
     val medidor = rememberTextMeasurer()
+    val densidade = LocalDensity.current
     val estiloBotao = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    val empilhaPorLetra = densidade.fontScale >= ESCALA_BOTOES_EMPILHADOS
     BasicAlertDialog(
         onDismissRequest = onCancelar,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -451,30 +481,73 @@ private fun ConfirmarDesligarDialogo(onConfirmar: () -> Unit, onCancelar: () -> 
             color = cores.surface,
         ) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 24.dp)) {
-                Text(
-                    text = ClientesTextos.DESLIGAR_TITULO,
-                    style = MaterialTheme.typography.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp),
-                    color = cores.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val larguraPx = constraints.maxWidth
+                    val estiloBase = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 20.sp,
+                        lineHeight = 26.sp,
+                    )
+                    val titulo = ClientesTextos.DESLIGAR_TITULO
+                    val estiloTitulo = remember(titulo, estiloBase, larguraPx, densidade, medidor) {
+                        estiloSemPartirPalavra(titulo, estiloBase, larguraPx, medidor)
+                    }
+                    Text(
+                        text = titulo,
+                        style = estiloTitulo,
+                        color = cores.onSurface,
+                        maxLines = Int.MAX_VALUE,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                }
                 Spacer(Modifier.size(12.dp))
-                Text(
-                    text = ClientesTextos.DESLIGAR_MENSAGEM,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 22.sp),
-                    color = cores.onSurfaceVariant,
-                )
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val larguraPx = constraints.maxWidth
+                    val estiloBase = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp,
+                        lineHeight = 22.sp,
+                    )
+                    val mensagem = ClientesTextos.DESLIGAR_MENSAGEM
+                    val estiloMensagem = remember(
+                        mensagem,
+                        estiloBase,
+                        larguraPx,
+                        densidade,
+                        medidor,
+                    ) {
+                        estiloSemPartirPalavra(mensagem, estiloBase, larguraPx, medidor)
+                    }
+                    Text(
+                        text = mensagem,
+                        style = estiloMensagem,
+                        color = cores.onSurfaceVariant,
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
                 Spacer(Modifier.size(24.dp))
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val metade = (maxWidth - 12.dp) / 2
                     val maiorRotulo = listOf(ClientesTextos.CANCELAR, ClientesTextos.DESLIGAR_CONFIRMAR).maxOf {
-                        with(LocalDensity.current) { medidor.measure(it, estiloBotao).size.width.toDp() }
+                        with(densidade) { medidor.measure(it, estiloBotao).size.width.toDp() }
                     }
-                    val empilha = maiorRotulo > metade - 18.dp
+                    // 32 dp desconta o respiro horizontal (16 dp de cada lado) dentro da pílula.
+                    val empilha = empilhaPorLetra || maiorRotulo > metade - 32.dp
                     val cancelar: @Composable (Modifier) -> Unit = { m ->
-                        BotaoPilula(ClientesTextos.CANCELAR, preenchido = false, onClick = onCancelar, modifier = m)
+                        BotaoPilula(
+                            ClientesTextos.CANCELAR,
+                            preenchido = false,
+                            habilitado = cancelarHabilitado,
+                            onClick = onCancelar,
+                            modifier = m,
+                        )
                     }
                     val confirmar: @Composable (Modifier) -> Unit = { m ->
-                        BotaoPilula(ClientesTextos.DESLIGAR_CONFIRMAR, preenchido = true, onClick = onConfirmar, modifier = m)
+                        BotaoPilula(
+                            ClientesTextos.DESLIGAR_CONFIRMAR,
+                            preenchido = true,
+                            habilitado = habilitado,
+                            onClick = onConfirmar,
+                            modifier = m,
+                        )
                     }
                     if (empilha) {
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -494,22 +567,42 @@ private fun ConfirmarDesligarDialogo(onConfirmar: () -> Unit, onCancelar: () -> 
 }
 
 @Composable
-private fun BotaoPilula(rotulo: String, preenchido: Boolean, onClick: () -> Unit, modifier: Modifier) {
+private fun BotaoPilula(
+    rotulo: String,
+    preenchido: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    habilitado: Boolean = true,
+) {
     val cores = MaterialTheme.colorScheme
     Surface(
         onClick = onClick,
+        enabled = habilitado,
         modifier = modifier.heightIn(min = 48.dp),
         shape = RoundedCornerShape(24.dp),
         color = if (preenchido) cores.primary else cores.surface,
         contentColor = if (preenchido) cores.onPrimary else cores.onSurface,
-        border = if (preenchido) null else BorderStroke(1.dp, cores.outlineVariant),
+        border = if (preenchido) null else BorderStroke(1.dp, if (habilitado) cores.outline else cores.outlineVariant),
     ) {
         Box(Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp), contentAlignment = Alignment.Center) {
-            Text(
-                text = rotulo,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                textAlign = TextAlign.Center,
-            )
+            BoxWithConstraints {
+                val densidade = LocalDensity.current
+                val medidor = rememberTextMeasurer()
+                val larguraPx = constraints.maxWidth
+                val estiloBase = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+                val estiloRotulo = remember(rotulo, estiloBase, larguraPx, densidade, medidor) {
+                    estiloSemPartirPalavra(rotulo, estiloBase, larguraPx, medidor)
+                }
+                Text(
+                    text = rotulo,
+                    style = estiloRotulo,
+                    textAlign = TextAlign.Center,
+                    maxLines = Int.MAX_VALUE,
+                )
+            }
         }
     }
 }

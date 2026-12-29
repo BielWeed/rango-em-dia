@@ -36,7 +36,10 @@ class ClientesFimDaListaTest : ClientesTelaHarness() {
         semearElenco()
         abrirTela(escala = escala)
         repeat(30) { rolarLista(200f * density) }
-        val ultima = clickableWithText("Rodrigo Alves").boundsInRoot
+        val ultima = allNodes().firstOrNull { node ->
+            node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty()
+                .any { it == "Rodrigo Alves" || it.startsWith("Rodrigo Alves, ") }
+        }?.boundsInRoot ?: error("linha 'Rodrigo Alves' não encontrada")
         val botao = clickableWithText("Novo cliente").boundsInRoot
         assertTrue("a última linha ($ultima) fica sob o botão ($botao)", ultima.bottom <= botao.top + 0.5f && ultima.height > 0f)
     }

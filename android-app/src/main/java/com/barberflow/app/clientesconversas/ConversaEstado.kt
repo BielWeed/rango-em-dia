@@ -51,6 +51,9 @@ internal sealed interface QuandoLigar {
     /** A leitura das conversas falhou (02d): a pessoa pode ter pedido atendimento, e o detalhe diz que não conferiu. */
     object NaoConferido : QuandoLigar
 
+    /** Duas conversas no mesmo cliente: ao ligar, o robô segue sem responder até resolver em Corrigir. */
+    object DuasConversas : QuandoLigar
+
     /** Nada a dizer. */
     object Nada : QuandoLigar
 }
@@ -196,6 +199,7 @@ private fun quandoLigar(
         QuandoLigar.Nada
     }
     ConversaEstado.NaoConferido -> QuandoLigar.NaoConferido
+    ConversaEstado.DuasConversas -> QuandoLigar.DuasConversas
     else -> QuandoLigar.Nada
 }
 
@@ -269,6 +273,7 @@ internal fun ConversaEstado.RoboDesligadoParaTodos.linhaQuandoLigar(
                 ?: ClientesTextos.quandoLigarContinuaAteDevolver(nome, quando)
         QuandoLigar.JaVoltaAoRobo -> ClientesTextos.quandoLigarJaVolta(nome, quando)
         QuandoLigar.NaoConferido -> ClientesTextos.conversaNaoConferida(nome)
+        QuandoLigar.DuasConversas -> ClientesTextos.quandoLigarDuasConversas(nome, quando)
         QuandoLigar.Nada -> null
     }
 

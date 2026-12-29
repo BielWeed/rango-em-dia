@@ -128,11 +128,24 @@ class ClientesContatosFluxoTest : ClientesTelaHarness() {
         assertNull(shadowOf(activity).lastRequestedPermission)
     }
 
+    private fun clicarFiltro(nome: String) {
+        val aba = allNodes().firstOrNull { node ->
+            node.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnClick) &&
+                node.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription).orEmpty()
+                    .any { it == nome || it.startsWith("$nome, ") }
+        } ?: error("aba '$nome' não encontrada; descrições: ${descriptions()}")
+        check(aba.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()) { "aba '$nome' recusou o toque" }
+        settle()
+    }
+
+    private fun textosUnmerged(): List<String> =
+        allUnmergedNodes().flatMap { it.config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+
     @Test
     fun `bloquear dos contatos asks with the blocking wording`() {
         semearElenco()
         abrirTela()
-        clicar("Bloqueados")
+        clicarFiltro("Bloqueados")
 
         clicar("Bloquear dos contatos")
 
@@ -205,7 +218,7 @@ class ClientesContatosFluxoTest : ClientesTelaHarness() {
         clicar("Ver clientes")
         naoMostra("Ver clientes", ContatosTextos.DESFAZER_IMPORTACAO)
         dados = lerDados() // o aplicativo relê o banco sozinho depois de gravar
-        esperar("a lista mostra o cliente novo") { texts().contains("Carlos Mendes") }
+        esperar("a lista mostra o cliente novo") { textosUnmerged().contains("Carlos Mendes") }
         mostra("Clientes", "Trazer dos contatos")
     }
 
@@ -368,7 +381,7 @@ class ClientesContatosFluxoTest : ClientesTelaHarness() {
         val contatoBruno = celular("k-bruno", "Bruno Lima", "(34) 99702-3344")
         agenda.leitura = LeituraContatos.Lidos(listOf(contatoBruno, contatoThiago, carlos), truncado = false)
         abrirListaDeContatos()
-        clicar("Já conversaram")
+        clicarFiltro("Já conversaram")
         clicar("Marcar os 2 como cliente")
         mostra("Marcar os 2 como cliente?")
 
@@ -395,14 +408,14 @@ class ClientesContatosFluxoTest : ClientesTelaHarness() {
     fun `after the system kills the app the next opening starts without the old choices`() {
         abrirListaDeContatos()
         marcar("Cliente", "Carlos Mendes")
-        clicar("Escolhidos")
+        clicarFiltro("Escolhidos")
         mostra("1 cliente")
 
         activity.viewModelStore.clear()
         recriar()
         naoMostra("Salvar escolhas")
 
-        clicar("Bloqueados")
+        clicarFiltro("Bloqueados")
         clicar("Bloquear dos contatos")
         esperar("a lista abriu de novo") { texts().contains("Carlos Mendes") }
         mostra("Nada escolhido ainda", "Diego Costa")

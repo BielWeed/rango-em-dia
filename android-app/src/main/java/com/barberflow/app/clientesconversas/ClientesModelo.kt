@@ -6,6 +6,7 @@ import com.barberflow.app.clientes.PhoneDigitQuery
 import com.barberflow.app.clientes.PhoneSearchKey
 import com.barberflow.app.clientes.SEARCH_WHITESPACE
 import com.barberflow.app.clientes.formatPhone
+import com.barberflow.app.clientes.hasSearchTextLetter
 import com.barberflow.app.clientes.nameInitials
 import com.barberflow.app.clientes.normalizeSearchText
 import com.barberflow.app.clientes.preparePhoneDigitQuery
@@ -114,6 +115,11 @@ private val comparadorPessoaPorNome: Comparator<PessoaBase> = Comparator { a, b 
     a.nomeCollationKey.compareTo(b.nomeCollationKey).takeIf { it != 0 }
         ?: a.nome.compareTo(b.nome).takeIf { it != 0 }
         ?: a.chave.compareTo(b.chave)
+}
+
+private val comparadorComVoce: Comparator<PessoaBase> = Comparator { a, b ->
+    ordemComVoce.compare(a.estado, b.estado).takeIf { it != 0 }
+        ?: comparadorPessoaPorNome.compare(a, b)
 }
 
 private val comparadorEstaticaPorNome: Comparator<PessoaEstatica> = Comparator { a, b ->
@@ -330,10 +336,14 @@ internal class ClientesBase internal constructor(
     private val queEscreveramIndices: IntArray,
     private val bloqueadosIndices: IntArray,
 ) {
-    private val comVoceOrdenados: List<PessoaBase> by lazy {
-        todasAsPessoas.filter { !it.bloqueado && it.estado.estaComVoce }
-            .sortedWith(comparadorPessoaPorNome)
-            .sortedWith(compareBy(ordemComVoce) { it.estado })
+    private val comVoceIndices: IntArray by lazy {
+        val indices = ArrayList<Int>()
+        for (i in todasAsPessoas.indices) {
+            val pessoa = todasAsPessoas[i]
+            if (!pessoa.bloqueado && pessoa.estado.estaComVoce) indices += i
+        }
+        indices.sortWith { a, b -> comparadorComVoce.compare(todasAsPessoas[a], todasAsPessoas[b]) }
+        indices.toIntArray()
     }
 
     private fun mapearIndices(
@@ -361,7 +371,7 @@ internal class ClientesBase internal constructor(
         val consulta = normalizeSearchText(busca)
         val termo = SEARCH_WHITESPACE.replace(stripControlAndInvisibleMarks(busca, preserveZwj = true), " ").trim()
         val buscando = consulta.isNotEmpty()
-        val digitQuery = if (buscando && consulta.none { it.isLetter() }) preparePhoneDigitQuery(termo) else null
+        val digitQuery = if (buscando && !hasSearchTextLetter(consulta)) preparePhoneDigitQuery(termo) else null
 
         val queEscreveram: List<ClienteLinhaModelo>
         val linhas: List<ClienteLinhaModelo>
@@ -372,9 +382,8 @@ internal class ClientesBase internal constructor(
                 queEscreveram = mapearIndices(queEscreveramIndices, filtro, buscando, consulta, digitQuery)
             }
             FiltroClientes.COM_VOCE -> {
-                // A ordem alfabética já vem de `comVoceOrdenados`, e o filtro preserva a estabilidade relativa.
-                linhas = (if (buscando) comVoceOrdenados.filter { it.casaBusca(consulta, digitQuery) } else comVoceOrdenados)
-                    .map { it.paraLinha(filtro, zone) }
+                // A ordem por estado e alfabética pt-BR já vem de `comVoceIndices`, e o filtro preserva a estabilidade relativa.
+                linhas = mapearIndices(comVoceIndices, filtro, buscando, consulta, digitQuery)
                 queEscreveram = emptyList()
             }
             FiltroClientes.BLOQUEADOS -> {
@@ -661,7 +670,7 @@ private fun pessoaClienteEstatica(
         conversationIds = ids,
         nome = nome,
         nomeCollationKey = collator.getCollationKey(nome),
-        nomeTemLetra = nome.any(Char::isLetter),
+        nomeTemLetra = hasSearchTextLetter(nome),
         naoECliente = false,
         bloqueado = bloqueado,
         marcador = marcador,
@@ -699,7 +708,7 @@ private fun pessoaSemCadastroEstatica(
         conversationIds = ids,
         nome = nome,
         nomeCollationKey = collator.getCollationKey(nome),
-        nomeTemLetra = nome.any(Char::isLetter),
+        nomeTemLetra = hasSearchTextLetter(nome),
         naoECliente = true,
         bloqueado = binding.blocked,
         marcador = marcador,

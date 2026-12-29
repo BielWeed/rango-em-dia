@@ -279,7 +279,7 @@ class ClientesAcoes(
         }
         if (candidatos.isEmpty()) return emptySet()
         val chavesOutrasBloqueadas = HashSet<String>()
-        for (outra in clientes.allMessagingBindings()) {
+        for (outra in clientes.blockedMessagingBindings()) {
             if (!outra.blocked || outra.conversationId in idsDoPedido || !isMatchableLabel(outra.displayLabel)) continue
             chavesOutrasBloqueadas += contactNameKey(outra.displayLabel)
         }
