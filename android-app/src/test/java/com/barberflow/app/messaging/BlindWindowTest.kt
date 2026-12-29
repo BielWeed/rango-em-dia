@@ -1385,7 +1385,7 @@ class BlindWindowTest {
         )
 
         assertFalse(BlindWindowNotice(context).retryPending())
-        assertFalse("marca limpa quando não há nomes gravados", prefs.getBoolean("post_pending", true))
+        assertFalse("marca limpa quando não há nomes gravados", prefs.contains("post_pending"))
         flushNotice()
         assertNull(notice())
     }

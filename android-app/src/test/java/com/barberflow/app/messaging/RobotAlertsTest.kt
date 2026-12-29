@@ -216,16 +216,16 @@ class RobotAlertsTest {
         assertEquals(NotificationManager.IMPORTANCE_LOW, quiet.importance)
     }
 
-    @Test fun `the hourly pause alert rings on the main channel, uses the house timezone and times out by itself`() {
+    @Test fun `the hourly pause alert is silent on the pause channel, uses the house timezone and times out by itself`() {
         val resumeAt = clock + 47 * minute
         assertTrue(alerts().raise(RobotAlertKind.PAUSA_HORA, resumeAt))
         val notification = requireNotNull(posted())
-        assertEquals(RobotAlerts.CHANNEL_PARADO, notification.channelId)
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, notification.channelId)
         assertEquals("Robô em pausa até 20h", notification.title())
         assertEquals(RobotAlerts.pauseText(resumeAt, saoPaulo), notification.bigText())
         assertFalse(notification.bigText().contains("número", ignoreCase = true))
         assertEquals(47 * minute, notification.timeoutAfter)
-        assertEquals("pausa da hora toca e marca a guarda de som", clock, RobotAlertsLastSound.read(context))
+        assertEquals("a pausa da hora nunca toca", 0L, RobotAlertsLastSound.read(context))
 
         // Outro fuso da casa (Manaus = 1h a menos que Brasília) muda a hora mostrada na notificação.
         alerts().clear()
@@ -235,7 +235,7 @@ class RobotAlertsTest {
         val manausAlerts = RobotAlerts(context, now = { clock }, zone = { manaus })
         assertTrue(manausAlerts.raise(RobotAlertKind.PAUSA_HORA, resumeManaus))
         val notifManaus = requireNotNull(posted())
-        assertEquals(RobotAlerts.CHANNEL_PARADO, notifManaus.channelId)
+        assertEquals(RobotAlerts.CHANNEL_PAUSA, notifManaus.channelId)
         assertEquals("Robô em pausa até 19h31", notifManaus.title())
         assertEquals(
             "Chegaram muitas mensagens de uma vez. Ele volta sozinho às 19h31. Até lá, responda no WhatsApp.",
