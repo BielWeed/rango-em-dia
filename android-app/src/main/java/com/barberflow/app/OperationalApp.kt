@@ -1268,19 +1268,22 @@ internal suspend fun eraseAllLocalDataFromCopia(
         pauseBeforeWrite = maintenancePause::pause,
         undoPauseOnFailure = maintenancePause::undo,
         erase = {
-            val eraseCompletion = LocalDataTransfer(db).erase(appContext)
-            try {
-                CopiaLimpezaPendente.gravarSentinela(
-                    db = db,
-                    codigo = CopiaLimpezaPendente.SENTINELA_ERASE,
-                )
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (vm: VirtualMachineError) {
-                throw vm
-            } catch (_: Throwable) {
-            }
-            eraseCompletion
+            LocalDataTransfer(db).erase(
+                context = appContext,
+                beforeTransactionCommit = {
+                    try {
+                        CopiaLimpezaPendente.gravarSentinela(
+                            db = db,
+                            codigo = CopiaLimpezaPendente.SENTINELA_ERASE,
+                        )
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (vm: VirtualMachineError) {
+                        throw vm
+                    } catch (_: Throwable) {
+                    }
+                },
+            )
         },
         clearPreferences = {
             com.barberflow.app.messaging.clearLocalDataAndStopRobotExtras(appContext) { messaging.clearLocalData() }
@@ -1363,16 +1366,18 @@ internal suspend fun restoreBackupFromUri(
             restore = restoreValidated,
             clearPreferences = clearPreferences,
             undoPauseOnFailure = undoPauseOnFailure,
+            afterPreferencesAttempt = { result ->
+                try {
+                    afterPreferencesAttempt(result)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (vm: VirtualMachineError) {
+                    throw vm
+                } catch (_: Throwable) {
+                    // O banco já foi restaurado e a limpeza já foi tentada; falha no pós-passo nunca altera o resultado.
+                }
+            },
         )
-        try {
-            afterPreferencesAttempt(completion)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (vm: VirtualMachineError) {
-            throw vm
-        } catch (_: Throwable) {
-            // O banco já foi restaurado e a limpeza já foi tentada; falha no pós-passo nunca altera o resultado.
-        }
         completion
     }
 }

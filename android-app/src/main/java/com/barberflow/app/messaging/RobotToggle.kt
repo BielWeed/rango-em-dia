@@ -134,8 +134,11 @@ internal suspend fun ligarRoboDetalhado(
             beforeEnable()
             settings.setPausedByOwner(app, false)
             val watchState = RobotWatchState(app)
-            watchState.keepAliveStoppedForLicense = false
-            watchState.keepAliveStartRefused = false
+            watchState.setKeepAliveLicenseState(
+                stoppedForLicense = false,
+                stoppedForUnconfirmedClock = false,
+                startRefused = false,
+            )
             KeepAlive.enabled()
         }
         if (shouldStartKeepAlive == null) return@withContext false

@@ -214,6 +214,16 @@ class DatabaseReadFailureDefectsTest {
         settle()
     }
 
+    private fun DatabaseFailureTestActivity.clickByDesc(prefix: String) {
+        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(prefix) }
+        } ?: error("nenhum botão com descrição '$prefix' na tela")
+        val ret = node.config[SemanticsActions.OnClick].action!!.invoke()
+        check(ret) { "o botão '$prefix' recusou o toque" }
+        settle()
+    }
+
     private fun awaitCondition(condition: () -> Boolean) {
         var tries = 0
         while (!condition() && tries++ < 40) {
@@ -443,7 +453,7 @@ class DatabaseReadFailureDefectsTest {
             assertEquals(1, attempts.get())
 
             // Com 0 cadastrados, o filtro escolhido também não pode se perder enquanto a releitura não responde.
-            activity.click("Com você")
+            activity.clickByDesc("Com você")
             awaitCondition {
                 roots(activity).flatMap { it.walk().toList() }.any { node ->
                     node.config.getOrNull(SemanticsProperties.Selected) == true &&
@@ -511,7 +521,7 @@ class DatabaseReadFailureDefectsTest {
         activity.shows("Não deu para carregar agora", "Tentar de novo")
         assertEquals(1, attempts.get())
 
-        activity.click("Com você")
+        activity.clickByDesc("Com você")
         awaitCondition {
             roots(activity).flatMap { it.walk().toList() }.any { node ->
                 node.config.getOrNull(SemanticsProperties.Selected) == true &&

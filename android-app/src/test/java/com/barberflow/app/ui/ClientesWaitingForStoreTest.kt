@@ -78,7 +78,43 @@ class ClientesWaitingForStoreTest : ShellHarness() {
 
     private fun clientes(): ShellTestActivity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
 
-    private fun ShellTestActivity.count(text: String) = texts(this).count { it == text }
+    private fun ShellTestActivity.count(text: String) = allTexts(this).count { it == text }
+
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun unmergedRoots(activity: ShellTestActivity): List<SemanticsNode> {
+        val windows = listOf(activity.window.decorView) +
+            org.robolectric.shadows.ShadowDialog.getShownDialogs().filter { it.isShowing }.mapNotNull { it.window?.decorView }
+        return windows.mapNotNull { findRoot(it)?.semanticsOwner?.unmergedRootSemanticsNode }
+    }
+
+    private fun allTexts(activity: ShellTestActivity): List<String> =
+        unmergedRoots(activity).flatMap { it.walk().toList() }
+            .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
+
+    private fun ShellTestActivity.showsUnmerged(vararg expected: String) {
+        var on = allTexts(this)
+        var tries = 0
+        while (expected.any { text -> on.none { it.contains(text) } } && tries++ < 200) {
+            Thread.sleep(25)
+            settle()
+            on = allTexts(this)
+        }
+        for (text in expected) assertTrue("esperava '$text' na tela; tem: $on", on.any { it.contains(text) })
+    }
+
+    private fun ShellTestActivity.doesNotShowUnmerged(vararg unexpected: String) {
+        val on = allTexts(this)
+        for (text in unexpected) assertFalse("não esperava '$text' na tela; tem: $on", on.any { it == text })
+    }
+
+    private fun ShellTestActivity.clickByDesc(prefix: String) {
+        val node = roots(this).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
+            node.config.contains(SemanticsActions.OnClick) &&
+                node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.startsWith(prefix) }
+        } ?: error("nenhum botão com descrição '$prefix' na tela")
+        assertTrue(node.config[SemanticsActions.OnClick].action!!.invoke())
+        settle()
+    }
 
     @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     private fun ShellTestActivity.returnButtons(): List<SemanticsNode> =
@@ -108,8 +144,8 @@ class ClientesWaitingForStoreTest : ShellHarness() {
     @Test fun `without anyone waiting there is no card and nobody is shown as pediu atendimento`() {
         seedConversation(chatMaria, maria, step = null, reason = null)
         val activity = clientes()
-        activity.shows("Maria Teste")
-        assertTrue(texts(activity).none { it.startsWith("Esperando atendimento") })
+        activity.showsUnmerged("Maria Teste")
+        assertTrue(allTexts(activity).none { it.startsWith("Esperando atendimento") })
         assertEquals("sem pedido, ninguém aparece como 'Pediu atendimento'", 0, activity.count("Pediu atendimento"))
         assertTrue(activity.returnButtons().isEmpty())
     }
@@ -120,7 +156,7 @@ class ClientesWaitingForStoreTest : ShellHarness() {
         seedConversation(chatJose, jose, askedAt = now - 3 * 3_600_000L)
         val activity = clientes()
         activity.shows("Esperando atendimento (2)")
-        val on = texts(activity)
+        val on = allTexts(activity)
         assertTrue(ClientesTextos.ESPERANDO_AJUDA in on)
         assertTrue("Pediu há 12 min" in on)
         assertTrue("Pediu há 3 h" in on)
@@ -201,13 +237,13 @@ class ClientesWaitingForStoreTest : ShellHarness() {
         seedConversation(chatCarlos, carlos, reason = AttentionReason.LOOP, askedAt = expiredAt)
 
         val activity = clientes()
-        activity.shows("Marina Teste", "Carlos Teste")
-        activity.click("Com você")
-        activity.shows("Marina Teste", ClientesTextos.ROBO_NAO_ENTENDEU, ClientesTextos.voltaSozinho(expectedHour))
-        activity.doesNotShow("Carlos Teste", ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER)
+        activity.showsUnmerged("Marina Teste", "Carlos Teste")
+        activity.clickByDesc("Com você")
+        activity.showsUnmerged("Marina Teste", ClientesTextos.ROBO_NAO_ENTENDEU, ClientesTextos.voltaSozinho(expectedHour))
+        activity.doesNotShowUnmerged("Carlos Teste", ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER)
 
         // Na ficha de quem parou por LOOP recente aparece a hora da volta (não "até você devolver").
-        activity.click("Marina Teste")
+        activity.clickByDesc("Marina Teste")
         activity.shows("Marina Teste", ClientesTextos.BOTAO_DEVOLVER, expectedHour)
         val sheetTexts = roots(activity).last().walk().toList()
             .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty().map { text -> text.text } }
