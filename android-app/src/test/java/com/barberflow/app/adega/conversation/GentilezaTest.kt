@@ -269,8 +269,7 @@ class GentilezaTest {
             "Ta aberto? Manda um Strogonoff de frango e uma Água sem gás", "Por favor, anota uma Feijoada completa pra entrega")
         val fotos = passos(); val erros = ArrayList<String>(); var guardou = 0; var anotou = 0
         for (f in saude + comuns) {
-            // Com uma pergunta junto, a resposta sai na hora, e só o resto espera o nome.
-            val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(p.s.frasesAntesDoNome.singleOrNull() ?: f)
+            val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(f)
             val esperou = p.s.step == OrderStep.ASK_NAME && p.s.frasesAntesDoNome.isNotEmpty()
             if (esperou) { guardou++; if (p.s.pedido.observacao.isNotEmpty() || "Vai como recado" in p.fala || "não anotei" in p.fala) erros += "falou antes da hora: $f => ${p.fala.take(160)}" }
             if (p.s.step == OrderStep.ASK_NAME) p.diz("Ana Paula")
@@ -308,18 +307,34 @@ class GentilezaTest {
         nome.copia().diz("Ana Paula").let { assertEquals("Ana Paula", it.cliente.name); assertTrue(it.m.achados.isEmpty()) }
     }
 
-    /** Pergunta e pedido na mesma frase, antes do nome: responde a pergunta já, e dito o nome mostra o prato. */
-    @Test fun perguntaJuntoDoPedidoNoLugarDoNomeRespondeAsDuas() {
-        val nome = passos().getValue("NOME")
-        for ((f, pergunta, prato) in listOf(
-            Triple("quero uma feijoada, vou pagar no alelo", "aceita alelo?", "Feijoada"), Triple("Ta aberto? Manda um strogonoff", "Ta aberto?", "Strogonoff"),
-            Triple("me vê uma feijoada, aceita pix?", "aceita pix?", "Feijoada"),
-        )) {
+    /** Pergunta e pedido na mesma frase, antes do nome: responde a pergunta já, e guarda a frase inteira, sem jogar nada fora. */
+    @Test fun perguntaJuntoDoPedidoNoLugarDoNomeRespondeEGuardaTudo() {
+        val nome = passos().getValue("NOME"); val menu = passos().getValue("MENU")
+        for ((f, pergunta) in listOf("quero uma feijoada, vou pagar no alelo" to "aceita alelo?", "Ta aberto? Manda um strogonoff" to "Ta aberto?", "me vê uma feijoada, aceita pix?" to "aceita pix?", "quero uma feijoada, entrega pra gestante" to "vocês entregam?")) {
             val resposta = nome.copia().diz(pergunta).fala.removeSuffix("\n\n${TextosDaCasa.QUAL_NOME}")
-            val p = nome.copia().diz(f); assertEquals(OrderStep.ASK_NAME, p.s.step)
+            val p = nome.copia().diz(f); assertEquals(OrderStep.ASK_NAME, p.s.step); assertEquals(listOf(f), p.s.frasesAntesDoNome)
             assertTrue("$f => ${p.fala} | $resposta", p.fala.startsWith(resposta) && "qual é o seu nome?" in p.fala)
-            p.diz("Ana Paula"); assertTrue("$f => ${p.fala}", prato in p.fala && resposta !in p.fala && p.m.achados.isNotEmpty() && p.m.carrinho.isEmpty())
+            p.diz("Ana Paula"); assertEquals("$f => ${p.fala}", menu.copia().diz(f).m.achados, p.m.achados); assertTrue(p.fala, p.m.carrinho.isEmpty() && p.s.pedido.observacao.isEmpty())
         }
+    }
+
+    /** Saúde ou restrição junto de uma pergunta que a casa já responde: ela vai à casa, ou ele lê que não foi. Nunca calado, em nenhuma ordem. */
+    @Test fun saudeAntesNoMeioOuDepoisDaPerguntaNuncaFicaCalada() {
+        val fotos = passos(); val erros = ArrayList<String>(); var casos = 0
+        val saude = listOf("sou gestante" to "pra gestante", "tenho alergia a camarão" to "pra quem tem alergia a camarão", "sou diabético" to "pra diabético", "sem glúten" to "sem glúten", "sem lactose" to "sem lactose")
+        val frases = saude.flatMap { (c, dentro) -> listOf(
+            "$c, aceita cartão?", "aceita cartão? $c", "vocês entregam $dentro no Centro?",
+            "$c, aceita cartão? quero uma feijoada", "quero uma feijoada, $c, aceita cartão?", "aceita cartão? quero uma feijoada, $c", "vocês entregam feijoada $dentro no Centro?",
+        ) } + "quero uma feijoada, entrega pra gestante"
+        for (f in frases) for (onde in listOf("NOME", "MENU")) {
+            casos++; val p = fotos.getValue(onde).copia().diz(f); val falas = arrayListOf(p.fala)
+            if (p.s.step == OrderStep.ASK_NAME) falas += p.diz("Ana Paula").fala
+            val foi = p.s.step == OrderStep.HANDOFF || p.s.pedido.observacao.isNotEmpty()
+            val leu = falas.any { ("não anotei" in it || TextosDaCasa.NAO_SEI in it) && "falar com a casa*" in it }
+            if (!foi && !leu || p.m.carrinho.isNotEmpty()) erros += "$onde: $f => ${falas.joinToString(" || ") { it.take(170).replace("\n", "¶") }}"
+        }
+        println("@@R saude com pergunta: $casos casos, calados ${erros.size}")
+        assertEquals("${erros.size}", "", erros.joinToString("\n"))
     }
 
     /** "Vocês entregam no Centro? Quero uma feijoada, sou cardíaco": a resposta da casa não cala a saúde, no menu nem antes do nome. */
