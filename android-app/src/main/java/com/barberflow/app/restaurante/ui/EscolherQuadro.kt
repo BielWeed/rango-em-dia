@@ -4,9 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,9 +28,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.cardapio.Quadro
@@ -35,6 +40,8 @@ import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 
 private val FormaCartaoQuadro = RoundedCornerShape(16.dp)
+private const val ESCALA_UMA_COLUNA = 1.3f
+private val LARGURA_DUAS_COLUNAS = 340.dp
 
 @Composable
 internal fun EscolherQuadro(
@@ -43,6 +50,8 @@ internal fun EscolherQuadro(
     onVoltar: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
+    val densidade = LocalDensity.current
+    val principais = Quadro.entries.filter { it != Quadro.OUTRO }
     BackHandler(enabled = true) {
         if (!ocupado) onVoltar()
     }
@@ -60,22 +69,61 @@ internal fun EscolherQuadro(
             onVoltar = { if (!ocupado) onVoltar() },
             voltarHabilitado = !ocupado,
         )
-        Column(
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxWidth(),
         ) {
-            for (quadro in Quadro.entries) {
-                CartaoQuadro(
-                    emoji = quadro.emoji,
-                    titulo = quadro.nome,
-                    explica = quadro.explica,
-                    habilitado = !ocupado,
-                    onClick = { if (!ocupado) onEscolher(quadro) },
-                )
+            val duasColunas = densidade.fontScale < ESCALA_UMA_COLUNA && maxWidth >= LARGURA_DUAS_COLUNAS
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (duasColunas) {
+                    for (par in principais.chunked(2)) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            for (quadro in par) {
+                                CartaoQuadroGrade(
+                                    emoji = quadro.emoji,
+                                    titulo = quadro.nome,
+                                    explica = quadro.explica,
+                                    habilitado = !ocupado,
+                                    onClick = { if (!ocupado) onEscolher(quadro) },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxHeight(),
+                                )
+                            }
+                            if (par.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                    CartaoQuadroGrade(
+                        emoji = Quadro.OUTRO.emoji,
+                        titulo = Quadro.OUTRO.nome,
+                        explica = Quadro.OUTRO.explica,
+                        habilitado = !ocupado,
+                        onClick = { if (!ocupado) onEscolher(Quadro.OUTRO) },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    for (quadro in Quadro.entries) {
+                        CartaoQuadro(
+                            emoji = quadro.emoji,
+                            titulo = quadro.nome,
+                            explica = quadro.explica,
+                            habilitado = !ocupado,
+                            onClick = { if (!ocupado) onEscolher(quadro) },
+                        )
+                    }
+                }
             }
         }
     }
@@ -130,6 +178,59 @@ internal fun ComoVendeSalgados(
                 habilitado = true,
                 onClick = onCaixa,
             )
+        }
+    }
+}
+
+@Composable
+private fun CartaoQuadroGrade(
+    emoji: String,
+    titulo: String,
+    explica: String,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = habilitado,
+        shape = FormaCartaoQuadro,
+        color = cores.surface,
+        border = BorderStroke(1.dp, cores.outlineVariant),
+        shadowElevation = 0.dp,
+        modifier = modifier.heightIn(min = 64.dp),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+        ) {
+            if (emoji.isNotEmpty()) {
+                Text(
+                    text = emoji,
+                    fontSize = 26.sp,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+            Text(
+                text = titulo,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (habilitado) cores.onSurface else cores.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            if (explica.isNotBlank()) {
+                Text(
+                    text = explica,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cores.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
     }
 }

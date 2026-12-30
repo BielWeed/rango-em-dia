@@ -7,14 +7,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -26,11 +24,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,15 +46,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.adega.ui.rolarAteMostrar
@@ -82,10 +80,10 @@ import com.barberflow.app.cardapio.passosDoItem
 import com.barberflow.app.cardapio.quantasDoPasso
 import com.barberflow.app.cardapio.textoDoPasso
 import com.barberflow.app.messaging.safeTake
-import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.ladosLivres
 import java.text.Collator
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private val MARGEM_LATERAL = 24.dp
 private val FORMA_CARTAO = RoundedCornerShape(16.dp)
@@ -278,6 +276,7 @@ internal fun PassosDoProduto(
     var falta by rememberSaveable(itemId, passoChave, stateSaver = FaltaSaver) {
         mutableStateOf<ResultadoDaFicha.Falta?>(null)
     }
+    var erroVemTudo by rememberSaveable(itemId, passoChave) { mutableStateOf(false) }
 
     // Se a etapa nasceu desligada (podeNaoTer) e linhasDaFicha veio vazia, carrega ao ligar "Tenho".
     LaunchedEffect(passoChave, etapa?.ativa) {
@@ -343,6 +342,7 @@ internal fun PassosDoProduto(
         linhas = linhas.mapIndexed { idx, atual ->
             if (idx == i) atual.copy(precos = atual.precos + (chaveTamanho to cents)) else atual
         }
+        erroVemTudo = false
         val f = falta
         if (f != null && f.chave == alvo.chave && !f.noNome) {
             val mesmo = if (chaveTamanho.isEmpty()) f.tamanhoId.isNullOrEmpty() else f.tamanhoId == chaveTamanho
@@ -355,6 +355,7 @@ internal fun PassosDoProduto(
         val removida = linhas[i]
         val vaziaNova = removida.opcaoId == null && removida.nome.isBlank() && removida.precos.values.all { it == null }
         linhas = linhas.filterIndexed { idx, _ -> idx != i }
+        erroVemTudo = false
         ultimaRemovida = if (vaziaNova) null else LinhaRemovida(i, removida, saboresPorChave[removida.chave])
         if (falta?.chave == removida.chave) falta = null
     }
@@ -444,7 +445,7 @@ internal fun PassosDoProduto(
     }
 
     val mostrarLinhasOpcoes = passo !is PassoDaFicha.Opcoes || !passo.podeNaoTer || etapa?.ativa == true
-    val erroEmAlgumCampo = erroEstaEmCampoVisivel(falta, passo, linhas, tamanhos, mostrarLinhasOpcoes)
+    val erroEmAlgumCampo = erroEstaEmCampoVisivel(falta, passo, linhas, tamanhos, mostrarLinhasOpcoes, etapa?.vemTudo == true)
     val textoBotaoPrincipal = when {
         soUm != null -> "Salvar"
         ehUltimo -> rotuloSalvarProduto(if (mostrarNomeItem) nomeItem else item.nome)
@@ -559,13 +560,27 @@ internal fun PassosDoProduto(
                         texto = texto,
                         linhas = linhas,
                         falta = falta,
+                        erroVemTudo = erroVemTudo,
                         empilhar = empilhar,
                         habilitado = !ocupado,
                         posicoes = posicoes,
                         onVemTudo = { ligar ->
-                            if (!ocupado && etapa != null && ligar != etapa.vemTudo) {
-                                falta = null
-                                onMudar(rascunho.comVemTudo(passo.etapaId, ligar))
+                            if (!ocupado && etapa != null) {
+                                if (!ligar) {
+                                    erroVemTudo = false
+                                    if (etapa.vemTudo) {
+                                        falta = null
+                                        onMudar(rascunho.comVemTudo(passo.etapaId, false))
+                                    }
+                                } else if (!etapa.vemTudo) {
+                                    if (linhas.any { l -> l.precos.values.any { (it ?: 0L) > 0L } }) {
+                                        erroVemTudo = true
+                                    } else {
+                                        erroVemTudo = false
+                                        falta = null
+                                        onMudar(rascunho.comVemTudo(passo.etapaId, true))
+                                    }
+                                }
                             }
                         },
                         onMudarMaxOpcoes = { novoMax -> if (!ocupado) onMudar(rascunho.comQuantas(passo.etapaId, null, novoMax)) },
@@ -578,11 +593,15 @@ internal fun PassosDoProduto(
                         onMudarNome = ::mudarNomeLinha,
                         onMudarPreco = { i, cents -> mudarPrecoLinha(i, "", cents) },
                         onTirar = ::tirarLinha,
+                        onAdicionar = ::adicionarLinha,
                     )
 
                     is PassoDaFicha.Quantas -> CorpoQuantas(
                         quantas = quantasDoAtual,
-                        unidade = texto.coluna.trim().ifEmpty { etapa?.nome?.trim().orEmpty() }.ifEmpty { "opção" },
+                        unidade = texto.coluna.trim()
+                            .ifEmpty { if ("carnes" in texto.pergunta.lowercase(LOCALE_PT_BR)) "carne" else "" }
+                            .ifEmpty { etapa?.nome?.trim().orEmpty() }
+                            .ifEmpty { "opção" },
                         habilitado = !ocupado,
                         onMudar = { tamanhoId, novoMax -> if (!ocupado) onMudar(rascunho.comQuantas(passo.etapaId, tamanhoId, novoMax)) },
                     )
@@ -617,8 +636,9 @@ internal fun PassosDoProduto(
                     )
                 }
 
-                if (passo !is PassoDaFicha.Quantas && mostrarLinhasOpcoes && texto.mais.isNotBlank()) {
-                    BotaoSecundario(texto = texto.mais, habilitado = !ocupado, onClick = ::adicionarLinha)
+                val botaoMaisEmOpcoes = passo is PassoDaFicha.Opcoes && passo.podeVirTudo
+                if (!botaoMaisEmOpcoes && passo !is PassoDaFicha.Quantas && mostrarLinhasOpcoes && texto.mais.isNotBlank()) {
+                    BotaoAdicionar(texto = texto.mais, habilitado = !ocupado, onClick = ::adicionarLinha)
                 }
             }
         }
@@ -717,7 +737,7 @@ private fun LinhaNomeComTirar(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
+        verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         CampoDeTexto(
@@ -728,10 +748,9 @@ private fun LinhaNomeComTirar(
             modifier = Modifier.weight(1f).registrarPosicao("nome:$chaveLinha", posicoes),
             erro = erro,
             maximo = MAX_NOME_OPCAO,
+            maxLinhas = 2,
         )
-        Box(modifier = Modifier.padding(top = 4.dp)) {
-            BotaoTirar(nome = nomeTirar, habilitado = habilitado, onClick = onTirar)
-        }
+        BotaoTirar(nome = nomeTirar, habilitado = habilitado, onClick = onTirar)
     }
 }
 
@@ -784,6 +803,7 @@ private fun CorpoTamanhos(
                                 onCentavosChange = { onMudarPreco(indiceLinha, it) },
                                 habilitado = habilitado,
                                 modifier = Modifier.fillMaxWidth().registrarPosicao("preco:${linha.chave}:", posicoes),
+                                dica = "ex.: 22,00",
                                 erro = erroPreco,
                             )
                         }
@@ -796,6 +816,8 @@ private fun CorpoTamanhos(
                             habilitado = habilitado,
                             onMudar = { onMudarSabores(linha.chave, it) },
                             modifier = Modifier.fillMaxWidth(),
+                            comCartao = false,
+                            mostrarNome = false,
                         )
                     }
                 } else {
@@ -806,7 +828,7 @@ private fun CorpoTamanhos(
                         valorNome = linha.nome,
                         mostrarPreco = passo.comPreco,
                         rotuloPreco = "Preço",
-                        dicaPreco = null,
+                        dicaPreco = "ex.: 22,00",
                         valorCents = linha.precos[""],
                         erroNome = erroNome,
                         erroPreco = erroPreco,
@@ -833,6 +855,7 @@ private fun CorpoOpcoes(
     texto: TextoDoPasso,
     linhas: List<LinhaDaFicha>,
     falta: ResultadoDaFicha.Falta?,
+    erroVemTudo: Boolean,
     empilhar: Boolean,
     habilitado: Boolean,
     posicoes: RefPosicoes,
@@ -842,44 +865,12 @@ private fun CorpoOpcoes(
     onMudarNome: (Int, String) -> Unit,
     onMudarPreco: (Int, Long?) -> Unit,
     onTirar: (Int) -> Unit,
+    onAdicionar: () -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
+    val vemTudo = passo.podeVirTudo && etapa?.vemTudo == true
+    val mostrarLinhas = !passo.podeNaoTer || etapa?.ativa == true
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        if (passo.podeVirTudo) {
-            val vemTudo = etapa?.vemTudo == true
-            DoisBotoes(
-                primeiro = "Vem tudo",
-                segundo = "Cliente escolhe",
-                escolhido = if (vemTudo) 0 else 1,
-                habilitado = habilitado,
-                onEscolher = { escolha -> onVemTudo(escolha == 0) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            if (!vemTudo) {
-                val maxOpcoes = linhas.count { it.nome.isNotBlank() }.coerceIn(1, MAX_OPCOES)
-                val maxAtual = (etapa?.limite?.max ?: 1).coerceIn(1, maxOpcoes)
-                val nomeEtapa = etapa?.nome?.trim().orEmpty().ifEmpty { texto.coluna.ifBlank { "opções" } }
-                CartaoBranco {
-                    Text(
-                        text = "Quantos o cliente pode escolher?",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = cores.onSurface,
-                    )
-                    Contador(
-                        nome = nomeEtapa,
-                        valor = maxAtual,
-                        texto = if (maxAtual == 1) "1" else "até $maxAtual",
-                        minimo = 1,
-                        maximo = maxOpcoes,
-                        habilitado = habilitado,
-                        onMudar = onMudarMaxOpcoes,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-        }
-
-        val mostrarLinhas = !passo.podeNaoTer || etapa?.ativa == true
         if (passo.podeNaoTer) {
             DoisBotoes(
                 primeiro = "Não tenho",
@@ -903,9 +894,9 @@ private fun CorpoOpcoes(
                             chaveLinha = linha.chave,
                             rotuloNome = texto.coluna,
                             valorNome = linha.nome,
-                            mostrarPreco = true,
+                            mostrarPreco = !vemTudo,
                             rotuloPreco = "Valor a mais",
-                            dicaPreco = if (passo.pago) null else "nada",
+                            dicaPreco = if (passo.pago) "ex.: 5,00" else "nada",
                             valorCents = linha.precos[""],
                             erroNome = erroNome,
                             erroPreco = erroPreco,
@@ -921,6 +912,54 @@ private fun CorpoOpcoes(
                 }
             }
         }
+
+        if (passo.podeVirTudo) {
+            if (mostrarLinhas && texto.mais.isNotBlank()) {
+                BotaoAdicionar(texto = texto.mais, habilitado = habilitado, onClick = onAdicionar)
+            }
+            DoisBotoes(
+                primeiro = "Vem tudo",
+                segundo = "Cliente escolhe",
+                escolhido = if (vemTudo) 0 else 1,
+                habilitado = habilitado,
+                onEscolher = { escolha -> onVemTudo(escolha == 0) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (erroVemTudo) {
+                Text(
+                    text = "Tire o valor a mais para usar Vem tudo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cores.error,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
+            if (!vemTudo) {
+                val maxOpcoes = linhas.count { it.nome.isNotBlank() }.coerceIn(1, MAX_OPCOES)
+                val maxAtual = (etapa?.limite?.max ?: 1).coerceIn(1, maxOpcoes)
+                val nomeEtapa = etapa?.nome?.trim().orEmpty().ifEmpty { texto.coluna.ifBlank { "opções" } }
+                CartaoBranco {
+                    Text(
+                        text = "Quantos o cliente pode escolher?",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cores.onSurface,
+                    )
+                    Contador(
+                        nome = nomeEtapa,
+                        valor = maxAtual,
+                        texto = if (maxAtual == 1) "1" else "até $maxAtual",
+                        minimo = 1,
+                        maximo = maxOpcoes,
+                        habilitado = habilitado,
+                        onMudar = onMudarMaxOpcoes,
+                        modifier = Modifier.fillMaxWidth(),
+                        comCartao = false,
+                        mostrarNome = false,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -931,7 +970,6 @@ private fun CorpoQuantas(
     habilitado: Boolean,
     onMudar: (tamanhoId: String?, novoMax: Int) -> Unit,
 ) {
-    val cores = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         quantas.forEach { item ->
             key(item.tamanhoId ?: "__unico__") {
@@ -939,44 +977,18 @@ private fun CorpoQuantas(
                 val valor = item.max.coerceIn(1, maximo)
                 val textoContador = "$valor ${noNumero(unidade, valor)}"
                 val nomeLimpo = item.nome.trim()
-                CartaoBranco {
-                    if (nomeLimpo.isEmpty()) {
-                        Contador(
-                            nome = unidade,
-                            valor = valor,
-                            texto = textoContador,
-                            minimo = 1,
-                            maximo = maximo,
-                            habilitado = habilitado,
-                            onMudar = { onMudar(item.tamanhoId, it) },
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    } else {
-                        AoLadoOuEmbaixo(
-                            principal = {
-                                Text(
-                                    text = nomeLimpo,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = cores.onSurface,
-                                    modifier = Modifier.padding(end = 12.dp),
-                                )
-                            },
-                            lateral = {
-                                Contador(
-                                    nome = nomeLimpo,
-                                    valor = valor,
-                                    texto = textoContador,
-                                    minimo = 1,
-                                    maximo = maximo,
-                                    habilitado = habilitado,
-                                    onMudar = { onMudar(item.tamanhoId, it) },
-                                )
-                            },
-                            vaoEmbaixo = 10.dp,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
+                Contador(
+                    nome = nomeLimpo.ifEmpty { unidade },
+                    valor = valor,
+                    texto = textoContador,
+                    minimo = 1,
+                    maximo = maximo,
+                    habilitado = habilitado,
+                    onMudar = { onMudar(item.tamanhoId, it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    comCartao = true,
+                    mostrarNome = nomeLimpo.isNotEmpty(),
+                )
             }
         }
     }
@@ -1045,6 +1057,7 @@ private fun CorpoSabores(
                                 onCentavosChange = { onMudarPreco(indiceLinha, tamOp.id, it) },
                                 habilitado = habilitado,
                                 modifier = mod.registrarPosicao("preco:${linha.chave}:${tamOp.id}", posicoes),
+                                dica = "ex.: 22,00",
                                 erro = erroTam,
                             )
                         }
@@ -1060,6 +1073,7 @@ private fun CorpoSabores(
                                     onCentavosChange = { onMudarPreco(indiceLinha, "", it) },
                                     habilitado = habilitado,
                                     modifier = Modifier.fillMaxWidth().registrarPosicao("preco:${linha.chave}:", posicoes),
+                                    dica = "ex.: 22,00",
                                     erro = erroUnico,
                                 )
                             }
@@ -1112,32 +1126,7 @@ private fun LinhaNomeEPreco(
     onMudarPreco: (Long?) -> Unit,
     onTirar: () -> Unit,
 ) {
-    val campoPreco: @Composable (Modifier) -> Unit = { mod ->
-        val modComPos = mod.registrarPosicao("preco:$chaveLinha:", posicoes)
-        if (dicaPreco != null) {
-            CampoDePreco(
-                chave = chavePreco,
-                rotulo = rotuloPreco,
-                valorCents = valorCents,
-                onCentavosChange = onMudarPreco,
-                habilitado = habilitado,
-                modifier = modComPos,
-                dica = dicaPreco,
-                erro = erroPreco,
-            )
-        } else {
-            CampoDePreco(
-                chave = chavePreco,
-                rotulo = rotuloPreco,
-                valorCents = valorCents,
-                onCentavosChange = onMudarPreco,
-                habilitado = habilitado,
-                modifier = modComPos,
-                erro = erroPreco,
-            )
-        }
-    }
-
+    val cores = MaterialTheme.colorScheme
     if (!mostrarPreco || empilhar) {
         Column(
             modifier = Modifier.fillMaxWidth().registrarPosicao("linha:$chaveLinha", posicoes),
@@ -1154,49 +1143,102 @@ private fun LinhaNomeEPreco(
                 onMudarNome = onMudarNome,
                 onTirar = onTirar,
             )
-            if (mostrarPreco) campoPreco(Modifier.fillMaxWidth())
-        }
-    } else {
-        Row(
-            modifier = Modifier.fillMaxWidth().registrarPosicao("linha:$chaveLinha", posicoes),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            CampoDeTexto(
-                rotulo = rotuloNome,
-                valor = valorNome,
-                onMudar = onMudarNome,
-                habilitado = habilitado,
-                modifier = Modifier.weight(1f).registrarPosicao("nome:$chaveLinha", posicoes),
-                erro = erroNome,
-                maximo = MAX_NOME_OPCAO,
-            )
-            campoPreco(Modifier.weight(1f))
-            Box(modifier = Modifier.padding(top = 4.dp)) {
-                BotaoTirar(nome = nomeTirar, habilitado = habilitado, onClick = onTirar)
+            if (mostrarPreco) {
+                CampoDePreco(
+                    chave = chavePreco,
+                    rotulo = rotuloPreco,
+                    valorCents = valorCents,
+                    onCentavosChange = onMudarPreco,
+                    habilitado = habilitado,
+                    modifier = Modifier.fillMaxWidth().registrarPosicao("preco:$chaveLinha:", posicoes),
+                    dica = dicaPreco,
+                    erro = erroPreco,
+                )
             }
         }
-    }
-}
+    } else {
+        val vaoPx = with(LocalDensity.current) { 8.dp.roundToPx() }
+        val vaoRotuloPx = with(LocalDensity.current) { 4.dp.roundToPx() }
+        Layout(
+            contents = listOf(
+                {
+                    if (rotuloNome.isNotEmpty()) {
+                        Text(
+                            text = rotuloNome,
+                            style = estiloRotuloCampo(),
+                            color = if (erroNome != null) cores.error else cores.onSurfaceVariant,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                },
+                {
+                    if (rotuloPreco.isNotEmpty()) {
+                        Text(
+                            text = rotuloPreco,
+                            style = estiloRotuloCampo(),
+                            color = if (erroPreco != null) cores.error else cores.onSurfaceVariant,
+                            modifier = Modifier.clearAndSetSemantics {},
+                        )
+                    }
+                },
+                {
+                    CampoDeTexto(
+                        rotulo = rotuloNome,
+                        valor = valorNome,
+                        onMudar = onMudarNome,
+                        habilitado = habilitado,
+                        modifier = Modifier.registrarPosicao("nome:$chaveLinha", posicoes),
+                        erro = erroNome,
+                        maximo = MAX_NOME_OPCAO,
+                        maxLinhas = 2,
+                        mostrarRotulo = false,
+                    )
+                },
+                {
+                    CampoDePreco(
+                        chave = chavePreco,
+                        rotulo = rotuloPreco,
+                        valorCents = valorCents,
+                        onCentavosChange = onMudarPreco,
+                        habilitado = habilitado,
+                        modifier = Modifier.registrarPosicao("preco:$chaveLinha:", posicoes),
+                        dica = dicaPreco,
+                        erro = erroPreco,
+                        mostrarRotulo = false,
+                    )
+                },
+                {
+                    BotaoTirar(nome = nomeTirar, habilitado = habilitado, onClick = onTirar)
+                },
+            ),
+            modifier = Modifier.fillMaxWidth().registrarPosicao("linha:$chaveLinha", posicoes),
+        ) { (rotNomes, rotPrecos, nomes, precos, tirares), limites ->
+            val largura = limites.maxWidth
+            val solto = Constraints(minWidth = 0, maxWidth = largura, minHeight = 0, maxHeight = Constraints.Infinity)
+            val mTirar = tirares.first().measure(solto)
+            val wCampos = (largura - mTirar.width - vaoPx * 2).coerceAtLeast(0)
+            // Nome 1,35x mais largo que o preço para caber nomes compridos sem cortar.
+            val wNome = (wCampos * 1.35f / 2.35f).roundToInt()
+            val wPreco = (wCampos - wNome).coerceAtLeast(0)
 
-@Composable
-private fun BotaoSecundario(texto: String, habilitado: Boolean, onClick: () -> Unit) {
-    val cores = MaterialTheme.colorScheme
-    OutlinedButton(
-        onClick = onClick,
-        enabled = habilitado,
-        shape = FORMA_CARTAO,
-        border = BorderStroke(1.dp, if (habilitado) cores.outline else cores.outlineVariant),
-        colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = cores.surface,
-            contentColor = cores.onSurface,
-            disabledContainerColor = cores.surface,
-            disabledContentColor = cores.onSurfaceVariant,
-        ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-    ) {
-        Text(text = texto, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            val mRotNome = rotNomes.firstOrNull()?.measure(Constraints(minWidth = 0, maxWidth = wNome))
+            val mRotPreco = rotPrecos.firstOrNull()?.measure(Constraints(minWidth = 0, maxWidth = wPreco))
+            val hRot = maxOf(mRotNome?.height ?: 0, mRotPreco?.height ?: 0)
+            val yCampo = if (hRot > 0) hRot + vaoRotuloPx else 0
+
+            val mNome = nomes.first().measure(Constraints(minWidth = wNome, maxWidth = wNome))
+            val mPreco = precos.first().measure(Constraints(minWidth = wPreco, maxWidth = wPreco))
+            val hCampos = maxOf(mNome.height, mPreco.height, mTirar.height)
+            val totalAltura = (yCampo + hCampos).coerceIn(limites.minHeight, limites.maxHeight)
+
+            layout(largura, totalAltura) {
+                mRotNome?.placeRelative(0, hRot - mRotNome.height)
+                mRotPreco?.placeRelative(wNome + vaoPx, hRot - mRotPreco.height)
+                mNome.placeRelative(0, yCampo)
+                mPreco.placeRelative(wNome + vaoPx, yCampo)
+                mTirar.placeRelative(wNome + vaoPx + wPreco + vaoPx, yCampo + (hCampos - mTirar.height) / 2)
+            }
+        }
     }
 }
 
@@ -1284,6 +1326,7 @@ private fun erroEstaEmCampoVisivel(
     linhas: List<LinhaDaFicha>,
     tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
     mostrarLinhasOpcoes: Boolean,
+    vemTudo: Boolean,
 ): Boolean {
     if (falta == null || falta.chave.isEmpty()) return false
     if (passo is PassoDaFicha.Quantas) return false
@@ -1292,7 +1335,7 @@ private fun erroEstaEmCampoVisivel(
     if (falta.noNome) return true
     return when (passo) {
         is PassoDaFicha.Tamanhos -> passo.comPreco && falta.tamanhoId.isNullOrEmpty()
-        is PassoDaFicha.Opcoes -> falta.tamanhoId.isNullOrEmpty()
+        is PassoDaFicha.Opcoes -> falta.tamanhoId.isNullOrEmpty() && !(passo.podeVirTudo && vemTudo)
         is PassoDaFicha.Sabores -> when {
             !passo.comPreco -> false
             tamanhos.isEmpty() -> falta.tamanhoId.isNullOrEmpty()

@@ -237,8 +237,13 @@ fun textoDoPasso(c: CardapioDaCasa, passo: PassoDaFicha): TextoDoPasso {
             else -> {
                 val nome = etapa?.nome?.let(::limpo).orEmpty()
                 val baixo = minuscula(nome)
+                val pergunta = when {
+                    baixo.isEmpty() -> "Quais opções você tem?"
+                    baixo.length > 1 && baixo.endsWith("s", ignoreCase = true) -> "Quais $baixo você tem?"
+                    else -> "Quais opções de $baixo você tem?"
+                }
                 TextoDoPasso(
-                    pergunta = if (baixo.isEmpty()) "Quais opções você tem?" else "Quais opções de $baixo você tem?",
+                    pergunta = pergunta,
                     ajuda = if (passo.pago) "Escreva quanto você cobra a mais." else "Só escreva o valor se cobrar a mais por ela.",
                     coluna = "Opção",
                     mais = "+ Outra opção",
@@ -276,10 +281,14 @@ fun linhasDaFicha(c: CardapioDaCasa, passo: PassoDaFicha): List<LinhaDaFicha> {
                 tamanhos.isEmpty() -> mapOf("" to op.precoCents)
                 else -> tamanhos.associate { (tam, _) -> tam.id to op.principalEm(tam.id) }
             }
-            is PassoDaFicha.Opcoes -> when {
-                etapa.vemTudo -> emptyMap()
-                porTamanho -> tamanhos.associate { (tam, _) -> tam.id to op.acrescimoEm(tam.id) }
-                else -> mapOf("" to op.precoCents)
+            is PassoDaFicha.Opcoes -> {
+                // Em opção não paga, 0L aparece vazio com a dica "nada"; aplicarLinhas mantém o 0L gravado.
+                fun valor(cents: Long?): Long? = if (!passo.pago && cents == 0L) null else cents
+                when {
+                    etapa.vemTudo -> emptyMap()
+                    porTamanho -> tamanhos.associate { (tam, _) -> tam.id to valor(op.acrescimoEm(tam.id)) }
+                    else -> mapOf("" to valor(op.precoCents))
+                }
             }
             is PassoDaFicha.Quantas -> emptyMap()
         }

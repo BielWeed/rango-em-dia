@@ -47,6 +47,19 @@ class ProdutoSalvoTest : ClientesHarness() {
         assertTrue("Cadastrar mais um >= 52 dp", clickableWithText("Cadastrar mais um").heightDp() >= 51.5f)
         assertTrue("Completar >= 64 dp", clickableWithText("Completar, se quiser").heightDp() >= 63.5f)
 
+        val resumoNo = nodeWithText("P 18 · M 22 · G 26")
+        val botaoVer = clickableWithText("Ver o cardápio")
+        val botaoMaisUm = clickableWithText("Cadastrar mais um")
+        val botaoCompletar = clickableWithText("Completar, se quiser")
+        assertTrue("Ver o cardápio fica abaixo do resumo", botaoVer.positionInRoot.y >= resumoNo.positionInRoot.y + resumoNo.size.height - 1f)
+        assertTrue("Cadastrar mais um fica abaixo de Ver o cardápio", botaoMaisUm.positionInRoot.y >= botaoVer.positionInRoot.y + botaoVer.size.height - 1f)
+        assertTrue("Completar fica abaixo de Cadastrar mais um", botaoCompletar.positionInRoot.y >= botaoMaisUm.positionInRoot.y + botaoMaisUm.size.height - 1f)
+
+        val meioTela = 180f * density
+        val nomeNo = nodeWithText("Marmita")
+        val centroNome = nomeNo.positionInRoot.x + nomeNo.size.width / 2f
+        assertEquals("nome centralizado na tela", meioTela, centroNome, 8f * density)
+
         clicar("Ver o cardápio")
         assertEquals(1, verCardapio)
 
@@ -75,11 +88,11 @@ class ProdutoSalvoTest : ClientesHarness() {
         }
 
         mostra("Filé de frango", "já está no cardápio Almoço", "Completar, se quiser", "Ver o cardápio", "Cadastrar mais um")
-        val completar = clickableWithText("Completar, se quiser").boundsInRoot
-        val ver = clickableWithText("Ver o cardápio").boundsInRoot
-        val maisUm = clickableWithText("Cadastrar mais um").boundsInRoot
+        val ver = clickableWithText("Ver o cardápio")
+        val maisUm = clickableWithText("Cadastrar mais um")
+        val completar = clickableWithText("Completar, se quiser")
 
-        assertTrue("Ver o cardápio não sobrepõe Completar", ver.top >= completar.bottom - 1f)
-        assertTrue("Cadastrar mais um fica abaixo de Ver o cardápio", maisUm.top >= ver.bottom - 1f)
+        assertTrue("Cadastrar mais um fica abaixo de Ver o cardápio", maisUm.positionInRoot.y >= ver.positionInRoot.y + ver.size.height - 1f)
+        assertTrue("Completar fica abaixo de Cadastrar mais um", completar.positionInRoot.y >= maisUm.positionInRoot.y + maisUm.size.height - 1f)
     }
 }

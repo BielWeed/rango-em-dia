@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -64,112 +62,70 @@ internal fun ProdutoSalvo(
             .fillMaxSize()
             .background(cores.background)
             .statusBarsPadding()
-            .ladosLivres(),
+            .ladosLivres()
+            .safeBottomBarPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 24.dp, vertical = if (telaBaixa()) 16.dp else 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = if (telaBaixa()) 12.dp else 28.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .size(56.dp)
+                .clip(CircleShape)
+                .background(cores.primaryContainer),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(CircleShape)
-                    .background(cores.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.Check,
-                    contentDescription = null,
-                    tint = cores.primary,
-                    modifier = Modifier.size(32.dp),
-                )
-            }
+            Icon(
+                imageVector = Icons.Rounded.Check,
+                contentDescription = null,
+                tint = cores.primary,
+                modifier = Modifier.size(32.dp),
+            )
+        }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = nome.trim(),
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = cores.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = fraseCardapio,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = cores.onSurface,
-                )
-            }
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = nome.trim(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = cores.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = fraseCardapio,
+                style = MaterialTheme.typography.titleLarge,
+                color = cores.onSurface,
+                textAlign = TextAlign.Center,
+            )
+        }
 
-            if (resumo.isNotBlank()) {
-                Surface(
-                    shape = FormaCartaoSalvo,
-                    color = cores.surface,
-                    border = BorderStroke(1.dp, cores.outlineVariant),
-                    shadowElevation = 0.dp,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = resumo.trim(),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = cores.onSurface,
-                        modifier = Modifier.padding(16.dp),
-                    )
-                }
-            }
-
+        if (resumo.isNotBlank()) {
             Surface(
-                onClick = onCompletar,
                 shape = FormaCartaoSalvo,
                 color = cores.surface,
                 border = BorderStroke(1.dp, cores.outlineVariant),
                 shadowElevation = 0.dp,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Row(
+                Text(
+                    text = resumo.trim(),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = cores.onSurface,
+                    textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 64.dp)
-                        .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = "Completar, se quiser",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = cores.onSurface,
-                        )
-                        Text(
-                            text = "Alergia, dias, adicionais",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cores.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                        contentDescription = null,
-                        tint = cores.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (telaBaixa()) {
-                Spacer(Modifier.height(4.dp))
-                BotaoSecundarioMaisUm(onClick = onMaisUm)
+                        .padding(16.dp),
+                )
             }
         }
 
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .safeBottomBarPadding()
-                .padding(horizontal = 24.dp, vertical = if (telaBaixa()) 8.dp else 16.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Button(
@@ -190,8 +146,45 @@ internal fun ProdutoSalvo(
                     textAlign = TextAlign.Center,
                 )
             }
-            if (!telaBaixa()) {
-                BotaoSecundarioMaisUm(onClick = onMaisUm)
+            BotaoSecundarioMaisUm(onClick = onMaisUm)
+        }
+
+        Surface(
+            onClick = onCompletar,
+            shape = FormaCartaoSalvo,
+            color = cores.surface,
+            border = BorderStroke(1.dp, cores.outlineVariant),
+            shadowElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 64.dp)
+                    .padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = "Completar, se quiser",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = cores.onSurface,
+                    )
+                    Text(
+                        text = "Alergia, dias, adicionais",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cores.onSurfaceVariant,
+                    )
+                }
+                Icon(
+                    imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                    contentDescription = null,
+                    tint = cores.onSurfaceVariant,
+                )
             }
         }
     }

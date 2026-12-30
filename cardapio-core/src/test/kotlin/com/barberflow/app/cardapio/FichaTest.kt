@@ -201,6 +201,16 @@ class FichaTest {
         assertEquals("Quais opções de molho você tem?", textoDoPasso(mac, passoMolho).pergunta)
         assertEquals("Quantas o cliente escolhe?", textoDoPasso(mac, passoIngQuantas).pergunta)
 
+        // Etapa no plural (termina em "s"): sem "opções de".
+        val passoIng = passosMac.first { p -> p is PassoDaFicha.Opcoes && mac.etapas.first { it.id == p.etapaId }.nome == "ingredientes" }
+        assertEquals("Quais ingredientes você tem?", textoDoPasso(mac, passoIng).pergunta)
+        val acai = montar(setOf("acai"), ids("ac"))
+        val acaiId = acai.itens.single().id
+        val passoAcompAcai = passosDoItem(acai, acaiId).first { p -> p is PassoDaFicha.Opcoes && acai.etapas.first { it.id == p.etapaId }.nome == "acompanhamentos" }
+        val passoAdicAcai = passosDoItem(acai, acaiId).first { p -> p is PassoDaFicha.Opcoes && acai.etapas.first { it.id == p.etapaId }.nome == "adicionais" }
+        assertEquals("Quais acompanhamentos você tem?", textoDoPasso(acai, passoAcompAcai).pergunta)
+        assertEquals("Quais adicionais você tem?", textoDoPasso(acai, passoAdicAcai).pergunta)
+
         val inventada = hamburguer().comEtapa("xis", TipoEtapa.ESCOLHA, "Recheio especial", Limite(1, 2), ids("iv"))
         val etInv = inventada.etapas.last().id
         val passoInv = passosDoItem(inventada, "xis").first { it.etapaId == etInv && it is PassoDaFicha.Opcoes }
@@ -374,6 +384,44 @@ class FichaTest {
         val salvoSwap = (aplicarLinhas(c, passoTam, trocadas, ids("sw")) as ResultadoDaFicha.Pronto).cardapio
         assertEquals(listOf("M", "P", "G"), linhasDaFicha(salvoSwap, passoTam).map { it.nome })
         assertEquals(emptyList<Problema>(), conferir(salvoSwap))
+    }
+
+    @Test fun opcoesNaoPagasMostramZeroComoNullMasAplicarLinhasPreservaZeroGravado() {
+        val base = marmita()
+            .comPreco("marmita", "mis.bife", null, 400L)
+            .comOpcao("mis", "Omelete", ids("om"))
+        val passoCarne = passosDoItem(base, "marmita")[1] as PassoDaFicha.Opcoes
+        assertFalse(passoCarne.pago)
+
+        val linhas = linhasDaFicha(base, passoCarne)
+        val porNome = linhas.associate { it.nome to it.precos[""] }
+        assertNull("opção não paga com 0L aparece vazia", porNome["Frango grelhado"])
+        assertEquals(400L, porNome["Bife acebolado"])
+        assertNull("opção não paga com null continua vazia", porNome["Omelete"])
+
+        // Abrir e salvar sem mudança devolve o cardápio igual, preservando 0L, 400L e null.
+        assertEquals(ResultadoDaFicha.Pronto(base), aplicarLinhas(base, passoCarne, linhas, ids("rt")))
+
+        // Por tamanho em opção não paga: 0L vira null na leitura e volta intacto ao salvar.
+        val porTam = marmita()
+            .comPreco("marmita", "mis.frango", "tam.p", 0L)
+            .comPreco("marmita", "mis.frango", "tam.m", 0L)
+            .comPreco("marmita", "mis.frango", "tam.g", 300L)
+            .opcao("mis.frango") { it.copy(precoCents = null) }
+        val linhasPorTam = linhasDaFicha(porTam, passoCarne)
+        val frangoPorTam = linhasPorTam.first { it.opcaoId == "mis.frango" }
+        assertNull(frangoPorTam.precos["tam.p"])
+        assertNull(frangoPorTam.precos["tam.m"])
+        assertEquals(300L, frangoPorTam.precos["tam.g"])
+        assertEquals(ResultadoDaFicha.Pronto(porTam), aplicarLinhas(porTam, passoCarne, linhasPorTam, ids("rt2")))
+
+        // Em opção paga, 0L continua 0L (não vira null).
+        val (cp, pId) = novoDoQuadro(marmita(), "c", Quadro.PIZZA, novoId = ids("pz"))
+        val pBorda = passosDoItem(cp, pId)[2] as PassoDaFicha.Opcoes
+        assertTrue(pBorda.pago)
+        val bordaId = cp.opcoes.single { it.etapaId == pBorda.etapaId }.id
+        val bordaZero = cp.comPreco(pId, bordaId, null, 0L)
+        assertEquals(0L, linhasDaFicha(bordaZero, pBorda).single().precos[""])
     }
 
     @Test fun opcaoDesligadaNaoApareceNemEhApagadaEAtributosFicamIntactos() {

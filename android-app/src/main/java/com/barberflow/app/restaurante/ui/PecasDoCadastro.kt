@@ -49,9 +49,12 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -59,6 +62,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.messaging.safeTake
@@ -85,6 +89,9 @@ private fun coresDoCampo() = MaterialTheme.colorScheme.let { cores ->
 }
 
 @Composable
+internal fun estiloRotuloCampo() = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium)
+
+@Composable
 internal fun CampoDeTexto(
     rotulo: String,
     valor: String,
@@ -95,17 +102,20 @@ internal fun CampoDeTexto(
     erro: String? = null,
     maximo: Int = 60,
     linhas: Int = 1,
+    maxLinhas: Int = if (linhas <= 1) 1 else maxOf(linhas, 4),
+    mostrarRotulo: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
-    val umaLinha = linhas <= 1
+    val permiteQuebra = linhas > 1
+    val limiteLinhas = maxOf(linhas.coerceAtLeast(1), maxLinhas)
     OutlinedTextField(
         value = valor,
         onValueChange = { digitado ->
             if (!habilitado) return@OutlinedTextField
-            val semQuebra = if (umaLinha) digitado.replace('\n', ' ').replace('\r', ' ') else digitado
+            val semQuebra = if (!permiteQuebra) digitado.replace('\n', ' ').replace('\r', ' ') else digitado
             onMudar(safeTake(semQuebra, maximo))
         },
-        label = if (rotulo.isNotEmpty()) {
+        label = if (mostrarRotulo && rotulo.isNotEmpty()) {
             { Text(rotulo) }
         } else {
             null
@@ -113,9 +123,9 @@ internal fun CampoDeTexto(
         placeholder = dica?.takeIf { it.isNotEmpty() }?.let { texto ->
             { Text(texto, color = cores.onSurfaceVariant) }
         },
-        singleLine = umaLinha,
+        singleLine = limiteLinhas <= 1,
         minLines = linhas.coerceAtLeast(1),
-        maxLines = if (umaLinha) 1 else maxOf(linhas, 4),
+        maxLines = limiteLinhas,
         enabled = habilitado,
         isError = erro != null,
         supportingText = erro?.let { msg ->
@@ -131,11 +141,18 @@ internal fun CampoDeTexto(
         colors = coresDoCampo(),
         keyboardOptions = KeyboardOptions(
             capitalization = KeyboardCapitalization.Sentences,
-            imeAction = if (umaLinha) ImeAction.Next else ImeAction.Default,
+            imeAction = if (!permiteQuebra) ImeAction.Next else ImeAction.Default,
         ),
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 56.dp),
+            .heightIn(min = 56.dp)
+            .then(
+                if (!mostrarRotulo && rotulo.isNotEmpty()) {
+                    Modifier.semantics { text = AnnotatedString(rotulo) }
+                } else {
+                    Modifier
+                },
+            ),
     )
 }
 
@@ -149,6 +166,7 @@ internal fun CampoDePreco(
     modifier: Modifier = Modifier,
     dica: String? = null,
     erro: String? = null,
+    mostrarRotulo: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     var campo by rememberSaveable(chave, stateSaver = TextFieldValue.Saver) {
@@ -169,63 +187,121 @@ internal fun CampoDePreco(
         }
     }
 
-    OutlinedTextField(
-        value = campo,
-        onValueChange = { novo ->
-            if (!habilitado) return@OutlinedTextField
-            if (novo.text == campo.text) {
-                campo = novo
-                return@OutlinedTextField
-            }
-            if (novo.text.isEmpty()) {
-                campo = novo
-                if (valorCents != null) onCentavosChange(null)
-                return@OutlinedTextField
-            }
-            val limpo = limparTextoDinheiro(novo.text)
-            if (limpo.isEmpty()) {
-                campo = TextFieldValue("")
-                if (valorCents != null) onCentavosChange(null)
-                return@OutlinedTextField
-            }
-            // Vírgula ou ponto no começo vira "0,": recusar a tecla faria ",50" virar R$ 50,00.
-            val texto = if (limpo[0] in ",.") "0," + limpo.drop(1) else limpo
-            val cents = parseDinheiroEmCentavos(texto) ?: return@OutlinedTextField
-            campo = if (texto == novo.text) novo else TextFieldValue(texto, TextRange(texto.length))
-            if (cents != valorCents) onCentavosChange(cents)
-        },
-        label = if (rotulo.isNotEmpty()) {
-            { Text(rotulo) }
-        } else {
-            null
-        },
-        prefix = { Text("R$ ") },
-        placeholder = dica?.takeIf { it.isNotEmpty() }?.let { texto ->
-            { Text(texto, color = cores.onSurfaceVariant) }
-        },
-        singleLine = true,
+    val campoOutlined: @Composable (Modifier) -> Unit = { mod ->
+        OutlinedTextField(
+            value = campo,
+            onValueChange = { novo ->
+                if (!habilitado) return@OutlinedTextField
+                if (novo.text == campo.text) {
+                    campo = novo
+                    return@OutlinedTextField
+                }
+                if (novo.text.isEmpty()) {
+                    campo = novo
+                    if (valorCents != null) onCentavosChange(null)
+                    return@OutlinedTextField
+                }
+                val limpo = limparTextoDinheiro(novo.text)
+                if (limpo.isEmpty()) {
+                    campo = TextFieldValue("")
+                    if (valorCents != null) onCentavosChange(null)
+                    return@OutlinedTextField
+                }
+                // Vírgula ou ponto no começo vira "0,": recusar a tecla faria ",50" virar R$ 50,00.
+                val texto = if (limpo[0] in ",.") "0," + limpo.drop(1) else limpo
+                val cents = parseDinheiroEmCentavos(texto) ?: return@OutlinedTextField
+                campo = if (texto == novo.text) novo else TextFieldValue(texto, TextRange(texto.length))
+                if (cents != valorCents) onCentavosChange(cents)
+            },
+            label = null,
+            // Mantém o slot fixo e só desenha "R$ " quando há dígito, para a dica aparecer limpa.
+            prefix = { if (campo.text.isNotEmpty()) Text("R$ ") },
+            placeholder = dica?.takeIf { it.isNotEmpty() }?.let { texto ->
+                {
+                    Text(
+                        text = texto,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cores.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            },
+            singleLine = true,
+            enabled = habilitado,
+            isError = erro != null,
+            supportingText = erro?.let { msg ->
+                {
+                    Text(
+                        text = msg,
+                        color = cores.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                    )
+                }
+            },
+            shape = FormaCampo,
+            colors = coresDoCampo(),
+            visualTransformation = TransformacaoMilhar,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Decimal,
+                imeAction = ImeAction.Next,
+            ),
+            modifier = mod
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .then(
+                    if (rotulo.isNotEmpty()) {
+                        Modifier.semantics { text = AnnotatedString(rotulo) }
+                    } else {
+                        Modifier
+                    },
+                ),
+        )
+    }
+
+    if (mostrarRotulo && rotulo.isNotEmpty()) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(
+                text = rotulo,
+                style = estiloRotuloCampo(),
+                color = if (erro != null) cores.error else cores.onSurfaceVariant,
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+            campoOutlined(Modifier)
+        }
+    } else {
+        campoOutlined(modifier)
+    }
+}
+
+@Composable
+internal fun BotaoAdicionar(
+    texto: String,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    TextButton(
+        onClick = onClick,
         enabled = habilitado,
-        isError = erro != null,
-        supportingText = erro?.let { msg ->
-            {
-                Text(
-                    text = msg,
-                    color = cores.error,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
-                )
-            }
-        },
-        shape = FormaCampo,
-        colors = coresDoCampo(),
-        visualTransformation = TransformacaoMilhar,
-        keyboardOptions = KeyboardOptions(
-            keyboardType = KeyboardType.Decimal,
-            imeAction = ImeAction.Next,
+        shape = FormaCartao,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = cores.primary,
+            disabledContentColor = cores.onSurfaceVariant,
         ),
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp),
-    )
+        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 12.dp),
+        modifier = modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+    ) {
+        Text(
+            text = texto,
+            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+            textAlign = TextAlign.Start,
+        )
+    }
 }
 
 @Composable
@@ -242,10 +318,10 @@ internal fun BotaoTirar(
         enabled = habilitado,
         shape = FormaCampo,
         colors = ButtonDefaults.textButtonColors(
-            contentColor = cores.error,
-            disabledContentColor = cores.onSurfaceVariant,
+            contentColor = cores.onSurfaceVariant,
+            disabledContentColor = cores.onSurfaceVariant.copy(alpha = 0.5f),
         ),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
         modifier = modifier
             .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .semantics { contentDescription = descricao },
@@ -318,6 +394,8 @@ internal fun Contador(
     habilitado: Boolean,
     onMudar: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    comCartao: Boolean = true,
+    mostrarNome: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
     val teto = maxOf(minimo, maximo)
@@ -326,76 +404,78 @@ internal fun Contador(
     val alvo = nomeLimpo.ifEmpty { textoLimpo }
     val descricaoMenos = if (alvo.isNotEmpty()) "Diminuir $alvo" else "Diminuir"
     val descricaoMais = if (alvo.isNotEmpty()) "Aumentar $alvo" else "Aumentar"
+    val rotuloCentro = textoLimpo.ifEmpty { valor.toString() }
 
-    Surface(
-        shape = FormaCartao,
-        color = cores.surface,
-        border = BorderStroke(1.dp, cores.outlineVariant),
-        shadowElevation = 0.dp,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        AoLadoOuEmbaixo(
-            principal = {
-                Column(
-                    modifier = Modifier.padding(end = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    val titulo = nomeLimpo.ifEmpty { textoLimpo }
-                    val detalhe = if (nomeLimpo.isNotEmpty() && textoLimpo.isNotEmpty() && textoLimpo != nomeLimpo && textoLimpo != valor.toString()) {
-                        textoLimpo
-                    } else {
-                        ""
-                    }
-                    if (titulo.isNotEmpty()) {
-                        Text(
-                            text = titulo,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = cores.onSurface,
-                        )
-                    }
-                    if (detalhe.isNotEmpty()) {
-                        Text(
-                            text = detalhe,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = cores.onSurfaceVariant,
-                        )
-                    }
-                }
-            },
-            lateral = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BotaoDoContador(
-                        simbolo = "−",
-                        descricao = descricaoMenos,
-                        habilitado = habilitado && valor > minimo,
-                        onClick = { onMudar((valor - 1).coerceIn(minimo, teto)) },
-                    )
+    val controles: @Composable () -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            BotaoDoContador(
+                simbolo = "−",
+                descricao = descricaoMenos,
+                habilitado = habilitado && valor > minimo,
+                onClick = { onMudar((valor - 1).coerceIn(minimo, teto)) },
+            )
+            Text(
+                text = rotuloCentro,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = cores.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .widthIn(min = 28.dp)
+                    .padding(horizontal = 4.dp),
+            )
+            BotaoDoContador(
+                simbolo = "+",
+                descricao = descricaoMais,
+                habilitado = habilitado && valor < teto,
+                onClick = { onMudar((valor + 1).coerceIn(minimo, teto)) },
+            )
+        }
+    }
+
+    val conteudo: @Composable (Modifier) -> Unit = { mod ->
+        if (mostrarNome && nomeLimpo.isNotEmpty()) {
+            AoLadoOuEmbaixo(
+                principal = {
                     Text(
-                        text = valor.toString(),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            fontFeatureSettings = "tnum",
-                        ),
+                        text = nomeLimpo,
+                        style = MaterialTheme.typography.titleMedium,
                         color = cores.onSurface,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.widthIn(min = 28.dp),
+                        modifier = Modifier.padding(end = 12.dp),
                     )
-                    BotaoDoContador(
-                        simbolo = "+",
-                        descricao = descricaoMais,
-                        habilitado = habilitado && valor < teto,
-                        onClick = { onMudar((valor + 1).coerceIn(minimo, teto)) },
-                    )
-                }
-            },
-            vaoEmbaixo = 10.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-        )
+                },
+                lateral = controles,
+                vaoEmbaixo = 10.dp,
+                modifier = mod.fillMaxWidth(),
+            )
+        } else {
+            Box(
+                modifier = mod.fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                controles()
+            }
+        }
+    }
+
+    if (comCartao) {
+        Surface(
+            shape = FormaCartao,
+            color = cores.surface,
+            border = BorderStroke(1.dp, cores.outlineVariant),
+            shadowElevation = 0.dp,
+            modifier = modifier.fillMaxWidth(),
+        ) {
+            conteudo(Modifier.padding(16.dp))
+        }
+    } else {
+        conteudo(modifier)
     }
 }
 
@@ -519,11 +599,12 @@ private fun BotaoOpcaoEscolha(
     val cores = MaterialTheme.colorScheme
     Surface(
         shape = FormaCartao,
-        color = if (selecionado) cores.primaryContainer else cores.surface,
-        border = BorderStroke(
-            width = if (selecionado) 2.dp else 1.dp,
-            color = if (selecionado) cores.primary else cores.outlineVariant,
-        ),
+        color = when {
+            selecionado && habilitado -> cores.primary
+            selecionado -> cores.primary.copy(alpha = 0.5f)
+            else -> cores.surface
+        },
+        border = if (selecionado) null else BorderStroke(1.dp, if (habilitado) cores.outline else cores.outlineVariant),
         shadowElevation = 0.dp,
         modifier = Modifier
             .heightIn(min = 52.dp)
@@ -545,8 +626,8 @@ private fun BotaoOpcaoEscolha(
                     fontWeight = if (selecionado) FontWeight.Bold else FontWeight.Medium,
                 ),
                 color = when {
+                    selecionado -> cores.onPrimary
                     !habilitado -> cores.onSurfaceVariant
-                    selecionado -> cores.onPrimaryContainer
                     else -> cores.onSurface
                 },
                 textAlign = TextAlign.Center,

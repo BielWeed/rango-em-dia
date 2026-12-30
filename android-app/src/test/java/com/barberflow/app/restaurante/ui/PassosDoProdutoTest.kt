@@ -36,7 +36,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h1000dp-xhdpi")
 class PassosDoProdutoTest : ClientesHarness() {
@@ -121,6 +123,17 @@ class PassosDoProdutoTest : ClientesHarness() {
         val lista = camposPorRotulo(rotulo)
         assertTrue("esperava ao menos ${indice + 1} campos '$rotulo'; achou ${lista.size}", lista.size > indice)
         digitarNoCampo(lista[indice], valor)
+    }
+
+    private fun teclarPorRotulo(rotulo: String, teclas: String, indice: Int = 0) {
+        for (tecla in teclas) {
+            val lista = camposPorRotulo(rotulo)
+            assertTrue("esperava ao menos ${indice + 1} campos '$rotulo'; achou ${lista.size}", lista.size > indice)
+            check(lista[indice].config[SemanticsActions.InsertTextAtCursor].action!!.invoke(AnnotatedString(tecla.toString()))) {
+                "o campo '$rotulo' recusou a tecla '$tecla'"
+            }
+            settle()
+        }
     }
 
     private fun valorDoCampo(campo: SemanticsNode): String =
@@ -250,25 +263,83 @@ class PassosDoProdutoTest : ClientesHarness() {
         )
         abrir(rascunho = cardapioMarmita(), itemId = "marmita", soUm = passoAcomp)
 
-        mostra("Vem tudo", "Cliente escolhe", "Valor a mais")
-        naoMostra("Quantos o cliente pode escolher?")
+        mostra("Vem tudo", "Cliente escolhe", "+ Outro")
+        naoMostra("Valor a mais", "Quantos o cliente pode escolher?")
         assertTrue(rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo)
+        assertEquals("botão + Outro não pode duplicar", 1, texts().count { it == "+ Outro" })
+
+        val ultimaOpcao = camposPorRotulo(textoDoPasso(cardapioMarmita(), passoAcomp).coluna).last()
+        val botaoMais = clickableWithText("+ Outro")
+        val botaoVemTudo = clickableWithText("Vem tudo")
+        assertTrue(
+            "+ Outro fica abaixo da lista de opções",
+            botaoMais.positionInRoot.y >= ultimaOpcao.positionInRoot.y + ultimaOpcao.size.height - 1f,
+        )
+        assertTrue(
+            "Vem tudo / Cliente escolhe ficam abaixo da lista e do botão + Outro",
+            botaoVemTudo.positionInRoot.y >= botaoMais.positionInRoot.y + botaoMais.size.height - 1f,
+        )
 
         clicar("Cliente escolhe")
         val etapaEscolhe = rascunhoEstado.etapas.first { it.id == "et-acomp" }
         assertFalse("Cliente escolhe desliga vemTudo", etapaEscolhe.vemTudo)
         assertTrue("Cliente escolhe liga etapa ativa", etapaEscolhe.ativa)
-        mostra("Quantos o cliente pode escolher?")
+        mostra("Valor a mais", "Quantos o cliente pode escolher?")
+        val botaoClienteEscolhe = clickableWithText("Cliente escolhe")
+        val tituloQuantos = textoSolto("Quantos o cliente pode escolher?")
+        assertTrue(
+            "contador de quantos fica abaixo de Cliente escolhe",
+            tituloQuantos.positionInRoot.y >= botaoClienteEscolhe.positionInRoot.y + botaoClienteEscolhe.size.height - 1f,
+        )
 
         // Diminui o limite máximo pelo contador e confere no rascunho.
         val maxAntes = rascunhoEstado.etapas.first { it.id == "et-acomp" }.limite.max
         clicarContador("acompanhamentos", aumentar = false)
         assertEquals(maxAntes - 1, rascunhoEstado.etapas.first { it.id == "et-acomp" }.limite.max)
 
-        // Voltar para "Vem tudo" esconde o contador de novo.
+        // Voltar para "Vem tudo" esconde o contador e o "Valor a mais" de novo.
         clicar("Vem tudo")
         assertTrue(rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo)
-        naoMostra("Quantos o cliente pode escolher?")
+        naoMostra("Valor a mais", "Quantos o cliente pode escolher?")
+    }
+
+    @Test
+    fun vemTudoNaoLigaEnquantoHaValorAMaisEMostraAvisoSemPerderValor() {
+        val passoAcomp = PassoDaFicha.Opcoes(
+            etapaId = "et-acomp",
+            pago = false,
+            podeVirTudo = true,
+            podeNaoTer = false,
+        )
+        abrir(rascunho = cardapioMarmita(), itemId = "marmita", soUm = passoAcomp)
+
+        clicar("Cliente escolhe")
+        digitarPorRotulo("Valor a mais", "3,00", indice = 0)
+        assertEquals("3,00", valorDoCampo(camposPorRotulo("Valor a mais").first()))
+
+        clicar("Vem tudo")
+        assertFalse(
+            "não liga Vem tudo enquanto alguma linha tem valor maior que zero",
+            rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo,
+        )
+        mostra("Tire o valor a mais para usar Vem tudo.", "Valor a mais")
+        assertEquals(
+            "valor digitado não se perde ao recusar Vem tudo",
+            "3,00",
+            valorDoCampo(camposPorRotulo("Valor a mais").first()),
+        )
+        val botaoVemTudo = clickableWithText("Vem tudo")
+        val aviso = textoSolto("Tire o valor a mais para usar Vem tudo.")
+        assertTrue(
+            "aviso fica abaixo dos botões Vem tudo / Cliente escolhe",
+            aviso.positionInRoot.y >= botaoVemTudo.positionInRoot.y + botaoVemTudo.size.height - 1f,
+        )
+
+        digitarPorRotulo("Valor a mais", "", indice = 0)
+        naoMostra("Tire o valor a mais para usar Vem tudo.")
+        clicar("Vem tudo")
+        assertTrue(rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo)
+        naoMostra("Valor a mais", "Quantos o cliente pode escolher?", "Tire o valor a mais para usar Vem tudo.")
     }
 
     @Test
@@ -330,17 +401,66 @@ class PassosDoProdutoTest : ClientesHarness() {
     }
 
     @Test
+    fun quantasDaMarmitaMostraCarneSemRepetirTamanhoENemAlterarEtapaMistura() {
+        var seq = 0
+        val (comMarmita, idMarmita) = novoDoQuadro(cardapioBase(), "c1", Quadro.MARMITA) { "q-${++seq}" }
+        val passoQuantas = passosDoItem(comMarmita, idMarmita).filterIsInstance<PassoDaFicha.Quantas>().single()
+        assertEquals("mistura", comMarmita.etapas.first { it.id == passoQuantas.etapaId }.nome)
+
+        abrir(rascunho = comMarmita, itemId = idMarmita, soUm = passoQuantas)
+
+        mostra("Quantas carnes o cliente escolhe?", "P", "M", "G", "1 carne", "2 carnes", "Salvar")
+        naoMostra("1 mistura", "2 misturas", "1", "2")
+        assertEquals("nome P não repete no cartão", 1, texts().count { it == "P" })
+        assertEquals("nome M não repete no cartão", 1, texts().count { it == "M" })
+        assertEquals("nome G não repete no cartão", 1, texts().count { it == "G" })
+
+        val rotuloP = textoSolto("P")
+        val menosP = nodeWithDescription("Diminuir P")
+        val maisP = nodeWithDescription("Aumentar P")
+        assertTrue("menos fica à direita de P", menosP.positionInRoot.x >= rotuloP.positionInRoot.x + rotuloP.size.width - 1f)
+        assertTrue("mais fica à direita de menos", maisP.positionInRoot.x > menosP.positionInRoot.x)
+        assertEquals("botões na mesma linha", menosP.positionInRoot.y, maisP.positionInRoot.y, 2f)
+
+        clicarContador("M", aumentar = true)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val etapaSalva = rascunhoEstado.etapas.first { it.id == passoQuantas.etapaId }
+        assertEquals("nome da etapa gravado no banco não muda", "mistura", etapaSalva.nome)
+    }
+
+    @Test
     fun pizzaMostraContadorNosTamanhosEAvisoDaMediaSoQuandoAceitaDoisSabores() {
         val passoTamanhos = PassoDaFicha.Tamanhos(etapaId = "et-tam", comPreco = false, saboresId = "et-sab")
         abrir(rascunho = cardapioPizza(), itemId = "pizza", soUm = passoTamanhos)
 
         mostra("1 sabor", "até 2 sabores", "Salvar")
+        naoMostra("sabores de Pequena", "sabores de Grande")
+        val menosPeq = nodeWithDescription("Diminuir sabores de Pequena")
+        val maisPeq = nodeWithDescription("Aumentar sabores de Pequena")
+        val textoPeq = textoSolto("1 sabor")
+        assertTrue("texto do contador fica entre − e +", textoPeq.positionInRoot.x >= menosPeq.positionInRoot.x + menosPeq.size.width - 1f)
+        assertTrue("botão + fica à direita do texto", maisPeq.positionInRoot.x >= textoPeq.positionInRoot.x + textoPeq.size.width - 1f)
+        nodeWithDescription("Diminuir sabores de Grande")
+        nodeWithDescription("Aumentar sabores de Grande")
+
         clicarContador("Pequena", aumentar = true)
         mostra("até 2 sabores")
         clicar("Salvar")
         assertEquals(1, salvou)
         val etapaSab = rascunhoEstado.etapas.first { it.id == "et-sab" }
         assertEquals(2, (etapaSab.limitePorTamanho["op-peq"] ?: etapaSab.limite).max)
+        fechaHarness()
+
+        // Caixa de salgados (com preço + sabores): também esconde "sabores de X" e mantém contentDescription.
+        var seq = 0
+        val (comCaixa, idCaixa) = novoDoQuadro(cardapioBase(), "c1", Quadro.SALGADOS, caixa = true) { "cx-${++seq}" }
+        val passoCaixa = passosDoItem(comCaixa, idCaixa).filterIsInstance<PassoDaFicha.Tamanhos>().single()
+        abrir(rascunho = comCaixa, itemId = idCaixa, soUm = passoCaixa)
+        mostra("até 2 sabores", "até 3 sabores", "até 4 sabores")
+        naoMostra("sabores de 25 unidades", "sabores de 50 unidades", "sabores de 100 unidades")
+        nodeWithDescription("Diminuir sabores de 25 unidades")
+        nodeWithDescription("Aumentar sabores de 25 unidades")
         fechaHarness()
 
         // Sabores com tamanho aceitando 2+: mostra o aviso da média e um campo por tamanho.
@@ -592,6 +712,113 @@ class PassosDoProdutoTest : ClientesHarness() {
         assertEquals(0, voltou)
         assertEquals(0, salvou)
         assertTrue(mudancas.isEmpty())
+    }
+
+    @Test
+    fun opcoesNaoPagasMostramNadaSemZeroEPrecoObrigatorioMostraExemploSemSalvar() {
+        val passoCarnes = PassoDaFicha.Opcoes(
+            etapaId = "et-carne",
+            pago = false,
+            podeVirTudo = false,
+            podeNaoTer = false,
+        )
+        val inicial = cardapioMarmita()
+        abrir(rascunho = inicial, itemId = "marmita", soUm = passoCarnes)
+
+        assertEquals(listOf("", "", ""), camposPorRotulo("Valor a mais").map(::valorDoCampo))
+        naoMostra("0,00")
+        mostra("nada")
+
+        // Salvar sem mexer devolve o cardápio igual, preservando os 0L gravados.
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(inicial, rascunhoEstado)
+        fechaHarness()
+
+        // Digitar "0,50" tecla a tecla funciona e preserva o 0L das outras opções.
+        abrir(rascunho = inicial, itemId = "marmita", soUm = passoCarnes)
+        teclarPorRotulo("Valor a mais", "0,50", indice = 0)
+        assertEquals("0,50", valorDoCampo(camposPorRotulo("Valor a mais").first()))
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(50L, rascunhoEstado.opcoes.first { it.id == "op-frango" }.precoCents)
+        assertEquals(0L, rascunhoEstado.opcoes.first { it.id == "op-moida" }.precoCents)
+        assertEquals(0L, rascunhoEstado.opcoes.first { it.id == "op-bife" }.precoCents)
+        fechaHarness()
+
+        // Preços obrigatórios vazios mostram "ex.: 22,00" e nunca salvam a dica.
+        var seq = 0
+        val (comMarmita, idMarmita) = novoDoQuadro(cardapioBase(), "c1", Quadro.MARMITA) { "m-${++seq}" }
+        val passoTam = passosDoItem(comMarmita, idMarmita).first()
+        abrir(rascunho = comMarmita, itemId = idMarmita, soUm = passoTam)
+        mostra("ex.: 22,00")
+        assertTrue(camposPorRotulo("Preço").all { valorDoCampo(it).isEmpty() })
+        clicar("Salvar")
+        assertEquals("dica ex.: 22,00 nunca conta como preço preenchido", 0, salvou)
+        assertTrue(rascunhoEstado.opcoes.none { it.precoCents == 2_200L })
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1000dp-xhdpi")
+    fun nomesCompridosDoAcaiNaoCortamEm360dpENaoAceitamEnter() {
+        conferirNomesCompridosDoAcai("360dp")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w411dp-h1000dp-xhdpi")
+    fun nomesCompridosDoAcaiNaoCortamEm411dp() {
+        conferirNomesCompridosDoAcai("411dp")
+    }
+
+    private fun conferirNomesCompridosDoAcai(largura: String) {
+        var seq = 0
+        val (comAcai, idAcai) = novoDoQuadro(cardapioBase(), "c1", Quadro.ACAI) { "ac-${++seq}" }
+        val passosOpcoes = passosDoItem(comAcai, idAcai).filterIsInstance<PassoDaFicha.Opcoes>()
+        val passoAcomp = passosOpcoes.first { !it.pago }
+        val passoAdic = passosOpcoes.first { it.pago }
+
+        // Acompanhamentos do Açaí: "Leite condensado" ao lado de "Valor a mais".
+        val colAcomp = textoDoPasso(comAcai, passoAcomp).coluna
+        abrir(rascunho = comAcai, itemId = idAcai, soUm = passoAcomp, escala = 1f)
+        val nomesAcomp = camposPorRotulo(colAcomp)
+        val precosAcomp = camposPorRotulo("Valor a mais")
+        assertEquals(nomesAcomp.size, precosAcomp.size)
+        val idxLeite = nomesAcomp.indexOfFirst { valorDoCampo(it) == "Leite condensado" }
+        assertTrue("esperava 'Leite condensado'", idxLeite >= 0)
+        val campoLeite = nomesAcomp[idxLeite]
+        val precoLeite = precosAcomp[idxLeite]
+        assertTrue(
+            "$largura: nome precisa ser mais largo que preço (${campoLeite.size.width} vs ${precoLeite.size.width})",
+            campoLeite.size.width.toFloat() / precoLeite.size.width.toFloat() >= 1.25f,
+        )
+        val layoutLeite = layoutMedido(campoLeite)
+        assertEquals("Leite condensado", layoutLeite.layoutInput.text.text)
+        assertTrue("$largura: 'Leite condensado' em até 2 linhas (veio ${layoutLeite.lineCount})", layoutLeite.lineCount <= 2)
+        confereInteiro(campoLeite, "$largura Leite condensado")
+
+        // Botão Tirar fica alinhado ao meio da altura do campo.
+        val botaoTirar = nodeWithDescription("Tirar Leite condensado")
+        val centroCampo = campoLeite.positionInRoot.y + campoLeite.size.height / 2f
+        val centroTirar = botaoTirar.positionInRoot.y + botaoTirar.size.height / 2f
+        assertEquals("$largura: Tirar alinhado ao meio do campo", centroCampo, centroTirar, 4f)
+
+        // Enter não entra no texto: quebra vira espaço.
+        digitarNoCampo(campoLeite, "Creme\nde\navelã")
+        assertEquals("Creme de avelã", valorDoCampo(camposPorRotulo(colAcomp)[idxLeite]))
+        fechaHarness()
+
+        // Adicionais do Açaí: "Creme de avelã" e "Chocolate granulado" ao lado de "Valor a mais".
+        val colAdic = textoDoPasso(comAcai, passoAdic).coluna
+        abrir(rascunho = comAcai, itemId = idAcai, soUm = passoAdic, escala = 1f)
+        val nomesAdic = camposPorRotulo(colAdic)
+        for (esperado in listOf("Creme de avelã", "Chocolate granulado")) {
+            val campo = nomesAdic.firstOrNull { valorDoCampo(it) == esperado }
+                ?: error("esperava '$esperado' em ${nomesAdic.map(::valorDoCampo)}")
+            val layout = layoutMedido(campo)
+            assertEquals(esperado, layout.layoutInput.text.text)
+            assertTrue("$largura: '$esperado' em até 2 linhas (veio ${layout.lineCount})", layout.lineCount <= 2)
+            confereInteiro(campo, "$largura $esperado")
+        }
     }
 
     private fun cardapioBase(): CardapioDaCasa = CardapioDaCasa(

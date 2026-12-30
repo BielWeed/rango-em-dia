@@ -320,6 +320,31 @@ class EditarProdutoTest : ClientesHarness() {
         assertEquals(1, voltou)
     }
 
+    @Test
+    fun `editar produto mostra ainda nao preencheu ou resumo curto na linha completar`() {
+        abrirEditar()
+        mostra("Alergia, dias e adicionais pagos", "Ainda não preencheu")
+        fechaHarness()
+
+        val preenchido = cardapioParmegiana().let { base ->
+            base.copy(
+                itens = base.itens.map {
+                    it.copy(
+                        contem = setOf(Contem.GLUTEN),
+                        dias = Dias((1..5).toSet()),
+                        retiraveis = listOf(Ingrediente("ing-1", "Cebola")),
+                    )
+                },
+                etapas = listOf(Etapa("et-adic", "parmegiana", TipoEtapa.ESCOLHA, "adicionais", Limite(0, 3), ordem = 0)),
+                opcoes = listOf(OpcaoDaEtapa("op-bacon", "et-adic", "c-bacon", precoCents = 500L, ordem = 0)),
+                lista = listOf(OpcaoDaCasa("c-bacon", "Bacon")),
+            )
+        }
+        abrirEditar(rascunho = preenchido)
+        naoMostra("Ainda não preencheu")
+        mostra("Contém glúten · Segunda a sexta · 1 adicional · Pode tirar Cebola")
+    }
+
     // ---- CompletarProduto
 
     @Test
@@ -493,6 +518,33 @@ class EditarProdutoTest : ClientesHarness() {
             assertTrue("$dia precisa >= 48 dp altura; veio ${bolinha.heightDp()}", bolinha.heightDp() >= 47.5f)
             assertTrue("$dia não pode passar da tela; right=${bolinha.boundsInRoot.right}", bolinha.boundsInRoot.right <= larguraTelaPx)
         }
+    }
+
+    @Test
+    fun `completar produto em 360dp com letra normal mostra sete dias na mesma linha`() {
+        abrirCompletar(escala = 1f)
+
+        rolarAte("Dias em que vende")
+        val larguraTelaPx = 360f * density + 2f
+        val nomes = listOf("Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo")
+        val bolinhas = nomes.map { nodeWithDescription(it) }
+        val yPrimeira = bolinhas.first().positionInRoot.y
+        bolinhas.forEachIndexed { i, bolinha ->
+            assertEquals("${nomes[i]} precisa ficar na mesma linha", yPrimeira, bolinha.positionInRoot.y, 2f)
+            assertTrue("${nomes[i]} precisa >= 48 dp altura; veio ${bolinha.heightDp()}", bolinha.heightDp() >= 47.5f)
+            if (i > 0) {
+                val anterior = bolinhas[i - 1]
+                assertTrue(
+                    "${nomes[i]} fica à direita de ${nomes[i - 1]}",
+                    bolinha.positionInRoot.x >= anterior.positionInRoot.x + anterior.size.width - 1f,
+                )
+            }
+        }
+        val ultima = bolinhas.last()
+        assertTrue(
+            "Domingo não pode passar da tela; right=${ultima.positionInRoot.x + ultima.size.width}",
+            ultima.positionInRoot.x + ultima.size.width <= larguraTelaPx,
+        )
     }
 
     private fun cardapioParmegiana(): CardapioDaCasa = CardapioDaCasa(

@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -56,7 +55,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.Contem
@@ -296,6 +294,7 @@ internal fun EditarProduto(
             Triple(passo, texto.linhaNoEditar, resumoDoPasso(rascunho, itemId, passo))
         }
     }
+    val subtituloCompletar = remember(rascunho, item) { resumoCompletar(rascunho, item) }
 
     var erroNome by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var erroPreco by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
@@ -435,7 +434,7 @@ internal fun EditarProduto(
 
                 CartaoLinhaEditar(
                     titulo = "Alergia, dias e adicionais pagos",
-                    subtitulo = null,
+                    subtitulo = subtituloCompletar,
                     habilitado = !ocupado,
                     onClick = { if (!ocupado) onCompletar() },
                 )
@@ -949,9 +948,11 @@ internal fun CompletarProduto(
                             )
                         }
 
-                        OutlinedButton(
+                        BotaoAdicionar(
+                            texto = "+ Novo adicional",
+                            habilitado = !ocupado && adicionais.size < MAX_OPCOES,
                             onClick = {
-                                if (ocupado || adicionais.size >= MAX_OPCOES) return@OutlinedButton
+                                if (ocupado || adicionais.size >= MAX_OPCOES) return@BotaoAdicionar
                                 val chavesTam = adicionais
                                     .firstOrNull { l -> l.precos.keys.any { it.isNotEmpty() } }
                                     ?.precos
@@ -973,27 +974,7 @@ internal fun CompletarProduto(
                                     precos = precosNovos,
                                 )
                             },
-                            enabled = !ocupado && adicionais.size < MAX_OPCOES,
-                            shape = MaterialTheme.shapes.medium,
-                            border = BorderStroke(
-                                width = 1.dp,
-                                color = if (!ocupado && adicionais.size < MAX_OPCOES) cores.outline else cores.outlineVariant,
-                            ),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                contentColor = cores.onSurface,
-                                disabledContentColor = cores.onSurfaceVariant,
-                            ),
-                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp),
-                        ) {
-                            Text(
-                                text = "+ Novo adicional",
-                                style = MaterialTheme.typography.titleMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
+                        )
                     }
                 }
 
@@ -1098,9 +1079,11 @@ internal fun CompletarProduto(
                         )
                     }
 
-                    OutlinedButton(
+                    BotaoAdicionar(
+                        texto = "+ Novo ingrediente",
+                        habilitado = !ocupado,
                         onClick = {
-                            if (ocupado) return@OutlinedButton
+                            if (ocupado) return@BotaoAdicionar
                             desfazerRetiravel = null
                             retiraveis = retiraveis + LinhaRetiravel(
                                 chave = "novo-ret-${++proximoChaveRet}",
@@ -1108,24 +1091,7 @@ internal fun CompletarProduto(
                                 nome = "",
                             )
                         },
-                        enabled = !ocupado,
-                        shape = MaterialTheme.shapes.medium,
-                        border = BorderStroke(1.dp, if (!ocupado) cores.outline else cores.outlineVariant),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = cores.onSurface,
-                            disabledContentColor = cores.onSurfaceVariant,
-                        ),
-                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp),
-                    ) {
-                        Text(
-                            text = "+ Novo ingrediente",
-                            style = MaterialTheme.typography.titleMedium,
-                            textAlign = TextAlign.Center,
-                        )
-                    }
+                    )
                 }
 
                 // 4. Dias em que vende (sete bolinhas S T Q Q S S D, nunca fica sem nenhum dia)
@@ -1153,33 +1119,54 @@ internal fun CompletarProduto(
                                 .padding(16.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            // 48 dp mínimo por bolinha: em 360 dp quebra em 5 úteis (S T Q Q S) + 2 fim de semana (S D).
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                for ((diaIso, letra, nomeCompleto) in DIAS_BOLINHAS) {
-                                    val marcado = diaIso in dias
-                                    BolinhaDia(
-                                        letra = letra,
-                                        nomeCompleto = nomeCompleto,
-                                        marcado = marcado,
-                                        habilitado = !ocupado,
-                                        onAlternar = {
-                                            if (marcado) {
-                                                if (dias.size > 1) {
-                                                    dias = dias - diaIso
-                                                    avisoUltimoDia = false
-                                                } else {
-                                                    avisoUltimoDia = true
-                                                }
-                                            } else {
-                                                dias = dias + diaIso
-                                                avisoUltimoDia = false
-                                            }
-                                        },
-                                    )
+                            val alternarDia: (Int, Boolean) -> Unit = { diaIso, marcado ->
+                                if (marcado) {
+                                    if (dias.size > 1) {
+                                        dias = dias - diaIso
+                                        avisoUltimoDia = false
+                                    } else {
+                                        avisoUltimoDia = true
+                                    }
+                                } else {
+                                    dias = dias + diaIso
+                                    avisoUltimoDia = false
+                                }
+                            }
+                            if (empilharAdicional) {
+                                FlowRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    for ((diaIso, letra, nomeCompleto) in DIAS_BOLINHAS) {
+                                        val marcado = diaIso in dias
+                                        BolinhaDia(
+                                            letra = letra,
+                                            nomeCompleto = nomeCompleto,
+                                            marcado = marcado,
+                                            habilitado = !ocupado,
+                                            compacta = false,
+                                            onAlternar = { alternarDia(diaIso, marcado) },
+                                        )
+                                    }
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    for ((diaIso, letra, nomeCompleto) in DIAS_BOLINHAS) {
+                                        val marcado = diaIso in dias
+                                        BolinhaDia(
+                                            letra = letra,
+                                            nomeCompleto = nomeCompleto,
+                                            marcado = marcado,
+                                            habilitado = !ocupado,
+                                            compacta = true,
+                                            onAlternar = { alternarDia(diaIso, marcado) },
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                    }
                                 }
                             }
                             Text(
@@ -1422,51 +1409,85 @@ private fun BolinhaDia(
     nomeCompleto: String,
     marcado: Boolean,
     habilitado: Boolean,
+    compacta: Boolean,
     onAlternar: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val cores = MaterialTheme.colorScheme
-    Box(
-        modifier = Modifier
-            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(CircleShape)
-            .background(
-                when {
-                    marcado && habilitado -> cores.primary
-                    marcado -> cores.primary.copy(alpha = 0.5f)
-                    else -> cores.surface
-                },
-            )
-            .then(
-                if (marcado) {
-                    Modifier
-                } else {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = if (habilitado) cores.outline else cores.outlineVariant,
-                        shape = CircleShape,
-                    )
-                },
-            )
-            .toggleable(
-                value = marcado,
-                enabled = habilitado,
-                role = Role.Checkbox,
-                onValueChange = { onAlternar() },
-            )
-            .semantics { contentDescription = nomeCompleto },
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = letra,
-            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-            color = when {
-                marcado -> cores.onPrimary
-                habilitado -> cores.onSurface
-                else -> cores.onSurfaceVariant
-            },
-            maxLines = 1,
-            softWrap = false,
+    val fundo = when {
+        marcado && habilitado -> cores.primary
+        marcado -> cores.primary.copy(alpha = 0.5f)
+        else -> cores.surface
+    }
+    val borda = if (marcado) {
+        Modifier
+    } else {
+        Modifier.border(
+            width = 1.dp,
+            color = if (habilitado) cores.outline else cores.outlineVariant,
+            shape = CircleShape,
         )
+    }
+    val corLetra = when {
+        marcado -> cores.onPrimary
+        habilitado -> cores.onSurface
+        else -> cores.onSurfaceVariant
+    }
+    if (compacta) {
+        // 7 por linha em 360 dp: divide a largura em 7 mantendo 48 dp de altura no toque e círculo redondo.
+        Box(
+            modifier = modifier
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = marcado,
+                    enabled = habilitado,
+                    role = Role.Checkbox,
+                    onValueChange = { onAlternar() },
+                )
+                .semantics { contentDescription = nomeCompleto },
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(CircleShape)
+                    .background(fundo)
+                    .then(borda),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = letra,
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = corLetra,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                .clip(CircleShape)
+                .background(fundo)
+                .then(borda)
+                .toggleable(
+                    value = marcado,
+                    enabled = habilitado,
+                    role = Role.Checkbox,
+                    onValueChange = { onAlternar() },
+                )
+                .semantics { contentDescription = nomeCompleto },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = letra,
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                color = corLetra,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
     }
 }
 
@@ -1622,6 +1643,37 @@ private fun resumoNomes(linhas: List<LinhaDaFicha>): String {
         nomes.size <= 3 -> nomes.joinToString(", ")
         else -> "${nomes.take(3).joinToString(", ")} e mais ${nomes.size - 3}"
     }
+}
+
+private fun resumoCompletar(c: CardapioDaCasa, item: Item): String {
+    val partes = mutableListOf<String>()
+    if (item.contem.isNotEmpty()) {
+        partes += if (item.contem.size == 1) {
+            "Contém ${rotuloAlergia(item.contem.single()).lowercase(LOCALE_PT_BR_EDITAR)}"
+        } else {
+            "${item.contem.size} alergias"
+        }
+    }
+    if (item.dias != Dias.TODOS) {
+        partes += textoDosDias(item.dias.iso)
+    }
+    val etapaAdic = etapaDeAdicionais(c, item.id)
+    val qtdAdic = if (etapaAdic != null && etapaAdic.ativa) {
+        c.opcoes.count { it.etapaId == etapaAdic.id && it.ativa }
+    } else {
+        0
+    }
+    if (qtdAdic > 0) {
+        partes += if (qtdAdic == 1) "1 adicional" else "$qtdAdic adicionais"
+    }
+    if (item.retiraveis.isNotEmpty()) {
+        partes += if (item.retiraveis.size == 1) {
+            "Pode tirar ${item.retiraveis.single().nome.trim()}"
+        } else {
+            "Pode tirar ${item.retiraveis.size}"
+        }
+    }
+    return if (partes.isEmpty()) "Ainda não preencheu" else partes.joinToString(" · ")
 }
 
 private fun rotuloAlergia(contem: Contem): String = when (contem) {

@@ -26,6 +26,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
 class PecasDoCadastroTest : ClientesHarness() {
@@ -118,11 +119,13 @@ class PecasDoCadastroTest : ClientesHarness() {
         }
 
         assertTrue("campo de preço precisa de altura mínima 56 dp", campoPorRotulo("Preço").heightDp() >= 55.5f)
-        focar("Preço")
         mostra("ex.: 22,00")
         assertNull("dica cinza nunca é salva como preço", cents)
+        focar("Preço")
+        mostra("ex.: 22,00")
 
         val casos = listOf(
+            "0,50" to ("0,50" to 50L),
             ",50" to ("0,50" to 50L),
             ".50" to ("0,50" to 50L),
             "18" to ("18" to 1_800L),
@@ -161,6 +164,32 @@ class PecasDoCadastroTest : ClientesHarness() {
         erro = "Escreva o preço."
         settle()
         mostra("Escreva o preço.")
+    }
+
+    @Test
+    fun `campo de preco vazio com dica nada mostra dica sem foco e aceita 0_50 tecla a tecla`() {
+        var cents by mutableStateOf<Long?>(null)
+
+        mostrar {
+            Column(Modifier.padding(24.dp)) {
+                CampoDePreco(
+                    chave = "preco-acrescimo",
+                    rotulo = "Valor a mais",
+                    valorCents = cents,
+                    onCentavosChange = { cents = it },
+                    habilitado = true,
+                    dica = "nada",
+                )
+            }
+        }
+
+        mostra("Valor a mais", "nada")
+        assertEquals("", valorDoCampo("Valor a mais"))
+        assertNull(cents)
+
+        teclar("Valor a mais", "0,50")
+        assertEquals("0,50", valorDoCampo("Valor a mais"))
+        assertEquals(50L, cents)
     }
 
     @Test
@@ -211,7 +240,9 @@ class PecasDoCadastroTest : ClientesHarness() {
             }
         }
 
-        mostra("Grande", "até 2 sabores", "2")
+        mostra("Grande", "até 2 sabores")
+        naoMostra("2")
+        assertEquals("nome aparece uma vez só", 1, texts().count { it == "Grande" })
         val mais = nodeWithDescription("Aumentar Grande")
         val menos = nodeWithDescription("Diminuir Grande")
         assertTrue("botão + >= 48 dp", mais.widthDp() >= 47.5f && mais.heightDp() >= 47.5f)
@@ -219,6 +250,7 @@ class PecasDoCadastroTest : ClientesHarness() {
 
         tocar(mais, "+")
         assertEquals(3, valor)
+        mostra("até 3 sabores")
         assertFalse("no máximo o + desliga", nodeWithDescription("Aumentar Grande").isEnabled())
 
         tocar(nodeWithDescription("Diminuir Grande"), "−")
@@ -227,9 +259,60 @@ class PecasDoCadastroTest : ClientesHarness() {
         assertFalse("no mínimo o − desliga", nodeWithDescription("Diminuir Grande").isEnabled())
     }
 
+    @Test
+    fun `contador sem nome visivel preserva descricao e desce botoes quando nao cabe`() {
+        var valor by mutableIntStateOf(1)
+
+        mostrar(fontScale = 1f) {
+            Column(Modifier.padding(24.dp)) {
+                Contador(
+                    nome = "sabores de Pequena",
+                    valor = valor,
+                    texto = if (valor == 1) "1 sabor" else "até $valor sabores",
+                    minimo = 1,
+                    maximo = 3,
+                    habilitado = true,
+                    onMudar = { valor = it },
+                    comCartao = false,
+                    mostrarNome = false,
+                )
+            }
+        }
+
+        mostra("1 sabor")
+        naoMostra("sabores de Pequena", "1")
+        tocar(nodeWithDescription("Aumentar sabores de Pequena"), "+")
+        assertEquals(2, valor)
+        mostra("até 2 sabores")
+        assertTrue(nodeWithDescription("Diminuir sabores de Pequena").isEnabled())
+        fechaHarness()
+
+        // Nome comprido em letra grande: os botões descem para baixo do nome sem cortar.
+        mostrar(fontScale = 1.3f) {
+            Column(Modifier.padding(24.dp)) {
+                Contador(
+                    nome = "Tamanho superespecial",
+                    valor = 2,
+                    texto = "2 carnes",
+                    minimo = 1,
+                    maximo = 3,
+                    habilitado = true,
+                    onMudar = {},
+                )
+            }
+        }
+
+        val nomeNo = textoSolto("Tamanho superespecial")
+        val menos = nodeWithDescription("Diminuir Tamanho superespecial")
+        assertTrue(
+            "quando não cabe ao lado, os botões descem para baixo do nome",
+            menos.positionInRoot.y >= nomeNo.positionInRoot.y + nomeNo.size.height - 1f,
+        )
+        confereInteiro(nomeNo, "nome do contador em 1,3x")
+    }
+
     /** Letra medida de verdade: sem isto o Robolectric conta cada letra estreita demais, e tudo cabe. */
     @Test
-    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `dois botoes marcam escolha e empilham quando nao cabem lado a lado`() {
         var escolhido by mutableStateOf<Int?>(null)
 
