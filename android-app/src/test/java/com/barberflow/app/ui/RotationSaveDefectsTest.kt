@@ -160,6 +160,9 @@ class RotationSaveDefectsTest : ShellHarness() {
             if (settled * 300L < maxVirtualMs) {
                 settle()
                 settled++
+            } else {
+                // Banco lento: sem medir e desenhar, o aviso que chega agora nunca aparece, e o teste acusa um defeito que o app não tem (30/12/2026).
+                umQuadro()
             }
         }
         return predicate()
