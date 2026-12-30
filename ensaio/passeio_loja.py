@@ -95,7 +95,7 @@ toca('Guardar uma cópia'); time.sleep(3); foto('09-onde-guardar'); toca('SAVE',
 nome = [x for x in sh('ls /sdcard/Download').split('\n') if x.endswith('.json')]; print('guardadas', nome); diz(len(nome) == 1, 'uma copia guardada')
 if nome:
     a('pull', f'/sdcard/Download/{nome[0]}', f'{S}/completa.json'); diz(b'Marina' in open(f'{S}/completa.json', 'rb').read(), 'controle: a copia completa leva a cliente')
-    toca('Voltar para uma cópia'); time.sleep(3); toca(nome[0], exato=False); mostra('Isto apaga o que está hoje no Rango em Dia'); foto('11-voltar')
+    toca('Voltar para uma cópia'); time.sleep(3); toca(nome[0], exato=False); mostra('Isto apaga o que está hoje no Rango em Dia'); mostra('O robô fica desligado até você ligar de novo.', exato=False); foto('11-voltar')
     toca('Não apagar nada'); diz(not acha('Isto apaga o que está hoje no Rango em Dia'), 'saida sem apagar')
     toca('Voltar para uma cópia'); time.sleep(3); toca(nome[0], exato=False); toca('Guardar o de hoje e trocar'); time.sleep(2); foto('12-guardar-o-de-hoje')
     sh('input keyevent 4'); time.sleep(3); diz(bool(acha('Não apagar nada')), 'desistir de guardar volta para a escolha')
