@@ -16,8 +16,8 @@ jobs:
       matrix:
         include:
           - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: sempre, sha: b5d9c12170a140c001ed5338418d2a21f332eee4, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: nova, sha: 628d6329a3e8b88ae063aacb2beed57810d8a440, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: gentileza, sha: 628d6329a3e8b88ae063aacb2beed57810d8a440, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.GentilezaTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
