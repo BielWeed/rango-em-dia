@@ -199,6 +199,8 @@ interface AppDao {
     /** Devolve à fila as linhas canceladas por este turno quando o turno calou de verdade, preservando tentativas e próxima hora. */
     @Query("UPDATE outbox SET state='PENDING' WHERE conversationId=:conversationId AND state='CANCELLED' AND id IN (:ids)") suspend fun restoreCancelledOutbox(conversationId: String, ids: List<String>): Int
     @Query("UPDATE outbox SET state='CANCELLED' WHERE id=:id AND state='PENDING'") suspend fun cancelOutboxById(id: String): Int
+    /** Outra resposta ocupa a linha que ainda não saiu e acabou de ser cancelada na mesma transação: o id e o lugar na fila ficam. */
+    @Query("UPDATE outbox SET state='PENDING', body=:body WHERE id=:id AND state='CANCELLED'") suspend fun replaceQueuedReply(id: String, body: String): Int
     /** O texto que de fato foi entregue ao WhatsApp numa linha reivindicada (o aviso que leva a confirmação do pedido junto). */
     @Query("UPDATE outbox SET body=:body WHERE id=:id AND state='UNCERTAIN'") suspend fun setClaimedOutboxBody(id: String, body: String): Int
     @Query("UPDATE outbox SET nextAttemptAt=0 WHERE id=:id AND state='PENDING'") suspend fun resetPendingOutboxBackoff(id: String): Int
