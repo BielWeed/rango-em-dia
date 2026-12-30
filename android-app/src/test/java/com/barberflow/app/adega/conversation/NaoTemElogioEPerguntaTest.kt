@@ -183,7 +183,7 @@ class NaoTemElogioEPerguntaTest {
             val p = Papo().diz(*antes, f)
             val texto = p.fala.replace("\"$f\"", "")
             val ofereceu = p.m.tela == Tela.BUSCA && p.m.achados.isNotEmpty()
-            val avisou = "Não achei" in texto || "não diz se temos assim" in texto || "não sei responder" in texto || "restrição alimentar" in texto || "Isto é o que está escrito" in texto
+            val avisou = "Não achei" in texto || "não sei responder" in texto || "restrição alimentar" in texto || "Isto é o que está escrito" in texto
             assertTrue("$f: ${p.fala}", !ofereceu || avisou || p.s.step == OrderStep.HANDOFF); assertTrue(f, p.m.carrinho.isEmpty())
         }
     }
@@ -191,8 +191,10 @@ class NaoTemElogioEPerguntaTest {
     @Test fun modoDePreparoContinuaSendoPedido() {
         for (antes in onde) for ((f, prato) in listOf("x-salada sem tomate" to "X-Salada", "feijoada sem couve" to "Feijoada completa", "quero um x-bacon sem cebola e tomate" to "X-Bacon", "parmegiana sem molho" to "Parmegiana de frango")) {
             val p = Papo().diz(*antes, f)
-            assertTrue("$f: ${p.fala}", prato in p.fala && "não diz se temos assim" !in p.fala); assertTrue("$f: ${p.fala}", f in p.s.pedido.observacao || TextosDaCasa.NAO_ANOTEI in p.fala)
+            assertTrue("$f: ${p.fala}", prato in p.fala && "Não achei" !in p.fala); assertTrue("$f: ${p.fala}", f in p.s.pedido.observacao || TextosDaCasa.NAO_ANOTEI in p.fala)
         }
         assertFalse(Papo().diz("oi", "não quero feijoada").m.tela == Tela.BUSCA)
+        // O pedido inteiro nunca vai para a casa como observação: ela leria 2 com 1 no carrinho.
+        for (antes in onde) Papo().diz(*antes, "quero 2 x-salada sem tomate").let { assertEquals(it.fala, "", it.s.pedido.observacao); assertTrue(it.fala, "X-Salada" in it.fala && TextosDaCasa.NAO_ANOTEI in it.fala) }
     }
 }

@@ -174,7 +174,7 @@ object TextosDaCasa {
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val QUE_BOM = "Que bom que você gostou!"
-    const val CARDAPIO_NAO_DIZ = "O cardápio não diz se temos assim. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
+    const val CARDAPIO_NAO_DIZ = "Não achei assim no cardápio. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 
