@@ -15,9 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
-          - { nome: motor, sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77, alvo: ':cardapio-core:test', teste: '*' }
-          - { nome: conversa, sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: v105, sha: 9c039d0dee70bd207e689054bf3d7aeaedcfd5a1, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
+          - { nome: motor, sha: 9c039d0dee70bd207e689054bf3d7aeaedcfd5a1, alvo: ':cardapio-core:test', teste: '*' }
+          - { nome: conversa, sha: 9c039d0dee70bd207e689054bf3d7aeaedcfd5a1, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
