@@ -253,7 +253,7 @@ private fun TrocarPelaCopia(troca: TrocaDaCopia?, ocupado: Boolean, aoVoltar: ()
             ) {
                 Pergunta(
                     texto = "Isto apaga o que está hoje no Rango em Dia",
-                    explicacao = "Tudo fica como na cópia. Não mexe no seu WhatsApp nem nas fotos.",
+                    explicacao = "Tudo fica como na cópia. O robô fica desligado até você ligar de novo. Não mexe no seu WhatsApp nem nas fotos.",
                     cor = MaterialTheme.colorScheme.error,
                 )
                 Cartao({ Linha("Hoje", troca.hoje) }, { Linha("Cópia de ${troca.dataDaCopia}", troca.copia) })

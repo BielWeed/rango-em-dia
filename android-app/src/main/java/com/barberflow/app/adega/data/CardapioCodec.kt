@@ -55,6 +55,9 @@ internal object CardapioCodec {
             ) to j.listaOuVazia("turnos").map(::lerTurno)
         } catch (_: Exception) {
             null
+        } catch (_: StackOverflowError) {
+            // Lista dentro de lista sem fim, num arquivo feito para estragar: o leitor do Android não tem limite.
+            null
         }
     }
 
