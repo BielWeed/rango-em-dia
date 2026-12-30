@@ -166,7 +166,9 @@ fun passosDoItem(c: CardapioDaCasa, itemId: String): List<PassoDaFicha> {
                 TipoEtapa.ESCOLHA -> {
                     val pago = ehPago(etapa, opcoesPorEtapa[etapa.id].orEmpty())
                     val opcional = ehOpcional(etapa)
-                    val podeVirTudo = etapa.vemTudo || (!pago && opcional)
+                    // Com uma opção paga no meio, "vem tudo" esconderia essa opção do cliente: ali continua sendo pergunta.
+                    val temPaga = opcoesPorEtapa[etapa.id].orEmpty().any { op -> (op.precoPorTamanho.values + op.precoCents).any { (it ?: 0L) > 0L } }
+                    val podeVirTudo = etapa.vemTudo || (!pago && opcional && !temPaga)
                     add(PassoDaFicha.Opcoes(etapa.id, pago = pago, podeVirTudo = podeVirTudo, podeNaoTer = pago))
                     if (etapa.ativa && temPassoQuantas(etapa, pago, opcional)) {
                         add(PassoDaFicha.Quantas(etapa.id))
@@ -220,7 +222,7 @@ fun textoDoPasso(c: CardapioDaCasa, passo: PassoDaFicha): TextoDoPasso {
                 mais = "+ Outra borda",
                 linhaNoEditar = "Borda",
             )
-            etapa != null && ehMarmita(item) && (etapa.vemTudo || ehAcompanhamentos(etapa)) -> TextoDoPasso(
+            etapa != null && (ehMarmita(item) || c.etapas.any { it.itemId == etapa.itemId && ehMistura(it) }) && (etapa.vemTudo || ehAcompanhamentos(etapa)) -> TextoDoPasso(
                 pergunta = "O que mais vem na marmita?",
                 ajuda = "Tire ou coloque os seus.",
                 coluna = "Opção",
@@ -486,7 +488,7 @@ private fun validarPrecoPrincipal(
     }
     if (valor == null || valor == 0L) {
         val onde = if (nomeTamanho == null) nome else "$nome (${limpo(nomeTamanho)})"
-        return ResultadoDaFicha.Falta(linha.chave, tamanhoId, noNome = false, mensagem = "Falta o preço do $onde. Escreva ou toque em Tirar.")
+        return ResultadoDaFicha.Falta(linha.chave, tamanhoId, noNome = false, mensagem = "Falta o preço de $onde. Escreva ou toque em Tirar.")
     }
     return null
 }
@@ -505,7 +507,7 @@ private fun validarAcrescimo(
     }
     if (valor == null && pago && !eraNull) {
         val onde = if (nomeTamanho == null) nome else "$nome (${limpo(nomeTamanho)})"
-        return ResultadoDaFicha.Falta(linha.chave, tamanhoId, noNome = false, mensagem = "Quanto custa a mais o $onde? Se não cobra, escreva 0.")
+        return ResultadoDaFicha.Falta(linha.chave, tamanhoId, noNome = false, mensagem = "Quanto você cobra a mais por $onde? Se não cobra, escreva 0.")
     }
     return null
 }
@@ -677,7 +679,7 @@ fun aplicarPrecos(c: CardapioDaCasa, itemId: String, grupos: List<GrupoDePreco>)
             }
             val falta = preco == null || (preco == 0L && item.copy(precoCents = 0L).faltaOPreco(etapasDoItem) { id -> opcoesAtivasPorEtapa[id].orEmpty() })
             if (falta) {
-                return ResultadoDaFicha.Falta(linha.chave, null, noNome = false, mensagem = "Falta o preço do ${limpo(linha.nome)}.")
+                return ResultadoDaFicha.Falta(linha.chave, null, noNome = false, mensagem = "Falta o preço de ${limpo(linha.nome)}.")
             }
             if (atual.itens.first { it.id == itemId }.precoCents != preco) {
                 atual = atual.comPreco(itemId, null, null, preco)

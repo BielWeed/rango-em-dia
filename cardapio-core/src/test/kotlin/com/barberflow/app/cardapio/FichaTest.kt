@@ -165,6 +165,12 @@ class FichaTest {
         val marmitaEscolhe = cm.comVemTudo(passosM[3].etapaId, false)
         assertEquals(5, passosDoItem(marmitaEscolhe, mId).size)
         assertTrue(passosDoItem(marmitaEscolhe, mId)[4] is PassoDaFicha.Quantas)
+        assertTrue((passosDoItem(marmitaEscolhe, mId)[3] as PassoDaFicha.Opcoes).podeVirTudo)
+
+        // Uma opção paga no meio: "vem tudo" a esconderia do cliente, então não é oferecido.
+        val paga = marmitaEscolhe.opcoes.first { it.etapaId == passosM[3].etapaId && it.ativa }
+        val comPaga = marmitaEscolhe.comPreco(mId, paga.id, null, 300)
+        assertFalse((passosDoItem(comPaga, mId)[3] as PassoDaFicha.Opcoes).podeVirTudo)
 
         // Pizza nova: 3 passos exatos (borda nasce desligada com podeNaoTer).
         val (cp, pId) = novoDoQuadro(marmita(), "c", Quadro.PIZZA, novoId = ids("p"))
@@ -276,12 +282,12 @@ class FichaTest {
         val linhasTam = linhasDaFicha(c, passoTam)
         val semM = linhasTam.map { if (it.nome == "M") it.copy(precos = mapOf("" to null)) else it }
         assertEquals(
-            ResultadoDaFicha.Falta(linhasTam[1].chave, null, false, "Falta o preço do M. Escreva ou toque em Tirar."),
+            ResultadoDaFicha.Falta(linhasTam[1].chave, null, false, "Falta o preço de M. Escreva ou toque em Tirar."),
             aplicarLinhas(c, passoTam, semM, ids("e1")),
         )
         val mZero = linhasTam.map { if (it.nome == "M") it.copy(precos = mapOf("" to 0L)) else it }
         assertEquals(
-            ResultadoDaFicha.Falta(linhasTam[1].chave, null, false, "Falta o preço do M. Escreva ou toque em Tirar."),
+            ResultadoDaFicha.Falta(linhasTam[1].chave, null, false, "Falta o preço de M. Escreva ou toque em Tirar."),
             aplicarLinhas(c, passoTam, mZero, ids("e2")),
         )
 
@@ -327,14 +333,14 @@ class FichaTest {
         assertEquals("linha nova em branco vira 0", 0L, aplicadaCarne.opcoes.last().precoCents)
         assertEquals(emptyList<Problema>(), conferir(aplicadaCarne))
 
-        // Em pago: linha nova em branco = Falta "Quanto custa a mais o Catupiry? Se não cobra, escreva 0."; 0 é aceito.
+        // Em pago: linha nova em branco = Falta "Quanto você cobra a mais por Catupiry? Se não cobra, escreva 0."; 0 é aceito.
         val (cp, pId) = novoDoQuadro(marmita(), "c", Quadro.PIZZA, novoId = ids("pz"))
         val pBorda = passosDoItem(cp, pId)[2]
         val linhasBorda = linhasDaFicha(cp, pBorda)
         // Catupiry antigo (null) fica null; novo Catupiry (ou nova opção) em branco dá Falta.
         val novaPagaVazia = listOf(LinhaDaFicha("cat", null, "Catupiry", mapOf("" to null)))
         assertEquals(
-            ResultadoDaFicha.Falta("cat", null, false, "Quanto custa a mais o Catupiry? Se não cobra, escreva 0."),
+            ResultadoDaFicha.Falta("cat", null, false, "Quanto você cobra a mais por Catupiry? Se não cobra, escreva 0."),
             aplicarLinhas(cp, pBorda, novaPagaVazia, ids("bp1")),
         )
         val novaPagaZero = linhasBorda + LinhaDaFicha("ch", null, "Cheddar", mapOf("" to 0L))

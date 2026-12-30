@@ -72,7 +72,7 @@ fun precoCurto(c: CardapioDaCasa, itemId: String): String // "P 18 · M 22 · G 
 fun oQueAcabaNoItem(c: CardapioDaCasa, itemId: String, dia: LocalDate): List<LinhaDaOpcao> // sem tamanhos, com vemTudo
 ```
 - `aplicarLinhas` usa `comOpcao`, `comNomeDaOpcao`, `comPreco`, `semOpcao`: linha que sumiu da lista sai; linha toda em branco e nova é ignorada; repetida = Falta "Frango já está na lista."; ordem da lista vira a ordem.
-- Preço principal vazio ou zero = Falta "Falta o preço do M. Escreva ou toque em Tirar.". Valor a mais em branco: linha nova = 0; linha que já existia com `null` continua `null`. Em `pago`, linha nova em branco = Falta "Quanto custa a mais o Catupiry? Se não cobra, escreva 0.".
+- Preço principal vazio ou zero = Falta "Falta o preço de M. Escreva ou toque em Tirar.". Valor a mais em branco: linha nova = 0; linha que já existia com `null` continua `null`. Em `pago`, linha nova em branco = Falta "Quanto você cobra a mais por Catupiry? Se não cobra, escreva 0.".
 - A pelo menos uma linha em tamanhos, sabores e escolha obrigatória. Nenhuma pergunta perde `naoMistura`, grupo, dias, "acabou" nem álcool.
 - Quadros PASSOS nascem com nomes do desenho (Frango, Carne moída, Bife; Pequena e Grande; Calabresa e Muçarela; Catupiry) e nenhum preço principal. Borda nasce DESLIGADA e `podeNaoTer`; "Tenho" liga.
 - BEBIDA: vai ao cardápio ACOMPANHANTE; sem nenhum, cria "Bebidas" acompanhante com a categoria "Bebidas".
