@@ -817,6 +817,8 @@ class OrderConversationCoordinator(
         if (ouveAChave(state) && state.pedido.parte != Parte.TROCO && pedeAChavePix(normalized)) return true
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
+        // "1" e logo "tem parmegiana?": a lista que ainda não saiu dá lugar à resposta, que traz a tela junto.
+        if (state.step == OrderStep.PEDIDO && runner.falaDeUmPrato(turn.clientId, state, text, turn.now)) return true
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || cancelaOFeito(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         return when (state.step) {
@@ -835,7 +837,7 @@ class OrderConversationCoordinator(
             -> false
 
             OrderStep.MAIN_MENU -> (choice != null && rebuiltReached && choice in 1..(if (runner.atendeRestaurante) TextosDaCasa.OPCOES_DO_MENU else 4)) ||
-                (runner.atendeRestaurante && (naoPodeSumir(normalized) || (temAssunto(normalized) && TextosDaCasa.soMenu(runner.semANoticia(turn.clientId, turn.conversationId, pendente.body, turn.now))) ||
+                (runner.atendeRestaurante && (naoPodeSumir(normalized) || ((temAssunto(normalized) || runner.falaDeUmPrato(turn.clientId, state, text, turn.now)) && TextosDaCasa.soMenu(runner.semANoticia(turn.clientId, turn.conversationId, pendente.body, turn.now))) ||
                     // "Oi" e logo "o número é 120", com pedido na casa: é dela, seja qual for a resposta que ainda está na fila.
                     (!escolheNoMenu(choice) && runner.paraACasaPeloPedido(turn.clientId, state, text, turn.now, leuQueDeixei) != null)))
             OrderStep.CATEGORY -> choice != null && state.menu.getOrNull(choice - 1) != null

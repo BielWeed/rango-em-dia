@@ -2580,7 +2580,7 @@ private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
 }
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private const val MAX_PARADAS = 10
-private val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
+internal val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
 private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")
 /** Mensagem enorme não é saudação: "oi oi oi..." com milhares de letras estourava a pilha desta regra. */
 private fun soSaudacao(dito: String): Boolean = dito.length <= MAX_LETRAS && SAUDACAO.matches(dito)
