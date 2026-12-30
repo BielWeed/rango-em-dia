@@ -215,6 +215,7 @@ internal fun PassosDoProduto(
     rascunho: CardapioDaCasa,
     itemId: String,
     soUm: PassoDaFicha?,
+    mudou: Boolean,
     ocupado: Boolean,
     novoId: () -> String,
     onMudar: (CardapioDaCasa) -> Unit,
@@ -316,9 +317,18 @@ internal fun PassosDoProduto(
     val teclado = WindowInsets.ime
     val tecladoAberto by remember(densidade, teclado) { derivedStateOf { teclado.getBottom(densidade) > 0 } }
 
+    var confirmarSaida by rememberSaveable(itemId, chaveFluxo) { mutableStateOf(false) }
+
     fun voltarUmPasso() {
         if (ocupado) return
-        if (soUm == null && indiceSeguro > 0) indice = indiceSeguro - 1 else onVoltar()
+        if (soUm == null && indiceSeguro > 0) {
+            indice = indiceSeguro - 1
+            return
+        }
+        // O que está escrito nesta tela só vai para o rascunho no botão verde: aqui ainda se perderia.
+        val escreveu = passo !is PassoDaFicha.Quantas && linhas != linhasDaFicha(rascunho, passo) ||
+            saboresPorChave != saboresIniciais(rascunho, passo, linhas, quantasSabores) || (mostrarNomeItem && nomeItem != item.nome)
+        if (mudou || escreveu) confirmarSaida = true else onVoltar()
     }
 
     fun mudarNomeLinha(i: Int, valor: String) {
@@ -444,6 +454,17 @@ internal fun PassosDoProduto(
     }
 
     BackHandler(enabled = true) { voltarUmPasso() }
+
+    if (confirmarSaida) {
+        DialogoSairSemSalvarEditar(
+            onContinuar = { confirmarSaida = false },
+            onSair = {
+                if (!confirmarSaida || ocupado) return@DialogoSairSemSalvarEditar
+                confirmarSaida = false
+                onVoltar()
+            },
+        )
+    }
 
     Column(
         modifier = modifier

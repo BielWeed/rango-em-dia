@@ -88,7 +88,6 @@ import com.barberflow.app.cardapio.textoDosDias
 import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.DialogoConfirmarApagar
-import java.time.LocalDate
 import java.util.Locale
 
 private val LOCALE_PT_BR_EDITAR: Locale = Locale.forLanguageTag("pt-BR")
@@ -258,7 +257,6 @@ private val FaltaCompletarSaver: Saver<ResultadoDaFicha.Falta?, Any> = listSaver
 internal fun EditarProduto(
     rascunho: CardapioDaCasa,
     itemId: String,
-    @Suppress("UNUSED_PARAMETER") dia: LocalDate,
     mudou: Boolean,
     ocupado: Boolean,
     onMudar: (CardapioDaCasa) -> Unit,
@@ -1516,7 +1514,7 @@ private fun coresDaChaveEditar() = SwitchDefaults.colors(
 )
 
 @Composable
-private fun DialogoSairSemSalvarEditar(
+internal fun DialogoSairSemSalvarEditar(
     onContinuar: () -> Unit,
     onSair: () -> Unit,
 ) {
