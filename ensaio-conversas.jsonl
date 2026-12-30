@@ -1,15 +1,55 @@
-{"nome": "1 primeiro pedido, marmita, Pix", "falas": ["Oi", "Bruna Souza", "#fazer pedido", "@monta", "#fechar", "#entregar", "#centro", "Rua das Flores, 120, portão azul", "#está certo", "#pix", "#confirmar"], "modelo": "marmita", "novo": true}
-{"nome": "1b primeiro pedido, prato pronto", "falas": ["Oi", "Bruna Souza", "#fazer pedido", "1", "#fechar", "#entregar", "#centro", "Rua das Flores, 120, portão azul", "#está certo", "#pix", "#confirmar"], "modelo": "prato", "novo": true}
-{"nome": "2 cliente novo ja chega pedindo", "falas": ["Boa noite, quero uma marmita", "é pra entregar no centro", "Bruna"], "modelo": "marmita", "novo": true}
-{"nome": "2b cliente novo pergunta antes do nome", "falas": ["Oi", "vocês entregam no centro?", "Bruna Souza"], "modelo": "prato", "novo": true}
-{"nome": "3 retirada no balcao, dinheiro com troco", "falas": ["Oi", "#fazer pedido", "1", "#fechar", "#retirar", "#dinheiro, com troco", "50", "#confirmar"], "modelo": "prato"}
-{"nome": "4 hamburguer com dois adicionais e bebida", "falas": ["Oi", "#fazer pedido", "#x-bacon", "#colocar adicionais", "#bacon", "#ovo", "#pronto|continuar|assim", "#assim mesmo|pronto|continuar", "#pedir mais", "#bebidas", "1", "#fechar"], "modelo": "hamburguer"}
-{"nome": "4b dois adicionais de uma vez", "falas": ["Oi", "#fazer pedido", "#x-bacon", "#colocar adicionais", "1 e 2", "#pronto|continuar|assim"], "modelo": "hamburguer"}
-{"nome": "5 pizza grande meio a meio", "falas": ["Oi", "#fazer pedido", "1", "#grande", "1 e 3", "#sem borda", "#fechar"], "modelo": "pizza"}
-{"nome": "6 pede pelo nome um item em falta, na lista", "falas": ["Oi", "#fazer pedido", "parmegiana", "1"], "modelo": "prato", "falta": "Parmegiana de frango"}
-{"nome": "7 casa fechada, cliente novo", "falas": ["Oi", "Bruna Souza", "#fazer pedido", "que horas abre?", "quero uma marmita", "ok"], "modelo": "marmita", "fechada": true, "novo": true}
-{"nome": "7b casa fechada, cliente que volta", "falas": ["Oi", "#fazer pedido", "1", "que horas abre?", "oi"], "modelo": "marmita", "fechada": true}
-{"nome": "7c casa fechada, cliente novo pergunta o horario", "falas": ["que horas abre?", "que horas abre?", "hoje abre?", "ok"], "modelo": "marmita", "fechada": true, "novo": true}
-{"nome": "8 volta com endereco salvo e pede outra coisa", "falas": ["Oi", "#fazer pedido", "1", "#fechar", "#entregar", "#centro", "Rua das Flores, 120, portão azul", "#está certo", "#pix", "#confirmar", "@amanha", "Oi", "#fazer pedido", "2", "#assim mesmo", "#fechar", "#entregar", "1", "#está certo|pix", "#pix", "#confirmar"], "modelo": "prato"}
-{"nome": "9 alergia no meio", "falas": ["Oi", "#fazer pedido", "1", "tenho alergia a camarão", "0"], "modelo": "prato"}
-{"nome": "10 acai montado", "falas": ["Oi", "#fazer pedido", "@monta", "#fechar"], "modelo": "acai"}
+{"nome": "menu [prato] parmegiana", "modelo": "prato", "falas": ["Oi", "parmegiana"]}
+{"nome": "menu [prato] quero uma parmegiana", "modelo": "prato", "falas": ["Oi", "quero uma parmegiana"]}
+{"nome": "menu [prato] parmejiana", "modelo": "prato", "falas": ["Oi", "parmejiana"]}
+{"nome": "menu [prato] file de frango", "modelo": "prato", "falas": ["Oi", "file de frango"]}
+{"nome": "menu [prato] bife", "modelo": "prato", "falas": ["Oi", "bife"]}
+{"nome": "menu [prato] tem parmegiana?", "modelo": "prato", "falas": ["Oi", "tem parmegiana?"]}
+{"nome": "menu [prato] bebida", "modelo": "prato", "falas": ["Oi", "bebida"]}
+{"nome": "menu [prato] coca", "modelo": "prato", "falas": ["Oi", "coca"]}
+{"nome": "menu [prato] quero uma feijoada", "modelo": "prato", "falas": ["Oi", "quero uma feijoada"]}
+{"nome": "menu [prato] sem cebola", "modelo": "prato", "falas": ["Oi", "sem cebola"]}
+{"nome": "menu [prato] tenho alergia a camarão", "modelo": "prato", "falas": ["Oi", "tenho alergia a camarão"]}
+{"nome": "menu [hamburguer] x-bacon", "modelo": "hamburguer", "falas": ["Oi", "x-bacon"]}
+{"nome": "menu [hamburguer] xbacon", "modelo": "hamburguer", "falas": ["Oi", "xbacon"]}
+{"nome": "menu [hamburguer] x bacon", "modelo": "hamburguer", "falas": ["Oi", "x bacon"]}
+{"nome": "menu [hamburguer] quero um x-bacon e uma coca", "modelo": "hamburguer", "falas": ["Oi", "quero um x-bacon e uma coca"]}
+{"nome": "menu [hamburguer] hamburgue", "modelo": "hamburguer", "falas": ["Oi", "hamburgue"]}
+{"nome": "menu [hamburguer] lanche", "modelo": "hamburguer", "falas": ["Oi", "lanche"]}
+{"nome": "menu [pizza] pizza", "modelo": "pizza", "falas": ["Oi", "pizza"]}
+{"nome": "menu [pizza] calabresa", "modelo": "pizza", "falas": ["Oi", "calabresa"]}
+{"nome": "menu [pizza] quero uma pizza grande de calabresa", "modelo": "pizza", "falas": ["Oi", "quero uma pizza grande de calabresa"]}
+{"nome": "menu [pizza] portugesa", "modelo": "pizza", "falas": ["Oi", "portugesa"]}
+{"nome": "menu [pizza] marguerita", "modelo": "pizza", "falas": ["Oi", "marguerita"]}
+{"nome": "menu [marmita] marmita", "modelo": "marmita", "falas": ["Oi", "marmita"]}
+{"nome": "menu [marmita] quero uma marmita pra hoje", "modelo": "marmita", "falas": ["Oi", "quero uma marmita pra hoje"]}
+{"nome": "menu [marmita] marmita G", "modelo": "marmita", "falas": ["Oi", "marmita G"]}
+{"nome": "menu [marmita] marmitex", "modelo": "marmita", "falas": ["Oi", "marmitex"]}
+{"nome": "menu [marmita] refrigerante", "modelo": "marmita", "falas": ["Oi", "refrigerante"]}
+{"nome": "menu [marmita] refri", "modelo": "marmita", "falas": ["Oi", "refri"]}
+{"nome": "menu [marmita] suco", "modelo": "marmita", "falas": ["Oi", "suco"]}
+{"nome": "na lista [prato] parmegiana", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "parmegiana"]}
+{"nome": "na lista [prato] parmejiana", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "parmejiana"]}
+{"nome": "na lista [prato] bife", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "bife"]}
+{"nome": "na lista [prato] quero a parmegiana", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "quero a parmegiana"]}
+{"nome": "na lista [prato] coca", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "coca"]}
+{"nome": "na lista [prato] sem cebola", "modelo": "prato", "falas": ["Oi", "#fazer pedido", "sem cebola"]}
+{"nome": "na lista [hamburguer] x-bacon", "modelo": "hamburguer", "falas": ["Oi", "#fazer pedido", "x-bacon"]}
+{"nome": "na lista [hamburguer] xbacon", "modelo": "hamburguer", "falas": ["Oi", "#fazer pedido", "xbacon"]}
+{"nome": "na lista [hamburguer] hamburgue", "modelo": "hamburguer", "falas": ["Oi", "#fazer pedido", "hamburgue"]}
+{"nome": "na lista [pizza] pizza", "modelo": "pizza", "falas": ["Oi", "#fazer pedido", "pizza"]}
+{"nome": "na lista [pizza] calabresa", "modelo": "pizza", "falas": ["Oi", "#fazer pedido", "calabresa"]}
+{"nome": "na lista [marmita] marmita", "modelo": "marmita", "falas": ["Oi", "#fazer pedido", "marmita"]}
+{"nome": "na lista [marmita] refrigerante", "modelo": "marmita", "falas": ["Oi", "#fazer pedido", "refrigerante"]}
+{"nome": "cliente novo, primeira fala [prato] quero uma parmegiana", "modelo": "prato", "falas": ["quero uma parmegiana"], "novo": true}
+{"nome": "cliente novo, no lugar do nome [prato] quero uma parmegiana", "modelo": "prato", "falas": ["Oi", "quero uma parmegiana"], "novo": true}
+{"nome": "cliente novo, primeira fala [prato] parmegiana", "modelo": "prato", "falas": ["parmegiana"], "novo": true}
+{"nome": "cliente novo, no lugar do nome [prato] parmegiana", "modelo": "prato", "falas": ["Oi", "parmegiana"], "novo": true}
+{"nome": "cliente novo, primeira fala [marmita] quero uma marmita pra hoje", "modelo": "marmita", "falas": ["quero uma marmita pra hoje"], "novo": true}
+{"nome": "cliente novo, no lugar do nome [marmita] quero uma marmita pra hoje", "modelo": "marmita", "falas": ["Oi", "quero uma marmita pra hoje"], "novo": true}
+{"nome": "cliente novo, primeira fala [pizza] pizza de calabresa", "modelo": "pizza", "falas": ["pizza de calabresa"], "novo": true}
+{"nome": "cliente novo, no lugar do nome [pizza] pizza de calabresa", "modelo": "pizza", "falas": ["Oi", "pizza de calabresa"], "novo": true}
+{"nome": "cliente novo, primeira fala [prato] parmejiana", "modelo": "prato", "falas": ["parmejiana"], "novo": true}
+{"nome": "cliente novo, no lugar do nome [prato] parmejiana", "modelo": "prato", "falas": ["Oi", "parmejiana"], "novo": true}
+{"nome": "em falta, no menu", "modelo": "prato", "falas": ["Oi", "parmegiana"], "falta": "Parmegiana de frango"}
+{"nome": "em falta, com quero", "modelo": "prato", "falas": ["Oi", "quero uma parmegiana"], "falta": "Parmegiana de frango"}
+{"nome": "sabor na etapa por nome", "modelo": "pizza", "falas": ["Oi", "#fazer pedido", "1", "1", "calabresa"]}

@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [conversas-medida]
+    branches: [busca-medida]
 permissions:
   contents: read
 concurrency:
-  group: conversas-medida
+  group: busca-medida
   cancel-in-progress: true
 jobs:
   conversas:
@@ -54,7 +54,7 @@ jobs:
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
           if [ -n "${{ matrix.sem }}" ]; then git checkout 9c633cca4145c1c07611e67db270d47b506d5db3 -- "${{ matrix.sem }}"; fi
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests "${{ matrix.teste }}" --tests '*.ConversaDoRestauranteTest' --tests '*.RestauranteWhatsAppTest' --tests '*.OQueVaiCadastrarRolagemTest' --tests '*.CardapioDaCasaFluxoTest'
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests "${{ matrix.teste }}"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
