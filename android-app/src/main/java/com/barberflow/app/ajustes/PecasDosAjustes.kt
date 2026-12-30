@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -196,6 +198,18 @@ internal fun Chave(ligada: Boolean, habilitada: Boolean) {
             uncheckedBorderColor = apagada,
         ),
     )
+}
+
+/** Texto que se toca, alinhado com os campos. Reto de propósito: o canto redondo do botão comia a primeira letra quando o texto quebra em duas linhas. */
+@Composable
+internal fun BotaoDeTexto(texto: String, habilitado: Boolean, cor: Color = MaterialTheme.colorScheme.primary, aoTocar: () -> Unit) {
+    TextButton(
+        onClick = aoTocar,
+        enabled = habilitado,
+        shape = RectangleShape,
+        contentPadding = PaddingValues(vertical = 8.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
+    ) { Text(texto, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = cor) }
 }
 
 @Composable

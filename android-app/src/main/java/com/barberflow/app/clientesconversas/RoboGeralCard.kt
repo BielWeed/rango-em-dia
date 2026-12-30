@@ -129,8 +129,8 @@ private fun destinoDoMotivo(robot: RobotStatus): Destination = when {
 private val CARTAO = RoundedCornerShape(20.dp)
 private val LINHA = 20.sp
 
-/** Desta escala de letra para cima (2x é a maior do Android) o botão desce para baixo da frase. É o mesmo limiar de `ClienteLinha`. */
-private const val ESCALA_BOTAO_EMBAIXO = 1.6f
+/** Desta escala de letra para cima o botão desce: em 1,5 num celular estreito sobravam duas palavras por linha ao lado dele. */
+private const val ESCALA_BOTAO_EMBAIXO = 1.4f
 
 /**
  * O robô geral no topo de Clientes: diz como ele está e, quando não responde, leva a quem resolve. Não liga nem desliga: a única
