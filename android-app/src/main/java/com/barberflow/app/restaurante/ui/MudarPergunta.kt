@@ -2134,14 +2134,14 @@ private fun sugestoesDaCasa(
         .toList()
 }
 
-private fun textoParaCampo(cents: Long): String {
+internal fun textoParaCampo(cents: Long): String {
     val reais = cents / 100L
     val frac = (cents % 100L).toString().padStart(2, '0')
     return "$reais,$frac"
 }
 
 /** O texto do campo sem "R$" nem espaços nas pontas. Nada além disso é reescrito enquanto ela digita. */
-private fun limparTextoDinheiro(raw: String): String =
+internal fun limparTextoDinheiro(raw: String): String =
     REGEX_PREFIXO_REAIS.replace(raw.trim { it.isWhitespace() || it == '\u00A0' }, "")
         .trim { it.isWhitespace() || it == '\u00A0' }
 
@@ -2149,7 +2149,7 @@ private fun limparTextoDinheiro(raw: String): String =
  * Lê o que está no campo como a dona lê: a vírgula separa os centavos; sem vírgula, o último ponto com até 2 dígitos
  * depois também ("1.80" = 1,80; "18.00" = 18,00) e com 3 é milhar ("1.800" = 1.800,00). `null` = não é um valor.
  */
-private fun parseDinheiroEmCentavos(raw: String): Long? {
+internal fun parseDinheiroEmCentavos(raw: String): Long? {
     val texto = limparTextoDinheiro(raw)
     val virgula = texto.indexOf(',')
     val ponto = texto.lastIndexOf('.')
@@ -2177,7 +2177,7 @@ private fun parseDinheiroEmCentavos(raw: String): Long? {
 }
 
 // Formata separador de milhar (ex.: "2200" -> "2.200") mantendo o mapeamento exato do cursor.
-private val TransformacaoMilhar = VisualTransformation { text ->
+internal val TransformacaoMilhar = VisualTransformation { text ->
     val original = text.text
     val virgula = original.indexOf(',')
     val fimInteiro = if (virgula >= 0) virgula else original.length

@@ -1,0 +1,646 @@
+package com.barberflow.app.restaurante.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.dp
+import com.barberflow.app.messaging.safeTake
+import com.barberflow.app.ui.AoLadoOuEmbaixo
+import com.barberflow.app.ui.ladosLivres
+import com.barberflow.app.ui.safeBottomBarPadding
+
+private val MargemLateral = 24.dp
+private val FormaCampo = RoundedCornerShape(12.dp)
+private val FormaCartao = RoundedCornerShape(16.dp)
+
+@Composable
+private fun coresDoCampo() = MaterialTheme.colorScheme.let { cores ->
+    OutlinedTextFieldDefaults.colors(
+        focusedContainerColor = cores.surface,
+        unfocusedContainerColor = cores.surface,
+        disabledContainerColor = cores.surface,
+        errorContainerColor = cores.surface,
+        focusedBorderColor = cores.primary,
+        unfocusedBorderColor = cores.outline,
+        disabledBorderColor = cores.outlineVariant,
+        errorBorderColor = cores.error,
+    )
+}
+
+@Composable
+internal fun CampoDeTexto(
+    rotulo: String,
+    valor: String,
+    onMudar: (String) -> Unit,
+    habilitado: Boolean,
+    modifier: Modifier = Modifier,
+    dica: String? = null,
+    erro: String? = null,
+    maximo: Int = 60,
+    linhas: Int = 1,
+) {
+    val cores = MaterialTheme.colorScheme
+    val umaLinha = linhas <= 1
+    OutlinedTextField(
+        value = valor,
+        onValueChange = { digitado ->
+            if (!habilitado) return@OutlinedTextField
+            val semQuebra = if (umaLinha) digitado.replace('\n', ' ').replace('\r', ' ') else digitado
+            onMudar(safeTake(semQuebra, maximo))
+        },
+        label = if (rotulo.isNotEmpty()) {
+            { Text(rotulo) }
+        } else {
+            null
+        },
+        placeholder = dica?.takeIf { it.isNotEmpty() }?.let { texto ->
+            { Text(texto, color = cores.onSurfaceVariant) }
+        },
+        singleLine = umaLinha,
+        minLines = linhas.coerceAtLeast(1),
+        maxLines = if (umaLinha) 1 else maxOf(linhas, 4),
+        enabled = habilitado,
+        isError = erro != null,
+        supportingText = erro?.let { msg ->
+            {
+                Text(
+                    text = msg,
+                    color = cores.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
+        },
+        shape = FormaCampo,
+        colors = coresDoCampo(),
+        keyboardOptions = KeyboardOptions(
+            capitalization = KeyboardCapitalization.Sentences,
+            imeAction = if (umaLinha) ImeAction.Next else ImeAction.Default,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+    )
+}
+
+@Composable
+internal fun CampoDePreco(
+    chave: String,
+    rotulo: String,
+    valorCents: Long?,
+    onCentavosChange: (Long?) -> Unit,
+    habilitado: Boolean,
+    modifier: Modifier = Modifier,
+    dica: String? = null,
+    erro: String? = null,
+) {
+    val cores = MaterialTheme.colorScheme
+    var campo by rememberSaveable(chave, stateSaver = TextFieldValue.Saver) {
+        mutableStateOf(
+            valorCents?.let { cents ->
+                val formatado = textoParaCampo(cents)
+                TextFieldValue(formatado, TextRange(formatado.length))
+            } ?: TextFieldValue(""),
+        )
+    }
+
+    // Acompanha mudanças externas sem mover o cursor enquanto a dona digita.
+    LaunchedEffect(chave, valorCents) {
+        val noCampo = if (campo.text.isEmpty()) null else parseDinheiroEmCentavos(campo.text)
+        if (noCampo != valorCents) {
+            val novoTexto = valorCents?.let(::textoParaCampo).orEmpty()
+            campo = TextFieldValue(novoTexto, TextRange(novoTexto.length))
+        }
+    }
+
+    OutlinedTextField(
+        value = campo,
+        onValueChange = { novo ->
+            if (!habilitado) return@OutlinedTextField
+            if (novo.text == campo.text) {
+                campo = novo
+                return@OutlinedTextField
+            }
+            if (novo.text.isEmpty()) {
+                campo = novo
+                if (valorCents != null) onCentavosChange(null)
+                return@OutlinedTextField
+            }
+            val limpo = limparTextoDinheiro(novo.text)
+            if (limpo.isEmpty()) {
+                campo = TextFieldValue("")
+                if (valorCents != null) onCentavosChange(null)
+                return@OutlinedTextField
+            }
+            // Vírgula ou ponto no começo vira "0,": recusar a tecla faria ",50" virar R$ 50,00.
+            val texto = if (limpo[0] in ",.") "0," + limpo.drop(1) else limpo
+            val cents = parseDinheiroEmCentavos(texto) ?: return@OutlinedTextField
+            campo = if (texto == novo.text) novo else TextFieldValue(texto, TextRange(texto.length))
+            if (cents != valorCents) onCentavosChange(cents)
+        },
+        label = if (rotulo.isNotEmpty()) {
+            { Text(rotulo) }
+        } else {
+            null
+        },
+        prefix = { Text("R$ ") },
+        placeholder = dica?.takeIf { it.isNotEmpty() }?.let { texto ->
+            { Text(texto, color = cores.onSurfaceVariant) }
+        },
+        singleLine = true,
+        enabled = habilitado,
+        isError = erro != null,
+        supportingText = erro?.let { msg ->
+            {
+                Text(
+                    text = msg,
+                    color = cores.error,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                )
+            }
+        },
+        shape = FormaCampo,
+        colors = coresDoCampo(),
+        visualTransformation = TransformacaoMilhar,
+        keyboardOptions = KeyboardOptions(
+            keyboardType = KeyboardType.Decimal,
+            imeAction = ImeAction.Next,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp),
+    )
+}
+
+@Composable
+internal fun BotaoTirar(
+    nome: String,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    val descricao = nome.trim().let { if (it.isEmpty()) "Tirar" else "Tirar $it" }
+    TextButton(
+        onClick = onClick,
+        enabled = habilitado,
+        shape = FormaCampo,
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = cores.error,
+            disabledContentColor = cores.onSurfaceVariant,
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = descricao },
+    ) {
+        Text(
+            text = "Tirar",
+            style = MaterialTheme.typography.labelLarge,
+        )
+    }
+}
+
+@Composable
+internal fun FaixaDesfazer(
+    nome: String,
+    onDesfazer: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    val mensagem = nome.trim().let { if (it.isEmpty()) "Você tirou este item." else "Você tirou $it." }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = FormaCampo,
+        color = cores.secondary,
+        contentColor = cores.onSecondary,
+        shadowElevation = 0.dp,
+    ) {
+        AoLadoOuEmbaixo(
+            principal = {
+                Text(
+                    text = mensagem,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = cores.onSecondary,
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            },
+            lateral = {
+                Box(
+                    modifier = Modifier
+                        .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+                        .clip(FormaCampo)
+                        .clickable(role = Role.Button, onClick = onDesfazer)
+                        .padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = "Desfazer",
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                        color = cores.primaryContainer,
+                    )
+                }
+            },
+            vaoEmbaixo = 4.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp)
+                .padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+        )
+    }
+}
+
+@Composable
+internal fun Contador(
+    nome: String,
+    valor: Int,
+    texto: String,
+    minimo: Int,
+    maximo: Int,
+    habilitado: Boolean,
+    onMudar: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    val teto = maxOf(minimo, maximo)
+    val nomeLimpo = nome.trim()
+    val textoLimpo = texto.trim()
+    val alvo = nomeLimpo.ifEmpty { textoLimpo }
+    val descricaoMenos = if (alvo.isNotEmpty()) "Diminuir $alvo" else "Diminuir"
+    val descricaoMais = if (alvo.isNotEmpty()) "Aumentar $alvo" else "Aumentar"
+
+    Surface(
+        shape = FormaCartao,
+        color = cores.surface,
+        border = BorderStroke(1.dp, cores.outlineVariant),
+        shadowElevation = 0.dp,
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        AoLadoOuEmbaixo(
+            principal = {
+                Column(
+                    modifier = Modifier.padding(end = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    val titulo = nomeLimpo.ifEmpty { textoLimpo }
+                    val detalhe = if (nomeLimpo.isNotEmpty() && textoLimpo.isNotEmpty() && textoLimpo != nomeLimpo && textoLimpo != valor.toString()) {
+                        textoLimpo
+                    } else {
+                        ""
+                    }
+                    if (titulo.isNotEmpty()) {
+                        Text(
+                            text = titulo,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = cores.onSurface,
+                        )
+                    }
+                    if (detalhe.isNotEmpty()) {
+                        Text(
+                            text = detalhe,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cores.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            lateral = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    BotaoDoContador(
+                        simbolo = "−",
+                        descricao = descricaoMenos,
+                        habilitado = habilitado && valor > minimo,
+                        onClick = { onMudar((valor - 1).coerceIn(minimo, teto)) },
+                    )
+                    Text(
+                        text = valor.toString(),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = cores.onSurface,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.widthIn(min = 28.dp),
+                    )
+                    BotaoDoContador(
+                        simbolo = "+",
+                        descricao = descricaoMais,
+                        habilitado = habilitado && valor < teto,
+                        onClick = { onMudar((valor + 1).coerceIn(minimo, teto)) },
+                    )
+                }
+            },
+            vaoEmbaixo = 10.dp,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+        )
+    }
+}
+
+@Composable
+private fun BotaoDoContador(
+    simbolo: String,
+    descricao: String,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        onClick = onClick,
+        enabled = habilitado,
+        shape = FormaCampo,
+        color = if (habilitado) cores.surfaceVariant else cores.surfaceVariant.copy(alpha = 0.45f),
+        border = BorderStroke(1.dp, if (habilitado) cores.outlineVariant else cores.outlineVariant.copy(alpha = 0.5f)),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics { contentDescription = descricao },
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = simbolo,
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = if (habilitado) cores.onSurface else cores.onSurfaceVariant.copy(alpha = 0.5f),
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun DoisBotoes(
+    primeiro: String,
+    segundo: String,
+    escolhido: Int?,
+    habilitado: Boolean,
+    onEscolher: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val vaoPx = with(LocalDensity.current) { 10.dp.roundToPx() }
+    val minAlturaPx = with(LocalDensity.current) { 52.dp.roundToPx() }
+
+    Layout(
+        contents = listOf(
+            {
+                BotaoOpcaoEscolha(
+                    texto = primeiro,
+                    selecionado = escolhido == 0,
+                    habilitado = habilitado,
+                    onClick = { onEscolher(0) },
+                )
+            },
+            {
+                BotaoOpcaoEscolha(
+                    texto = segundo,
+                    selecionado = escolhido == 1,
+                    habilitado = habilitado,
+                    onClick = { onEscolher(1) },
+                )
+            },
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup(),
+    ) { (primeiros, segundos), limites ->
+        val b0 = primeiros.first()
+        val b1 = segundos.first()
+        val solto = Constraints(minWidth = 0, maxWidth = Constraints.Infinity, minHeight = minAlturaPx, maxHeight = Constraints.Infinity)
+        if (limites.maxWidth == Constraints.Infinity) {
+            val m0 = b0.measure(solto)
+            val m1 = b1.measure(solto)
+            val altura = maxOf(m0.height, m1.height).coerceIn(limites.minHeight, limites.maxHeight)
+            return@Layout layout(m0.width + vaoPx + m1.width, altura) {
+                m0.placeRelative(0, (altura - m0.height) / 2)
+                m1.placeRelative(m0.width + vaoPx, (altura - m1.height) / 2)
+            }
+        }
+        val largura = limites.maxWidth
+        val metade = ((largura - vaoPx) / 2).coerceAtLeast(0)
+        // Só mantém lado a lado quando ambos cabem inteiros em uma linha; senão empilha para não cortar nem apertar.
+        val cabeLadoALado = metade > 0 &&
+            b0.maxIntrinsicWidth(Constraints.Infinity) <= metade &&
+            b1.maxIntrinsicWidth(Constraints.Infinity) <= metade
+        if (cabeLadoALado) {
+            val altura = maxOf(b0.maxIntrinsicHeight(metade), b1.maxIntrinsicHeight(metade), minAlturaPx)
+            val c = Constraints(minWidth = metade, maxWidth = metade, minHeight = altura, maxHeight = Constraints.Infinity)
+            val m0 = b0.measure(c)
+            val m1 = b1.measure(c)
+            val totalAltura = maxOf(m0.height, m1.height).coerceIn(limites.minHeight, limites.maxHeight)
+            layout(largura, totalAltura) {
+                m0.placeRelative(0, 0)
+                m1.placeRelative(metade + vaoPx, 0)
+            }
+        } else {
+            val c = Constraints(minWidth = largura, maxWidth = largura, minHeight = minAlturaPx, maxHeight = Constraints.Infinity)
+            val m0 = b0.measure(c)
+            val m1 = b1.measure(c)
+            val totalAltura = (m0.height + vaoPx + m1.height).coerceIn(limites.minHeight, limites.maxHeight)
+            layout(largura, totalAltura) {
+                m0.placeRelative(0, 0)
+                m1.placeRelative(0, m0.height + vaoPx)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BotaoOpcaoEscolha(
+    texto: String,
+    selecionado: Boolean,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    Surface(
+        shape = FormaCartao,
+        color = if (selecionado) cores.primaryContainer else cores.surface,
+        border = BorderStroke(
+            width = if (selecionado) 2.dp else 1.dp,
+            color = if (selecionado) cores.primary else cores.outlineVariant,
+        ),
+        shadowElevation = 0.dp,
+        modifier = Modifier
+            .heightIn(min = 52.dp)
+            .clip(FormaCartao)
+            .selectable(
+                selected = selecionado,
+                enabled = habilitado,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
+    ) {
+        Box(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = texto,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (selecionado) FontWeight.Bold else FontWeight.Medium,
+                ),
+                color = when {
+                    !habilitado -> cores.onSurfaceVariant
+                    selecionado -> cores.onPrimaryContainer
+                    else -> cores.onSurface
+                },
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun BarraVerde(
+    texto: String,
+    habilitado: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cores = MaterialTheme.colorScheme
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .ladosLivres()
+            .safeBottomBarPadding()
+            .padding(horizontal = MargemLateral, vertical = if (telaBaixa()) 8.dp else 16.dp),
+    ) {
+        Button(
+            onClick = onClick,
+            enabled = habilitado,
+            shape = FormaCartao,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = cores.primary,
+                contentColor = cores.onPrimary,
+                disabledContainerColor = cores.surfaceVariant,
+                disabledContentColor = cores.onSurfaceVariant,
+            ),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 52.dp),
+        ) {
+            Text(
+                text = texto,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun TelaDeCadastro(
+    titulo: String,
+    onVoltar: () -> Unit,
+    botao: String,
+    ocupado: Boolean,
+    onBotao: () -> Unit,
+    conteudo: @Composable ColumnScope.() -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    val densidade = LocalDensity.current
+    val teclado = WindowInsets.ime
+    val tecladoAberto by remember(densidade, teclado) { derivedStateOf { teclado.getBottom(densidade) > 0 } }
+
+    BackHandler(enabled = true) {
+        if (!ocupado) onVoltar()
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(cores.background)
+            .statusBarsPadding()
+            .imePadding(),
+    ) {
+        if (!(telaBaixa() && tecladoAberto)) {
+            TopoFixo(
+                titulo = titulo,
+                onVoltar = { if (!ocupado) onVoltar() },
+                modifier = Modifier.ladosLivres(),
+                voltarHabilitado = !ocupado,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .ladosLivres()
+                .verticalScroll(rememberScrollState())
+                .padding(start = MargemLateral, end = MargemLateral, top = 8.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            content = conteudo,
+        )
+        BarraVerde(
+            texto = botao,
+            habilitado = !ocupado,
+            onClick = { if (!ocupado) onBotao() },
+        )
+    }
+}
