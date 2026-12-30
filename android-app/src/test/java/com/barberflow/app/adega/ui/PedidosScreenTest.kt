@@ -361,6 +361,7 @@ class PedidosScreenTest : ShellHarness() {
             "PEDIDOS HOJE",
             "VENDIDO",
             "R$ 65",
+            "Pix R$ 65 · Cartão R$ 0 · Dinheiro R$ 0",
             "Novos · 1",
             "#1",
             "CLIENTE NOVO",
@@ -506,20 +507,11 @@ class PedidosScreenTest : ShellHarness() {
 
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h740dp")
-    fun `sales strip stays in place while orders arrive on a small phone`() = oQuadroFicaNoLugar(1f)
+    fun `sales card stays in place while orders arrive on a small phone`() = oQuadroFicaNoLugar(1f)
 
     @Test
     @Config(sdk = [34], qualifiers = "w360dp-h740dp")
-    fun `sales strip stays in place while orders arrive with large font`() = oQuadroFicaNoLugar(1.3f)
-
-    @Test
-    fun `touching the sales strip shows and hides how it was paid`() {
-        val activity = launch(null)
-        val pago = "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 0"
-        activity.shows("VENDIDO"); activity.doesNotShow(pago)
-        activity.click("VENDIDO"); activity.shows(pago)
-        activity.click("VENDIDO"); settle(); activity.doesNotShow(pago)
-    }
+    fun `sales card stays in place while orders arrive with large font`() = oQuadroFicaNoLugar(1.3f)
 
     @Test
     fun `sales numbers stack with large font so no digit is cut`() {
