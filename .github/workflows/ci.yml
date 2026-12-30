@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-ok]
+    branches: [medir-ok-falha]
 permissions:
   contents: read
 concurrency:
-  group: medir-ok
+  group: medir-ok-falha
   cancel-in-progress: true
 jobs:
   conversas:
@@ -15,11 +15,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: ok, alvo: ':android-app:testDebugUnitTest', teste: '*.OkNaRajadaTest' }
+          - { nome: v105, sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572, alvo: ':android-app:testDebugUnitTest', teste: '*.OkNaRajadaTest' }
+          - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.OkNaRajadaTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
+      - name: Codigo da versao medida
+        run: git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
+      - name: So o teste da medicao
+        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/OkNaRajadaTest.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
