@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        vez: [1, 2, 3, 4, 5, 6, 7, 8]
+        vez: [1, 3, 5, 7, 9, 11, 13, 15, 17, 19, 21, 23, 2, 4, 6, 8]
     steps:
       - uses: actions/checkout@v4
       - run: cat loja.txt >> "$GITHUB_ENV"
@@ -28,7 +28,8 @@ jobs:
           [ $(( ${{ matrix.vez }} % 2 )) -eq 0 ] || { yes > /dev/null & yes > /dev/null & yes > /dev/null & }
           G="bash ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.daemon.jvmargs=-Xmx3g"
           $G -q :android-app:compileDebugUnitTestKotlin
-          for i in $(seq 1 14); do
+          set +e
+          for i in $(seq 1 16); do
             $G :android-app:testDebugUnitTest --rerun --tests "com.barberflow.app.ui.ShellInteractionTest.turning on robot*" > /tmp/saida.txt 2>&1 &
             P=$!; T=0; V=0
             while kill -0 $P 2>/dev/null; do
@@ -39,5 +40,5 @@ jobs:
               fi
             done
             wait $P; R=$?; echo "vez $i: saida $R em ${T}s"
-            [ $R -eq 0 ] || { tail -80 /tmp/saida.txt; exit 1; }
+            [ $R -eq 0 ] || { echo "== FALHOU"; grep -v "^w: " /tmp/saida.txt | tail -150; find android-app/build/test-results -name "*.xml" -exec grep -A40 "<failure" {} +; exit 1; }
           done
