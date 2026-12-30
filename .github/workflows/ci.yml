@@ -15,14 +15,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: antiga-velha-0, sha: 99f8e025, espera: velha, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: antiga-velha-3000, sha: 99f8e025, espera: velha, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: antiga-nova-0, sha: 99f8e025, espera: nova, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: antiga-nova-3000, sha: 99f8e025, espera: nova, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: atual-velha-0, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: velha, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: atual-velha-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: velha, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: atual-nova-0, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: nova, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
-          - { nome: atual-nova-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: nova, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: raiox-com-0, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: com, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: raiox-com-700, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: com, atraso: '700', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: raiox-com-1500, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: com, atraso: '1500', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: raiox-com-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: com, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: raiox-sem-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: sem, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
@@ -30,7 +27,7 @@ jobs:
       - name: Codigo da versao medida
         run: rm -rf android-app cardapio-core; git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
       - name: Muda a espera e o atraso
-        run: python3 relogio.py ${{ matrix.espera }} ${{ matrix.atraso }}
+        run: python3 raiox.py ${{ matrix.atraso }} ${{ matrix.espera }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
