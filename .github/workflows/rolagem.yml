@@ -22,7 +22,7 @@ jobs:
           - nome: cadastro-pequeno
             tamanho: pequeno
     env:
-      NOVA: 170a91cebdae44b9da3b92a70f12c2178dba0f10
+      NOVA: 429f223e7c44b6a699afb4df24a24df8e563932f
       VELHA: b6119a5d55bdb7089a57dd22949dc13d322583cd
     steps:
       - uses: actions/checkout@v4
