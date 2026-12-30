@@ -178,9 +178,9 @@ private fun semAQuantidade(procurado: String, c: CardapioDaCasa): String {
     return (listOfNotNull(daCasa) + palavras.drop(1)).joinToString(" ")
 }
 
-/** O adicional que ele pode não pôr não faz o prato ser vegano: "Maionese vegana" no hambúrguer de carne. */
-private fun contaComoTexto(nome: String, etapa: Etapa): Boolean =
-    (etapa.limitePorTamanho.values + etapa.limite).all { it.min > 0 } || !ALIMENTAR_PALAVRA.containsMatchIn(normalizar(nome))
+/** O adicional que ele pode não pôr não faz o prato ser vegano: "Maionese vegana" no hambúrguer de carne vale só como "maionese". */
+private fun textoDaOpcao(nome: String, etapa: Etapa): String =
+    if ((etapa.limitePorTamanho.values + etapa.limite).all { it.min > 0 }) nome else ALIMENTAR_PALAVRA.replace(normalizar(nome), " ")
 
 private fun normalizar(texto: String): String =
     ACENTOS.replace(Normalizer.normalize(texto, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
@@ -215,7 +215,7 @@ private fun montarEntradasAVenda(
             if (desc.isNotEmpty()) add(desc)
             item.retiraveis.forEach { add(it.nome) }
             listas.escolhasDisponiveis(m, itemAVenda)
-                .filter { op -> contaComoTexto(op.nome, itemAVenda.etapas.first { it.etapa.id == op.opcao.etapaId }.etapa) }.forEach { add(it.nome) }
+                .forEach { op -> add(textoDaOpcao(op.nome, itemAVenda.etapas.first { it.etapa.id == op.opcao.etapaId }.etapa)) }
         }
         saida += NameEntry("item:${item.id}", item.nome, grupo, extras)
         for (sabor in listas.saboresDisponiveis(m, itemAVenda)) {
@@ -356,7 +356,7 @@ private fun montarLigados(m: Montagem, casa: CasaNoTurno, listas: Listas): List<
                 val escolhas = etapas.filter { it.tipo == TipoEtapa.ESCOLHA }.flatMap { etapa ->
                     opcoesPorEtapa[etapa.id].orEmpty().mapNotNull { daCasaPorId[it.opcaoDaCasaId] }
                         .filter { m.maiorDeIdade != false || !it.alcool }
-                        .map { it.nome }.filter { contaComoTexto(it, etapa) }
+                        .map { textoDaOpcao(it.nome, etapa) }
                 }
                 val extras = buildList {
                     if (desc.isNotEmpty()) add(desc)
