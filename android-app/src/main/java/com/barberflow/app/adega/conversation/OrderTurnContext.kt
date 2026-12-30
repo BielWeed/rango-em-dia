@@ -123,6 +123,8 @@ sealed interface OrderDecision {
         val mesmaTela: Boolean = false,
         /** Restaurante: o número não valeu porque o menu ainda não tinha sido lido. Se aquele menu ainda chega a ele, esta resposta não sai. */
         val antesDoMenu: Boolean = false,
+        /** Restaurante: quem respondeu foi a procura do prato escrito. Só a trava do recado lê, e nunca sai da conversa. */
+        val pelaBusca: Boolean = false,
     ) : OrderDecision
 
     data class PlaceOrder(
