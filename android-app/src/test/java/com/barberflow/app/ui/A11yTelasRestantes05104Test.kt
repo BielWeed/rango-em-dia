@@ -270,9 +270,7 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
         mostrar {
             RoboGeralCard(
                 estado = estado,
-                onLigar = {},
-                onDesligar = {},
-                onResolver = {},
+                onAbrir = {},
             )
         }
 

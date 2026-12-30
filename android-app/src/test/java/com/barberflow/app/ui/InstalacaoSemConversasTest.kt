@@ -238,16 +238,10 @@ class InstalacaoSemConversasTest : ShellHarness() {
             // Enquanto a 1ª leitura não termina: estado neutro, sem piscar "falta ativar" nem "Robô ligado".
             activity.shows("Conferindo…")
             activity.doesNotShow("Falta ativar este aparelho.", "Resolver", "Robô ligado", "Desligar o robô")
-            val chaveEnquantoConfere = roots(activity).flatMap { it.walk().toList() }.first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.Off, chaveEnquantoConfere.config[SemanticsProperties.ToggleableState])
-            assertTrue(chaveEnquantoConfere.config.contains(SemanticsProperties.Disabled))
 
             podeTerminar.countDown()
             activity.shows("Robô ligado")
             activity.doesNotShow("Conferindo…", "Falta ativar este aparelho.")
-            val chaveLigada = roots(activity).flatMap { it.walk().toList() }.first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.On, chaveLigada.config[SemanticsProperties.ToggleableState])
-            assertFalse(chaveLigada.config.contains(SemanticsProperties.Disabled))
 
             // Ao voltar do segundo plano (RESUMED) relê na hora, sem esperar o ciclo de 1,5 s.
             controller!!.pause(); settle()

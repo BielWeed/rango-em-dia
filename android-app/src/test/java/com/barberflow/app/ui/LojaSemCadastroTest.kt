@@ -140,22 +140,25 @@ class LojaSemCadastroTest : ShellHarness() {
 
     // ---------- Clientes ----------
 
-    @Test fun `Clientes sem cadastro mostra o passo que falta com Resolver para o nome e deixa desligar`() {
+    @Test fun `Clientes sem cadastro mostra o passo que falta com Resolver para o nome e Ajustes deixa desligar`() {
         aparelhoPronto()
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.shows(UNREGISTERED_STORE_WARNING, "Resolver", "Desligar o robô")
+        activity.shows(UNREGISTERED_STORE_WARNING, "Resolver")
         activity.naoAfirmaQueResponde()
-        activity.doesNotShow("Robô ligado")
+        activity.doesNotShow("Robô ligado", "Desligar o robô")
         assertTrue("sem cadastro não há chave para ligar", activity.chaves().isEmpty())
 
+        activity.click("Ajustes")
+        activity.shows("Desligar o robô")
         activity.click("Desligar o robô")
-        activity.click("Desligar")
+        activity.shows("Desligar o robô?")
+        activity.click("Desligar o robô")
         var tentativas = 0
         while (!MessagingSettings(context).paused && tentativas++ < 80) { Thread.sleep(25); settle() }
         assertTrue("a dona consegue desligar mesmo sem cadastro", MessagingSettings(context).paused)
         esperaReal(10_000) { "Desligar o robô" !in texts(activity) }
+        activity.click("Clientes")
         activity.shows(UNREGISTERED_STORE_WARNING)
-        activity.doesNotShow("Desligar o robô")
 
         activity.click("Resolver")
         activity.shows("Nome do restaurante", "Salvar")
@@ -169,7 +172,7 @@ class LojaSemCadastroTest : ShellHarness() {
         cadastrarLoja()
         activity.mostraNaReleitura("Robô ligado")
         activity.doesNotShow(UNREGISTERED_STORE_WARNING, "Resolver", "Desligar o robô")
-        assertEquals(ToggleableState.On, activity.chaves().single().config.getOrNull(SemanticsProperties.ToggleableState))
+        assertTrue("a chave é só a de Ajustes", activity.chaves().isEmpty())
     }
 
     // ---------- Pedidos ----------

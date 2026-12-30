@@ -21,7 +21,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.AppEntry
@@ -367,7 +366,7 @@ class DatabaseReadFailureDefectsTest {
     }
 
     @Test
-    fun `ClientesScreen keeps the robot switch enabled and pauses the robot when conversation_sessions is dropped`() {
+    fun `with conversation_sessions dropped Clientes still says the robot is on and Ajustes still turns it off`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = MessagingSettings(context)
         var keysDir: File? = null
@@ -410,16 +409,11 @@ class DatabaseReadFailureDefectsTest {
 
             activity.shows("Robô ligado", "Não deu para carregar agora")
             activity.doesNotShow("Conferindo…")
-            val switchNode = roots(activity).flatMap { it.walk().toList() }
-                .first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.On, switchNode.config[SemanticsProperties.ToggleableState])
-            assertFalse("a chave do robô não pode travar desabilitada", switchNode.config.contains(SemanticsProperties.Disabled))
-
-            check(switchNode.config[SemanticsActions.OnClick].action!!.invoke()) { "a chave do robô recusou o toque" }
-            settle()
-            activity.shows("Desligar o robô para todos?", "Desligar")
-            activity.click("Desligar")
-
+            activity.click("Ajustes")
+            activity.shows("Robô responde os clientes", "Ligado")
+            activity.click("Robô responde os clientes")
+            activity.shows("Desligar o robô?")
+            activity.click("Desligar o robô")
             awaitCondition { settings.paused }
             assertTrue("desligar pela chave deve gravar paused = true", settings.paused)
         } finally {
