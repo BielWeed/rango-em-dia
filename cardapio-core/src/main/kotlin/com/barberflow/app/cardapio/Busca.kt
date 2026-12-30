@@ -211,7 +211,7 @@ private fun normalizarSoCaixa(texto: String) = texto.lowercase(Locale.ROOT)
 private val PRECO_DO_PRATO = Regex("\\b(?:quanto (?:e|eh|custa|custam|ta|sai|fica|q|que)|preco|valor|quanto)\\b")
 /** "O bife é na chapa ou frito?", "a batata é grande?": com o acento, para não confundir com "feijoada e coca?". */
 private val COMO_E_O_PRATO = Regex("(?<![\\p{L}\\d])(?:é|eh|são|sao|fica|ficam|usa|usam|como (?:é|eh|e|vem|vai|fazem)|qual|quais|d[áa] pra|d[áa] para)(?![\\p{L}\\d])|^\\s*(?:o|a|os|as|esse|essa|ess[ea]s)\\s.*\\s(?:e|tem|ta|tá)\\s")
-private val DO_PRATO_SEM_INTERROGACAO = Regex("^(?:o|a|os|as|esse|essa) (?:\\w+ ){1,6}(?:vem com|vem sem|serve quant[oa]s|e feit[oa]|acompanha|da pra quant[oa]s) ?\\w*")
+private val DO_PRATO_SEM_INTERROGACAO = Regex("^(?:o|a|os|as|esse|essa) (?:\\w+ ){1,6}(?:vem com|vem sem|serve quant[oa]s|e de que|e feit[oa]|acompanha|da pra quant[oa]s) ?\\w*")
 private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
 private val COMPRA = Regex("\\b(?:quero|queria|manda|mande|me ve|traz|bota|coloca|vou querer)\\b")
 /** "Leva uma feijoada pra minha mãe", sem interrogação, é entrega; com ela, "leva um ovo?" pergunta do prato. */
@@ -389,31 +389,69 @@ fun naoTemAssim(escrito: String, c: CardapioDaCasa): NaoTemAssim? {
     val ditas = cru.map { NAO_PALAVRA.replace(normalizar(it), "") }
     val itens = c.itens.filter { it.ativo }
     if (itens.isEmpty()) return null
+    val citados = pratosCitados(ditas, itens)
+    fun falta(comeco: Int, fim: Int, parecidos: List<Item>): NaoTemAssim {
+        val nome = cru.subList(comeco, fim + 1).joinToString(" ").trim { !it.isLetterOrDigit() }
+        // "Suco de uva e uma feijoada": a feijoada, que a casa tem, vem na frente do parecido.
+        val outros = citados.filter { it.pelaCabeca && (it.onde < comeco || it.onde > fim) }.flatMap { it.itens }
+        return NaoTemAssim(nome, (outros + parecidos).map { it.id }.distinct(), (cru.take(comeco) + cru.drop(fim + 1)).joinToString(" "))
+    }
+    // "X-egg" e "xis calabresa", numa casa que só tem X-Salada e X-Bacon.
+    val xis = itens.filter { cabecaDe(it).let { k -> k.length > 1 && k.startsWith("x") && normalizar(it.nome).startsWith("x") && !normalizar(it.nome).getOrElse(1) { 'a' }.isLetter() } }
+    for (i in ditas.indices) if (xis.isNotEmpty()) {
+        val junto = ditas[i].length > 3 && cru[i].length > 2 && cru[i][0] in "xX" && !cru[i][1].isLetterOrDigit()
+        val qual = if (junto) ditas[i].drop(1) else if (ditas[i] == "x" || ditas[i] == "xis") ditas.getOrNull(i + 1).orEmpty() else continue
+        if (qual.length < 3 || qual.any(Char::isDigit) || qual in LIGACOES || (qual in SO_APOIA && qual != "tudo")) continue
+        if (xis.any { nomeCasou(qual, NameEntry(it.id, cabecaDe(it).drop(1), "")) !is NameMatch.None }) continue
+        // "2 x feijoada" é quantas.
+        if (itens.any { it !in xis && nomeCasou(qual, NameEntry(it.id, cabecaDe(it), "")) !is NameMatch.None }) continue
+        return falta(i, if (junto) i else i + 1, xis)
+    }
+    val daCasa = palavrasDosNomes(c)
+    val temCabeca = citados.any { it.pelaCabeca && ditas.getOrNull(it.onde - 1) !in DE_QUE }
+    // "Purê de batata" e "coxinha de frango": a comida que ele quer é a primeira.
+    if (!temCabeca) for (i in ditas.indices) {
+        if (ditas[i] !in OUTRA_COMIDA || ditas[i] in daCasa || itens.any { ditas[i] in normalizar(it.descricao) }) continue
+        val dito = citados.firstOrNull { it.onde == i + 2 && ditas[i + 1] in DE_QUE } ?: continue
+        return falta(i, dito.onde, emptyList())
+    }
+    // Só o primeiro prato da frase diz o que ele quer: em "uma feijoada, laranja à parte" a laranja não é um suco.
+    val alvo = citados.firstOrNull { it.pelaCabeca } ?: citados.firstOrNull() ?: return null
+    val fim = fimDaVariacao(ditas[alvo.onde], ditas, alvo.onde, alvo.itens, c, c.lista.map { NameEntry(it.id, it.nome, "") }) ?: return null
+    if (cru.subList(alvo.onde, fim).any { it.last() in ",.;!" }) return null
+    // "Salada de frutas" não é parente do X-Salada, nem "frango a passarinho" da parmegiana de frango.
+    return falta(if (alvo.comXis) alvo.onde - 1 else alvo.onde, fim, if (alvo.pelaCabeca) alvo.itens else emptyList())
+}
+
+/** Um prato da casa citado na frase. [pelaCabeca]: pela palavra que diz o que ele é ("strogonoff"), e não por uma do meio ("frango"). */
+private class PratoCitado(val onde: Int, val itens: List<Item>, val pelaCabeca: Boolean, val comXis: Boolean)
+
+private fun pratosCitados(ditas: List<String>, itens: List<Item>): List<PratoCitado> {
     val nomes = itens.map { i ->
         NameEntry(i.id, i.nome, if (ehRefrigerante(i.nome)) "refrigerante" else if (CITA_HAMBURGUER.containsMatchIn(normalizar(i.descricao))) "hamburguer" else "")
     }
-    val opcoes = c.lista.map { NameEntry(it.id, it.nome, "") }
-    for (i in ditas.indices) {
+    return ditas.indices.mapNotNull { i ->
         val prato = ditas[i]
-        if (prato.length < 3 || prato in NUNCA_SOZINHA || prato in LIGACOES || prato in PALAVRAS_DE_DETALHE || prato in SO_APOIA || prato.all(Char::isDigit)) continue
+        if (prato.length < 3 || prato in NUNCA_SOZINHA || prato in LIGACOES || prato in PALAVRAS_DE_DETALHE || prato in SO_APOIA || prato.all(Char::isDigit)) return@mapNotNull null
         val casou = findByName(prato, nomes, emptySet(), emptySet(), EQUIVALENTES, emptySet())
-        if (casou is NameMatch.None || (casou is NameMatch.Maybe && prato.length < 6)) continue
+        if (casou is NameMatch.None || (casou is NameMatch.Maybe && prato.length < 6)) return@mapNotNull null
         val ids = idsDe(casou)
         val daqui = itens.filter { it.id in ids }
-        val fim = fimDaVariacao(prato, ditas, i, daqui, c, opcoes) ?: continue
-        val comeco = if (ditas.getOrNull(i - 1).let { it == "x" || it == "xis" }) i - 1 else i
-        val primeiras = daqui.filter { item ->
-            val palavras = normalizar(item.nome).split(NAO_PALAVRA).filter { it.isNotEmpty() }
-            // "Salada de frutas" não é parente do X-Salada, nem "frango a passarinho" da parmegiana de frango.
-            val cabeca = if (palavras.firstOrNull() == "x") palavras.take(2).joinToString("") else palavras.firstOrNull { it !in LIGACOES }.orEmpty()
-            val dito = if (comeco < i) "x$prato" else prato
-            casou is NameMatch.Type || casou is NameMatch.Related || nomeCasou(dito, NameEntry(item.id, cabeca, "")).let { it !is NameMatch.None && (cabeca.startsWith("x") == dito.startsWith("x")) }
-        }
-        val nome = cru.subList(comeco, fim + 1).joinToString(" ").trim { !it.isLetterOrDigit() }
-        return NaoTemAssim(nome, primeiras.map { it.id }, (cru.take(comeco) + cru.drop(fim + 1)).joinToString(" "))
+        val comXis = ditas.getOrNull(i - 1).let { it == "x" || it == "xis" }
+        val dito = if (comXis) "x$prato" else prato
+        val pelaCabeca = if (casou is NameMatch.Type || casou is NameMatch.Related) daqui
+        else daqui.filter { item -> cabecaDe(item).let { k -> k.startsWith("x") == dito.startsWith("x") && nomeCasou(dito, NameEntry(item.id, k, "")) !is NameMatch.None } }
+        PratoCitado(i, pelaCabeca.ifEmpty { daqui }, pelaCabeca.isNotEmpty(), comXis)
     }
-    return null
 }
+
+/** A palavra que diz o que o item é: "strogonoff", "batata", "xsalada". */
+private fun cabecaDe(item: Item): String = normalizar(item.nome).split(NAO_PALAVRA).filter { it.isNotEmpty() }
+    .let { p -> if (p.firstOrNull() == "x") p.take(2).joinToString("") else p.firstOrNull { it !in LIGACOES }.orEmpty() }
+
+/** A frase cita, pelo nome, um prato que a casa vende. */
+fun citaPratoDaCasa(escrito: String, c: CardapioDaCasa): Boolean =
+    pratosCitados(escrito.trim().split(ESPACOS).map { NAO_PALAVRA.replace(normalizar(it), "") }, c.itens.filter { it.ativo }).isNotEmpty()
 
 /** Até que palavra vai o jeito que a casa não faz. `null`: algum dos itens serve, ou ele não disse jeito nenhum. */
 private fun fimDaVariacao(prato: String, ditas: List<String>, i: Int, itens: List<Item>, c: CardapioDaCasa, opcoes: List<NameEntry>): Int? {
@@ -422,7 +460,7 @@ private fun fimDaVariacao(prato: String, ditas: List<String>, i: Int, itens: Lis
         itens.any { item -> textoDe(item).split(NAO_PALAVRA).any { it.length > 2 && nomeCasou(palavra, NameEntry(item.id, it, "")) !is NameMatch.None } }
     fun diz(k: Int) = ditas.getOrNull(k).orEmpty()
     var j = i + 1
-    while (diz(j) in PALAVRAS_DE_DETALHE && diz(j) !in MEDIDAS && diz(j) != "lata") j++
+    while ((diz(j) in PALAVRAS_DE_DETALHE && diz(j) !in MEDIDAS && diz(j) != "lata") || diz(j) in SO_CAPRICHO) j++
     // Com gás ou sem gás.
     val gas = if ((diz(j) == "com" || diz(j) == "c") && diz(j + 1) == "gas") "com gas" else if (diz(j) == "sem" && diz(j + 1) == "gas") "sem gas" else null
     if (gas != null) {
@@ -441,6 +479,9 @@ private fun fimDaVariacao(prato: String, ditas: List<String>, i: Int, itens: Lis
     }
     if (diz(j) == "zero" || diz(j) == "diet" || diz(j) == "light")
         return j.takeIf { itens.all { ehRefrigerante(it.nome) } && !conhecida(diz(j)) }
+    // A casa que só escreveu "Lasanha" não disse de quê: dizer que não tem seria chute.
+    if (itens.any { item -> normalizar(item.nome).split(NAO_PALAVRA).count { it.isNotEmpty() && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it.any(Char::isLetter) } < 2 }) return null
+    if ((diz(j) == "4" || diz(j) == "quatro") && diz(j + 1) == "queijos") return (j + 1).takeIf { !conhecida("queijos") }
     // "Batata recheada com cheddar" é outro prato; "bem recheada" é capricho.
     if (diz(j) in OUTRO_PREPARO && !conhecida(diz(j)))
         return if (diz(j + 1) in setOf("com", "de", "c") && diz(j + 2).length > 2) j + 2 else j
@@ -470,9 +511,16 @@ private fun mililitros(palavra: String, seguinte: String): Int? {
 private val ESPACOS = Regex("\\s+")
 private val TAMANHO = Regex("(\\d{1,4})(ml|mls|l|lt|lts|litros?)?")
 private val EM_VOLTA_DO_TAMANHO = setOf("cola", "antarctica", "antartica", "coca")
-private val OUTRO_PREPARO = setOf("recheada", "recheado", "recheadas", "recheados", "gratinada", "gratinado", "assada", "assado", "assadas", "cozida", "cozido", "grelhada", "grelhado", "empanada", "empanado", "rustica", "rusticas", "milanesa", "parmegiana", "parmigiana")
+private val OUTRO_PREPARO = setOf("recheada", "recheado", "recheadas", "recheados", "gratinada", "gratinado", "assada", "assado", "assadas", "cozida", "cozido", "grelhada", "grelhado", "empanada", "empanado", "rustica", "rusticas", "xadrez", "caesar", "cesar", "agridoce", "tropical", "noisette", "smile", "canoa", "verde", "milanesa", "parmegiana", "parmigiana")
+private val SO_CAPRICHO = setOf("artesanal", "caseiro", "caseira", "bom", "boa", "delicioso", "deliciosa")
+private val DE_QUE = setOf("de", "da", "do", "com", "d")
+private val OUTRA_COMIDA = setOf(
+    "pure", "caldo", "torta", "sopa", "risoto", "escondidinho", "pastel", "pasteis", "coxinha", "coxinhas", "empada", "empadas", "empadao", "esfirra", "esfirras", "esfiha", "esfihas", "pizza", "pizzas",
+    "espetinho", "espetinhos", "espeto", "file", "salpicao", "croquete", "bolinho", "bolinhos", "omelete", "panqueca", "panquecas", "nhoque", "macarrao", "macarronada", "tapioca", "crepe", "wrap", "sorvete",
+    "mousse", "bolo", "vitamina", "kibe", "quibe", "nuggets", "asinha", "asinhas", "coxa", "peito", "sobrecoxa", "farofa", "vinagrete", "creme", "geladinho", "picole", "refresco",
+)
 private val SABORES = setOf(
-    "carne", "frango", "peixe", "camarao", "calabresa", "queijo", "presunto", "palmito", "costela", "porco", "soja", "cheddar", "catupiry", "atum", "bacalhau", "bolonhesa",
+    "carne", "frango", "peixe", "picanha", "camarao", "calabresa", "queijo", "presunto", "palmito", "costela", "porco", "soja", "cheddar", "catupiry", "atum", "bacalhau", "bolonhesa",
     "uva", "limao", "maracuja", "morango", "abacaxi", "manga", "goiaba", "acerola", "caju", "melancia", "laranja", "coco", "chocolate", "doce", "fruta", "frutas", "legumes",
 )
 /** Depois de "de", "a" e "ao" dizem quando, onde ou para quê, e não outro prato. */
@@ -490,8 +538,8 @@ fun soElogiaAComida(escrito: String): Boolean {
 private const val MAX_PALAVRAS_DO_ELOGIO = 25
 private const val ADJETIVO_BOM = "(?:bo[ma]s?|otim[oa]s?|delicios[oa]s?|delicia|gostos[oa]s?|maravilhos[oa]s?|maravilha|perfeit[oa]s?|excelentes?|sensaciona(?:l|is)|top|topz[ae]ra|brab[oa]s?|incrive(?:l|is)|divin[oa]s?|saboros[oa]s?|show|espetacular|surreal|impecave(?:l|is)|otimo|fantastic[oa]s?|dos deuses|de outro mundo|nota (?:10|dez|mil|1000))"
 private val ELOGIO_CLARO = Regex(
-    "\\b(?:amei|amamos|adorei|adoramos|adoro|amo|gostei|gostamos|curti|parabens|arrasa(?:m|ram)|arrasou|mand(?:a|am|ou|aram) (?:muito )?bem|sem defeitos?|nota (?:10|dez|mil|1000)|que delicia|" +
-        "(?:e|eh|sao|ta|tao|tava|tavam|esta|estao|estava|estavam|foi|ficou|veio|chegou|continua|achei) (?:(?:muito|mt|mto|bem|tao|super|sempre|uma?|simplesmente|realmente|demais) ){0,2}$ADJETIVO_BOM(?! (?:noite|tarde|dia)\\b)|$ADJETIVO_BOM demais|(?:o|a) melhor \\w+(?: \\w+){0,4} (?:da|do|que))\\b",
+    "\\b(?:amei|ador(?:ou|aram)|am(?:ou|aram)|gost(?:ou|aram)|sou fa|amamos|adorei|adoramos|adoro|amo|gostei|gostamos|curti|parabens|arrasa(?:m|ram)|arrasou|mand(?:a|am|ou|aram) (?:muito )?bem|sem defeitos?|nota (?:10|dez|mil|1000)|que delicia|" +
+        "(?:e|eh|sao|ta|tao|tava|tavam|esta|estao|estava|estavam|foi|ficou|veio|chegou|continua|achei) (?:(?:muito|mt|mto|bem|tao|super|sempre|uma?|simplesmente|realmente|demais) ){0,2}$ADJETIVO_BOM(?! (?:noite|tarde|dia)\\b)|$ADJETIVO_BOM demais|(?:que|q) \\w+ $ADJETIVO_BOM|$ADJETIVO_BOM (?:o|a|os|as|esse|essa) (?:de|da|do) (?:vcs|voces|vc|ai|casa)|(?:e|eh|sao|foi) (?:o|a|os|as) melhor(?:es)?|melhor \\w+(?: \\w+){0,4} (?:da|do|que))\\b",
 )
 private val ELOGIO_COM_OUTRA_COISA = Regex(
     "^(?:uma?|umas|uns|dois|duas|tres|\\d+) |\\b(?:quero|qro|kero|queria|qria|gostaria|mandar|trazer|desce|poe|mande|me ve|traz|traga|separa|bota|coloca|anota|vou querer|vou pedir|vou levar|pode ser|manda (?!(?:muito )?bem)\\w+|mas|porem|so que|menos|exceto|faltou|falta|proxima|alergi\\w*|mal|nao|nem|pix|troco|cartao)\\b",

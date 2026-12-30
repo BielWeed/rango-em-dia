@@ -92,6 +92,20 @@ class NaoTemElogioEPerguntaTest {
         naoAchou("quero uma porção de frango a passarinho", "frango a passarinho", null)
     }
 
+    @Test fun outroLancheEOutraComida() {
+        naoAchou("x-egg", "x-egg", "X-Bacon"); naoAchou("tem x tudo ai", "x tudo", "X-Salada"); naoAchou("quero um x-frango", "x-frango", "X-Salada")
+        naoAchou("frango xadrez", "frango xadrez", null); naoAchou("tem salada caesar", "salada caesar", null)
+        naoAchou("pure de batata", "pure de batata", null); naoAchou("lasanha 4 queijos", "lasanha 4 queijos", "Lasanha de berinjela")
+        naoAchou("hamburguer artesanal de picanha", "hamburguer artesanal de picanha", "X-Bacon")
+    }
+
+    /** O que ele pediu e a casa tem não some por causa do que ela não tem. */
+    @Test fun oOutroPratoDaFraseContinuaNaTela() {
+        val p = Papo().diz("oi", "quero suco de uva e uma feijoada")
+        assertTrue(p.fala, "Não achei *suco de uva*" in p.fala && "Feijoada completa" in p.fala)
+        for (f in listOf("quero uma feijoada, laranja à parte", "quero 2 x feijoada")) assertTrue(f, Papo().diz("oi", f).fala.let { "Não achei" !in it && "Feijoada completa" in it })
+    }
+
     @Test fun outroTamanhoEOutraVersaoDaBebida() {
         naoAchou("tem coca de 2 litros?", "coca de 2 litros", "Coca-Cola lata")
         naoAchou("quero uma coca 600ml", "coca 600ml", "Coca-Cola lata")
@@ -115,7 +129,7 @@ class NaoTemElogioEPerguntaTest {
     @Test fun elogioNaoOferecePrato() {
         for (antes in onde) for (frase in listOf(
             "a feijoada de ontem tava boa demais parabens", "amei o strogonoff de frango de sexta", "esse pudim de leite e brabo demais slc",
-            "melhor parmegiana da cidade", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
+            "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", p.fala.startsWith(TextosDaCasa.QUE_BOM)); assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
