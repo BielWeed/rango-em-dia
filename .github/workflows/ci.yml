@@ -15,12 +15,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: nova, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: trava, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: v105, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: gentileza, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.GentilezaTest' }
-          - { nome: nunca, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
-          - { nome: conversa, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: nova, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: trava, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: v105, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
+          - { nome: gentileza, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.GentilezaTest' }
+          - { nome: nunca, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
+          - { nome: conversa, sha: 00832bb6f6cbaebb6446a02ff2da367a75dbe160, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
