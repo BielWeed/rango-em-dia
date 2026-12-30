@@ -338,6 +338,8 @@ class ShellInteractionTest : ShellHarness() {
 
     @Test fun `turning on robot in Instalacao while listener is disconnected shows warning notice instead of Robo ligado`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // A rodinha de "Conferindo a conexão…" do guia gira sem fim e prenderia o relógio do Robolectric.
+        preparaTrava(context, semAnimacao = true)
         val settings = com.barberflow.app.messaging.MessagingSettings(context)
         var keysDir: File? = null
         try {
