@@ -891,7 +891,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun soNomeDoCardapio(dito: String, loja: LojaNoTurno): Boolean {
         val c = loja.casa.cardapio
         val doCardapio = (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome }).flatMap { normalizeCommand(it).split(NAO_E_LETRA) }.toSet()
-        return dito.split(NAO_E_LETRA).filter { it.isNotEmpty() && it !in PALAVRAS_DE_LIGACAO }.let { p -> p.isNotEmpty() && p.all { it in doCardapio } }
+        val palavras = dito.split(NAO_E_LETRA).filter { it.isNotEmpty() }
+        // "Opa" sozinho só liga palavras, menos na casa que vende o "Opa Burguer".
+        return palavras.filter { it !in PALAVRAS_DE_LIGACAO }.ifEmpty { palavras.takeIf { conversaCurta(dito) != null }.orEmpty() }.let { p -> p.isNotEmpty() && p.all { it in doCardapio } }
     }
 
     /** "Sim, manda o pix": a frente responde ao convite, e o resto pede o dinheiro dele. */

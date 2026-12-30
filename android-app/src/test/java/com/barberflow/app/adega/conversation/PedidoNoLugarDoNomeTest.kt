@@ -77,12 +77,12 @@ class PedidoNoLugarDoNomeTest {
         val p = perguntaNome(cardapio).diz(frase)
         assertEquals("$rotulo / '$frase' segue em ASK_NAME", OrderStep.ASK_NAME, p.s.step)
         assertTrue("$rotulo / '$frase' não emite ConfirmName: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
-        assertNomeDeNovo("$rotulo / '$frase'", p.fala)
+        assertNomeDeNovo("$rotulo / '$frase'", p.fala, frase)
     }
 
     /** O que a casa vende é reconhecido, e o nome continua pedido; o resto lê que não deu para entender. */
-    private fun assertNomeDeNovo(onde: String, fala: String?) =
-        assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || fala == "Oi! 👋\n\n${TextosDaCasa.QUAL_NOME}" || fala == "Por nada! 😊\n\n${TextosDaCasa.QUAL_NOME}" || (fala.orEmpty().startsWith("Entendi *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
+    private fun assertNomeDeNovo(onde: String, fala: String?, frase: String = "") =
+        assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || fala == "Oi! 👋\n\n${TextosDaCasa.QUAL_NOME}" || fala == "Por nada! 😊\n\n${TextosDaCasa.QUAL_NOME}" || (fala.orEmpty().removePrefix("Vai como recado junto com o seu pedido: \"${frase.trim()}\"\n\n").startsWith("Entendi *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
 
     private fun assertAceitoComoNome(rotulo: String, cardapio: CardapioDaCasa, frase: String, esperado: String? = null) {
         val p = perguntaNome(cardapio).diz(frase)
