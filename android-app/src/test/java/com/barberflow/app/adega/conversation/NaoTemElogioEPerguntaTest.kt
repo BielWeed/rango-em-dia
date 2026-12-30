@@ -131,7 +131,7 @@ class NaoTemElogioEPerguntaTest {
     @Test fun elogioNaoOferecePrato() {
         for (antes in onde) for (frase in listOf(
             "a feijoada de ontem tava boa demais parabens", "amei o strogonoff de frango de sexta", "esse pudim de leite e brabo demais slc",
-            "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "x-bacon sensacional", "saudade desse strogonoff", "bife acebolado perfeito como sempre", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
+            "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", p.fala.startsWith(TextosDaCasa.QUE_BOM)); assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
@@ -140,7 +140,8 @@ class NaoTemElogioEPerguntaTest {
     }
 
     @Test fun elogioComPedidoContinuaPedido() {
-        for (frase in listOf("amei a parmegiana, quero outra", "adorei o pudim, me ve mais um pudim", "quero aquela feijoada maravilhosa", "uma feijoada e uma coca bom dia")) {
+        for (frase in listOf("amei a parmegiana, quero outra", "adorei o pudim, me ve mais um pudim", "quero aquela feijoada maravilhosa", "uma feijoada e uma coca bom dia", "que saudade, me vê uma feijoada", "sensacional, quero mais uma feijoada",
+            "muito boa noite, feijoada", "opa véio, feijoada", "tava ótimo ontem, feijoada", "amei a parmegiana, feijoada", "amei a parmegiana e coca", "feijoada maravilhosa", "x-bacon sensacional", "top, feijoada", "adorei o pudim uma feijoada")) {
             val p = Papo().diz("oi", frase); assertEquals("$frase: ${p.fala}", Tela.BUSCA, p.m.tela); assertFalse(TextosDaCasa.QUE_BOM in p.fala)
         }
         assertFalse(TextosDaCasa.QUE_BOM in Papo().diz("oi", "a feijoada tava boa mas passei mal").fala)

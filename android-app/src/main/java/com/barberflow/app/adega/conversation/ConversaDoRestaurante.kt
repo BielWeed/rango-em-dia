@@ -25,7 +25,6 @@ import com.barberflow.app.cardapio.contaAlemDoPrato
 import com.barberflow.app.cardapio.dizMaisQueOPrato
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
-import com.barberflow.app.cardapio.citaPratoDaCasa
 import com.barberflow.app.cardapio.naoTemAssim
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.soElogiaAComida
@@ -1020,7 +1019,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
         // "Amei o strogonoff de sexta" não é pedido: agradece, e o cardápio fica para quando ele quiser.
         // "Nota dez" não é nota de dinheiro.
-        if (soElogiaAComida(escrito) && podeProcurar(NOTA_MAXIMA.replace(dito, "excelente"), loja) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio) && (citaComida(dito, loja) || citaPratoDaCasa(escrito, loja.casa.cardapio)) && s.softErrorCount < MAX_DUVIDAS) return (
+        if (soElogiaAComida(escrito, loja.casa.cardapio) && podeProcurar(NOTA_MAXIMA.replace(dito, "excelente"), loja) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio) && s.softErrorCount < MAX_DUVIDAS) return (
             if (noMenu) menu(s, ctx, loja, listOf(TextosDaCasa.QUE_BOM)) else aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.QUE_BOM), ctx, loja, chegou = true)
         ).contandoDuvida(s)
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
