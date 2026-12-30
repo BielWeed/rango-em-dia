@@ -16,13 +16,17 @@ rola() { local i; for i in $(seq 1 ${1:-1}); do sh input swipe 540 1600 540 700 
 sobe() { local i; for i in 1 2 3 4 5 6; do sh input swipe 540 700 540 1800 250; done; sleep 1; }
 volta() { sh input keyevent 4; sleep 2; livra; if grep -q 'text="Sair"' $S/u.xml; then t "Sair"; fi; }
 abre() { sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 12; livra; }
+SO_PEDIDO=${SO_PEDIDO-1} # vazio = passeio inteiro
+if [ -z "$SO_PEDIDO" ]; then
 echo "######## PRIMEIRO USO"
 abre; sleep 10; ve a01-abre; t "Cardápio"; ve a03-vende
 if ! grep -q "sua casa vende" $S/u.xml; then echo "[PAREI] o toque nao chega ao app"; exit 1; fi
 rola 2; ve a04-vende-rolada; sobe; t "Marmita"; t "Bebidas"; ve a05-marcados; t "Montar com 2 marcados"; ve a06-montado; rola 2; ve a07-montado-rolado
 t "Pedidos"; ve a08-pedidos; t "Clientes"; ve a09-clientes; t "Casa"; ve a10-casa; rola 1; ve a11-casa; rola 1; ve a12-casa; rola 2; ve a13-casa; sobe; t "Instalação"; ve a14-instalacao; rola 2; ve a15-instalacao
+fi
 echo "######## CASA COM CARDAPIO"
 sh am force-stop $P; sleep 2; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm; a push $S/banco.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO 2>/dev/null
+if [ -z "$SO_PEDIDO" ]; then
 abre; ve b01-inicio; t "Cardápio"; ve b02-cardapio; for n in 3 4 5 6; do rola 1; ve b0$n-cardapio; done
 abre; t "Cardápio"; t "[+] Adicionar"; ve b07-adicionar
 novo() { abre; t "Cardápio"; t "[+] Item"; }
@@ -32,6 +36,7 @@ for x in Tamanho Mistura Acompanhamentos; do sobe; t "$x"; ve "d-$x-1"; if [ $x 
 sobe; t "[+] Outra pergunta"; ve d-outra-pergunta
 abre; t "Cardápio"; t "Água 500 ml"; ve e01-agua; t "Onde fica o preço"; ve e02-agua-preco
 abre; t "Cardápio"; d "[^\"]*, tem hoje"; ve f01-acabou
-abre; ve g01-pedidos; t "Davi[^\"]*"; ve g03-pedido; rola 1; ve g04-pedido
-abre; t "Aceitar"; ve g02-aceitar
+fi
+abre; ve g01-pedidos; t "Cliente Exemplo Um"; ve g03-pedido; rola 1; ve g04-pedido; rola 2; ve g05-pedido
+abre; t "Aceitar"; ve g02-aceitar; t "Cliente Exemplo Um"; ve g06-preparo; rola 1; ve g07-preparo; rola 2; ve g08-preparo
 echo "######## FIM falhas=$FALHAS"
