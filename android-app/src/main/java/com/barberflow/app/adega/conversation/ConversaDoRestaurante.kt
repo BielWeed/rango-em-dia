@@ -166,7 +166,8 @@ import java.util.Locale
  */
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
-    fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
+    fun responder(antes: OrderConversationState, chegou: OrderInput, ctx: OrderTurnContext): OrderDecision {
+        val input = semEco(chegou.text).let { if (it == chegou.text) chegou else chegou.copy(text = it, baloes = listOf(it)) }
         return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
@@ -181,7 +182,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun contandoParada(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput, depoisDeHoras: Boolean): OrderDecision.Reply {
         // Quem volta horas depois começa do zero.
         val jaParadas = if (depoisDeHoras) 0 else antes.paradas
-        if (d.reply == null) return d.copy(next = d.next.copy(paradas = jaParadas))
+        // Quem pede a chave Pix recebe a chave: não anda no pedido, mas também não está preso nele.
+        if (d.reply == null || (input.mediaKind == MediaKind.TEXT && pedeAChavePix(normalizeCommand(input.text)))) return d.copy(next = d.next.copy(paradas = if (d.next.step == OrderStep.PEDIDO) jaParadas else 0))
         val agora = d.next.pedido
         val naBusca = agora.montagem.tela == Tela.BUSCA && antes.pedido.montagem.tela in TELAS_SEM_ITEM && agora.montagem.carrinho == antes.pedido.montagem.carrinho
         val parou = input.mediaKind == MediaKind.TEXT && input.text.any(Char::isLetter) && antes.step == OrderStep.PEDIDO && d.next.step == OrderStep.PEDIDO &&
@@ -972,7 +974,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Parmegiana" antes do nome: guarda o que ele procura, pede o nome uma vez e responde depois.
         if (s.invalidCount == 0 && loja.recebendo && limite(ctx) == null) procuraAntesDoNome(s, escrito, ctx, loja)?.let { return it }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
-        val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && ehNomeDoCardapio(it, loja)) }
+        val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
             ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         val gravar = listOf(OrderEffect.ConfirmName(nome))
         // O nome só é gravado depois deste turno, mas já vale nele: senão a conversa pergunta de novo.
@@ -1178,7 +1180,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }?.let { if (parte == Parte.RESUMO) it + CONTINUA_NO_RESUMO else it }
         fun responde(r: String) = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(r), ctx, loja).contandoDuvida(s).copy(aviso = r.removeSuffix(CONTINUA_NO_RESUMO))
         // "Obrigada" depois de escolher o bairro não é a rua: a pergunta volta, com o mesmo teto das dúvidas.
-        if (parte == Parte.ENDERECO && ehCortesia(dito) && !soEmojiDeQueixa(dito) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
+        if (parte == Parte.ENDERECO && (ehCortesia(dito) || soConcorda(escrito)) && !soEmojiDeQueixa(dito) && s.softErrorCount < MAX_DUVIDAS) return aplicar(s, reexibir(s.pedido, ctx.habitual, loja), ctx, loja).contandoDuvida(s)
         // "Entregar amanhã às 19h" na observação: a cozinha prepararia hoje. A hora de hoje o motor anota, e avisa que não marca. Com restrição junto, o motor guarda a restrição e avisa.
         if (parte == Parte.OBSERVACAO && s.softErrorCount < MAX_DUVIDAS && falaDeOutroDia(escrito, loja) && !temRestricaoNaObservacao(escrito)) return responde("$RECADO_NAO_ANOTADO ${TextosDaCasa.OUTRA_HORA}")
         // "Aceita cartão?" não pode virar a rua da entrega; "Rua X, 120, ok?" pode.

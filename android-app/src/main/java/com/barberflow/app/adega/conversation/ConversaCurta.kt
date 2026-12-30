@@ -85,12 +85,47 @@ private val FRASES: Map<String, List<Pair<List<String>, Pedaco>>> = (
         ).map { it to Pedaco.TEMPERO }
     ).sortedByDescending { it.first.size }.groupBy { it.first.first() }
 
+private val ESPACOS = Regex("\\s+")
+private const val MAX_BLOCO = 6
+
+/**
+ * "Oi oi oi..." milhares de vezes vira "oi oi": as regras da conversa andam palavra por palavra, e a repetição sem fim estourava a pilha.
+ * Só mexe em mensagem comprida que é quase toda eco; o resto passa como foi escrito.
+ */
+internal fun semEco(escrito: String): String {
+    if (escrito.length <= MAX_LETRAS * 2) return escrito
+    val ditas = escrito.trim().split(ESPACOS); val saida = ArrayList<String>()
+    for (palavra in ditas) {
+        saida += palavra
+        for (n in 1..MAX_BLOCO) {
+            val fim = saida.size
+            if (fim < 3 * n) break
+            if ((1..2 * n).all { saida[fim - it].equals(saida[fim - it - n], ignoreCase = true) }) { repeat(n) { saida.removeAt(saida.lastIndex) }; break }
+        }
+    }
+    return if (saida.size * 2 > ditas.size) escrito else saida.joinToString(" ")
+}
+
+/** "Tudo certo", "show", "firmeza": concorda com alguma coisa. Não é nome de gente nem rua. */
+internal fun soConcorda(escrito: String): Boolean = pedacos(escrito)?.let { Pedaco.TALVEZ in it } == true
+
 /** A frase INTEIRA é gentileza? "Opa, tem feijoada?", "opa, 1" e "beleza" (que pode ser um sim) não são. */
 internal fun conversaCurta(escrito: String): ConversaCurta? {
+    val feita = pedacos(escrito) ?: return ConversaCurta.CUMPRIMENTO.takeIf { ACENO in escrito && escrito.length <= MAX_LETRAS && escrito.none(Char::isLetterOrDigit) }
+    return when {
+        Pedaco.CHAMA in feita -> ConversaCurta.PRESENCA
+        Pedaco.ATE in feita -> ConversaCurta.TCHAU
+        Pedaco.VALEU in feita -> ConversaCurta.OBRIGADO
+        Pedaco.OI in feita || ('?' in escrito && Pedaco.TALVEZ in feita) -> ConversaCurta.CUMPRIMENTO
+        else -> null
+    }
+}
+
+/** De que pedaços a frase inteira é feita. `null`: tem outra coisa nela. */
+private fun pedacos(escrito: String): Set<Pedaco>? {
     if (escrito.length > MAX_LETRAS) return null
     val ditas = palavras(MARCAS.replace(Normalizer.normalize(escrito, Normalizer.Form.NFD), "").lowercase(Locale.ROOT))
-    if (ditas.isEmpty()) return ConversaCurta.CUMPRIMENTO.takeIf { ACENO in escrito }
-    if (ditas.size > MAX_PALAVRAS) return null
+    if (ditas.isEmpty() || ditas.size > MAX_PALAVRAS) return null
     // De trás para a frente: de cada palavra, dá para chegar ao fim só com gentileza? E com quais pedaços?
     val ateOFim = arrayOfNulls<Set<Pedaco>>(ditas.size + 1); ateOFim[ditas.size] = emptySet()
     for (i in ditas.indices.reversed()) {
@@ -99,12 +134,5 @@ internal fun conversaCurta(escrito: String): ConversaCurta? {
         } ?: continue
         ateOFim[i] = ateOFim[i + frase.size].orEmpty() + pedaco
     }
-    val feita = ateOFim[0] ?: return null
-    return when {
-        Pedaco.CHAMA in feita -> ConversaCurta.PRESENCA
-        Pedaco.ATE in feita -> ConversaCurta.TCHAU
-        Pedaco.VALEU in feita -> ConversaCurta.OBRIGADO
-        Pedaco.OI in feita || ('?' in escrito && Pedaco.TALVEZ in feita) -> ConversaCurta.CUMPRIMENTO
-        else -> null
-    }
+    return ateOFim[0]
 }
