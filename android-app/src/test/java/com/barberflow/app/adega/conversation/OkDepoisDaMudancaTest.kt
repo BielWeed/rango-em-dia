@@ -19,7 +19,8 @@ import org.robolectric.annotation.Config
 class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
     override val dbName: String = "ok-depois-da-mudanca.db"
 
-    private val naoFeitas = listOf("troca o endereço", "vou pagar no cartão", "quero mais uma marmita", "manda às 19h", "tem coca?")
+    private val naoFeitas = listOf("troca o endereço", "vou pagar no cartão", "quero mais uma marmita", "manda às 19h", "tem coca?",
+        "não quero mais", "acho que vou cancelar tudo", "desisti, vou comer fora", "pago sexta", "aceita vale-refeição?")
 
     private suspend fun deNovo() {
         tearDown(); setUp(); seedCasaDaPraca(); reachSummary()
@@ -40,8 +41,8 @@ class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
         for (ok in listOf("ok", "sim", "beleza", "certo")) for (f in naoFeitas) {
             deNovo(); assertEquals(SendResult.Sent, say(f)); say(ok, stepMs = 20_000L)
             assertEquals("$f + $ok", 0, pedidos())
-            assertTrue(fake.sent.last().second, TextosDaCasa.NADA_MUDOU in fake.sent.last().second)
-            // Lido que nada mudou, o segundo "ok" é escolha dele.
+            assertTrue(fake.sent.last().second, TextosDaCasa.VALE_O_RESUMO in fake.sent.last().second)
+            // Lido que vale o que está escrito, o segundo "ok" é escolha dele.
             say(ok, stepMs = 20_000L); assertEquals("$f + $ok + $ok", 1, pedidos())
         }
     }
@@ -58,6 +59,8 @@ class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
     fun recadoGuardadoFechaComEle() = runBlocking<Unit> {
         deNovo(); say("sem cebola"); say("ok", stepMs = 20_000L)
         assertEquals("sem cebola", allOrders().single().order.observacao)
+        // O número é da frase dele, e não um passo que falta.
+        deNovo(); say("por favor mande 2 garfos"); say("ok", stepMs = 20_000L); assertEquals(1, pedidos())
     }
 
     @Test

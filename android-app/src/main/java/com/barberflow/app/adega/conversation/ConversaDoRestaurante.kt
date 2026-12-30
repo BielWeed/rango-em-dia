@@ -1108,7 +1108,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (a is Andamento.Confirmado && ctx.mudancaPorFazer && simQueTambemEEntendi(escrito)) {
             // "Troca o endereço", "para mudar, mande 4", "ok": ele entendeu, e o pedido sairia para o endereço velho.
             val tela = reexibir(s.pedido, ctx.habitual, loja)
-            val aviso = TextosDaCasa.NADA_MUDOU.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
+            val aviso = TextosDaCasa.VALE_O_RESUMO.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
             return aplicar(s, tela.avisando(aviso), ctx, loja, chegou = true).copy(aviso = aviso)
         }
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())
