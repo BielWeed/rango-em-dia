@@ -49,7 +49,7 @@ def teclado():
 def preenche(nome="Exemplo"):  # campo que recusa letra e de preco
     feitos = set()
     for _ in range(12):
-        vazios = [n for n in nos() if n["c"] == "EditText" and not re.search(r"\w", n["t"].replace("R$", "")) and n["b"][3]-n["b"][1] > 30 and tuple(n["b"]) not in feitos]
+        vazios = [n for n in nos() if n["c"] == "EditText" and not re.search(r"\w", re.sub(r"^(Preço|Pequena|Grande)?\s*ex\.:.*", "", n["t"]).replace("R$", "")) and n["b"][3]-n["b"][1] > 30 and tuple(n["b"]) not in feitos]
         if not vazios: 
             y = nos(); arrasta(.7, .45)
             if [n["b"] for n in nos()] == [n["b"] for n in y]: break
