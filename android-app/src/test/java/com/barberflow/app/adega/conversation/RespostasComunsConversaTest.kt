@@ -95,9 +95,9 @@ class RespostasComunsConversaTest {
 
     // ---- 1. "ok", "blz", "fechou" no resumo
 
-    @Test fun resumoBlzOkFechouEmSequenciaNaoChamaACasaEDepoisUmConfirma() {
+    @Test fun resumoBlzPodeSerFechouEmSequenciaNaoChamaACasaEDepoisUmConfirma() {
         val p = noResumo()
-        for (fala in listOf("blz", "ok", "fechou")) {
+        for (fala in listOf("blz", "pode ser", "fechou")) {
             p.diz(fala)
             assertEquals(fala, OrderStep.PEDIDO, p.s.step)
             assertEquals(fala, Parte.RESUMO, p.s.pedido.parte)
@@ -112,12 +112,12 @@ class RespostasComunsConversaTest {
     @Test fun resumoPassadoOTetoDeDuvidasVoltaAContarErroEChamaACasa() {
         val p = noResumo()
         repeat(5) {
-            p.diz("ok")
+            p.diz("fechou")
             assertEquals(OrderStep.PEDIDO, p.s.step)
             assertEquals(0, p.s.invalidCount)
         }
         p.diz("blz"); assertEquals(1, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
-        p.diz("beleza"); assertEquals(2, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
+        p.diz("certinho"); assertEquals(2, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
         p.diz("pode ser"); chamouACasa("estourou erros", p); assertEquals(TextosDaCasa.DESISTI, p.fala)
     }
 

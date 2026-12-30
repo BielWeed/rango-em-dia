@@ -23,6 +23,7 @@ import com.barberflow.app.cardapio.ehPedidoNoLugarDoNome
 import com.barberflow.app.messaging.MediaKind
 import java.time.Instant
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -76,8 +77,12 @@ class PedidoNoLugarDoNomeTest {
         val p = perguntaNome(cardapio).diz(frase)
         assertEquals("$rotulo / '$frase' segue em ASK_NAME", OrderStep.ASK_NAME, p.s.step)
         assertTrue("$rotulo / '$frase' não emite ConfirmName: ${p.d.effects}", p.d.effects.none { it is OrderEffect.ConfirmName })
-        assertEquals("$rotulo / '$frase' responde NOME_RUIM", TextosDaCasa.NOME_RUIM, p.fala)
+        assertNomeDeNovo("$rotulo / '$frase'", p.fala)
     }
+
+    /** O que a casa vende é reconhecido, e o nome continua pedido; o resto lê que não deu para entender. */
+    private fun assertNomeDeNovo(onde: String, fala: String?) =
+        assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || (fala.orEmpty().startsWith("Entendi *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
 
     private fun assertAceitoComoNome(rotulo: String, cardapio: CardapioDaCasa, frase: String, esperado: String? = null) {
         val p = perguntaNome(cardapio).diz(frase)
@@ -339,7 +344,8 @@ class PedidoNoLugarDoNomeTest {
         for (nome in listOf("Dona Maria", "Romeu e Julieta", "Margarida")) {
             val p = perguntaNome(custom).diz(nome)
             assertEquals("1ª vez '$nome' recusa", OrderStep.ASK_NAME, p.s.step)
-            assertEquals("1ª vez '$nome' responde NOME_RUIM", TextosDaCasa.NOME_RUIM, p.fala)
+            assertNomeDeNovo("1ª vez '$nome'", p.fala)
+            assertTrue("$nome: ${p.fala}", "Se *$nome* é o seu nome, mande de novo." in p.fala.orEmpty())
             assertTrue("1ª vez '$nome' sem ConfirmName", p.d.effects.none { it is OrderEffect.ConfirmName })
 
             // Simula persistência entre turnos via codec.
@@ -356,7 +362,8 @@ class PedidoNoLugarDoNomeTest {
         for (frase in listOf("Calabresa", "X-tudo", "Uma pizza", "Sou cliente")) {
             val p = perguntaNome(pizza)
             p.diz(frase)
-            assertEquals("1ª '$frase'", TextosDaCasa.NOME_RUIM, p.fala)
+            assertNomeDeNovo("1ª '$frase'", p.fala)
+            assertFalse("repetir não adianta, e ele não promete: ${p.fala}", "mande de novo" in p.fala.orEmpty())
             assertEquals("1ª '$frase'", OrderStep.ASK_NAME, p.s.step)
             p.diz(frase)
             assertEquals("2ª '$frase'", TextosDaCasa.NOME_RUIM, p.fala)

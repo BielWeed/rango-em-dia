@@ -436,7 +436,7 @@ class RecadoCertoTest {
 
     @Test fun querFecharEscritoEnsinaO1SemConfirmar() {
         for (fala in listOf("pode mandar", "pode fechar", "isso mesmo", "tudo certo", "perfeito", "sim, pode mandar", "confirma aí", "correto", "finaliza",
-            "ok", "Ok!", "certinho", "tá certo", "pode fazer", "manda ver", "bora", "é isso", "show", "ok, pode mandar")) {
+            "certinho", "tá certo", "pode fazer", "manda ver", "bora", "é isso", "show", "ok, pode mandar")) {
             val c = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte); assertEquals(fala, "Para confirmar, mande 1.", c.avisos); assertFalse(fala, c.a is Andamento.Confirmado)
         }

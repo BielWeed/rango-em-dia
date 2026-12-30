@@ -135,7 +135,7 @@ class ConversaDoRestauranteTest {
             val lista = Papo("12:00", carta).diz("oi", "1"); assertTrue(lista.fala!!, certas[0] in lista.fala!!.lines())
             if (carta == semPreco) assertTrue("*2*  Coca" in Estilo.naSaida(lista.fala!!, comEmojis = false).lines())
             erradas += (enfeitadas("2 coca") + enfeitadas("2 Coca") + "2 coca" + "2 Coca" + "*2 cocas*" + "2 Coca · R$ 10,00" + "2 coca, R$ 5,00").mapNotNull { f ->
-                Papo("12:00", carta).diz("oi", "1", f).s.pedido.montagem.let { m -> if (m.carrinho.isEmpty() && m.mostrados == lista.s.pedido.montagem.mostrados) null else "$f: ${m.carrinho.map { "${it.quantidade}x ${it.retrato.nome}" }}" }
+                Papo("12:00", carta).diz("oi", "1", f).s.pedido.montagem.let { m -> if (m.carrinho.isEmpty() && (m.tela == Tela.BUSCA || m.mostrados == lista.s.pedido.montagem.mostrados)) null else "$f: ${m.carrinho.map { "${it.quantidade}x ${it.retrato.nome}" }}" }
             }
             for (f in certas) assertEquals(f, Papo("12:00", carta).diz("oi", "1", "2").fala, Papo("12:00", carta).diz("oi", "1", f).fala)
         }
@@ -194,8 +194,8 @@ class ConversaDoRestauranteTest {
             fun naLista() = Papo("12:00", carta).diz("oi", "1")
             val lista = naLista(); assertTrue(lista.fala!!, copia in lista.fala!!.lines())
             val dito = naLista().diz(fala)
-            assertTrue(dito.fala!!, dito.fala!!.startsWith(TextosDaCasa.NAO_ANOTEI)); assertEquals(fala, lista.s.pedido.montagem.mostrados, dito.s.pedido.montagem.mostrados)
-            for (f in enfeitadas(fala)) naLista().diz(f).let { assertEquals(f, lista.s.pedido.montagem.mostrados, it.s.pedido.montagem.mostrados); assertTrue(f, it.s.pedido.montagem.carrinho.isEmpty()) }
+            assertTrue(dito.fala!!, dito.fala!!.startsWith(TextosDaCasa.NAO_ANOTEI)); assertEquals(fala, Tela.BUSCA, dito.s.pedido.montagem.tela)
+            for (f in listOf(fala) + enfeitadas(fala)) naLista().diz(f).let { assertTrue("$f: ${it.fala}", TextosDaCasa.NAO_ANOTEI in it.fala!!); assertTrue(f, it.s.pedido.montagem.carrinho.isEmpty()) }
             val escolhido = naLista().diz(copia); assertEquals(copia, naLista().diz(copia.substring(1, 2)).fala, escolhido.fala); assertTrue(escolhido.fala!!, escolhido.s.pedido.montagem.mostrados != lista.s.pedido.montagem.mostrados)
         }
     }
@@ -1939,7 +1939,8 @@ class ConversaDoRestauranteTest {
 
     @Test fun palavraDeComidaNaoViraNome() {
         for (fala in listOf("marmita", "Pizza grande", "tem açaí?", "pronto", "quanto é a marmita")) {
-            val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi").diz(fala); assertEquals(fala, OrderStep.ASK_NAME, p.s.step); assertEquals(TextosDaCasa.NOME_RUIM, p.fala)
+            val p = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi").diz(fala); assertEquals(fala, OrderStep.ASK_NAME, p.s.step)
+            assertTrue("$fala | ${p.fala}", p.fala == TextosDaCasa.NOME_RUIM || "Antes, qual é o seu nome?" in p.fala!!)
         }
     }
 
@@ -2618,7 +2619,8 @@ class ConversaDoRestauranteTest {
         assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso in novo.fala!! && "*Qual é o seu nome?*" in novo.fala!!)
         novo.diz("Ana Paula"); assertEquals(OrderStep.PEDIDO, novo.s.step); assertFalse(novo.fala, aviso in novo.fala!!)
         // Sem quantidade, "sem", "com", vírgula nem frase comprida, tudo como antes.
-        for (fala in listOf("marmita", "cardápio", "quero pedir", "tem marmita?")) {
+        for (fala in listOf("marmita", "tem marmita?")) Papo("12:00").diz("oi", fala).let { assertTrue(it.fala, "É esse?" in it.fala!!); assertFalse(it.fala, aviso in it.fala!!) }
+        for (fala in listOf("cardápio", "quero pedir")) {
             assertEquals(fala, lista, Papo("12:00").diz("oi", fala).fala); assertEquals(fala, OrderStep.MAIN_MENU, Papo("12:00").diz(fala).s.step)
         }
         // O que já se avisava vai junto.

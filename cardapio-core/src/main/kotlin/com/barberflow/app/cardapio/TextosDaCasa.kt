@@ -68,7 +68,9 @@ object TextosDaCasa {
 
     const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
     fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
-    fun nomePrimeiro(procurado: String) = "Entendi *${limpo(procurado)}*, e já mostro. Antes, qual é o seu nome?\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo."
+    /** [podeSerNome]: "Dona Maria" também é gente, e quem repete é aceito. "Marmita" nunca é, e a promessa seria falsa. */
+    fun nomePrimeiro(procurado: String, podeSerNome: Boolean) = "Entendi *${limpo(procurado)}*, e já mostro. Antes, qual é o seu nome?" +
+        if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
     private const val GUARDADOS = "Os itens que você escolheu estão guardados: mande 1 para continuar."
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false, procura: Boolean = false): String {
