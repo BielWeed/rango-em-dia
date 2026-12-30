@@ -6,7 +6,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Cópia dos testes da Adega (commit 4f6de040), menos o do adaptador dela. A tabela vale para os quatro apps. */
+/** Cópia dos testes da Adega (commit b6224084), menos o do adaptador dela. A tabela vale para os quatro apps. */
 class NameSimilarityTest {
 
     @Test

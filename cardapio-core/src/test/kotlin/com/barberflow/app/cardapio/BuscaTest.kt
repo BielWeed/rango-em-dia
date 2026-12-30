@@ -212,6 +212,38 @@ class BuscaTest {
         assertNull(buscar(soContem.m, "gluten", soContem.casa))
     }
 
+    /** Alergia: "e", "ou", vírgula e barra continuam negando. Na dúvida, o robô não oferece. */
+    @Test fun semUmaCoisaEOutraNaoOfereceOQueTemUmaDelas() {
+        val base = marmita()
+        val cardapio = base.copy(
+            categorias = base.categorias + Categoria("doces", "c", "Doces", ordem = 1),
+            itens = base.itens + listOf(
+                Item("bolo", "doces", "Bolo", descricao = "Sem glúten, contém lactose", precoCents = 1_400, ordem = 0),
+                Item("cerveja", "doces", "Cerveja zero", descricao = "Sem álcool, contém açúcar", precoCents = 900, ordem = 1),
+            ),
+        )
+        val c = Conversa(cardapio).comeca()
+        assertEquals(listOf("item:bolo"), c.busca("bolo sem glúten").m.achados)
+        assertEquals(listOf("item:cerveja"), c.busca("cerveja sem álcool").m.achados)
+        for (frase in listOf("sem glúten e lactose", "bolo sem glúten, lactose", "sem glúten/lactose", "sem glúten ou lactose", "cerveja sem álcool/açúcar", "cerveja sem álcool e açúcar")) {
+            assertNull("não podia oferecer nada para: $frase", buscar(c.m, frase, c.casa))
+        }
+    }
+
+    @Test fun quantidadeSemNomeNaoProcuraEMedidaProcura() {
+        val base = marmita()
+        val cardapio = base.copy(
+            categorias = base.categorias + Categoria("beb", "c", "Bebidas", ordem = 1),
+            itens = base.itens + Item("coca", "beb", "Coca-Cola lata 2 l", precoCents = 900, ordem = 0),
+        )
+        val c = Conversa(cardapio).comeca()
+        for (frase in listOf("quero 2", "quero 2 latas", "2 grandes", "1 garrafa")) {
+            assertNull("quantidade sem nome não é busca: $frase", buscar(c.m, frase, c.casa))
+        }
+        assertEquals(listOf("item:coca"), c.busca("2 coca").m.achados)
+        assertEquals(listOf("item:coca"), c.busca("coca 2 l").m.achados)
+    }
+
     // ---- Em falta, fora do dia, fechado e desligado
 
     @Test fun emFaltaComParecidosESemParecido() {

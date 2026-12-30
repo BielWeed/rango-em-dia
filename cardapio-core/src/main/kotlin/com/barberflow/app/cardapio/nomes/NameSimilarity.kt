@@ -6,7 +6,7 @@ import java.util.Locale
 /*
  * Compara o que o cliente escreveu com os nomes do cardápio. Kotlin puro, sem nada do app: Adega, Rango, Barber e Salão
  * usam cópias deste arquivo (só a linha do pacote muda). Não sabe de estoque, preço, idade nem horário.
- * Cópia do original da Adega (commit 4f6de040). Regras e casos: NameSimilarityCases.kt.
+ * Cópia do original da Adega (commit b6224084). Regras e casos: NameSimilarityCases.kt.
  */
 
 /** Um item: nome, tipo como a loja escreveu ("Cervejas", "Pastéis") e outros textos (descrição, opções). */
@@ -19,7 +19,7 @@ data class NameEntry(
 
 /** Resultado da busca. As listas vêm na ordem para mostrar. */
 sealed interface NameMatch {
-    /** Um item só. [exact] falso = houve erro de escrita: vale perguntar "você quis dizer?". */
+    /** Um item só. [exact] falso = erro de escrita ou outro gênero ("Adriana" para "Adriano"): pergunte "você quis dizer?". */
     data class Clear(val id: String, val exact: Boolean = true) : NameMatch
 
     /** O nome serve para mais de um. */
@@ -44,6 +44,7 @@ private const val WITHOUT = "sem"
 private val CONNECTORS = setOf(
     "e", "de", "da", "do", "das", "dos", "com", "para", "pra", "pro", "em", "no", "na", "nos", "nas", "a", "o", "as", "os", "ao", "aos",
 )
+private val LIST_LINKS = setOf("e", "ou", "nem")
 private val NEGATIONS = setOf("nao", "nem", "nunca", "exceto", "livre", WITHOUT)
 private val COMBINING_MARKS = Regex("\\p{Mn}+")
 private val NOT_WORD = Regex("[^a-z0-9]+")
@@ -51,19 +52,23 @@ private val CLAUSE_END = Regex("[.,;:()\\n]|\\bmas\\b")
 private val LINK = Regex("://|\\bwww\\.|\\w\\.(com|net|org|br|app|io|me|ly)\\b")
 private val AMOUNT = Regex("(\\d+)([a-z]+)")
 
-private enum class Level { NO, DOUBT, CLOSE, STRONG }
+/** `KIN`: mesma palavra com outro gênero. Vale como certa para achar, mas não é o que foi escrito. */
+private enum class Level { NO, DOUBT, CLOSE, KIN, STRONG }
 
 /**
  * Procura [text] em [entries]. [ignoredWords] são palavras ou expressões de apoio ("quero", "por favor"); [detailWords] são
  * embalagem e tamanho, que ajudam a escolher mas não atrapalham quando não estão no nome; [equivalents] são grupos de palavras
  * ou expressões que o app declara iguais.
- */
+ *
+ * [sizeWords] é lista FIXA de tamanho e embalagem, nunca palavras tiradas do catálogo: "açúcar" de uma embalagem "Sem açúcar" viraria
+ * tamanho, e "sem álcool/açúcar" acharia a bebida que contém açúcar. */
 fun findByName(
     text: String,
     entries: List<NameEntry>,
     ignoredWords: Set<String> = emptySet(),
     detailWords: Set<String> = emptySet(),
     equivalents: List<Set<String>> = emptyList(),
+    sizeWords: Set<String> = emptySet(),
 ): NameMatch {
     val synonyms = Synonyms(equivalents)
     val query = synonyms.apply(recognizedTokens(text, ignoredWords))
@@ -79,8 +84,12 @@ fun findByName(
     // "Sem X" filtra antes de tudo: sem nenhum item escrito assim, nada mais serve (alergia, álcool).
     val allowed = items.filter { item -> without.all(item::saysWithout) }
     if (allowed.isEmpty() || (words.isEmpty() && without.isEmpty())) return NameMatch.None
-    if (words.isEmpty()) return single(allowed) ?: NameMatch.Related(allowed.map { it.entry.id })
-    val found = Search(allowed, joinSplitWords(words, items), detailWords).run()
+    val sizes = sizeWords.flatMap(::tokens).toSet()
+    // "Sem gás 500 ml": o tamanho não é nome de nada, quem decide é o "sem".
+    val onlySize = without.isNotEmpty() && words.all { it in sizes || it.all(Char::isDigit) }
+    if (words.isEmpty() || onlySize) return single(allowed) ?: NameMatch.Related(allowed.map { it.entry.id })
+    // Com "sem", palavra que só está na descrição não vale: "sem glúten/lactose" acharia o bolo que "contém lactose".
+    val found = Search(allowed, joinSplitWords(words, items), if (without.isEmpty()) detailWords else sizeWords, namesOnly = without.isNotEmpty()).run()
     return if (found is NameMatch.Type && without.isNotEmpty() && found.ids.size == 1) NameMatch.Clear(found.ids[0]) else found
 }
 
@@ -91,12 +100,34 @@ fun recognizedQuery(text: String, ignoredWords: Set<String> = emptySet()): Strin
 private fun recognizedTokens(text: String, ignoredWords: Set<String>): List<String> {
     if (text.length > MAX_QUERY_LETTERS || LINK.containsMatchIn(text.lowercase(Locale.ROOT))) return emptyList()
     val ignored = ignoredWords.map(::tokens).filter { it.isNotEmpty() && WITHOUT !in it }.sortedByDescending { it.size }
-    var current = tokens(text).filterNot { it in CONNECTORS }
+    var current = repeatWithout(text, ignored.map { it.first() }.toSet()).filterNot { it in CONNECTORS }
     while (true) {
         val next = ignored.fold(current) { list, phrase -> replacePhrase(list, phrase, null) }
-        if (next.size == current.size) return current
+        // Repetir o "sem" pode passar do limite, e o resultado precisa caber numa nova busca.
+        if (next.size == current.size) return current.takeIf { it.sumOf(String::length) + it.size <= MAX_QUERY_LETTERS + 1 }.orEmpty()
         current = next
     }
+}
+
+/**
+ * "Sem glúten e lactose" nega as duas: vira "sem glúten sem lactose". Na dúvida nega, porque pode ser alergia. "Com", número
+ * ou palavra de [stops] ("quero") encerram a negação.
+ */
+private fun repeatWithout(text: String, stops: Set<String>): List<String> {
+    val list = tokens(text.replace(",", " e "))
+    val out = ArrayList<String>()
+    var denying = false
+    list.forEachIndexed { i, word ->
+        val before = list.getOrNull(i - 1)
+        when {
+            word == WITHOUT -> denying = true
+            word in stops || word == "com" || word == "mas" || word[0].isDigit() -> denying = false
+            denying && word !in CONNECTORS && word !in LIST_LINKS && before != WITHOUT &&
+                list.subList(0, i).takeLastWhile { it in CONNECTORS || it in LIST_LINKS }.any { it in LIST_LINKS } -> out += WITHOUT
+        }
+        if (word !in LIST_LINKS || word in CONNECTORS) out += word
+    }
+    return out
 }
 
 private fun tokens(text: String): List<String> =
@@ -136,7 +167,8 @@ private class Item(val entry: NameEntry, synonyms: Synonyms) {
     val whole = synonyms.apply(nameTokens.filterNot { it in CONNECTORS })
     val main = positive(synonyms.apply(content(nameTokens.take(sideStart))))
     val side = positive(synonyms.apply(content(nameTokens.drop(sideStart))))
-    val topics = synonyms.apply(content(tokens(entry.group)))
+    private val groupTokens = tokens(entry.group)
+    val topics = positive(synonyms.apply(content(groupTokens)))
     private val clauses = entry.extraTexts.flatMap { text ->
         text.lowercase(Locale.ROOT).split(CLAUSE_END).map { synonyms.apply(content(tokens(it))) }
     }
@@ -144,11 +176,19 @@ private class Item(val entry: NameEntry, synonyms: Synonyms) {
 
     fun inExtras(word: String): Boolean = family(word) in extras
 
-    fun saysWithout(word: String): Boolean = (clauses + listOf(whole)).any { clause ->
+    /** "Cervejas sem álcool" vale para todos dela; "Cervejas com e sem álcool" e "Sucos e cervejas sem álcool" não garantem nada. */
+    private val groupClause = synonyms.apply(content(groupTokens)).takeIf {
+        topics.size <= 1 && "com" !in groupTokens && groupTokens.getOrNull(groupTokens.indexOf(WITHOUT) - 1) !in LIST_LINKS
+    }.orEmpty()
+
+    fun saysWithout(word: String): Boolean = (clauses + listOf(whole, groupClause)).any { clause ->
         clause.indices.any { i ->
             clause[i] == WITHOUT && clause.getOrNull(i + 1)?.let(::family) == family(word) && clause.take(i).none { it in NEGATIONS }
         }
     }
+
+    /** O item cita [word] sem ser num "sem": "contém açúcar". */
+    fun mayContain(word: String): Boolean = !saysWithout(word) && clauses.any { clause -> clause.any { same(it, word) } }
 
     private fun content(list: List<String>) = list.filterNot { it in CONNECTORS }
 
@@ -174,7 +214,7 @@ private fun joinSplitWords(words: List<String>, items: List<Item>): List<String>
     return out
 }
 
-private class Search(private val items: List<Item>, words: List<String>, detailWords: Set<String>) {
+private class Search(private val items: List<Item>, words: List<String>, detailWords: Set<String>, private val namesOnly: Boolean) {
     private val details = detailWords.flatMap(::tokens).toSet()
     private val optional: List<String>
     private val required: List<String>
@@ -194,11 +234,11 @@ private class Search(private val items: List<Item>, words: List<String>, detailW
         val inGroup = required.map { word -> item.topics.any { same(word, it) } }
         val levels: List<Level>
         val fits: Boolean
-        val details = optional.count { word -> item.main.best(word) == Level.STRONG || item.side.best(word) == Level.STRONG }
+        val details = optional.count { word -> item.main.best(word) >= Level.KIN || item.side.best(word) >= Level.KIN }
 
         init {
             val names = required.indices.map { maxOf(mainLevels[it], sideLevels[it]) }
-            val anchored = names.any { it == Level.STRONG }
+            val anchored = names.any { it >= Level.KIN }
             levels = required.mapIndexed { i, word ->
                 when {
                     inGroup[i] -> Level.STRONG
@@ -213,7 +253,9 @@ private class Search(private val items: List<Item>, words: List<String>, detailW
         }
 
         val exact get() = levels.all { it == Level.STRONG }
-        val related get() = required.indices.all { levels[it] == Level.STRONG || item.inExtras(required[it]) } &&
+        val sure get() = levels.all { it >= Level.KIN }
+        val isWholeName get() = item.whole.map(::singular) == required.map(::singular)
+        val related get() = !namesOnly && required.indices.all { levels[it] >= Level.KIN || item.inExtras(required[it]) } &&
             required.any { item.inExtras(it) }
         val points get() = levels.sumOf { it.ordinal }
     }
@@ -223,7 +265,7 @@ private class Search(private val items: List<Item>, words: List<String>, detailW
     fun run(): NameMatch {
         byType(::same)?.let { return it }
         val named = best(hits.filter { it.fits })
-        if (named.any { it.exact }) return byName(named)
+        if (named.any { it.sure }) return byName(named)
         byType { word, topic -> level(word, topic) >= Level.CLOSE }?.let { return it }
         if (named.isNotEmpty()) return byName(named)
         val related = hits.filter { it.related }
@@ -242,11 +284,15 @@ private class Search(private val items: List<Item>, words: List<String>, detailW
         }
     }
 
-    /** Os que têm mais palavras da embalagem no nome e, entre eles, os sem erro de escrita. */
+    /**
+     * Os que têm mais palavras da embalagem no nome e, entre eles, os sem erro de escrita. O outro gênero só sai quando o
+     * cliente escreveu um nome inteiro ("Adriana" e não "Adriano"); "vegetariana" acha também o hambúrguer vegetariano.
+     */
     private fun best(fitting: List<Hit>): List<Hit> {
         val most = fitting.maxOfOrNull { it.details } ?: return emptyList()
         val top = fitting.filter { it.details == most }
-        return top.filter { it.exact }.ifEmpty { top }
+        val sure = top.filter { it.sure }.ifEmpty { return top }
+        return if (sure.any { it.isWholeName }) sure.filter { it.exact } else sure
     }
 
     /**
@@ -267,7 +313,11 @@ private class Search(private val items: List<Item>, words: List<String>, detailW
     }
 
     private fun maybe(): NameMatch {
-        val near = hits.filter { hit -> hit.levels.any { it >= Level.CLOSE } || hit.levels.all { it >= Level.DOUBT } }
+        // "Cerveja sem álcool/açúcar": o que não casou pode ser mais uma coisa a evitar, e o item diz que tem.
+        val safe = hits.filterNot { hit ->
+            namesOnly && required.indices.any { hit.levels[it] < Level.CLOSE && hit.item.mayContain(required[it]) }
+        }
+        val near = safe.filter { hit -> hit.levels.any { it >= Level.CLOSE } || hit.levels.all { it >= Level.DOUBT } }
             .sortedByDescending { it.points }.take(MAX_MAYBE)
         return if (near.isEmpty()) NameMatch.None else NameMatch.Maybe(near.map { it.item.entry.id })
     }
@@ -284,7 +334,7 @@ private fun List<String>.best(word: String): Level {
 private fun same(a: String, b: String): Boolean = family(a) == family(b)
 
 private fun level(word: String, target: String): Level {
-    if (same(word, target)) return Level.STRONG
+    if (same(word, target)) return if (singular(word) == singular(target)) Level.STRONG else Level.KIN
     val shorter = minOf(word.length, target.length)
     if (shorter < 4 || word.any(Char::isDigit) || target.any(Char::isDigit)) return Level.NO
     val a = sound(word)
