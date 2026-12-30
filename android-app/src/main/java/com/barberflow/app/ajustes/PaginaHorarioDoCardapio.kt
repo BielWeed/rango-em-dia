@@ -229,8 +229,7 @@ internal fun PaginaHorarioDoCardapio(p: NaPagina, cardapio: Cardapio, turnos: Li
         SettingsModalSheet(title = "Dias", busy = p.ocupado, onDismiss = { diasDoGrupo = NENHUM }) {
             Cartao(
                 *DIAS.mapIndexed { i, nome ->
-                    val dia = (i + 1).toString()
-                    @Composable { LinhaDeMarcar(nome, dia in marcados, !p.ocupado) { marcados = if (it) marcados + dia else marcados.replace(dia, "") } }
+                    @Composable { LinhaDeMarcar(nome, "${i + 1}" in marcados, !p.ocupado) { marcados = marcados.replace("${i + 1}", "") + if (it) "${i + 1}" else "" } }
                 }.toTypedArray(),
             )
             if (marcados.isEmpty()) Explicacao(erroEmTexto(ErroDeHorario.SEM_DIA))
