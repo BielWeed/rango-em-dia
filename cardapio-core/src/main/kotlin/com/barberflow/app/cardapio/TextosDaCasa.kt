@@ -66,15 +66,19 @@ object TextosDaCasa {
     /** [fala] sem o "Olá, Ana!" de cima: a notícia de um cancelamento entra no lugar dele. */
     fun semOla(fala: String, nome: String): String = if (fala.startsWith(ola(nome))) fala.removePrefix(ola(nome)).trimStart('\n') else fala
 
+    const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
+    fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
+    fun nomePrimeiro(procurado: String) = "Entendi *${limpo(procurado)}*, e já mostro. Antes, qual é o seu nome?\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo."
+
     private const val GUARDADOS = "Os itens que você escolheu estão guardados: mande 1 para continuar."
-    fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false): String {
+    fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false, procura: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
         val guarda = if (guardado) listOf(GUARDADOS) else emptyList()
-        return (listOf(if (avisos.isEmpty()) ola(nome) else avisos.joinToString("\n")) + guarda + MENU).joinToString("\n\n")
+        return (listOf(if (avisos.isEmpty()) ola(nome) else avisos.joinToString("\n")) + guarda + MENU + listOfNotNull(OU_ESCREVA.takeIf { procura })).joinToString("\n\n")
     }
 
     /** O menu sem aviso em cima, ou só com [ainda], que não conta nada que ele precise ler. Só este pode dar lugar a outra resposta: "Pronto, cancelei" ou a situação do pedido o cliente precisa ler. O enfeite não conta: o que está na fila pode ter saído de outra versão do aplicativo. */
-    fun soMenu(fala: String): Boolean = Estilo.semEnfeite(fala).let { f ->
+    fun soMenu(fala: String): Boolean = Estilo.semEnfeite(fala).removeSuffix(OU_ESCREVA).trimEnd().let { f ->
         f == MENU_SEM_ENFEITE || f == "$GUARDADOS\n$MENU_SEM_ENFEITE" || (f.startsWith("Olá, ") || f.startsWith(ainda(true)) || f.startsWith(ainda(false))) && f.endsWith(MENU_SEM_ENFEITE)
     }
 

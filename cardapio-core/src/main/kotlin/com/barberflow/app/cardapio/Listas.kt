@@ -200,6 +200,27 @@ internal class Listas(private val casa: CasaNoTurno) {
         else visiveis(id).flatMap { itensDaCategoria(c, it.id, hoje) }
     }
 
+    /** Sabores do item que podem ser escolhidos agora em pelo menos um tamanho disponível. */
+    fun saboresDisponiveis(m: Montagem, aVenda: ItemAVenda): List<OpcaoAVenda> = opcoesDaEtapa(m, aVenda, TipoEtapa.SABORES)
+
+    /** Opções de etapas ESCOLHA do item que podem ser escolhidas agora em pelo menos um tamanho disponível. */
+    fun escolhasDisponiveis(m: Montagem, aVenda: ItemAVenda): List<OpcaoAVenda> = opcoesDaEtapa(m, aVenda, TipoEtapa.ESCOLHA)
+
+    private fun opcoesDaEtapa(m: Montagem, aVenda: ItemAVenda, tipo: TipoEtapa): List<OpcaoAVenda> {
+        val tamanhos = aVenda.tamanho?.let { possiveis(m, it, null).map { t -> t.id } } ?: listOf(null)
+        val vistos = HashSet<String>()
+        val saida = ArrayList<OpcaoAVenda>()
+        for (etapa in aVenda.etapas) {
+            if (etapa.etapa.tipo != tipo) continue
+            for (tid in tamanhos) {
+                for (op in possiveis(m, etapa, tid)) {
+                    if (vistos.add(op.id)) saida += op
+                }
+            }
+        }
+        return saida
+    }
+
     /** O preço do item com [reais], somando o mínimo das etapas obrigatórias pagas; usa "a partir de" só quando as combinações variam de valor. */
     fun precoDe(m: Montagem, a: ItemAVenda): String? {
         fun somaValida(valores: List<Long>): Long? = valores.fold(0L) { acc, v ->
@@ -294,7 +315,7 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     /** O do título. Na idade e no "10 vezes mesmo?", nenhum: são perguntas para ler com calma. */
     private fun emoji(m: Montagem): String? = if (m.aConfirmar.isNotEmpty()) null else when (m.tela) {
-        Tela.INICIO -> Estilo.CARDAPIO
+        Tela.INICIO, Tela.BUSCA -> Estilo.CARDAPIO
         Tela.CATEGORIAS -> c.cardapios.firstOrNull { it.id == m.cardapioId }?.let { Estilo.daCategoria(it.nome) } ?: Estilo.CARDAPIO
         Tela.ITENS -> (if (atalho() == m.categoriaId) Estilo.CARDAPIO else daCategoria(m.categoriaId)) ?: Estilo.CARDAPIO
         Tela.VARIOS, Tela.QUANTAS -> daCategoria(m.categoriaId) ?: Estilo.CARDAPIO
@@ -324,6 +345,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         }
         Tela.INGREDIENTES -> ingredientes(m)
         Tela.QUAL_ETAPA -> qualEtapa(m)
+        Tela.BUSCA -> busca(m)
     }
 
     private fun nomeCardapio(id: String) = c.cardapios.first { it.id == id }.nome
@@ -651,6 +673,52 @@ internal class Listas(private val casa: CasaNoTurno) {
             etapas.map { Opcao("etapa:${it.etapa.id}", maiuscula(limpo(it.etapa.nome))) } + verCarrinho(m),
             titulo = "Mais um: ${limpo(alvo.retrato.nomeEscrito)} (o primeiro continua). O que quer mudar?",
         )
+    }
+
+    private fun busca(m: Montagem): Desenho? {
+        val aVenda = itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }.associateBy { it.item.id }
+        val saboresPorItem = HashMap<String, Map<String, OpcaoAVenda>>()
+        val opcoes = m.achados.mapNotNull { token ->
+            when {
+                token.startsWith("item:") -> {
+                    val itemAVenda = aVenda[token.removePrefix("item:")] ?: return@mapNotNull null
+                    opcaoDeItemDaBusca(m, itemAVenda)
+                }
+                else -> {
+                    val (itemId, opcaoId) = parseSabor(token) ?: return@mapNotNull null
+                    val itemAVenda = aVenda[itemId] ?: return@mapNotNull null
+                    val sabores = saboresPorItem.getOrPut(itemId) { saboresDisponiveis(m, itemAVenda).associateBy { it.id } }
+                    val sabor = sabores[opcaoId] ?: return@mapNotNull null
+                    Opcao(token, "${nomeComCategoria(itemAVenda.item)}, sabor ${limpo(sabor.nome)}", nome = limpo(sabor.nome))
+                }
+            }
+        }.ifEmpty { return null }
+        val titulo = when (m.tipoDeAchado) {
+            TipoDeAchado.QUIS_DIZER -> "Você quis dizer?"
+            TipoDeAchado.EXATO -> "É esse?"
+            TipoDeAchado.TALVEZ -> "É um desses?"
+            TipoDeAchado.VARIOS, null -> "Achei no cardápio"
+        }
+        val extra = if (ehBuscaAlimentar(m.procurado)) listOf(AVISO_ALIMENTAR) else emptyList()
+        return paginado(m.pagina, opcoes, listOf(Opcao(VOLTAR, "Ver o cardápio")) + verCarrinho(m))
+            .copy(titulo = titulo, extra = extra)
+    }
+
+    private fun nomeComCategoria(item: Item): String {
+        val cat = categoriaADizer(item)
+        return if (cat == null) limpo(item.nome) else "${limpo(item.nome)} ($cat)"
+    }
+
+    private fun opcaoDeItemDaBusca(m: Montagem, aVenda: ItemAVenda): Opcao {
+        val item = aVenda.item
+        val nome = nomeComCategoria(item)
+        val preco = if (item.ondeFicaOPreco == OndeFicaOPreco.ITEM) {
+            ", ${reais(item.precoCents ?: 0L)}"
+        } else {
+            precoDe(m, aVenda)?.let { ", $it" }.orEmpty()
+        }
+        val desc = if (item.descricao.isBlank()) "" else "\n${limpo(item.descricao)}"
+        return Opcao("item:${item.id}", nome + preco + desc, nome = nome)
     }
 }
 

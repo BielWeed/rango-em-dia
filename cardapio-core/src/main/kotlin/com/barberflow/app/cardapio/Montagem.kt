@@ -46,7 +46,7 @@ private fun CardapioDaCasa.semAlcool(): CardapioDaCasa {
     return copy(itens = itens.map { if (it.alcool) it.copy(ativo = false) else it }, opcoes = opcoes.map { if (it.opcaoDaCasaId in comAlcool) it.copy(ativa = false) else it })
 }
 
-enum class Tela { INICIO, CATEGORIAS, ITENS, VARIOS, QUANTAS, COMO_QUER, ETAPA, IDADE, CARRINHO, QUAL_LINHA, QUANTIDADE, INGREDIENTES, QUAL_ETAPA }
+enum class Tela { INICIO, CATEGORIAS, ITENS, VARIOS, QUANTAS, COMO_QUER, ETAPA, IDADE, CARRINHO, QUAL_LINHA, QUANTIDADE, INGREDIENTES, QUAL_ETAPA, BUSCA }
 
 enum class Acao { QUANTIDADE, TIRAR, INGREDIENTE }
 
@@ -123,6 +123,10 @@ data class Montagem(
     val aConfirmar: List<Int> = emptyList(),
     /** O total de cada linha que a pergunta mostrou: se não é mais esse, o "sim" não grava. */
     val totaisPerguntados: List<Long> = emptyList(),
+    /** Tokens (`item:<id>` ou `sabor:<item>:<opcao>`) da busca em [Tela.BUSCA]. */
+    val achados: List<String> = emptyList(),
+    val procurado: String = "",
+    val tipoDeAchado: TipoDeAchado? = null,
 )
 
 sealed interface Passo {
@@ -147,6 +151,9 @@ sealed interface Passo {
 fun comecar(m: Montagem, casa: CasaNoTurno): Passo = Motor(casa).run { m.semPendencia().let { if (it.carrinho.isEmpty()) abrir(it) else verCarrinho(it) } }
 
 fun responder(m: Montagem, baloes: List<String>, casa: CasaNoTurno): Passo = Motor(casa).responder(m, baloes)
+
+/** Busca por nome no cardápio. `null` = não é busca. De fora do módulo só por [procurarNoCardapio], que barra as telas de decisão. */
+internal fun buscar(m: Montagem, escrito: String, casa: CasaNoTurno): Passo? = Motor(casa).buscar(m, escrito)
 
 /** A mesma pergunta de novo, com o que está à venda agora: para foto, áudio, localização e lista que não chegou a sair. */
 fun reexibir(m: Montagem, casa: CasaNoTurno): Passo = Motor(casa).reexibir(m)
@@ -460,6 +467,7 @@ internal class Motor(private val casa: CasaNoTurno) {
             token == ANTES -> virar(m.copy(pagina = m.pagina - 1))
             token == VOLTAR -> voltar(m)
             token == VER_CARRINHO -> verCarrinho(m)
+            m.tela == Tela.BUSCA -> escolherDaBusca(m, token)
             m.tela == Tela.VARIOS -> escolherVarios(m, tokens.map { it.substringAfter(':') })
             m.tela == Tela.COMO_QUER -> comoQuer(m, token)
             m.tela == Tela.ETAPA -> responderEtapa(m, escolhas, terminou)
@@ -495,6 +503,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         Tela.INICIO -> voltarDaPrimeiraLista(m)
         // No carrinho, "voltar" segue o mesmo caminho de "Pedir mais" (que trata carrinho cheio) e nunca tira item.
         Tela.CARRINHO -> pedirMais(m, refeita = true)
+        Tela.BUSCA -> abrir(m, refeita = true)
     }
 
     /** Antes da primeira lista só há o carrinho, que ele deixou com "voltar" ou "Pedir mais"; sem carrinho, a lista de novo. */
@@ -586,6 +595,63 @@ internal class Motor(private val casa: CasaNoTurno) {
             catId == null -> abrir(limpa, refeita = true)
             pulouLista -> voltarDaLista(limpa.copy(cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId))
             else -> limpa.copy(tela = Tela.ITENS, cardapioId = m.cardapioId ?: r.cardapioId, categoriaId = catId).let { mostrar(it.copy(pagina = paginaDe(it, "item:${r.itemId}")), refeita = true) }
+        }
+    }
+
+    // ---- Busca
+
+    fun buscar(m: Montagem, escrito: String): Passo? {
+        if (m.conferencia != null) return null
+        return when (val r = procurar(m, escrito, casa, listas)) {
+            null -> null
+            is ResultadoDaBusca.EmFalta -> abrir(m, r.avisos, refeita = true)
+            is ResultadoDaBusca.Lista -> mostrar(
+                m.semPendencia().copy(tela = Tela.BUSCA, achados = r.tokens, procurado = r.procurado, tipoDeAchado = r.tipo),
+                r.avisos,
+                refeita = true,
+            )
+        }
+    }
+
+    private fun escolherDaBusca(m: Montagem, token: String): Passo {
+        val parSabor = parseSabor(token)
+        val itemId = parSabor?.first ?: if (token.startsWith("item:")) token.removePrefix("item:") else return abrir(m, refeita = true)
+        val aVenda = listas.itensAVenda(m).firstOrNull { it.item.id == itemId }
+        if (aVenda == null) {
+            val cat = c.itens.firstOrNull { it.id == itemId }?.let { i -> c.categorias.firstOrNull { it.id == i.categoriaId } }
+            val aviso = if (cat != null && !listas.podeEntrar(cat.cardapioId)) encerrou(cat.cardapioId) else Avisos.acabou(listOf(listas.nomeDoItem(itemId)))
+            return mostrar(m, listOf(aviso), refeita = true)
+        }
+        if (m.maiorDeIdade == false && aVenda.item.alcool) {
+            return mostrar(m, listOf(Avisos.menor(aVenda.item.nome)), refeita = true)
+        }
+        val sabor = if (parSabor != null) {
+            listas.saboresDisponiveis(m, aVenda).firstOrNull { it.id == parSabor.second } ?: run {
+                val aviso = if (m.maiorDeIdade == false && listas.opcaoTemAlcool(parSabor.second)) {
+                    Avisos.menor(listas.nomeDaOpcao(parSabor.second))
+                } else {
+                    Avisos.acabou(listOf(listas.nomeDaOpcao(parSabor.second)))
+                }
+                return mostrar(m, listOf(aviso), refeita = true)
+            }
+        } else {
+            null
+        }
+        val cat = c.categorias.firstOrNull { it.id == aVenda.item.categoriaId } ?: return abrir(m, refeita = true)
+        val destino = m.copy(
+            cardapioId = cat.cardapioId,
+            categoriaId = cat.id,
+            pagina = 0,
+            achados = emptyList(),
+            procurado = "",
+            tipoDeAchado = null,
+        )
+        if (cat.variosDeUmaVez) return escolherVarios(destino, listOf(itemId))
+        val passo = escolherItem(destino, itemId)
+        return if (sabor != null && passo is Passo.Mostrar) {
+            passo.copy(fala = passo.fala.copy(avisos = passo.fala.avisos + "Na pergunta do sabor, escolha *${limpo(sabor.nome)}*."))
+        } else {
+            passo
         }
     }
 

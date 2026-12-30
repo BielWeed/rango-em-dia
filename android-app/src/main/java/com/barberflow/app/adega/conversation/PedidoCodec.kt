@@ -22,6 +22,7 @@ import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Retiravel
 import com.barberflow.app.cardapio.Retrato
 import com.barberflow.app.cardapio.Tela
+import com.barberflow.app.cardapio.TipoDeAchado
 import com.barberflow.app.cardapio.Visto
 import org.json.JSONArray
 import org.json.JSONObject
@@ -113,6 +114,9 @@ object PedidoCodec {
         .seTiver("conferencia", m.conferencia?.let(::conferencia))
         .seTiver("aConfirmar", m.aConfirmar.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
         .seTiver("totaisPerguntados", m.totaisPerguntados.takeIf { it.isNotEmpty() }?.let { JSONArray(it) })
+        .seTiver("achados", m.achados.takeIf { it.isNotEmpty() }?.let(::textos))
+        .seTiver("procurado", m.procurado.ifEmpty { null })
+        .seTiver("tipoDeAchado", m.tipoDeAchado?.name)
 
     private fun lerMontagem(j: JSONObject): Montagem {
         val pagina = j.inteiro("pagina")
@@ -145,6 +149,10 @@ object PedidoCodec {
             totaisPerguntados = if (j.tem("totaisPerguntados")) j.lista("totaisPerguntados").let { a ->
                 List(a.length()) { i -> JSONObject().put("total", a.opt(i)).dinheiro("total") }
             } else emptyList(),
+            // Conversa guardada antes da busca por nome não tem estes campos.
+            achados = if (j.tem("achados")) j.textos("achados") else emptyList(),
+            procurado = if (j.tem("procurado")) j.texto("procurado") else "",
+            tipoDeAchado = j.textoOuNulo("tipoDeAchado")?.let(TipoDeAchado::valueOf),
         )
     }
 

@@ -17,7 +17,8 @@ class EstiloDasTelasTest {
 
     @Test fun percorreAsTelasTodas() {
         val vistas = telas.keys.flatMap { it.split(' ') }.toSet()
-        val faltam = (Tela.entries.map { it.name } - "CATEGORIAS" + Parte.entries.map { it.name } - "MONTANDO").filter { it !in vistas }
+        // BUSCA só aparece quando o cliente escreve um nome fora do fluxo só por números.
+        val faltam = (Tela.entries.map { it.name } - "CATEGORIAS" - "BUSCA" + Parte.entries.map { it.name } - "MONTANDO").filter { it !in vistas }
         assertEquals("telas por onde o teste não passa", emptyList<String>(), faltam); assertTrue("${telas.size}", telas.size > 500)
     }
 

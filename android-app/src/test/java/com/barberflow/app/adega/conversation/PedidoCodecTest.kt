@@ -7,6 +7,8 @@ import com.barberflow.app.cardapio.EmConferencia
 import com.barberflow.app.cardapio.Mudanca
 import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Pedido
+import com.barberflow.app.cardapio.Tela
+import com.barberflow.app.cardapio.TipoDeAchado
 import com.barberflow.app.cardapio.fazerPedido
 import com.barberflow.app.cardapio.repetirUltimo
 import com.barberflow.app.cardapio.responder
@@ -189,5 +191,56 @@ class PedidoCodecTest {
         assertEquals(p, volta(p)); assertEquals("só é gravada quando vale", false, PedidoCodec.encode(comUmaLinha()).has("veioDoRepetir"))
         assertEquals(p.copy(veioDoRepetir = false), PedidoCodec.decode(PedidoCodec.encode(p).apply { remove("veioDoRepetir") }))
         assertTrue(runCatching { PedidoCodec.decode(PedidoCodec.encode(p).put("veioDoRepetir", "sim")) }.isFailure)
+    }
+
+    /** A busca por nome sobrevive à gravação; pedido sem busca não ganha campos novos e conversa antiga abre igual. */
+    @Test fun buscaSobreviveAGravacaoEConversaAntigaAbre() {
+        val base = comUmaLinha()
+        val semBusca = PedidoCodec.encode(base).getJSONObject("montagem")
+        assertEquals("sem busca, não grava achados", false, semBusca.has("achados"))
+        assertEquals("sem busca, não grava procurado", false, semBusca.has("procurado"))
+        assertEquals("sem busca, não grava tipoDeAchado", false, semBusca.has("tipoDeAchado"))
+
+        for (tipo in TipoDeAchado.entries) {
+            val p = base.copy(
+                montagem = base.montagem.copy(
+                    tela = Tela.BUSCA,
+                    achados = listOf("item:marmita", "sabor:pizza:sab.calabresa"),
+                    procurado = "vegetariano",
+                    tipoDeAchado = tipo,
+                ),
+            )
+            assertEquals("$tipo", p, volta(p))
+        }
+
+        val comBusca = base.copy(
+            montagem = base.montagem.copy(
+                tela = Tela.BUSCA,
+                achados = listOf("item:marmita"),
+                procurado = "marmita",
+                tipoDeAchado = TipoDeAchado.EXATO,
+            ),
+        )
+        val velho = PedidoCodec.encode(comBusca).apply {
+            getJSONObject("montagem").apply {
+                remove("achados")
+                remove("procurado")
+                remove("tipoDeAchado")
+            }
+        }
+        val lidoVelho = PedidoCodec.decode(velho).montagem
+        assertEquals(emptyList<String>(), lidoVelho.achados)
+        assertEquals("", lidoVelho.procurado)
+        assertNull(lidoVelho.tipoDeAchado)
+
+        for ((nome, estraga) in listOf<Pair<String, (JSONObject) -> Unit>>(
+            "tipoDeAchado desconhecido" to { it.put("tipoDeAchado", "OUTRO") },
+            "achados não é lista" to { it.put("achados", "item:x") },
+            "achados com número" to { it.put("achados", org.json.JSONArray().put(1)) },
+            "procurado numérico" to { it.put("procurado", 123) },
+        )) {
+            val j = PedidoCodec.encode(comBusca).apply { estraga(getJSONObject("montagem")) }
+            assertTrue(nome, runCatching { PedidoCodec.decode(j) }.isFailure)
+        }
     }
 }

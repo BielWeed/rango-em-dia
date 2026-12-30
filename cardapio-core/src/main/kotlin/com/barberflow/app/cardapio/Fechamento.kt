@@ -133,6 +133,21 @@ fun responder(p: Pedido, baloes: List<String>, habitual: Habitual?, loja: LojaNo
 
 fun reexibir(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fechador(loja, habitual).reexibir(p)
 
+/**
+ * Procura no cardápio o que ele escreveu, aceitando erro de escrita. Só onde ele está procurando: no menu ([noMenu]) e nas listas.
+ * Quantidade, receber, endereço, pagamento, troco e confirmar são decisão, e ali a semelhança nunca é consultada: sempre `null`.
+ */
+fun procurarNoCardapio(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno, noMenu: Boolean = false): Andamento? =
+    if (noMenu || estaProcurando(p)) Fechador(loja, habitual).procurar(p, escrito) else null
+
+private val TELAS_DE_PROCURA = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS)
+
+fun estaProcurando(p: Pedido): Boolean = p.parte == Parte.MONTANDO && p.montagem.conferencia == null &&
+    (p.montagem.tela in TELAS_DE_PROCURA || (p.montagem.tela == Tela.BUSCA && !confirmandoOAchado(p.montagem)))
+
+/** "Você quis dizer?" e "É esse?" pedem um sim: só o número, "sim", "não" ou o nome inteiro respondem. */
+private fun confirmandoOAchado(m: Montagem): Boolean = m.tela == Tela.BUSCA && m.tipoDeAchado != null && m.tipoDeAchado != TipoDeAchado.VARIOS
+
 /** O número da linha que ele copiou da tela de agora ([numeroDaCopia]). `null`: não é cópia, e a mensagem segue como veio. */
 fun copiaDaTela(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno): Int? = Fechador(loja, habitual).copiaDaTela(p, escrito)
 
@@ -188,6 +203,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     // ---- A montagem por dentro do pedido
 
     fun fazerPedido(p: Pedido): Andamento = semVenda(p, daMontagem(p, comecar(p.montagem, loja.casa)))
+
+    fun procurar(p: Pedido, escrito: String): Andamento? = buscar(p.montagem, escrito, loja.casa)?.let { semVenda(p, daMontagem(p, it)) }
 
     fun repetirUltimo(linhas: List<LinhaDoCarrinho>, perdidas: List<String>, p: Pedido, observacao: String): Andamento =
         semVenda(p, daMontagem(p, repetir(linhas, p.montagem, loja.casa, perdidas, observacao)))
@@ -824,6 +841,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
         val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
+        if (p.parte == Parte.MONTANDO && confirmandoOAchado(p.montagem)) return when (escrito) {
+            "sim" -> "1".takeIf { p.montagem.achados.size == 1 }
+            "nao" -> p.montagem.mostrados.indexOf(VOLTAR).takeIf { it >= 0 }?.let { "${it + 1}" }
+            else -> nomes.indices.filter { nomes[it] == comoSeDiz(escrito) }.singleOrNull()?.let { "${it + 1}" }
+        }
         // "Abertas" sozinho, na lista de categorias, é "Esfirras abertas". Com "?" é pergunta de horário.
         if (p.parte == Parte.MONTANDO && escrito in ABERTA_OU_FECHADA && '?' !in balao) {
             val fim = " " + escrito.removeSuffix("s")

@@ -66,6 +66,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -565,7 +566,7 @@ internal fun MontarItem(
         BarraInferior(
             defeito = primeiroDefeito,
             // Deitado há largura de sobra e falta altura: os dois botões ficam lado a lado mesmo com letra grande.
-            empilhar = empilhar && !telaBaixa(),
+            empilhar = empilhar && !(telaBaixa() && LocalConfiguration.current.screenWidthDp >= 480),
             // Com pergunta numa lista de "vários de uma vez" o teste diria que o pedido está cheio.
             podeTestar = !ocupado && problemas.none { it.defeito == Defeito.VARIOS_COM_ETAPAS },
             podeSalvar = podeSalvar,
@@ -1497,7 +1498,9 @@ private fun DialogoNomeEDescricao(
             label = { Text("Descrição") },
             minLines = 2,
             maxLines = 4,
-            supportingText = { Text("${descricao.length}/$MAX_DESCRICAO_ITEM") },
+            supportingText = {
+                Text("O cliente também acha o prato pelo que você escrever aqui. Ex.: calabresa, catupiry, vegetariana. ${descricao.length}/$MAX_DESCRICAO_ITEM")
+            },
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Sentences,
                 imeAction = ImeAction.Done,

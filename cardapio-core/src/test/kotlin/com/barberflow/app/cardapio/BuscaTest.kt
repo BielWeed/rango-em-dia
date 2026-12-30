@@ -1,0 +1,395 @@
+package com.barberflow.app.cardapio
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** Busca por nome no cardápio: da frase escrita até entrar no fluxo normal do item. */
+class BuscaTest {
+    private fun comPratos(): CardapioDaCasa = marmita().let { base ->
+        base.copy(
+            categorias = base.categorias + Categoria("pratos", "c", "Pratos", ordem = 1),
+            itens = base.itens + listOf(
+                Item("parm", "pratos", "Parmegiana de frango", descricao = "Com arroz e fritas", precoCents = 3_200, ordem = 0),
+                Item("acai", "pratos", "Açaí na tigela", precoCents = 1_800, ordem = 1),
+            ),
+        )
+    }
+
+    // ---- Acerto exato, sem acento, erro de escrita e fluxo normal
+
+    @Test fun certoSemAcentoComFraseEErroDeEscrita() {
+        val c = Conversa(comPratos()).comeca()
+
+        c.busca("Açaí")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals("É esse?", c.fala.titulo)
+        assertEquals(Estilo.CARDAPIO, c.fala.emoji)
+        assertEquals(listOf("Açaí na tigela, R$ 18,00", "Ver o cardápio"), c.opcoes)
+
+        c.busca("acai")
+        assertEquals("É esse?", c.fala.titulo)
+        assertEquals(listOf("item:acai"), c.m.achados)
+
+        c.busca("quero uma parmegiana")
+        assertEquals("É esse?", c.fala.titulo)
+        assertEquals("Parmegiana de frango, R$ 32,00\nCom arroz e fritas", c.opcoes.first())
+        assertTrue(c.carrinho.isEmpty())
+
+        c.busca("parmejiana")
+        assertEquals("Você quis dizer?", c.fala.titulo)
+        assertEquals(listOf("item:parm"), c.m.achados)
+    }
+
+    @Test fun escolherItemDaBuscaSegueCaminhoNormalESoEntraNoCarrinhoNoFim() {
+        val c = Conversa(comPratos()).comeca().busca("quero uma marmita")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals("É esse?", c.fala.titulo)
+        assertEquals(listOf("Marmita, a partir de R$ 18,00", "Ver o cardápio"), c.opcoes)
+        assertTrue(c.carrinho.isEmpty())
+
+        c.diz("1")
+        assertEquals(Tela.ETAPA, c.m.tela)
+        assertEquals("tam", c.m.etapaId)
+        assertEquals("c", c.m.cardapioId)
+        assertEquals("cat", c.m.categoriaId)
+        assertEquals(emptyList<String>(), c.m.achados)
+        assertEquals("", c.m.procurado)
+        assertNull(c.m.tipoDeAchado)
+        assertTrue("nada entra no carrinho antes de completar as etapas", c.carrinho.isEmpty())
+
+        c.escolhe("M").escolhe("Frango").diz("1 2 4")
+        assertEquals(Tela.CARRINHO, c.m.tela)
+        assertEquals(1, c.carrinho.size)
+        assertEquals("marmita", c.carrinho.single().itemId)
+    }
+
+    @Test fun voltarDaBuscaAbreOCardapioELimpaEstado() {
+        val c = Conversa(comPratos()).comeca().busca("parmegiana")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        c.escolhe("Ver o cardápio")
+        assertEquals(Tela.INICIO, c.m.tela)
+        assertEquals(emptyList<String>(), c.m.achados)
+        assertEquals("", c.m.procurado)
+        assertNull(c.m.tipoDeAchado)
+    }
+
+    // ---- Sabores e deduplicação item + sabor
+
+    @Test fun saborDePizzaMostraEAvisaNaEscolha() {
+        val c = Conversa(pizza()).comeca().busca("calabresa")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals("É esse?", c.fala.titulo)
+        assertEquals(listOf("Pizza, sabor Calabresa", "Ver o cardápio"), c.opcoes)
+        assertEquals(listOf("sabor:pizza:sab.calabresa"), c.m.achados)
+        assertTrue(c.carrinho.isEmpty())
+
+        c.diz("1")
+        assertEquals(Tela.ETAPA, c.m.tela)
+        assertEquals("tam", c.m.etapaId)
+        assertTrue(c.avisos, "Na pergunta do sabor, escolha *Calabresa*." in c.fala.avisos)
+        assertEquals(emptyList<String>(), c.m.achados)
+        assertTrue(c.carrinho.isEmpty())
+
+        val erro = Conversa(pizza()).comeca().busca("portugesa")
+        assertEquals("Você quis dizer?", erro.fala.titulo)
+        assertEquals("Pizza, sabor Portuguesa", erro.opcoes.first())
+    }
+
+    @Test fun mesmoItemESaborDeduplicaQuandoNomeDoItemCasou() {
+        val soPizza = Conversa(pizza()).comeca().busca("pizza")
+        assertEquals(listOf("item:pizza"), soPizza.m.achados)
+        assertEquals("É esse?", soPizza.fala.titulo)
+        assertEquals(listOf("Pizza, a partir de R$ 28,00", "Ver o cardápio"), soPizza.opcoes)
+
+        // Quando o nome do item não casou ("Pizza"), mas descrição e sabor casaram, mostra os dois.
+        val comVeg = pizza().let { p ->
+            p.item("pizza") { it.copy(descricao = "Tem opções vegetarianas") }.copy(
+                opcoes = p.opcoes + OpcaoDaEtapa("sab.veg", "sab", "veg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
+                lista = p.lista + OpcaoDaCasa("veg", "Especial vegetariana"),
+            )
+        }
+        val ambos = Conversa(comVeg).comeca().busca("vegetariano")
+        assertEquals(listOf("sabor:pizza:sab.veg", "item:pizza"), ambos.m.achados)
+
+        // Quando o nome do item também casa, o sabor duplicado do mesmo item sai.
+        val itemVeg = comVeg.item("pizza") { it.copy(nome = "Pizza vegetariana") }
+        val soItem = Conversa(itemVeg).comeca().busca("vegetariano")
+        assertEquals(listOf("item:pizza"), soItem.m.achados)
+    }
+
+    // ---- Tipo, equivalentes, ingrediente retirável, descrição e ordem
+
+    @Test fun tipoEquivalenteRetiravelDescricaoEOrdemPorNome() {
+        val c = Conversa(hamburguer().comBebidas()).comeca()
+
+        c.busca("bebida")
+        assertEquals("Achei no cardápio", c.fala.titulo)
+        assertEquals(listOf("Água, R$ 4,00", "Cerveja 600 ml, R$ 16,00", "Refrigerante lata, R$ 6,00", "Ver o cardápio"), c.opcoes)
+        // Categoria variosDeUmaVez: escolher 1 vai para a pergunta da quantidade daquele item.
+        c.diz("1")
+        assertEquals(Tela.QUANTAS, c.m.tela)
+        assertEquals(listOf("agua"), c.m.escolhidos)
+        c.diz("2")
+        assertEquals(Tela.CARRINHO, c.m.tela)
+        assertEquals(2, c.carrinho.single().quantidade)
+
+        val refri = Conversa(hamburguer().comBebidas()).comeca().busca("refri")
+        assertEquals("É esse?", refri.fala.titulo)
+        assertEquals(listOf("item:refri"), refri.m.achados)
+
+        // Ingrediente retirável ("Tomate" em X-salada).
+        val tomate = Conversa(hamburguer()).comeca().busca("tomate")
+        assertEquals("Achei no cardápio", tomate.fala.titulo)
+        assertEquals(listOf("item:xis"), tomate.m.achados)
+
+        // Opção de etapa ESCOLHA ("Feijão" na marmita).
+        val feijao = Conversa(marmita()).comeca().busca("feijao")
+        assertEquals(listOf("item:marmita"), feijao.m.achados)
+
+        // Descrição pura e quem tem no nome vem primeiro (mesmo com ordem maior no cardápio).
+        val lanches = hamburguer().let { h ->
+            h.item("xis") { it.copy(descricao = "Pão artesanal com bacon crocante", ordem = 0) }
+                .copy(itens = h.itens + Item("xbacon", "cat", "X-bacon", precoCents = 2_900, ordem = 1))
+        }
+        val artesanal = Conversa(lanches).comeca().busca("artesanal")
+        assertEquals(listOf("item:xis"), artesanal.m.achados)
+
+        val bacon = Conversa(lanches).comeca().busca("bacon")
+        assertEquals("Achei no cardápio", bacon.fala.titulo)
+        assertEquals(listOf("item:xbacon", "item:xis"), bacon.m.achados)
+    }
+
+    @Test fun categoriaADizerApareceQuandoMesmoNomeExisteEmDuasCategorias() {
+        val base = esfirras()
+        val duas = base.copy(
+            categorias = base.categorias + Categoria("pasteis", "c", "Pastéis", ordem = 1),
+            itens = base.itens + Item("pcarne", "pasteis", "Carne", precoCents = 900),
+        )
+        val c = Conversa(duas).comeca().busca("carne")
+        assertEquals(listOf("Carne (Esfirras), R$ 7,00", "Carne (Pastéis), R$ 9,00", "Ver o cardápio"), c.opcoes)
+    }
+
+    // ---- Alimentação ("vegetariano", "sem glúten") e alergênicos
+
+    @Test fun vegetarianoESemGlutenRespeitamOQueEstaEscrito() {
+        val base = pizza()
+        val cardapio = base.copy(
+            categorias = base.categorias + Categoria("pratos", "c", "Pratos", ordem = 1),
+            itens = base.itens + listOf(
+                Item("lancheveg", "pratos", "Lanche vegetariano", precoCents = 2_400, ordem = 0),
+                Item("lasanha", "pratos", "Lasanha de berinjela", descricao = "Prato vegetariano da casa", precoCents = 3_000, ordem = 1),
+                Item("salada", "pratos", "Salada verde", descricao = "Alface, tomate e pepino", precoCents = 1_500, ordem = 2),
+                Item("bowlveg", "pratos", "Bowl vegano", descricao = "100% vegano", precoCents = 2_800, ordem = 3),
+                Item("feijoada", "pratos", "Feijoada", descricao = "Prato tradicional, não é vegetariano", precoCents = 3_500, ordem = 4),
+                Item("batata", "pratos", "Batata frita", descricao = "Frito em óleo vegetal", precoCents = 1_600, ordem = 5),
+                Item("pastel", "pratos", "Pastel", descricao = "Massa com gordura vegetal", precoCents = 1_200, ordem = 6),
+                Item("bolosem", "pratos", "Bolo de milho", descricao = "Feito sem glúten", precoCents = 1_400, ordem = 7),
+                Item("bolocom", "pratos", "Bolo de trigo", descricao = "Contém glúten", contem = setOf(Contem.GLUTEN), precoCents = 1_400, ordem = 8),
+                Item("pao", "pratos", "Pão caseiro", contem = setOf(Contem.GLUTEN), precoCents = 1_000, ordem = 9),
+            ),
+            opcoes = base.opcoes + listOf(
+                OpcaoDaEtapa("sab.veg", "sab", "veg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
+                OpcaoDaEtapa("sab.marg", "sab", "marg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
+            ),
+            lista = base.lista + listOf(OpcaoDaCasa("veg", "Vegetariana"), OpcaoDaCasa("marg", "Margherita")),
+        )
+
+        val veg = Conversa(cardapio).comeca().busca("vegetariano")
+        assertEquals(listOf("sabor:pizza:sab.veg", "item:lancheveg", "item:lasanha"), veg.m.achados)
+        assertTrue(veg.fala.extra.contains(AVISO_ALIMENTAR))
+
+        val semGluten = Conversa(cardapio).comeca().busca("sem glúten")
+        assertEquals(listOf("item:bolosem"), semGluten.m.achados)
+        assertEquals("É esse?", semGluten.fala.titulo)
+        assertTrue(semGluten.fala.extra.contains(AVISO_ALIMENTAR))
+
+        // O campo `contem` não entra na busca.
+        val soContem = Conversa(marmita().item("marmita") { it.copy(contem = setOf(Contem.GLUTEN, Contem.AMENDOIM)) }).comeca()
+        assertNull(buscar(soContem.m, "amendoim", soContem.casa))
+        assertNull(buscar(soContem.m, "gluten", soContem.casa))
+    }
+
+    // ---- Em falta, fora do dia, fechado e desligado
+
+    @Test fun emFaltaComParecidosESemParecido() {
+        val muitas = esfirras().item("carne") { it.copy(acabou = Acabou(null)) }.let { e ->
+            e.copy(
+                itens = e.itens + listOf(
+                    Item("palmito", "cat", "Palmito", precoCents = 700, ordem = 3),
+                    Item("calabresa", "cat", "Calabresa", precoCents = 700, ordem = 4),
+                    Item("brocolis", "cat", "Brócolis", precoCents = 700, ordem = 5),
+                    Item("ricota", "cat", "Ricota", precoCents = 700, ordem = 6),
+                ),
+            )
+        }
+        val comParecidos = Conversa(muitas).comeca().busca("carne")
+        assertEquals(Tela.BUSCA, comParecidos.m.tela)
+        assertEquals(listOf("*Carne* acabou por hoje."), comParecidos.fala.avisos)
+        assertEquals("Achei no cardápio", comParecidos.fala.titulo)
+        assertEquals(5, comParecidos.m.achados.size)
+        assertFalse("item:carne" in comParecidos.m.achados)
+
+        // Sem parecido na mesma categoria: abre o cardápio com o aviso.
+        val semParecido = Conversa(hamburguer().item("xis") { it.copy(acabou = Acabou(null)) }.mais(marmita(), "mar")).comeca()
+        semParecido.busca("x-salada")
+        assertEquals(Tela.ITENS, semParecido.m.tela)
+        assertEquals(listOf("*X-salada* acabou por hoje."), semParecido.fala.avisos)
+        assertEquals(emptyList<String>(), semParecido.m.achados)
+    }
+
+    @Test fun foraDoDiaCardapioFechadoEDesligado() {
+        // 2026-12-25 é sexta (5); sábado (6) está fora do dia.
+        val foraDoDia = Conversa(esfirras().item("carne") { it.copy(dias = Dias(setOf(6))) }).comeca().busca("carne")
+        assertEquals(Tela.BUSCA, foraDoDia.m.tela)
+        assertEquals(listOf("*Carne* não está disponível agora."), foraDoDia.fala.avisos)
+        assertEquals(listOf("item:frango", "item:queijo"), foraDoDia.m.achados)
+
+        // Cardápio fechado no horário de agora (só abre às 18h30).
+        val turnos = listOf(Turno("a", "c", 5, 540, 660, 840), Turno("b", "esf", 5, 1110, 1140, 1380))
+        val fechado = Conversa(marmita().mais(esfirras(), "esf"), turnos = turnos).comeca().busca("queijo")
+        assertEquals(Tela.ITENS, fechado.m.tela)
+        assertEquals(listOf("*Queijo* não está disponível agora."), fechado.fala.avisos)
+
+        // Item desligado ou sem preço nunca é citado.
+        val desligado = Conversa(
+            esfirras().item("carne") { it.copy(ativo = false) }.item("queijo") { it.copy(precoCents = null) },
+        ).comeca()
+        assertNull(buscar(desligado.m, "carne", desligado.casa))
+        assertNull(buscar(desligado.m, "queijo", desligado.casa))
+    }
+
+    // ---- O que devolve null e Maybe
+
+    @Test fun naoEBuscaDevolveNullEMaybeCurtoMostra() {
+        val base = hamburguer().mais(pizza(), "piz").comBebidas().let { c ->
+            c.copy(itens = c.itens + Item("p1", "cat", "Prato 1", precoCents = 1_500))
+        }
+        val c = Conversa(base).comeca()
+        val recusados = listOf(
+            "sem cebola",
+            "não gosto de cebola",
+            "tira a cebola",
+            "tenho alergia a amendoim",
+            "quero fazer um pedido",
+            "bom dia",
+            "obrigada",
+            "1",
+            "quero uma pizza grande de calabresa bem quentinha e crocante hoje",
+            "calabresa xxx yyy zzz",
+        )
+        for (frase in recusados) {
+            assertNull("devia devolver null para: $frase", buscar(c.m, frase, c.casa))
+        }
+
+        // Maybe com até 3 palavras reconhecidas mostra "É um desses?".
+        val talvez = Conversa(base).comeca().busca("calabresa xxx")
+        assertEquals(Tela.BUSCA, talvez.m.tela)
+        assertEquals("É um desses?", talvez.fala.titulo)
+        assertEquals(listOf("sabor:pizza:sab.calabresa"), talvez.m.achados)
+
+        // Com conferência em andamento, devolve null.
+        val emConf = c.m.copy(conferencia = EmConferencia(emptyList(), emptyList(), repetindo = false, idadeAntes = null))
+        assertNull(buscar(emConf, "calabresa", c.casa))
+    }
+
+    // ---- Idade, carrinho preservado, paginação e mudanças no meio
+
+    @Test fun menorDe18NaoVeItemNemSaborComAlcool() {
+        val cardapio = pizza().comBebidas().let { p ->
+            p.copy(
+                opcoes = p.opcoes + OpcaoDaEtapa("sab.rum", "sab", "rum", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
+                lista = p.lista + OpcaoDaCasa("rum", "Banana ao rum", alcool = true),
+            )
+        }
+        val c = Conversa(cardapio).comeca()
+        c.m = c.m.copy(maiorDeIdade = false)
+
+        assertNull(buscar(c.m, "cerveja", c.casa))
+        assertNull(buscar(c.m, "banana ao rum", c.casa))
+
+        c.busca("bebida")
+        assertEquals(listOf("item:agua", "item:refri"), c.m.achados)
+        assertFalse(c.texto, "Cerveja" in c.texto)
+    }
+
+    @Test fun preservaCarrinhoEIdade() {
+        val c = Conversa(marmita().comBebidas()).comeca()
+            .escolhe("Marmita").escolhe("M").escolhe("Frango").diz("1 2 4")
+        c.m = c.m.copy(maiorDeIdade = true)
+        assertEquals(1, c.carrinho.size)
+
+        c.busca("refri")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals(1, c.carrinho.size)
+        assertEquals(true, c.m.maiorDeIdade)
+        assertTrue("Ver carrinho" in c.opcoes)
+
+        c.diz("1").diz("2")
+        assertEquals(Tela.CARRINHO, c.m.tela)
+        assertEquals(2, c.carrinho.size)
+    }
+
+    @Test fun maisDeDezAchadosPagina() {
+        val pasteis = CardapioDaCasa(
+            listOf(Cardapio("c", "Pastéis")),
+            listOf(Categoria("cat", "c", "Pastéis")),
+            (1..12).map { Item("p$it", "cat", "Pastel $it", precoCents = 1_000L, ordem = it) },
+        )
+        val c = Conversa(pasteis).comeca().busca("pastel")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals(12, c.opcoes.size)
+        assertEquals("Ver mais", c.opcoes[10])
+        assertEquals("Ver o cardápio", c.opcoes[11])
+
+        c.escolhe("Ver mais")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertEquals(listOf("Pastel 11, R$ 10,00", "Pastel 12, R$ 10,00", "Ver os anteriores", "Ver o cardápio"), c.opcoes)
+
+        c.escolhe("Ver os anteriores")
+        assertEquals("Pastel 1, R$ 10,00", c.opcoes.first())
+    }
+
+    @Test fun itemOuSaborAcabaEntreAListaEONumero() {
+        // Vários achados: um acaba e a lista continua só com o que sobrou.
+        val varios = Conversa(hamburguer().comBebidas()).comeca().busca("bebida")
+        varios.muda { it.item("agua") { i -> i.copy(acabou = Acabou(null)) } }.diz("1")
+        assertEquals(Tela.BUSCA, varios.m.tela)
+        assertTrue(varios.refeita)
+        assertEquals(listOf("Acabou agora: Água."), varios.fala.avisos)
+        assertFalse(varios.texto, "Água, R$" in varios.texto)
+
+        // Único achado acaba: nada sobra e o motor volta ao cardápio com o aviso.
+        val unico = Conversa(hamburguer().mais(marmita(), "mar")).comeca().busca("x-salada")
+        unico.muda { it.item("xis") { i -> i.copy(acabou = Acabou(null)) } }.diz("1")
+        assertEquals(Tela.ITENS, unico.m.tela)
+        assertTrue(unico.refeita)
+        assertEquals(listOf("Acabou agora: X-salada."), unico.fala.avisos)
+        assertEquals(emptyList<String>(), unico.m.achados)
+
+        // Sabor acaba entre a lista e o número.
+        val sabor = Conversa(pizza()).comeca().busca("calabresa")
+        sabor.muda { it.acabou("calabresa") }.diz("1")
+        assertEquals(Tela.ITENS, sabor.m.tela)
+        assertTrue(sabor.refeita)
+        assertEquals(listOf("Acabou agora: Calabresa."), sabor.fala.avisos)
+    }
+
+    @Test fun precoMudouEntreAListaEONumero() {
+        val c = Conversa(hamburguer()).comeca().busca("x-salada")
+        assertEquals("X-salada, R$ 25,00", c.opcoes.first())
+
+        c.muda { it.item("xis") { i -> i.copy(precoCents = 2_900) } }.diz("1")
+        assertEquals(Tela.BUSCA, c.m.tela)
+        assertTrue(c.refeita)
+        assertTrue(c.avisos, "A casa mudou agora:" in c.avisos)
+        assertTrue(c.avisos, "R$ 29,00" in c.avisos)
+        assertEquals("X-salada, R$ 29,00", c.opcoes.first())
+        assertTrue(c.carrinho.isEmpty())
+
+        c.diz("1")
+        assertEquals(Tela.COMO_QUER, c.m.tela)
+    }
+}

@@ -13,6 +13,7 @@ internal class Conversa(
     private fun vai(p: Passo): Conversa { passo = p; m = p.montagem; return this }
 
     fun comeca() = vai(comecar(m, casa))
+    fun busca(texto: String): Conversa = vai(requireNotNull(buscar(m, texto, casa)) { "busca devolveu null para: $texto" })
     fun diz(vararg baloes: String) = vai(responder(m, baloes.toList(), casa))
     /** Uma resposta por turno. */
     fun dizTudo(vararg respostas: String): Conversa { respostas.forEach { diz(it) }; return this }
