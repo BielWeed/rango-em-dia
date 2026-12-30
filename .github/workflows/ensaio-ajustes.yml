@@ -83,7 +83,7 @@ jobs:
           git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova; cd /tmp/nova
           for q in antes:$ANTES depois:$LOJA; do
             git checkout -q --detach "${q#*:}"; export BF_CAPTURAS=/tmp/fotos/${q%%:*}; mkdir -p $BF_CAPTURAS
-            bash ./gradlew --no-daemon -q :android-app:testDebugUnitTest --tests "com.barberflow.app.ui.ClientesScreenLetraGrandeTest" --tests "com.barberflow.app.ui.RoboGeralCardTest"
+            bash ./gradlew --no-daemon -q -Dorg.gradle.jvmargs="-Xmx5g -Dfile.encoding=UTF-8" -Pkotlin.daemon.jvmargs=-Xmx4g :android-app:testDebugUnitTest --tests "com.barberflow.app.ui.ClientesScreenLetraGrandeTest" --tests "com.barberflow.app.ui.RoboGeralCardTest"
           done
       - if: always()
         uses: actions/upload-artifact@v4

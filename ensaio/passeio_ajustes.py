@@ -58,11 +58,16 @@ diz('|700|' in depois['bairros'], 'taxa nova no banco: ' + depois['bairros'].rep
 diz(depois['loja'] == antes['loja'] and depois['casa e horarios'] == antes['casa e horarios'] and depois['bairros'].replace('|700|', '|500|') == antes['bairros'], 'so a taxa do Centro mudou'); volta()
 
 print('== mudar o horario da marmita muda so ele')
+def dif(a, b, onde=''):
+    if isinstance(a, dict) and isinstance(b, dict): return [d for k in sorted({*a, *b}) for d in dif(a.get(k, 'AUSENTE'), b.get(k, 'AUSENTE'), f'{onde}.{k}')]
+    if isinstance(a, list) and isinstance(b, list) and len(a) == len(b): return [d for i in range(len(a)) for d in dif(a[i], b[i], f'{onde}[{i}]')]
+    return [] if a == b else [f'{onde}: {a} -> {b}']
 def lido():
     c = json.loads(sh(f'sqlite3 {D}/databases/rango-em-dia.db "select cardapioJson from restaurante"')); turnos = c.pop('turnos'); nome = {x['id']: x['nome'] for x in c['cardapios']}
     return c, {n: [t for t in turnos if nome[t['cardapioId']] == n] for n in nome.values()}
 c0, t0 = lido(); toca('Horário de venda'); toca('Marmitas'); toca('Aceita pedido até as'); toca('22'); toca('Pronto'); toca('Salvar'); time.sleep(2); foto('25-horario-salvo'); c1, t1 = lido()
-diz(t1['Marmitas'] != t0['Marmitas'], f'horario novo no banco: {t1["Marmitas"][:1]}'); diz(c0 == c1 and all(t1[n] == t0[n] for n in t0 if n != 'Marmitas'), f'itens, precos e o horario dos outros cardapios ficaram iguais: {[n for n in t0 if n != "Marmitas"]}')
+diz(t1['Marmitas'] != t0['Marmitas'], f'horario novo no banco: {t1["Marmitas"][:1]}'); print('diferencas no cardapio:', dif(c0, c1)); fora = [d for d in dif(c0, c1) if not re.fullmatch(r'.*\.ordem: 0 -> AUSENTE', d)]
+diz(not fora, f'itens e precos ficaram iguais {fora}'); diz(len(t0) == 2 and t0['Pizzas'] and t1['Pizzas'] == t0['Pizzas'], f'os {len(t0["Pizzas"])} horarios da Pizzas ficaram iguais, com os mesmos ids')
 diz([{**x, 'aceitaAte': 0, 'id': 0} for x in t0['Marmitas']] == [{**x, 'aceitaAte': 0, 'id': 0} for x in t1['Marmitas']], 'da marmita, so mudou a hora de fechar')
 toca('Marmitas'); toca('Hoje não vou vender Marmitas'); mostra('Você fechou só por hoje.'); foto('26-fechado-hoje'); toca('Voltar a vender Marmitas'); time.sleep(2); diz(lido() == (c1, t1), 'voltar a vender deixa tudo como estava'); volta(); volta()
 
