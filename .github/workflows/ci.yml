@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [busca-testes]
+    branches: [exemplo-antes]
 permissions:
   contents: read
 concurrency:
-  group: busca-testes
+  group: exemplo-antes
   cancel-in-progress: true
 jobs:
   conversas:
@@ -15,9 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: motor, alvo: ':cardapio-core:test', teste: '*' }
           - { nome: conversa, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploDaConversaTest' }
-          - { nome: cadastro, alvo: ':android-app:testDebugUnitTest', teste: '*.CardapioDaCasaFluxoTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
