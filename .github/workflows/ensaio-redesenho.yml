@@ -1,11 +1,11 @@
-name: Ensaio dos ajustes
+name: Ensaio do redesenho
 on:
   push:
-    branches: [ensaio-ajustes]
+    branches: [ensaio-redesenho]
 permissions:
   contents: read
 concurrency:
-  group: ensaio-ajustes
+  group: ensaio-redesenho
   cancel-in-progress: true
 jobs:
   # O aplicativo e montado e usado na mesma maquina: o repositorio e publico, e o APK nao sai daqui.
