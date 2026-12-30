@@ -159,10 +159,10 @@ internal fun evaluateAdegaOnboarding(
         AdegaOnboardingStep(
             id = AdegaOnboardingStepId.NEIGHBORHOODS,
             number = 3,
-            title = "Bairros e taxas",
+            title = "Entrega e taxas",
             subtitle = when {
                 canDeliver && hasActiveNeighborhood -> "Bairros de entrega cadastrados"
-                canDeliver -> "Taxa para o resto da cidade definida"
+                canDeliver -> "Taxa dos outros bairros definida"
                 canPickUp -> "Retirada na casa configurada"
                 !casa.entregaAtiva && !casa.retiradaAtiva -> "Ligue a entrega ou a retirada"
                 casa.retiradaAtiva -> "Coloque o endereço da casa para quem vai retirar"
@@ -174,7 +174,7 @@ internal fun evaluateAdegaOnboarding(
         AdegaOnboardingStep(
             id = AdegaOnboardingStepId.STORE_AND_PAYMENT,
             number = 4,
-            title = "Pagamento e Pix",
+            title = "Formas de pagamento",
             subtitle = when {
                 paymentReady -> "Casa e pagamento configurados"
                 !isStoreRegistered(storeSettings) -> "Coloque o nome da casa. Sem ele o robô não responde"

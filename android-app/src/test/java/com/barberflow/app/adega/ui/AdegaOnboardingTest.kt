@@ -271,8 +271,8 @@ class AdegaOnboardingTest : ShellHarness() {
                 "Ativar o aparelho",
                 "Ligar o robô",
                 "Cadastrar o cardápio",
-                "Bairros e taxas",
-                "Pagamento e Pix",
+                "Entrega e taxas",
+                "Formas de pagamento",
             )
             activity.doesNotShow("✓", "Tudo pronto para atender")
 
@@ -280,8 +280,8 @@ class AdegaOnboardingTest : ShellHarness() {
                 "Ativar o aparelho",
                 "Ligar o robô",
                 "Cadastrar o cardápio",
-                "Bairros e taxas",
-                "Pagamento e Pix",
+                "Entrega e taxas",
+                "Formas de pagamento",
             )) {
                 activity.assertStepDone(title, expectedDone = false)
             }
@@ -335,10 +335,10 @@ class AdegaOnboardingTest : ShellHarness() {
             runBlocking { assertEquals(ResultadoDaMudanca.Gravada, casaRepo.mudar { c, _ -> c to marmitaria.oDiaTodo() }) }
             activity.shows("1 de 5 passos concluídos")
             activity.assertStepDone("Cadastrar o cardápio", expectedDone = true)
-            activity.assertStepDone("Bairros e taxas", expectedDone = false)
-            activity.assertStepDone("Pagamento e Pix", expectedDone = false)
+            activity.assertStepDone("Entrega e taxas", expectedDone = false)
+            activity.assertStepDone("Formas de pagamento", expectedDone = false)
 
-            // 3) Cadastrar bairro ativo marca "Bairros e taxas".
+            // 3) Cadastrar bairro ativo marca "Entrega e taxas".
             runBlocking {
                 storeRepo.saveNeighborhood(
                     Neighborhood(
@@ -350,10 +350,10 @@ class AdegaOnboardingTest : ShellHarness() {
                 )
             }
             activity.shows("2 de 5 passos concluídos")
-            activity.assertStepDone("Bairros e taxas", expectedDone = true)
-            activity.assertStepDone("Pagamento e Pix", expectedDone = false)
+            activity.assertStepDone("Entrega e taxas", expectedDone = true)
+            activity.assertStepDone("Formas de pagamento", expectedDone = false)
 
-            // 4) Loja cadastrada com só Pix ligado e sem chave NÃO marca "Pagamento e Pix".
+            // 4) Loja cadastrada com só Pix ligado e sem chave NÃO marca "Formas de pagamento".
             runBlocking {
                 storeRepo.saveSettings(
                     StoreSettings(
@@ -367,9 +367,9 @@ class AdegaOnboardingTest : ShellHarness() {
             }
             settle()
             activity.shows("2 de 5 passos concluídos")
-            activity.assertStepDone("Pagamento e Pix", expectedDone = false)
+            activity.assertStepDone("Formas de pagamento", expectedDone = false)
 
-            // 5) Preencher a chave Pix marca "Pagamento e Pix".
+            // 5) Preencher a chave Pix marca "Formas de pagamento".
             runBlocking {
                 storeRepo.saveSettings(
                     StoreSettings(
@@ -382,7 +382,7 @@ class AdegaOnboardingTest : ShellHarness() {
                 )
             }
             activity.shows("3 de 5 passos concluídos")
-            activity.assertStepDone("Pagamento e Pix", expectedDone = true)
+            activity.assertStepDone("Formas de pagamento", expectedDone = true)
             activity.assertStepDone("Ativar o aparelho", expectedDone = false)
             activity.assertStepDone("Ligar o robô", expectedDone = false)
         } finally {
@@ -440,8 +440,8 @@ class AdegaOnboardingTest : ShellHarness() {
                 "Ativar o aparelho",
                 "Ligar o robô",
                 "Cadastrar o cardápio",
-                "Bairros e taxas",
-                "Pagamento e Pix",
+                "Entrega e taxas",
+                "Formas de pagamento",
             )) {
                 activity.assertStepDone(title, expectedDone = true)
             }
@@ -451,8 +451,8 @@ class AdegaOnboardingTest : ShellHarness() {
             activity.shows("Cardápio", "Marmita")
 
             val backToAjuda1 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
-            backToAjuda1.shows("Bairros e taxas")
-            backToAjuda1.click("Bairros e taxas")
+            backToAjuda1.shows("Entrega e taxas")
+            backToAjuda1.click("Entrega e taxas")
             backToAjuda1.shows("Entrega e taxas", "Centro", "R$ 6,00")
 
             val backToAjuda2 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
