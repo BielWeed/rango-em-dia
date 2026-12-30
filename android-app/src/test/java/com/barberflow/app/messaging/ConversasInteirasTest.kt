@@ -37,9 +37,11 @@ class ConversasInteirasTest : OwnerNoticeHarness() {
             if (!j.optBoolean("novo")) registerLinkedClient(chatId, "cli-$n", "Bruna Teste")
             var agora = clock; var respostas = 0; var letras = 0
             sai.append("\n######## ${j.getString("nome")}\n")
-            val falas = j.getJSONArray("falas")
-            for (i in 0 until falas.length()) {
-                var f = falas.getString(i)
+            // "@monta": responde a primeira opcao de cada pergunta ate o pedido aparecer (no maximo 9 vezes).
+            val falas = j.getJSONArray("falas").let { a -> (0 until a.length()).flatMap { k -> if (a.getString(k) == "@monta") List(9) { "@1" } else listOf(a.getString(k)) } }
+            for (i in falas.indices) {
+                var f = falas[i]
+                if (f == "@1") { if (fake.sent.lastOrNull { it.first == chatId }?.second.orEmpty().contains("Fechar pedido")) continue; f = "1" }
                 // "#texto": o cliente responde com o numero da opcao que tem esse texto na ultima mensagem. Varias: "#a|b", a primeira que houver.
                 if (f.startsWith("#")) {
                     val ultima = fake.sent.lastOrNull { it.first == chatId }?.second.orEmpty().lines()

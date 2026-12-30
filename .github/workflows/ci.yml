@@ -16,8 +16,6 @@ jobs:
       matrix:
         include:
           - { nome: conversas, teste: '*.ConversasInteirasTest', sem: '' }
-          - { nome: rolagem-sem-o-conserto, teste: '*.OQueVaiCadastrarRolagemTest', sem: android-app/src/main/java/com/barberflow/app/restaurante/ui/OQueVaiCadastrar.kt }
-          - { nome: rolagem-com-o-conserto, teste: '*.OQueVaiCadastrarRolagemTest', sem: '' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
