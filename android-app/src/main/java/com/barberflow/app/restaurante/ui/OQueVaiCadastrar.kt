@@ -17,10 +17,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -55,21 +53,17 @@ internal fun OQueVaiCadastrar(
             .statusBarsPadding()
             .ladosLivres()
             // Fora da rolagem: ele se mede pela posição na tela, e dentro dela cresceria junto com o conteúdo, sem fim.
-            .safeBottomBarPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(bottom = 24.dp),
+            .safeBottomBarPadding(),
     ) {
-        IconButton(onClick = onVoltar, enabled = !ocupado, modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
-            Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Voltar", tint = cores.onSurface)
-        }
-        Column(Modifier.padding(horizontal = 24.dp)) {
+        TopoFixo("O que vai cadastrar?", onVoltar, voltarHabilitado = !ocupado)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+        ) {
             Text(cardapio.uppercase(), style = MaterialTheme.typography.labelMedium, color = cores.onSurfaceVariant)
-            Text(
-                text = "O que vai cadastrar?",
-                style = MaterialTheme.typography.headlineMedium,
-                color = cores.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
             Spacer(Modifier.height(6.dp))
             Text(
                 text = "O produto já vem com as perguntas certas. Você troca os nomes e coloca os preços.",

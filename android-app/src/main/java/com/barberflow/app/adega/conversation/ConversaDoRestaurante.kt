@@ -333,7 +333,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ctx.customer.nameConfirmed && atende(s, loja) -> duvida(s, input.text, dito, loja)?.let { menu(s, ctx, loja, listOf(it)).contandoDuvida(s) } ?: inicio(s, ctx, loja)
             ctx.customer.nameConfirmed -> duvida(s, input.text, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: inicio(s, ctx, loja)
             else -> naoAnotado(s, input.text, dito, ctx, loja).let { aviso ->
-                duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) } ?: pergunta(s, ctx, aviso)
+                duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) }
+                    ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true, aviso) ?: pergunta(s, ctx, aviso)
             }
         }
     }
@@ -883,6 +884,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (soVotos(dito)) return if (s.softErrorCount < MAX_DUVIDAS) s.diz(TextosDaCasa.QUAL_NOME).contandoDuvida(s) else naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
         duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
+        horaSemNome(s, escrito, dito, ctx, loja, boasVindas = false)?.let { return it }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
         val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && ehNomeDoCardapio(it, loja)) }
             ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
@@ -1252,6 +1254,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val base = if (boasVindas) pergunta(s, ctx, texto).contandoDuvida(s)
             else s.diz("$texto\n\n${TextosDaCasa.QUAL_NOME}").contandoDuvida(s).copy(aviso = resposta)
         return if (avisarFechada) base.comAvisoDeFechada(loja) else base
+    }
+
+    /**
+     * "Que horas abre?" antes do nome, com a casa fora do horário: não há resposta pronta, e a pergunta virava "Não entendi seu nome" até
+     * chamar a casa fechada. Quem responde é o aviso de fechada, mesmo que já tenha saído, com o teto das dúvidas. [junto]: vai na mesma fala.
+     */
+    private fun horaSemNome(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, boasVindas: Boolean, junto: String? = null): OrderDecision.Reply? {
+        val longa = escrito.trim().length > MAX_DUVIDA_CARACTERES || escrito.lines().count { it.isNotBlank() } > MAX_DUVIDA_LINHAS
+        if (atende(s, loja) || longa || s.softErrorCount >= MAX_DUVIDAS || !perguntaDeHorario(dito, loja)) return null
+        val texto = listOfNotNull(TextosDaCasa.fechada(loja, guardado = false), junto).joinToString("\n\n")
+        val base = if (boasVindas) pergunta(s, ctx, texto) else s.diz("$texto\n\n${TextosDaCasa.QUAL_NOME}")
+        return base.contandoDuvida(s).comAvisoDeFechada(loja)
     }
 
     /**

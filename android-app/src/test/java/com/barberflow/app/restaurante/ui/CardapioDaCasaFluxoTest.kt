@@ -212,6 +212,43 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         esperar("com um só não oferece apagar") { texts().none { it == "Apagar ${fica.nome}" } }
     }
 
+    /** O dono, 29/12/2026: o topo sumia quando a lista descia. A seta e o título ficam parados nas cinco telas do cardápio. */
+    @Test
+    @Config(qualifiers = "w320dp-h568dp-xhdpi")
+    fun aSetaEOTituloNaoSomemAoRolar() {
+        semear("marmita", "pizza")
+        abrirFluxo()
+        fun rola(dy: Float): Float {
+            val lista = roots().last().walk().first { it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            lista.config[SemanticsActions.ScrollBy].action!!.invoke(0f, dy); settle()
+            return lista.config[SemanticsProperties.VerticalScrollAxisRange].value()
+        }
+        fun entra(texto: String) {
+            esperar("achou $texto") { if (texto in textosDaJanelaDoTopo()) true else { rola(300f); false } }
+            clicar(texto)
+        }
+        fun topo(titulo: String) = roots().last().walk().toList().let { nos ->
+            listOf(
+                nos.first { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains("Voltar") }.boundsInRoot,
+                nos.first { it.config.getOrNull(SemanticsProperties.Text).orEmpty().any { t -> t.text == titulo } }.boundsInRoot,
+            )
+        }
+        fun parado(titulo: String) {
+            esperar("abriu $titulo") { titulo in textosDaJanelaDoTopo() }
+            val antes = topo(titulo)
+            assertTrue("$titulo: a lista rola", rola(100_000f) > 0f)
+            assertEquals("$titulo: o topo fica parado", antes, topo(titulo))
+            assertTrue("$titulo: a seta aparece inteira", antes[0].top >= 0f && antes[0].height >= 47 * density)
+        }
+
+        esperar("abre") { "+ Adicionar" in texts() }
+        clicar("+ Adicionar"); parado("O que mais sua casa vende?"); voltarAndroid()
+        entra("Horários"); esperar("abriu") { "Cada cardápio abre e fecha sozinho" in texts() }; parado("Horários"); voltarAndroid()
+        entra("+ Item"); parado("O que vai cadastrar?"); rola(-100_000f)
+        clicar("Marmita"); esperar("abriu") { "O que o robô pergunta" in texts() }; parado("Marmita"); rola(-100_000f)
+        clicar("Tamanho"); esperar("abriu") { "Pronto" in textosDaJanelaDoTopo() }; parado("Tamanho")
+    }
+
     /** Sobremesa que só sai com a comida: a casa junta ao cardápio aberto, e pode voltar atrás. */
     @Test
     @Config(qualifiers = "w360dp-h4000dp-xhdpi")
