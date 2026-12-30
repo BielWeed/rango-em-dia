@@ -130,7 +130,7 @@ private data class DesfazerRetiravel(
     val linha: LinhaRetiravel,
 )
 
-private val ContemCompletarSaver: Saver<Set<Contem>, Any> = listSaver(
+private val ContemCompletarSaver: Saver<Set<Contem>, Any> = listSaver<Set<Contem>, String>(
     save = { conjunto -> conjunto.map { it.name } },
     restore = { lista -> lista.mapNotNull { runCatching { Contem.valueOf(it) }.getOrNull() }.toSet() },
 )
@@ -164,7 +164,7 @@ private fun decodificarLinhaFicha(lista: List<String>, inicio: Int): Pair<LinhaD
     return LinhaDaFicha(chave = chave, opcaoId = opcaoId, nome = nome, precos = precos) to cursor
 }
 
-private val LinhasFichaSaver: Saver<List<LinhaDaFicha>, Any> = listSaver(
+private val LinhasFichaSaver: Saver<List<LinhaDaFicha>, Any> = listSaver<List<LinhaDaFicha>, String>(
     save = { linhas ->
         buildList {
             for (linha in linhas) codificarLinhaFicha(this, linha)
@@ -182,7 +182,7 @@ private val LinhasFichaSaver: Saver<List<LinhaDaFicha>, Any> = listSaver(
     },
 )
 
-private val DesfazerAdicionalSaver: Saver<DesfazerAdicional?, Any> = listSaver(
+private val DesfazerAdicionalSaver: Saver<DesfazerAdicional?, Any> = listSaver<DesfazerAdicional?, String>(
     save = { d ->
         if (d == null) {
             emptyList()
@@ -204,7 +204,7 @@ private val DesfazerAdicionalSaver: Saver<DesfazerAdicional?, Any> = listSaver(
     },
 )
 
-private val LinhasRetiravelSaver: Saver<List<LinhaRetiravel>, Any> = listSaver(
+private val LinhasRetiravelSaver: Saver<List<LinhaRetiravel>, Any> = listSaver<List<LinhaRetiravel>, String>(
     save = { lista -> lista.flatMap { listOf(it.chave, it.idOriginal.orEmpty(), it.nome) } },
     restore = { flat ->
         flat.chunked(3).mapNotNull { trio ->
@@ -213,7 +213,7 @@ private val LinhasRetiravelSaver: Saver<List<LinhaRetiravel>, Any> = listSaver(
     },
 )
 
-private val DesfazerRetiravelSaver: Saver<DesfazerRetiravel?, Any> = listSaver(
+private val DesfazerRetiravelSaver: Saver<DesfazerRetiravel?, Any> = listSaver<DesfazerRetiravel?, String>(
     save = { d ->
         if (d == null) {
             emptyList()
@@ -231,7 +231,7 @@ private val DesfazerRetiravelSaver: Saver<DesfazerRetiravel?, Any> = listSaver(
     },
 )
 
-private val FaltaCompletarSaver: Saver<ResultadoDaFicha.Falta?, Any> = listSaver(
+private val FaltaCompletarSaver: Saver<ResultadoDaFicha.Falta?, Any> = listSaver<ResultadoDaFicha.Falta?, String>(
     save = { falta ->
         if (falta == null) {
             emptyList()

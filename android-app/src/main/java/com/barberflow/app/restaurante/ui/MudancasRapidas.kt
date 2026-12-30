@@ -61,7 +61,7 @@ private val FormaCartaoRapido = RoundedCornerShape(16.dp)
 private val FormaBotaoAcaoRapido = RoundedCornerShape(12.dp)
 private const val ESCALA_EMPILHAR_RAPIDO = 1.3f
 
-private val MapaAlteracoesPrecoSaver: Saver<Map<String, Long?>, Any> = listSaver(
+private val MapaAlteracoesPrecoSaver: Saver<Map<String, Long?>, Any> = listSaver<Map<String, Long?>, String>(
     save = { mapa ->
         buildList(mapa.size * 2) {
             for ((chave, valor) in mapa) {
@@ -83,7 +83,7 @@ private val MapaAlteracoesPrecoSaver: Saver<Map<String, Long?>, Any> = listSaver
     },
 )
 
-private val FaltaPrecoSaver: Saver<ResultadoDaFicha.Falta?, Any> = listSaver(
+private val FaltaPrecoSaver: Saver<ResultadoDaFicha.Falta?, Any> = listSaver<ResultadoDaFicha.Falta?, String>(
     save = { falta ->
         if (falta == null) {
             emptyList()
@@ -577,7 +577,7 @@ private fun CartaoOpcaoAcabou(
                         }
                         linha.alerta != null -> {
                             Text(
-                                text = linha.alerta,
+                                text = linha.alerta.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = cores.onSurfaceVariant,
                             )
