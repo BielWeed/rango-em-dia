@@ -201,6 +201,7 @@ class CopiaScreenTest {
         for (texto in listOf("Isto apaga o que está hoje no Rango em Dia", "Hoje", TROCA.hoje, "Cópia de 28 de dezembro", TROCA.copia)) {
             assertTrue("faltou '$texto'; tinha: $textos", texto in textos)
         }
+        assertTrue("avisa antes de trocar que o robô para; tinha: $textos", textos.any { "O robô fica desligado até você ligar de novo." in it })
         click(activity, "Não apagar nada")
         assertEquals(1, CopiaPanelTestActivity.restoreDismissCount)
         assertEquals(0, CopiaPanelTestActivity.restoreConfirmCount)

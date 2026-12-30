@@ -511,7 +511,7 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
     private companion object {
         const val ESCALA_MAXIMA = 2.0f
         const val RESTAURAR_TITULO = "Isto apaga o que está hoje no Rango em Dia"
-        const val RESTAURAR_CORPO = "Tudo fica como na cópia. Não mexe no seu WhatsApp nem nas fotos."
+        const val RESTAURAR_CORPO = "Tudo fica como na cópia. O robô fica desligado até você ligar de novo. Não mexe no seu WhatsApp nem nas fotos."
         const val APAGAR_TITULO = "Apagar dados deste aparelho?"
         const val APAGAR_CORPO =
             "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar."

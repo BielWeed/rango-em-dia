@@ -43,6 +43,14 @@ class CardapioCodecTest {
     private fun volta(c: CardapioDaCasa, turnos: List<Turno> = emptyList()): Pair<CardapioDaCasa, List<Turno>>? =
         CardapioCodec.decode(CardapioCodec.encode(c, turnos))
 
+    /** Arquivo de outro aplicativo: o leitor do Android desce uma chamada por colchete e estoura a pilha, que não é Exception. */
+    @Test fun listaDentroDeListaSemFimNaoDerrubaOAplicativo() {
+        val fundo = 100_000
+        val texto = """{"v":1,"itens":""" + "[".repeat(fundo) + "]".repeat(fundo) + "}"
+        assertTrue("o teste precisa estourar a pilha", runCatching { JSONObject(texto) }.exceptionOrNull() is StackOverflowError)
+        assertNull(CardapioCodec.decode(texto))
+    }
+
     /** Retrato com TODOS os campos de TODAS as classes diferentes do padrão. */
     private fun retratoCompleto(): Pair<CardapioDaCasa, List<Turno>> {
         val cardapio = CardapioDaCasa(
