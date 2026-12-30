@@ -158,6 +158,9 @@ object TextosDaCasa {
     /** No lugar do "Não entendi" quando ele escreveu uma frase: quem contou uma alergia que o robô não reconheceu precisa saber como falar dela. */
     const val RECADO_OU_ALERGIA = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."
 
+    /** Junto do pedido do nome, que costuma ser a primeira resposta que ele lê: uma linha só. */
+    const val NAO_ANOTEI_CURTO = "Ainda não anotei. Alergia ou saúde? Mande *falar com a casa*."
+
     /** Depois do aviso da tela que já ensina outra coisa: o recado no resumo e o bairro que não está na lista. */
     const val SE_FOR_ALERGIA = "Se for alergia, mande *falar com a casa*."
 

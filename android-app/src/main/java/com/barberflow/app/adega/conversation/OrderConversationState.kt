@@ -161,6 +161,8 @@ data class OrderConversationState(
     val comecouComFrase: Boolean = false,
     /** Restaurante: a última resposta do robô pediu "responda aqui para a casa devolver o valor". Todo turno que responde refaz a marca. */
     val convidouPix: Boolean = false,
+    /** Em `ASK_NAME`: a marca (e não o texto, que pode falar de saúde) da frase que já ouviu "ainda não anotei". Repetida, não ouve de novo. */
+    val jaAvisouDe: Int? = null,
     val version: Int = CURRENT_VERSION,
 ) {
     init {

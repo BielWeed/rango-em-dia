@@ -173,7 +173,7 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
+        return when (val d = avisoCurtoNoNome(antes, input, turno(antes, input, ctx), ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
@@ -301,6 +301,29 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (vai in it) it else "$it\n$vai" } ?: vai
         return com.copy(next = comRecado, reply = texto.copy(corpo = corpo), aviso = aviso)
+    }
+
+    /**
+     * Antes do nome, "ainda não anotei" cabe numa linha, junto da pergunta. Quem repete a mesma frase ou erra o nome não o lê de novo; quem conta
+     * outra coisa lê. Quem decide se há aviso é o turno: aqui só muda o tamanho.
+     */
+    private fun avisoCurtoNoNome(antes: OrderConversationState, recebido: OrderInput, d: OrderDecision, ctx: OrderTurnContext): OrderDecision {
+        if (d !is OrderDecision.Reply) return d
+        if (d.next.step != OrderStep.ASK_NAME) return if (d.next.jaAvisouDe == null) d else d.copy(next = d.next.copy(jaAvisouDe = null))
+        val texto = d.reply as? OrderReply.Texto ?: return d
+        if (TextosDaCasa.NAO_ANOTEI !in texto.corpo) return d
+        val longo = "${TextosDaCasa.NAO_ANOTEI}\n${TextosDaCasa.SE_FOR_ALERGIA}".takeIf { it in texto.corpo } ?: TextosDaCasa.NAO_ANOTEI
+        val resto = texto.corpo.replace("$longo\n\n", "").replace(longo, "").trim()
+        val marca = normalizeCommand(recebido.text).hashCode()
+        if (antes.step == OrderStep.ASK_NAME && antes.jaAvisouDe == marca && !ctx.timedOut && !ctx.screenUndelivered)
+            return d.copy(reply = texto.copy(corpo = resto), aviso = d.aviso?.takeUnless { TextosDaCasa.NAO_ANOTEI in it })
+        val curto = TextosDaCasa.NAO_ANOTEI_CURTO
+        val corpo = when {
+            resto == TextosDaCasa.NOME_RUIM -> "$curto ${TextosDaCasa.QUAL_NOME}"
+            resto.endsWith(TextosDaCasa.QUAL_NOME) -> resto.removeSuffix(TextosDaCasa.QUAL_NOME) + "$curto ${TextosDaCasa.QUAL_NOME}"
+            else -> "$curto\n$resto"
+        }
+        return d.copy(next = d.next.copy(jaAvisouDe = marca), reply = texto.copy(corpo = corpo), aviso = d.aviso?.replace(longo, curto))
     }
 
     /**

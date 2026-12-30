@@ -250,7 +250,7 @@ class GentilezaTest {
             val fez = when {
                 p.s.step == OrderStep.HANDOFF -> "chamou"
                 p.s.pedido.observacao.isNotEmpty() && "Vai como recado" in p.fala -> "recado"
-                "mande *falar com a casa*" in p.fala -> "avisou"
+                p.fala.contains("mande *falar com a casa*", ignoreCase = true) -> "avisou"
                 else -> "silêncio"
             }
             conta.merge("$onde $fez", 1, Int::plus)
@@ -258,6 +258,21 @@ class GentilezaTest {
         }
         println("@@R saude $conta")
         assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
+    }
+
+    /** Antes do nome, o aviso é uma linha só; repetir a frase ou errar o nome não o traz de volta, e contar outra coisa traz. */
+    @Test fun avisoAntesDoNomeEhCurtoENaoSeRepete() {
+        val curto = TextosDaCasa.NAO_ANOTEI_CURTO; val saude = "medico limitou minha agua do dia por causa da insuficiencia cardiaca mas o bife acebolado precisa vir quase sem sal pra nao dar sede louca depois"
+        val outra = "arranquei o siso hj cedo e ainda to meio anestesiada, quero um pudim de leite bem gelado pq nao posso comida quente nem coisa dura de mastigar"
+        val p = passos().getValue("NOME").copia().diz(saude)
+        assertEquals("$curto ${TextosDaCasa.QUAL_NOME}", p.fala)
+        assertFalse(p.copia().diz(saude).fala, "não anotei" in p.copia().diz(saude).fala)
+        assertFalse(p.copia().diz("123").fala, "não anotei" in p.copia().diz("123").fala)
+        assertFalse("errou o nome e repetiu", "não anotei" in p.copia().diz("123", saude).fala)
+        val nova = p.copia().diz(outra); assertTrue(nova.fala, curto in nova.fala)
+        val fim = p.copia().diz("Ana Paula"); assertEquals("Ana Paula", fim.cliente.name); assertEquals(null, fim.s.jaAvisouDe)
+        val primeira = Papo(nome = null).diz(saude); assertEquals(primeira.fala, 1, primeira.fala.lines().count { "não anotei" in it }); assertTrue(primeira.fala, primeira.fala.endsWith("$curto ${TextosDaCasa.QUAL_NOME}"))
+        assertEquals(p.s, OrderStateCodec.decode(OrderStateCodec.encode(p.s)) { "outra" })
     }
 
     /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */

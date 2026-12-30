@@ -52,6 +52,7 @@ object OrderStateCodec {
         if (state.paradas > 0) root.put("paradas", state.paradas)
         if (state.comecouComFrase) root.put("comecouComFrase", true)
         if (state.convidouPix) root.put("convidouPix", true)
+        state.jaAvisouDe?.let { root.put("jaAvisouDe", it.toLong()) }
         state.balao?.let {
             root.put("balao", JSONObject().put("pedido", PedidoCodec.encode(it.pedido)).put("textos", JSONArray(it.textos)).put("erros", it.erros))
         }
@@ -118,6 +119,7 @@ object OrderStateCodec {
             paradas = root.optInt("paradas", 0).coerceIn(0, 100),
             comecouComFrase = root.optionalBoolean("comecouComFrase", false),
             convidouPix = root.optionalBoolean("convidouPix", false),
+            jaAvisouDe = root.optionalLong("jaAvisouDe")?.toInt(),
             version = version,
         )
     }
