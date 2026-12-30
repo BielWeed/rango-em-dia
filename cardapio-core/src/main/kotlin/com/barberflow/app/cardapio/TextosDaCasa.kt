@@ -172,9 +172,13 @@ object TextosDaCasa {
     /** Na conferência do endereço que não parece endereço. */
     const val NAO_PARECE_ENDERECO = "Se isto é um recado ou alergia, mande *falar com a casa*."
 
-    /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
+    /** A mensagem inteira foi elogio. */
     const val QUE_BOM = "Que bom que você gostou!"
+    /** Junto de "Não achei *suco de uva*": o outro prato da mesma frase também não está como ele pediu. */
+    const val O_RESTO_TAMBEM_NAO = "O que mostro aqui também não está no cardápio do jeito que você pediu. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
+    /** O prato existe, mas a casa não escreveu a restrição que ele pediu. */
     const val CARDAPIO_NAO_DIZ = "Não achei assim no cardápio. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
+    /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 

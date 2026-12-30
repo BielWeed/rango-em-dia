@@ -206,4 +206,44 @@ class NaoTemElogioEPerguntaTest {
         // O pedido inteiro nunca vai para a casa como observação: ela leria 2 com 1 no carrinho.
         for (antes in onde) Papo().diz(*antes, "quero 2 x-salada sem tomate").let { assertEquals(it.fala, "", it.s.pedido.observacao); assertTrue(it.fala, "X-Salada" in it.fala && TextosDaCasa.NAO_ANOTEI in it.fala) }
     }
+
+    private fun com(vararg itens: Item) = cardapio().let { c -> c.copy(itens = c.itens.filter { i -> i.id != "coca" || itens.none { it.nome.startsWith("Coca") } } + itens) }
+
+    /** Sem a vírgula, 1,5 litro virava 15 litros, e o robô dizia que não tinha a própria Coca do cardápio. */
+    @Test fun litroEMeioQueACasaTemNaoViraNaoAchei() {
+        for (nome in listOf("Coca-Cola 1,5 L", "Coca-Cola 1.5L", "Coca-Cola 1,5 litros")) for (antes in onde) for (f in listOf("coca 1,5l", "coca 1.5l", "coca 1,5 litro", "coca-cola 1,5 L", "quero uma coca 1,5 L", nome)) {
+            val p = Papo(com(Item("c15", "beb", nome, precoCents = 900, ordem = 20))).diz(*antes, f)
+            assertTrue("$nome | $f: ${p.fala}", nome in p.fala && "Não achei" !in p.fala)
+        }
+        for ((nome, f) in listOf("Água 500 ml" to "agua 0,5l", "Coca-Cola 2 L" to "coca 2l", "Coca-Cola 2,5 L" to "coca 2,5 litros"))
+            Papo(com(Item("x1", "beb", nome, precoCents = 900, ordem = 20))).diz("oi", f).let { assertTrue("$f: ${it.fala}", nome in it.fala && "Não achei" !in it.fala) }
+        Papo(com(Item("c2", "beb", "Coca-Cola 2 L", precoCents = 900, ordem = 20))).diz("oi", "coca 1,5l").let { assertTrue(it.fala, it.fala.startsWith("Não achei *coca 1,5l*")) }
+    }
+
+    @Test fun lancheXCompostoECorteDaMesmaCarneAparecem() {
+        val x = listOf("X-Tudo", "X-Calabresa", "X-Picanha", "X-Costela", "X-Frango Catupiry", "X-Bacon Egg").mapIndexed { i, n -> Item("xx$i", "lan", n, precoCents = 2500, ordem = 30 + i) }.toTypedArray()
+        for (antes in onde) {
+            for ((f, prato) in listOf("x-catupiry" to "X-Frango Catupiry", "x-egg" to "X-Bacon Egg", "quero um x-egg" to "X-Bacon Egg")) Papo(com(*x)).diz(*antes, f).let { assertTrue("$f: ${it.fala}", prato in it.fala && "Não achei" !in it.fala) }
+            val c = com(Item("fg", "pratos", "Frango grelhado", descricao = "Com arroz e salada", precoCents = 2600, ordem = 40), Item("tg", "pratos", "Tilápia grelhada", precoCents = 3600, ordem = 41))
+            for ((f, prato) in listOf("quero um filé de frango" to "Frango grelhado", "peito de frango" to "Frango grelhado", "filé de tilápia" to "Tilápia grelhada")) Papo(c).diz(*antes, f).let { assertTrue("$f: ${it.fala}", prato in it.fala && "Não achei" !in it.fala) }
+        }
+    }
+
+    /** A ressalva sai em todo caminho que mostra prato: no lugar do nome, com outro item que falta, com modo de preparo e nas escritas do dia a dia. */
+    @Test fun ressalvaDaRestricaoSaiEmTodoCaminho() {
+        val c = com(Item("brow", "sob", "Brownie", precoCents = 900, ordem = 50), Item("bolo", "sob", "Bolo zero lactose", precoCents = 900, ordem = 51), Item("conf", "pratos", "Pato confit", descricao = "Não é diet", precoCents = 5900, ordem = 52))
+        fun ressalva(p: Papo) = "Não achei assim" in p.fala || "do jeito que você pediu" in p.fala || "restrição alimentar" in p.fala || "não sei responder" in p.fala
+        fun confere(p: Papo, f: String) { val mostrou = p.m.tela == Tela.BUSCA && p.m.achados.isNotEmpty() || "já mostro" in p.fala.lowercase(); assertTrue("$f: ${p.fala}", !mostrou || ressalva(p) || p.s.step == OrderStep.HANDOFF); assertTrue(f, p.m.carrinho.isEmpty()) }
+        val frases = listOf(
+            "quero um brownie zero amendoim", "pudim diet", "quero pudim diet", "tem suco de uva e pudim diet?", "tem suco de uva e brownie zero amendoim?", "suco de uva e pudim diet", "feijoada light sem farofa", "x-bacon low carb sem maionese",
+            "pudim s/ açúcar", "quero um brownie s/ amendoim", "pudim açúcar zero", "pudim ligth", "parmegiana hallal", "parmegiana fitness", "bolo livre de açúcar", "bolo zero adição de açúcar", "pato confit fit", "pato confit diet",
+        )
+        for (f in frases) { for (antes in onde) confere(Papo(c).diz(*antes, f), f); confere(Papo(c, nome = null).diz("oi", f), "sem nome: $f") }
+        for (f in listOf("pudim diet", "feijoada light sem farofa", "tem suco de uva e pudim diet?")) Papo(c).diz("oi", f).let { assertTrue("$f: ${it.fala}", ressalva(it) && it.m.achados.isNotEmpty()) }
+        // O que a casa escreveu vale, e o endereço "s/n" fica como está.
+        Papo(c).diz("oi", "bolo zero lactose").let { assertTrue(it.fala, "Não achei" !in it.fala) }
+        // Com a lista aberta, "gostei da parmegiana" é escolha.
+        Papo().diz("oi", "1", "gostei da parmegiana").let { assertTrue(it.fala, "Parmegiana de frango" in it.fala && it.m.tela == Tela.BUSCA) }
+        Papo().diz("oi", "x-salada sem tomate e batata frita").let { assertTrue(it.fala, "X-Salada" in it.fala && "Batata frita" in it.fala) }
+    }
 }
