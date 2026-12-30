@@ -82,6 +82,18 @@ class BuscaNaConversaTest {
         for (f in listOf("sou vegetariana", "sou celíaca", "sem cebola", "tenho alergia a frango")) assertFalse(f, Papo().diz("oi", f).m.tela == Tela.BUSCA)
     }
 
+    @Test fun outroPratoEmEEsseTrocaAProcura() {
+        val p = Papo().diz("oi", "parmegiana"); assertTrue(p.fala, "É esse?" in p.fala)
+        p.diz("quero lasanha"); assertEquals(p.fala, Tela.BUSCA, p.m.tela)
+        assertTrue(p.fala, "Lasanha de berinjela" in p.fala && "Parmegiana" !in p.fala && "Não entendi" !in p.fala); assertTrue(p.m.carrinho.isEmpty())
+    }
+
+    @Test fun pratoEmFaltaAntesDoNomeContaQueAcabou() {
+        val p = Papo(cardapio("parm"), nome = null).diz("oi", "parmegiana")
+        assertTrue(p.fala, "*Parmegiana de frango* acabou por hoje." in p.fala && "qual é o seu nome" in p.fala)
+        p.diz("Ana"); assertTrue(p.fala, "Temos também" in p.fala && "Bife acebolado" in p.fala)
+    }
+
     @Test fun naListaAbertaProcuraNoCardapioInteiro() {
         val p = Papo().diz("oi", "1")
         if (p.m.tela != Tela.ITENS) p.diz("1")

@@ -212,6 +212,48 @@ class BuscaTest {
         assertNull(buscar(soContem.m, "gluten", soContem.casa))
     }
 
+    /** "Vegetais" e "carvão vegetal" não são "vegetariano", e o adicional que ele pode não pôr não muda o prato. */
+    @Test fun vegetaisNaoSaoVegetariano() {
+        val base = marmita()
+        val cardapio = base.copy(
+            categorias = base.categorias + Categoria("pratos", "c", "Pratos", ordem = 1),
+            itens = base.itens + listOf(
+                Item("yaki", "pratos", "Yakisoba de carne", descricao = "Carne, frango, macarrão e vegetais", precoCents = 3_000, ordem = 0),
+                Item("picanha", "pratos", "Picanha na brasa", descricao = "Assada no carvão vegetal", precoCents = 6_000, ordem = 1),
+                Item("risoto", "pratos", "Risoto de vegetais", precoCents = 3_200, ordem = 2),
+                Item("lasanha", "pratos", "Lasanha de berinjela", descricao = "Prato vegetariano", precoCents = 3_000, ordem = 3),
+                Item("burger", "pratos", "Hambúrguer artesanal", precoCents = 2_800, ordem = 4),
+            ),
+            etapas = base.etapas + Etapa("adic", "burger", TipoEtapa.ESCOLHA, "adicionais", Limite(0, 2)),
+            opcoes = base.opcoes + OpcaoDaEtapa("adic.maio", "adic", "maio", precoCents = 300),
+            lista = base.lista + OpcaoDaCasa("maio", "Maionese vegana"),
+        )
+        val c = Conversa(cardapio).comeca()
+        for (frase in listOf("vegetariano", "tem opção vegetariana?")) assertEquals(frase, listOf("item:lasanha"), c.busca(frase).m.achados)
+        for (frase in listOf("vegano", "hambúrguer vegano")) assertNull(frase, buscar(c.m, frase, c.casa))
+        assertEquals(listOf("item:burger"), c.busca("maionese").m.achados)
+    }
+
+    /** O número na frente é quantos ele quer: não esconde esfirra nenhuma nem escolhe a coca de 2 litros. */
+    @Test fun quantidadeNaFrenteNaoMudaAProcura() {
+        val base = marmita()
+        val esfirras = (1..8).map { Item("esf$it", "esf", "Esfirra ${listOf("de carne", "de queijo", "de frango", "de calabresa", "de milho", "de ricota", "de atum", "de palmito")[it - 1]}", precoCents = 700, ordem = it) }
+        val cardapio = base.copy(
+            categorias = base.categorias + listOf(Categoria("esf", "c", "Esfirras", ordem = 1), Categoria("beb", "c", "Bebidas", ordem = 2), Categoria("piz", "c", "Pizzas", ordem = 3)),
+            itens = base.itens + esfirras + listOf(
+                Item("lata", "beb", "Coca-Cola lata 350 ml", precoCents = 600, ordem = 0), Item("dois", "beb", "Coca-Cola 2 L", precoCents = 1_400, ordem = 1),
+                Item("quatro", "piz", "Pizza 4 queijos", precoCents = 5_000, ordem = 0),
+            ),
+        )
+        val c = Conversa(cardapio).comeca()
+        val todas = c.busca("esfirras").m.achados
+        assertEquals(8, todas.size)
+        for (frase in listOf("quero 3 esfirras", "3 esfirras", "3x esfirras")) assertEquals(frase, todas, c.busca(frase).m.achados)
+        for (frase in listOf("2 cocas", "quero 2 cocas")) assertEquals(frase, setOf("item:lata", "item:dois"), c.busca(frase).m.achados.toSet())
+        assertEquals(listOf("item:dois"), c.busca("coca 2 l").m.achados)
+        assertEquals(listOf("item:quatro"), c.busca("4 queijos").m.achados)
+    }
+
     /** Alergia: "e", "ou", vírgula e barra continuam negando. Na dúvida, o robô não oferece. */
     @Test fun semUmaCoisaEOutraNaoOfereceOQueTemUmaDelas() {
         val base = marmita()

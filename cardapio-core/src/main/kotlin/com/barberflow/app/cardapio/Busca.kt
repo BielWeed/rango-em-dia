@@ -52,13 +52,12 @@ internal val PALAVRAS_DE_DETALHE: Set<String> = setOf(
     "porcao", "porcoes", "gelada", "gelado", "quente", "fria", "frio",
 )
 
-/** Sinônimos do restaurante. Não junta vegano com vegetariano nem declara nada para "sem X". */
+/** Sinônimos do restaurante. Não junta vegano com vegetariano, nem "vegetais" (yakisoba de carne tem), nem declara nada para "sem X". */
 internal val EQUIVALENTES: List<Set<String>> = listOf(
     setOf("refrigerante", "refri"),
     setOf("esfirra", "esfiha"),
     setOf("hamburguer", "burguer", "hamburger", "burger"),
     setOf("marmita", "marmitex", "quentinha"),
-    setOf("vegetariano", "vegetal"),
 )
 
 private val MEDIDAS = setOf(
@@ -85,7 +84,7 @@ private val SEM_PERMITIDO = setOf("gluten", "lactose", "acucar", "acucares", "al
 private val ALIMENTAR_PALAVRA = Regex("\\b(?:vegetarian[oa]s?|vegeta(?:l|is)|vegan[oa]s?|integra(?:l|is))\\b")
 private val ALIMENTAR_SEM = Regex("\\bsem\\s+(?:gluten|lactose|acucar(?:es)?)\\b")
 
-private val FALA_DE_ALGUEM = Regex("\\b(?:sou|somos|virei|estou|to|tou|e|eh|minh\\w*|meus?|noss\\w*|ele|ela|tenho|temos|como|comer|posso|pode|filh\\w*|espos\\w*|marido|mulher|amig\\w*)\\b")
+private val FALA_DE_ALGUEM = Regex("\\b(?:sou|somos|virei|estou|to|tou|e|eh|minh\\w*|meus?|noss\\w*|ele|ela|tenho|temos|como|comer|posso|pode|filh\\w*|espos\\w*|marido|mulher|amig\\w*|gravidas?|gestantes?|bebes?|criancas?)\\b")
 
 /** O que ele procura, sem "quero" e "tem". Vazio: não sobrou nada para procurar. */
 fun oQueProcura(escrito: String): String = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
@@ -132,25 +131,27 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     val procurado = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
     if (procurado.isEmpty() || procurado.none { it.isLetter() }) return null
     if (soQuantidade(procurado)) return null
+    val pedido = semAQuantidade(procurado, casa.cardapio)
 
     val aVenda = listas.itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }
     val entradasAVenda = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
     val porIdAVenda = entradasAVenda.associateBy { it.id }
-    val achado = findByName(escrito, entradasAVenda, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
+    val achado = findByName(pedido, entradasAVenda, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
 
     if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
-        val tokens = deduplicar(idsDe(achado), achado, escrito, porIdAVenda)
+        val tokens = deduplicar(idsDe(achado), achado, pedido, porIdAVenda)
         if (tokens.isNotEmpty()) {
-            return ResultadoDaBusca.Lista(tokens, tipoDe(achado, tokens, escrito, porIdAVenda), procurado)
+            return ResultadoDaBusca.Lista(tokens, tipoDe(achado, tokens, pedido, porIdAVenda), pedido)
         }
     }
 
-    val emFalta = procurarEmFalta(m, escrito, procurado, casa, listas, aVenda, porIdAVenda.keys)
+    val emFalta = procurarEmFalta(m, pedido, pedido, casa, listas, aVenda, porIdAVenda.keys)
     if (emFalta != null) return emFalta
 
-    if (achado is NameMatch.Maybe && procurado.split(' ').size <= MAX_PALAVRAS_TALVEZ) {
-        val tokens = deduplicar(achado.ids, achado, escrito, porIdAVenda)
-        if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, TipoDeAchado.TALVEZ, procurado)
+    // "Hambúrguer vegano" não vira "É um desses?" com o de carne: característica, só o que a casa escreveu.
+    if (achado is NameMatch.Maybe && !ehBuscaAlimentar(pedido) && pedido.split(' ').size <= MAX_PALAVRAS_TALVEZ) {
+        val tokens = deduplicar(achado.ids, achado, pedido, porIdAVenda)
+        if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, TipoDeAchado.TALVEZ, pedido)
     }
     return null
 }
@@ -159,6 +160,22 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
 private fun soQuantidade(procurado: String): Boolean = procurado.split(' ').let { palavras ->
     palavras.first().all(Char::isDigit) && palavras.drop(1).all { it in PALAVRAS_DE_DETALHE && it !in MEDIDAS }
 }
+
+private val VEZES = Regex("\\d{1,2}x?")
+
+/** "3 esfirras" e "2 cocas" procuram esfirra e coca. "2 litros" é medida, e "4 queijos" fica se a casa escreve assim em algum nome. */
+private fun semAQuantidade(procurado: String, c: CardapioDaCasa): String {
+    val palavras = procurado.split(' ')
+    val depois = palavras.getOrNull(1) ?: return procurado
+    if (!VEZES.matches(palavras[0]) || depois in MEDIDAS || depois[0].isDigit()) return procurado
+    val dupla = Regex("\\b${palavras[0]} ${Regex.escape(depois.removeSuffix("s"))}")
+    val faz = (c.itens.map { it.nome } + c.lista.map { it.nome }).any { dupla.containsMatchIn(NAO_PALAVRA.replace(normalizar(it), " ")) }
+    return if (faz) procurado else palavras.drop(1).joinToString(" ")
+}
+
+/** O adicional que ele pode não pôr não faz o prato ser vegano: "Maionese vegana" no hambúrguer de carne. */
+private fun contaComoTexto(nome: String, etapa: Etapa): Boolean =
+    (etapa.limitePorTamanho.values + etapa.limite).all { it.min > 0 } || !ALIMENTAR_PALAVRA.containsMatchIn(normalizar(nome))
 
 private fun normalizar(texto: String): String =
     ACENTOS.replace(Normalizer.normalize(texto, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
@@ -192,7 +209,8 @@ private fun montarEntradasAVenda(
         val extras = buildList {
             if (desc.isNotEmpty()) add(desc)
             item.retiraveis.forEach { add(it.nome) }
-            listas.escolhasDisponiveis(m, itemAVenda).forEach { add(it.nome) }
+            listas.escolhasDisponiveis(m, itemAVenda)
+                .filter { op -> contaComoTexto(op.nome, itemAVenda.etapas.first { it.etapa.id == op.opcao.etapaId }.etapa) }.forEach { add(it.nome) }
         }
         saida += NameEntry("item:${item.id}", item.nome, grupo, extras)
         for (sabor in listas.saboresDisponiveis(m, itemAVenda)) {
@@ -333,7 +351,7 @@ private fun montarLigados(m: Montagem, casa: CasaNoTurno, listas: Listas): List<
                 val escolhas = etapas.filter { it.tipo == TipoEtapa.ESCOLHA }.flatMap { etapa ->
                     opcoesPorEtapa[etapa.id].orEmpty().mapNotNull { daCasaPorId[it.opcaoDaCasaId] }
                         .filter { m.maiorDeIdade != false || !it.alcool }
-                        .map { it.nome }
+                        .map { it.nome }.filter { contaComoTexto(it, etapa) }
                 }
                 val extras = buildList {
                     if (desc.isNotEmpty()) add(desc)
