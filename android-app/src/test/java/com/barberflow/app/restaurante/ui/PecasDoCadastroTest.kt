@@ -24,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
@@ -226,7 +227,9 @@ class PecasDoCadastroTest : ClientesHarness() {
         assertFalse("no mínimo o − desliga", nodeWithDescription("Diminuir Grande").isEnabled())
     }
 
+    /** Letra medida de verdade: sem isto o Robolectric conta cada letra estreita demais, e tudo cabe. */
     @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun `dois botoes marcam escolha e empilham quando nao cabem lado a lado`() {
         var escolhido by mutableStateOf<Int?>(null)
 

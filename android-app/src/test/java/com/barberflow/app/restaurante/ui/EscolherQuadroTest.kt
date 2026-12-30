@@ -47,7 +47,7 @@ class EscolherQuadroTest : ClientesHarness() {
         rolarLista(100_000f)
         assertEquals("topo fica parado na rolagem", topoAntes, nodeWithText("O que vai cadastrar?").boundsInRoot)
         val ultimo = Quadro.entries.last()
-        mostra(ultimo.nome, ultimo.explica)
+        mostra(ultimo.nome)
         clicar(ultimo.nome)
         assertEquals(listOf(Quadro.MARMITA, ultimo), escolhidos)
 

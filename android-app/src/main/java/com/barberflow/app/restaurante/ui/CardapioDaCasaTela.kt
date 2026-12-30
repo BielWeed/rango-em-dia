@@ -446,7 +446,7 @@ internal fun CardapioDaCasaTela(
                             .padding(top = 16.dp),
                     ) {
                         TextButton(
-                            onClick = { mudandoNomeId = cardapioEscolhido.id },
+                            onClick = { if (!ocupado) mudandoNomeId = cardapioEscolhido.id },
                             enabled = !ocupado,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
@@ -456,7 +456,9 @@ internal fun CardapioDaCasaTela(
                         if (acompanha || cardapio.podeAcompanhar(cardapioEscolhido.id, turnos)) {
                             TextButton(
                                 onClick = {
-                                    if (acompanha) separandoId = cardapioEscolhido.id else juntandoId = cardapioEscolhido.id
+                                    if (!ocupado) {
+                                        if (acompanha) separandoId = cardapioEscolhido.id else juntandoId = cardapioEscolhido.id
+                                    }
                                 },
                                 enabled = !ocupado,
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
@@ -471,7 +473,7 @@ internal fun CardapioDaCasaTela(
                         // Com um cardápio só, apagar deixaria a casa sem nada: primeiro monta o outro.
                         if (cardapiosAtivos.size > 1) {
                             TextButton(
-                                onClick = { apagandoId = cardapioEscolhido.id },
+                                onClick = { if (!ocupado) apagandoId = cardapioEscolhido.id },
                                 enabled = !ocupado,
                                 colors = ButtonDefaults.textButtonColors(contentColor = cores.error, disabledContentColor = cores.onSurfaceVariant),
                                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
