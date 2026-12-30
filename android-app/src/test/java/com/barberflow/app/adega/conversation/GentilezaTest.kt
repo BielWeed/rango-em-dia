@@ -139,11 +139,22 @@ class GentilezaTest {
     /** Mensagem maior que isto nem chega: OperationalNotificationParser a descarta. */
     private val MAIOR_MENSAGEM = 4096
 
+    /**
+     * Mede demora, não pilha: o Regex do Java gasta uma chamada por repetição, e regras de versões antigas (COMECA_SAUDANDO, EDUCACAO) estouram a pilha
+     * pequena do teste. O motor do Android é outro; lá, a mensagem enorme é conferida no ensaio (passos17, parte D9).
+     */
     @Test fun mensagemEnormeNaoSeguraORobo() {
-        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ", "oi,")) {
-            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(MAIOR_MENSAGEM / f.length)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
-            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" sem fim levou $ms ms", ms < 3000)
-        }
+        var falha: Throwable? = null
+        val pilhaFolgada = Thread(null, {
+            for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ", "oi,")) {
+                val antes = System.nanoTime(); foto.copia().diz(f.repeat(MAIOR_MENSAGEM / f.length))
+                val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" sem fim levou $ms ms", ms < 3000)
+            }
+        }, "mensagem enorme", 256L shl 20)
+        pilhaFolgada.setUncaughtExceptionHandler { _, e -> falha = e }
+        pilhaFolgada.start(); pilhaFolgada.join(120_000)
+        assertFalse("ainda rodando depois de 2 minutos", pilhaFolgada.isAlive)
+        falha?.let { throw AssertionError("mensagem enorme: $it", it) }
     }
 
     @Test fun emNenhumPassoViraBuscaNomeEnderecoNemErro() {
