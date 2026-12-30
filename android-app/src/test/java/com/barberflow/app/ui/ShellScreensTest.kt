@@ -1,13 +1,9 @@
 package com.barberflow.app.ui
 
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
-import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -79,7 +75,7 @@ class ShellScreensTest : ShellHarness() {
         )
     }
 
-    @Test fun `each tab opens its own screen with the bottom bar and settings has no Instalacao pill`() {
+    @Test fun `each tab opens its own screen with the bottom bar and none has the Instalacao pill`() {
         val expected = mapOf(
             MainTab.PEDIDOS to "Pedidos",
             MainTab.CARDAPIO to "O que sua casa vende?",
@@ -91,8 +87,7 @@ class ShellScreensTest : ShellHarness() {
             controller?.let { runCatching { it.pause().stop().destroy() } }
             val activity = launch(AppNavigationState().navigate(Destination.Tab(tab)))
             activity.shows(marker, *barLabels.toTypedArray())
-            // Casa sem cardápio: a primeira tela só pergunta o que ela vende. Em Ajustes, tudo do botão virou linha.
-            if (tab == MainTab.ADEGA) activity.doesNotShow("Instalação") else if (tab != MainTab.CARDAPIO) activity.shows("Instalação")
+            activity.doesNotShow("Instalação")
             assertFalse("a aba ${tab.name} não pode estar vazia", activity.isFinishing)
         }
     }

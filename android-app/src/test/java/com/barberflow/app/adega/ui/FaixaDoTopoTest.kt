@@ -2,6 +2,7 @@ package com.barberflow.app.adega.ui
 
 import com.barberflow.app.activation.clockDoubtText
 import com.barberflow.app.messaging.RobotStatus
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -94,7 +95,7 @@ class FaixaDoTopoTest {
 
     @Test fun `5 falta o nome da casa vence a pausa por falhas`() {
         assertEquals(
-            laranja("Falta o nome da casa. O robô não responde ninguém.", "Resolver", casa),
+            laranja("Falta o nome da casa. O robô não responde ninguém.", "Resolver", Destination.Ajuste(AjusteItem.NOME)),
             faixa(ok.copy(storeRegistered = false, paused = true, pausedForFailures = true), falta),
         )
     }

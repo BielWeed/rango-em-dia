@@ -84,7 +84,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         naoMostra("Buscar por nome ou telefone")
         confereToque("tela 2x")
         clicarFiltro("Com você")
-        mostra("Instalação")
+        mostraUnmerged("4 CADASTRADOS")
         confereToque("com você 2x")
     }
 

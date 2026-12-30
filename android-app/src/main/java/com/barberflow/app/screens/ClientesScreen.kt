@@ -634,7 +634,6 @@ private fun ClientesTelaContent(
                     TabHeader(
                         overline = if (carregando) "" else modelo.cadastradosTexto,
                         title = "Clientes",
-                        onOpenInstalacao = { if (!isBusyNow()) host.openInstalacao() },
                     )
                 }
             }

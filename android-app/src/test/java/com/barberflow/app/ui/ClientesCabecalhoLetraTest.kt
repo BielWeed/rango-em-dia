@@ -1,6 +1,5 @@
 package com.barberflow.app.ui
 
-import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -35,13 +34,6 @@ class ClientesCabecalhoLetraTest : ClientesTelaHarness() {
     private fun confere(escala: Float) {
         semearElenco()
         abrirTela(escala = escala)
-        for (texto in listOf("4 CADASTRADOS", "Clientes", "Instalação")) confereInteiro(textoSolto(texto), "cabeçalho ${escala}x")
-        val pilula = clickableWithText("Instalação")
-        val titulo = textoSolto("Clientes").boundsInRoot
-        val caixa = pilula.boundsInRoot
-        assertTrue("a pílula tem ${pilula.heightDp()}dp", pilula.heightDp() >= 47.5f)
-        assertTrue("a pílula sai da tela: $caixa", caixa.right <= roots().first().boundsInRoot.right)
-        assertTrue("a pílula cobre o título: $caixa x $titulo", !caixa.overlaps(titulo))
-        if (escala == 1f) assertTrue("em letra normal a pílula fica ao lado: $caixa x $titulo", caixa.left > titulo.right && caixa.top < titulo.bottom)
+        for (texto in listOf("4 CADASTRADOS", "Clientes")) confereInteiro(textoSolto(texto), "cabeçalho ${escala}x")
     }
 }

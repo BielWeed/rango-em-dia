@@ -128,9 +128,9 @@ import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.tryAcquireTapWindow
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
-import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
 import com.barberflow.app.update.UPDATE_BANNER_TITLE
@@ -518,7 +518,6 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
             TabHeader(
                 overline = dateHeader,
                 title = greeting,
-                onOpenInstalacao = host::openInstalacao,
             )
         }
 
@@ -1524,7 +1523,7 @@ private fun faixaDoRoboParado(status: RobotStatus, agoraMs: Long, soltoHaMs: Lon
         !status.operationalConsent -> parado(desligado)
         !status.notificationPermission -> parado("O robô parou: falta liberar as notificações.", "Liberar")
         !status.storeRegistered ->
-            parado("Falta o nome da casa. O robô não responde ninguém.", "Resolver", Destination.Tab(MainTab.ADEGA))
+            parado("Falta o nome da casa. O robô não responde ninguém.", "Resolver", Destination.Ajuste(AjusteItem.NOME))
         desligadoMesmo && status.pausedForFailures ->
             parado("O robô parou por segurança. Confira as conversas e ligue de novo.")
         desligadoMesmo -> {

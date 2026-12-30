@@ -53,7 +53,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
     private var agoraAtual by mutableStateOf(sextaMeioDia)
     private var ocupadoAtual by mutableStateOf(false)
 
-    private var toquesInstalacao = 0
     private var toquesHorarios = 0
     private var toquesAdicionarCardapio = 0
     private val itensAbertos = mutableListOf<String>()
@@ -84,7 +83,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
                 agora = agoraAtual,
                 fuso = fuso,
                 ocupado = ocupadoAtual,
-                onInstalacao = { toquesInstalacao++ },
+                onInstalacao = {},
                 onHorarios = { toquesHorarios++ },
                 onItem = { itensAbertos += it },
                 onNovoItem = { novosItens += it },
@@ -104,7 +103,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         mostra(
             "3 CARDÁPIOS",
             "Cardápio",
-            "Instalação",
             "Marmitas",
             "Pizzas",
             "Bebidas",
@@ -141,10 +139,8 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         // Com uma só categoria, o nome dela não aparece como título extra (só o chip).
         assertEquals(1, texts().count { it == "Marmitas" })
 
-        clicar("Instalação")
         clicar("Horários")
         clicar("+ Adicionar")
-        assertEquals(1, toquesInstalacao)
         assertEquals(1, toquesHorarios)
         assertEquals(1, toquesAdicionarCardapio)
     }
@@ -402,13 +398,11 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
             nodeWithDescription("Marmita do dia, tem hoje"),
             nodeWithDescription("Farofa, tem hoje"),
             nodeWithText("+ Item"),
-            clickableWithText("Instalação"),
         )) {
             no.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
         }
         settle()
 
-        assertEquals(0, toquesInstalacao)
         assertEquals(0, toquesHorarios)
         assertEquals(0, toquesAdicionarCardapio)
         assertEquals(emptyList<String>(), itensAbertos)

@@ -159,12 +159,13 @@ class FaixaPedidoNovoTelaTest : ShellHarness() {
         repeat(4) { Thread.sleep(25); settle() }
         activity.doesNotShow("Chegou pedido novo")
 
-        // Chegando pedido novo em Cardápio, a faixa aparece e acompanha até Instalação (que não tem barra inferior).
+        // Chegando pedido novo em Cardápio, a faixa aparece e acompanha até "Não está respondendo?" (que não tem barra inferior).
         runBlocking { db.orders().insertOrder(testOrderEntity("ped-2", orderNumber = 2, status = "NEW", createdAt = 103_000L)) }
         activity.shows("Chegou pedido novo", "Ver")
 
         activity.click("Clientes")
-        activity.click("Instalação")
+        activity.click("Ajustes")
+        activity.click("Não está respondendo?")
         activity.shows("Para o robô funcionar", "Chegou pedido novo", "Ver")
         activity.doesNotShow(*barLabels.toTypedArray())
 

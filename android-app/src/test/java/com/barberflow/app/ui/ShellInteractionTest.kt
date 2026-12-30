@@ -3,7 +3,6 @@ package com.barberflow.app.ui
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.OutboxEntity
@@ -38,7 +37,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
@@ -63,11 +61,7 @@ class ShellInteractionTest : ShellHarness() {
     }
 
     @Test fun `the settings tab leads to the robot checklist and to the copy`() {
-        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.click("Instalação")
-        activity.shows("Não está respondendo?")
-        activity.onBackPressedDispatcher.onBackPressed(); settle()
-        activity.click("Ajustes")
+        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
         activity.click("Não está respondendo?")
         activity.shows("Para o robô funcionar", "Funcionamento")
         activity.onBackPressedDispatcher.onBackPressed(); settle()
@@ -81,6 +75,41 @@ class ShellInteractionTest : ShellHarness() {
             "Cópia de segurança não deve citar demonstração; tem: ${texts(activity)}",
             texts(activity).none { it.contains("demonstração", ignoreCase = true) },
         )
+    }
+
+    /** O botão "Instalação" saiu das três: quem ainda não ativou, ou está com o robô desligado, chega pela aba Ajustes, sempre à vista. */
+    @Test fun `without activation every tab still leads to the code and to turning the robot on`() {
+        val marmitas = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
+        kotlinx.coroutines.runBlocking { com.barberflow.app.adega.data.RoomCasaRepository(db).mudar { _, _ -> marmitas to emptyList() } }
+        for ((aba, sinal) in listOf(MainTab.PEDIDOS to "Pedidos", MainTab.CARDAPIO to "+ Adicionar", MainTab.CLIENTES to "Nenhum cliente ainda")) {
+            val activity = relaunch(AppNavigationState().navigate(Destination.Tab(aba)))
+            activity.shows(sinal, "Ajustes")
+            activity.doesNotShow("Instalação")
+            activity.click("Ajustes")
+            activity.click("Não está respondendo?")
+            activity.shows("Ativar o aparelho", "Ligar o robô")
+            activity.click("Ativar o aparelho")
+            activity.shows(InstallItem.ATIVACAO.label)
+            activity.doesNotShow("Para o robô funcionar")
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.click("Ligar o robô")
+            activity.shows("Ligar o robô do WhatsApp")
+            activity.doesNotShow("Para o robô funcionar")
+        }
+    }
+
+    /** E sem passar por Ajustes: as duas telas que falam do robô têm o próprio botão. */
+    @Test fun `without activation Pedidos leads to the code and Clientes to turning the robot on`() {
+        for ((aba, botao, chegada) in listOf(
+            Triple(MainTab.PEDIDOS, "Ativar", InstallItem.ATIVACAO.label),
+            Triple(MainTab.CLIENTES, "Resolver", "Ligar o robô do WhatsApp"),
+        )) {
+            val activity = relaunch(AppNavigationState().navigate(Destination.Tab(aba)))
+            activity.shows(botao)
+            activity.click(botao)
+            activity.shows(chegada)
+            activity.doesNotShow("Pedidos hoje", "Cadastrar à mão")
+        }
     }
 
     @Test fun `Restaurar copia document picker accepts json plain text and octet-stream backups`() {
