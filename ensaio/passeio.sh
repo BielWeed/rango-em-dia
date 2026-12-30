@@ -2,25 +2,36 @@
 # Percorre o aplicativo como quem acabou de instalar e fotografa cada tela. So mede.
 S=/tmp/ens; . $S/f.sh; P=com.robopedidos.app; BANCO=$D/databases/rango-em-dia.db; exec > >(tee $S/passeio.log) 2>&1
 a root; sleep 5; timeout 60 adb -s emulator-5580 wait-for-device; sleep 30
-sh settings put global hide_error_dialogs 1; a install -r $S/app.apk | tail -1; sh pm grant $P android.permission.POST_NOTIFICATIONS
-abre() { sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 14; }
-desc() { sh uiautomator dump /sdcard/u.xml > /dev/null; set -- $(sh cat /sdcard/u.xml | grep -oE "content-desc=\"$1\"[^>]*bounds=\"[^\"]*\"" | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' '); if [ -n "$4" ]; then sh input tap $((($1+$3)/2)) $((($2+$4)/2)); else echo "sem descricao"; fi; }
-ve() { sleep 3; foto $1; echo "### $1"; textos | cut -c1-120; sh cat /sdcard/u.xml | grep -oE 'content-desc="[^"]+"' | sort -u | head -30; }
+sh settings put global hide_error_dialogs 1; sh settings put secure anr_show_background 0; a install -r $S/app.apk | tail -1; sh pm grant $P android.permission.POST_NOTIFICATIONS
+# A janela "nao responde" do proprio celular simulado fica por cima do app e engole os toques: fecha antes de cada passo.
+livra() { local i B; for i in 1 2 3 4 5; do sh uiautomator dump /sdcard/u.xml > /dev/null; sh cat /sdcard/u.xml > $S/u.xml; if ! grep -q "responding" $S/u.xml; then return 0; fi; B=$(grep -o 'text="Close app"[^>]*bounds="[^"]*"' $S/u.xml | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' '); set -- $B; echo "fechei a janela do sistema"; if [ -n "$4" ]; then sh input tap $((($1+$3)/2)) $((($2+$4)/2)); fi; sleep 4; done; }
+onde() { grep -oiE "$1=\"$2\"[^>]*bounds=\"[^\"]*\"" $S/u.xml | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' '; }
+acha() { local i B; for i in 1 2 3 4 5 6 7 8 9 10; do livra; B=$(onde "$1" "$2"); if [ -n "$B" ]; then echo "$B" > $S/onde; return 0; fi; sh input swipe 540 1500 540 1000 500; sleep 1; done; echo "NAO ACHEI [$2]"; FALHAS=$((FALHAS+1)); return 1; }
+FALHAS=0
+aperta() { if acha "$1" "$2"; then set -- $(cat $S/onde); sh input tap $((($1+$3)/2)) $((($2+$4)/2)); sleep 3; fi; }
+t() { aperta text "$1"; }
+d() { aperta content-desc "$1"; }
+ve() { sleep 2; livra; foto $1; echo "### $1"; grep -oE 'text="[^"]+"' $S/u.xml | cut -c7-110 | tr '\n' '|'; echo; }
 rola() { local i; for i in $(seq 1 ${1:-1}); do sh input swipe 540 1600 540 700 500; done; sleep 1; }
-ate() { local i; for i in 1 2 3 4 5 6 7 8 9; do if textos | grep -q "text=\"$1\""; then return; fi; sh input swipe 540 1500 540 900 500; sleep 1; done; echo "nao achei $1"; }
-volta() { sh input keyevent 4; sleep 2; if textos | grep -q 'text="Sair"'; then toca "Sair"; sleep 2; fi; }
+sobe() { local i; for i in 1 2 3 4 5 6; do sh input swipe 540 700 540 1800 250; done; sleep 1; }
+volta() { sh input keyevent 4; sleep 2; livra; if grep -q 'text="Sair"' $S/u.xml; then t "Sair"; fi; }
+abre() { sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; sleep 12; livra; }
 echo "######## PRIMEIRO USO"
-abre; ve a01-abre; rola; ve a02-abre-rolada; toca "Cardápio"; ve a03-vende; rola 2; ve a04-vende-rolada; sh input swipe 540 700 540 1700 400; sleep 1; toca "Marmita"; ate "Bebidas"; toca "Bebidas"; ve a05-marcados; toca "Montar com 2 marcados"; sleep 4; ve a06-montado; rola 2; ve a07-montado-rolado
-toca "Pedidos"; ve a08-pedidos; toca "Clientes"; ve a09-clientes; toca "Casa"; ve a10-casa; rola 1; ve a11-casa; rola 1; ve a12-casa; rola 2; ve a13-casa; desc "Instala[^\"]*"; ve a14-instalacao; rola 2; ve a15-instalacao
+abre; sleep 10; ve a01-abre; t "Cardápio"; ve a03-vende
+if ! grep -q "sua casa vende" $S/u.xml; then echo "[PAREI] o toque nao chega ao app"; exit 1; fi
+rola 2; ve a04-vende-rolada; sobe; t "Marmita"; t "Bebidas"; ve a05-marcados; t "Montar com 2 marcados"; ve a06-montado; rola 2; ve a07-montado-rolado
+t "Pedidos"; ve a08-pedidos; t "Clientes"; ve a09-clientes; t "Casa"; ve a10-casa; rola 1; ve a11-casa; rola 1; ve a12-casa; rola 2; ve a13-casa; sobe; t "Instalação"; ve a14-instalacao; rola 2; ve a15-instalacao
 echo "######## CASA COM CARDAPIO"
-sh am force-stop $P; sleep 2; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm; a push $S/banco.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO
-abre; ve b01-inicio; toca "Cardápio"; ve b02-cardapio; for n in 3 4 5 6; do rola 1; ve b0$n-cardapio; done
-novo() { abre; toca "Cardápio"; sleep 4; ate "+ Item"; toca "+ Item"; sleep 3; }
-novo; toca "Só nome e preço"; ve c01-simples; rola 1; ve c02-simples; ate "Onde fica o preço"; toca "Onde fica o preço"; ve c03-preco; volta; sh input swipe 540 700 540 1900 400; sleep 1; toca "Novo item"; toca "Item novo"; toca "Item"; ve c04-nome; volta; volta
-novo; toca "Marmita"; ve d01-marmita; rola 1; ve d02-marmita; rola 2; ve d03-marmita; sh input swipe 540 700 540 1900 300; sh input swipe 540 700 540 1900 300; sleep 1
-for x in Tamanho Mistura Acompanhamentos; do toca "$x"; ve "d-$x-1"; rola 1; ve "d-$x-2"; rola 2; ve "d-$x-3"; if [ $x = Mistura ]; then sh input swipe 540 700 540 1900 300; sleep 1; desc "Mais opções de [^\"]*"; ve d-menu-opcao; sh input keyevent 4; sleep 1; fi; sh input keyevent 4; sleep 2; done
-toca "+ Outra pergunta"; ve d-outra-pergunta; volta; volta
-abre; toca "Cardápio"; sleep 4; toca "Bebidas"; ve e01-bebidas; ate "+ Item"; toca "+ Item"; ve e02-nova-bebida; toca "Só nome e preço"; ve e03-bebida; volta
-abre; toca "Cardápio"; sleep 4; desc "[^\"]*, tem hoje"; ve f01-acabou; volta
-abre; ve g01-pedidos; textos | head -40; toca "Aceitar"; ve g02-aceitar; volta; abre; toca "Davi"; ve g03-pedido; rola 1; ve g04-pedido
-echo "######## FIM"
+sh am force-stop $P; sleep 2; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm; a push $S/banco.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO 2>/dev/null
+abre; ve b01-inicio; t "Cardápio"; ve b02-cardapio; for n in 3 4 5 6; do rola 1; ve b0$n-cardapio; done
+abre; t "Cardápio"; t "[+] Adicionar"; ve b07-adicionar
+novo() { abre; t "Cardápio"; t "[+] Item"; }
+novo; ve c00-tipos; t "Só nome e preço"; ve c01-simples; t "Novo item"; ve c04-nome; volta; rola 1; ve c02-simples; t "Onde fica o preço"; ve c03-preco
+novo; t "Marmita"; ve d01-marmita; rola 1; ve d02-marmita; rola 2; ve d03-marmita
+for x in Tamanho Mistura Acompanhamentos; do sobe; t "$x"; ve "d-$x-1"; if [ $x = Mistura ]; then d "Mais opções de [^\"]*"; ve d-menu-opcao; sh input keyevent 4; sleep 1; fi; rola 1; ve "d-$x-2"; rola 2; ve "d-$x-3"; sh input keyevent 4; sleep 2; done
+sobe; t "[+] Outra pergunta"; ve d-outra-pergunta
+abre; t "Cardápio"; t "Água 500 ml"; ve e01-agua; t "Onde fica o preço"; ve e02-agua-preco
+abre; t "Cardápio"; d "[^\"]*, tem hoje"; ve f01-acabou
+abre; ve g01-pedidos; t "Davi[^\"]*"; ve g03-pedido; rola 1; ve g04-pedido
+abre; t "Aceitar"; ve g02-aceitar
+echo "######## FIM falhas=$FALHAS"
