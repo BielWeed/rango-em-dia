@@ -132,4 +132,11 @@ class ExemploCegaTest {
             println("@@Z $casa|$tela|$prato|$m|$k|$f|" + r.replace("\n", "\u00b6"))
         }
     }
+
+    @Test fun palavras() {
+        for (f in requireNotNull(javaClass.getResourceAsStream("/cega.txt")).bufferedReader().readLines().filter { it.isNotBlank() }) for ((tela, antes) in listOf("menu" to listOf("oi"), "lista" to listOf("oi", "1"))) {
+            val p = Papo(); for (a in antes) p.diz(a); p.diz(f)
+            println("@@Z treze|$tela|-|-|-|$f|${p.s.step}|${p.m.carrinho.size}|${p.s.pedido.observacao}|-||${(p.d.reply as? OrderReply.Texto)?.corpo}".replace("\n", "\u00b6"))
+        }
+    }
 }

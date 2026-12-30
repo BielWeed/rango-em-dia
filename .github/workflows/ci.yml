@@ -15,19 +15,21 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: antes, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: v105, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: conversa, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
-          - { nome: conversa-2, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
-          - { nome: conversa-3, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
+          - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: sempre, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: sempre-conversa, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Codigo da versao medida
         run: rm -rf android-app cardapio-core; git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
+      - name: Trava sem a excecao, so para medir
+        if: matrix.tira == 'sim'
+        run: |
+          sed -i '/if (soDizOPrato(recebido.text, loja)) return com/d' android-app/src/main/java/com/barberflow/app/adega/conversation/ConversaDoRestaurante.kt
+          test $(grep -c 'soDizOPrato(recebido' android-app/src/main/java/com/barberflow/app/adega/conversation/ConversaDoRestaurante.kt) = 0
       - name: So o teste da medicao
         run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDoOkTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDaConversaTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploCegaTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploSaudacaoTest.kt android-app/src/test/resources/cega.txt
       - uses: actions/setup-java@v4
