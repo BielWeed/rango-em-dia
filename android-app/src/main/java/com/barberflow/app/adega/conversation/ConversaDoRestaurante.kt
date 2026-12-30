@@ -1014,6 +1014,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
+        // "Opa véio, feijoada" chama a casa de véio, e "feijoada e mais nada" fecha a lista: nenhum dos dois é queixa nem recusa.
+        SO_FALA.replace(escrito, " ").trim().takeIf { it != escrito.trim() && it.any(Char::isLetter) }?.let { return procura(s, it, normalizeCommand(it), ctx, loja, noMenu) }
         // "A feijoada veio fria" fala do que já chegou, e não do que ele quer.
         // "Troca a feijoada pela parmegiana" muda o pedido que ele já tem: mostrar o prato faria os dois irem.
         if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
@@ -2703,6 +2705,9 @@ private val VAI_FAZER_O_PIX = Regex("[\\s.,!]*((ok|ta|certo|beleza|blz)[\\s.,!]+
 private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
 
 /** O único número que é elogio. "Nota 2" e "chegou 1" continuam com resposta. */
+/** O "véio" de quem chama (com acento, ou logo depois do cumprimento e antes da vírgula), e o "e mais nada" do fim. "Veio frio" fica. */
+private val SO_FALA = Regex("(?<![\\p{L}\\d])véi(?:o|a)?(?![\\p{L}\\d])|(?<=\\b(?:opa|fala|salve|oi) )vei(?:o|a)?(?=\\s*[,!.])|,?\\s+(?:e\\s+)?(?:mais nada|nada mais|s[óo] isso(?: mesmo)?)\\s*[.!]*$", RegexOption.IGNORE_CASE)
+
 private val NOTA_MAXIMA = Regex("\\bnota (10|dez|mil|1000)\\b(?![.,]\\d)")
 
 /** "Demorou mas chegou", "demorou, chegou, obrigada": conta que chegou. "Chegou, mas demorou" termina na queixa, e "demorou e chegou frio" e "chegou tarde" têm outra. */

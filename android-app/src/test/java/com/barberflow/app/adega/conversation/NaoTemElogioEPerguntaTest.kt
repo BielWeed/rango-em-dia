@@ -161,4 +161,18 @@ class NaoTemElogioEPerguntaTest {
     @Test fun precoEDisponibilidadeNaoSaoPerguntaSemResposta() {
         for (frase in listOf("quanto é a feijoada?", "tem feijoada?", "tem como mandar uma feijoada?")) assertFalse(frase, "Essa eu não sei responder" in Papo().diz("oi", frase).fala)
     }
+
+    /** Na dúvida é pedido. O "véio" de quem chama e o "e mais nada" do fim sumiam com ele, e de dois pratos aparecia um. */
+    @Test fun oPedidoNaoSePerde() {
+        for (antes in onde) {
+            for (f in listOf("opa véio, feijoada", "opa veio, feijoada", "feijoada e mais nada", "feijoada, só isso", "feijoada parceiro", "feijoada de responsa", "2 feijoada", "salve, feijoada meu consagrado")) {
+                val p = Papo().diz(*antes, f); assertTrue("$f: ${p.fala}", "Feijoada completa" in p.fala && "Não achei" !in p.fala); assertTrue(p.m.carrinho.isEmpty())
+            }
+            for (f in listOf("x-bacon e batata frita", "2 x-bacon 3 batata frita", "quero x-bacon e uma batata frita", "batata frita, x-bacon", "uma batata frita uma x-bacon")) {
+                val p = Papo().diz(*antes, f); assertTrue("$f: ${p.fala}", "X-Bacon" in p.fala && "Batata frita" in p.fala); assertTrue(p.m.carrinho.isEmpty())
+            }
+            val s = Papo().diz(*antes, "strogonoff com batata palha"); assertTrue(s.fala, "Strogonoff de frango" in s.fala && "Batata frita" !in s.fala)
+        }
+        for (f in listOf("a feijoada veio fria", "não quero mais nada")) assertFalse(f, Papo().diz("oi", f).m.tela == Tela.BUSCA)
+    }
 }
