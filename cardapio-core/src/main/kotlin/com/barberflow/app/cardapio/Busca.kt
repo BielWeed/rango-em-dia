@@ -736,6 +736,10 @@ internal fun semRegistroVemComoParecido(r: ResultadoDaBusca?, escrito: String, c
         r.copy(tipo = TipoDeAchado.NO_LUGAR) else r
 private val PERGUNTA_SE_TEM = Regex("\\b(?:tem|teria|vende|vendem|fazem|faz)\\b")
 
+/** Diz um prato da casa pelo nome curto que se usa: "parmegiana" onde ela vende "Parmegiana de frango". */
+fun citaPratoDaCasa(escrito: String, c: CardapioDaCasa): Boolean =
+    pratosCitados(escrito.trim().split(ESPACOS).take(100).map(::semHifenNoNome), c.itens.filter { it.ativo }).any { it.pelaCabeca }
+
 /** O prato de que a pergunta fala, pelo nome da casa, quando é um só: "dá pra tirar o tomate do x-salada?". */
 fun pratoDaPergunta(escrito: String, c: CardapioDaCasa): String? =
     pratosCitados(escrito.trim().split(ESPACOS).map(::semHifenNoNome), c.itens.filter { it.ativo }).filter { it.pelaCabeca }.flatMap { it.itens }.distinct().singleOrNull()?.nome

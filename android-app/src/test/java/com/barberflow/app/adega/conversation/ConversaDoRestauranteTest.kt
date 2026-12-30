@@ -2616,7 +2616,7 @@ class ConversaDoRestauranteTest {
         assertEquals("$aviso\n\n$lista", Papo("12:00").diz("oi", frase).fala)
         // Cliente novo: o aviso vai nas boas-vindas, e não volta depois do nome.
         val novo = Papo("12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = false)).diz(frase)
-        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso in novo.fala!! && "*Qual é o seu nome?*" in novo.fala!!)
+        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso !in novo.fala!! && novo.fala!!.endsWith("${TextosDaCasa.NAO_ANOTEI_CURTO} *Qual é o seu nome?*"))
         novo.diz("Ana Paula"); assertEquals(OrderStep.PEDIDO, novo.s.step); assertFalse(novo.fala, aviso in novo.fala!!)
         // Sem quantidade, "sem", "com", vírgula nem frase comprida, tudo como antes.
         for (fala in listOf("marmita", "tem marmita?")) Papo("12:00").diz("oi", fala).let { assertTrue(it.fala, "É esse?" in it.fala!!); assertFalse(it.fala, aviso in it.fala!!) }

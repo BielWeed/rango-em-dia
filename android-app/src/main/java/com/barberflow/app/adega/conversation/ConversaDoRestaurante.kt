@@ -137,6 +137,7 @@ import com.barberflow.app.cardapio.repartePagamento
 import com.barberflow.app.cardapio.textoRecebido
 import com.barberflow.app.cardapio.PALAVRAS_DE_LIGACAO
 import com.barberflow.app.cardapio.citaComida
+import com.barberflow.app.cardapio.citaPratoDaCasa
 import com.barberflow.app.cardapio.barrigaDeQuemGostou
 import com.barberflow.app.cardapio.chaveQueFalhou
 import com.barberflow.app.cardapio.citaOCorpo
@@ -336,12 +337,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (recebido.mediaKind != MediaKind.TEXT || antes.step !in ANTES_DA_LISTA || (com.aviso != null && com.aviso != TextosDaCasa.SEM_ULTIMO) || com.next.pedido.observacao != antes.pedido.observacao) return com
         val segue = com.next.step in ANTES_DA_LISTA || (com.next.step == OrderStep.PEDIDO && antes.step != OrderStep.ASK_NAME)
         val palavras = recebido.text.split(ESPACOS_DO_TEXTO).count { p -> p.any(Char::isLetter) }
-        if (palavras < (if (ehPergunta(recebido.text)) 7 else 4)) return com
+        if (palavras < (if (ehPergunta(recebido.text) || com.aviso != null) 7 else 4)) return com
         val texto = com.reply as? OrderReply.Texto ?: return com
         if (!segue || !loja.recebendo || !semOutroPedido(antes, ctx) || "mande *falar com a casa*" in texto.corpo || com.effects.any { it is OrderEffect.MarkAttention }) return com
-        if (!citaComida(normalizeCommand(recebido.text), loja) || !contaAlemDoPrato(recebido.text, loja)) return com
+        if (!contaAlemDoPrato(recebido.text, loja) || !(citaComida(normalizeCommand(recebido.text), loja) || citaPratoDaCasa(recebido.text, loja.casa.cardapio))) return com
         val aviso = TextosDaCasa.NAO_ANOTEI + "\n" + TextosDaCasa.SE_FOR_ALERGIA
-        return com.copy(reply = texto.copy(corpo = "$aviso\n\n" + texto.corpo.removePrefix(TextosDaCasa.NAO_ANOTEI).trimStart()), aviso = aviso)
+        return com.copy(reply = texto.copy(corpo = "$aviso\n\n" + texto.corpo.replace(TextosDaCasa.NAO_ANOTEI + "\n\n", "")), aviso = aviso)
     }
 
     /**
@@ -1085,7 +1086,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (!podeProcurar(escrito, loja)) return null
         // Quem decide se há recado é a regra de sempre, e nunca as palavras da procura.
         val pergunta = perguntaAlemDoPrato(escrito, loja)
-        val alem = if (pergunta) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
+        // A mesma conferência do menu: "Água sem gás" e "Opa, desce um x-bacon" são só o pedido, e virariam recado à toa.
+        val conta = contaAlemDoPrato(escrito, loja) || semModoDePreparo(escrito, loja.casa.cardapio) != null
+        val alem = if (pergunta || !conta) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
         val a = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu = true) as? Andamento.Falar ?: return null
         val m = a.pedido.montagem
         val procurado = oQueProcura(escrito)

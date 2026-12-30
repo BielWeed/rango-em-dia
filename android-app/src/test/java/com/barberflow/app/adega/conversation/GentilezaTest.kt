@@ -275,6 +275,13 @@ class GentilezaTest {
         assertEquals(p.s, OrderStateCodec.decode(OrderStateCodec.encode(p.s)) { "outra" })
     }
 
+    /** Quem só pede o prato antes de dizer o nome não manda recado à cozinha. */
+    @Test fun pedidoComumAntesDoNomeNaoViraRecado() {
+        val nome = passos().getValue("NOME")
+        for (f in listOf("Água sem gás", "quero uma feijoada completa", "uma batata frita por favor")) nome.copia().diz(f).let { assertEquals("$f => ${it.fala}", "", it.s.pedido.observacao) }
+        for (f in listOf("feijoada sem couve", "quero uma parmegiana zero queijo")) nome.copia().diz(f).let { assertEquals(it.fala, f, it.s.pedido.observacao) }
+    }
+
     /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */
     @Test fun saudeEscritaNoMenuNaListaEAntesDoNomeChegaACasaEOPedidoSegue() {
         val fotos = passos(); val erros = ArrayList<String>()
