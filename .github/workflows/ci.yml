@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: segunda, alvo: ':android-app:testDebugUnitTest', teste: 'com.barberflow.app.adega.conversation.SegundaMensagemTest' }
+          - { nome: segunda, alvo: ':android-app:testDebugUnitTest', teste: 'com.barberflow.app.adega.conversation.*' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
