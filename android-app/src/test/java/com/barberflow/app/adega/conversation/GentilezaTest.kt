@@ -251,11 +251,13 @@ class GentilezaTest {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    /** Fora os quatro que a 1.0.3 já anotava (executada em 30/12/2026), pedido comum não vira recado. */
     @Test fun pedidoComumNaoViraRecado() {
+        val da103 = mapOf("uma feijoadinha por favor" to listOf("MENU", "LISTA"), "cheguei varado de fome, bota pra descer uma parmegiana" to listOf("LISTA"), "me vê uma fejoada" to listOf("LISTA"), "manda um xis bacon no capricho" to listOf("LISTA"))
         val erros = ArrayList<String>()
         for (onde in listOf("MENU", "LISTA")) for (f in listOf("quero uma feijoada", "cheguei varado de fome, bota pra descer uma parmegiana", "me vê uma fejoada", "manda um xis bacon no capricho", "tem parmegiana aí?", "uma feijoadinha por favor", "vou querer um strogonoff hoje")) {
             val p = passos().getValue(onde).copia().diz(f)
-            if (p.s.pedido.observacao.isNotEmpty() || (p.m.achados.isEmpty() && "R$ 32,00" !in p.fala.substringBefore("\n\n"))) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
+            if (p.s.pedido.observacao != (if (onde in da103[f].orEmpty()) f else "") || (p.m.achados.isEmpty() && "R$ 32,00" !in p.fala.substringBefore("\n\n"))) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
         }
         assertEquals("", erros.joinToString("\n"))
     }

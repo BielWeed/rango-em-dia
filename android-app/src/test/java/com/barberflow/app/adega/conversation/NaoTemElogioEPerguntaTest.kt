@@ -70,6 +70,13 @@ class NaoTemElogioEPerguntaTest {
 
     private val onde = listOf(arrayOf("oi"), arrayOf("oi", "1"))
 
+    /** O que a 1.0.3 anotava com as frases daqui, executada em 30/12/2026: nas duas telas, ou só com a lista aberta. A procura não anota nem mais nem menos. */
+    private val nasDuas = setOf(
+        "manda duas aguas com gas geladas", "quero uma porção de frango a passarinho", "suco detox", "frango xadrez", "lasanha 4 queijos", "hamburguer artesanal de picanha", "a feijoada de ontem tava boa demais parabens", "amei o strogonoff de frango de sexta", "esse pudim de leite e brabo demais slc", "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "o bife acebolado de ontem foi top",
+    )
+    private val soNaLista = setOf("manda uma lasanha a bolonhesa")
+    private fun recadoDa103(frase: String, antes: Array<String>) = if (frase in nasDuas || (frase in soNaLista && antes.size == 2)) frase else ""
+
     private fun naoAchou(frase: String, nome: String, parecido: String?) = onde.forEach { antes ->
         val p = Papo().diz(*antes, frase)
         assertTrue("$frase: ${p.fala}", "Não achei *$nome* no cardápio." in p.fala)
@@ -77,7 +84,7 @@ class NaoTemElogioEPerguntaTest {
         for (f in listOf("Você quis dizer?", "É esse?", "Achei no cardápio", "É um desses?")) assertFalse("$frase: ${p.fala}", f in p.fala)
         if (parecido == null) assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
         else { assertTrue("$frase: ${p.fala}", "Temos também" in p.fala && parecido in p.fala); assertEquals(TipoDeAchado.NO_LUGAR, p.m.tipoDeAchado) }
-        assertTrue(p.m.carrinho.isEmpty()); assertTrue("não vira recado na comida errada: $frase", p.s.pedido.observacao.isEmpty())
+        assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao)
         p.diz("sim"); assertTrue("sim não escolhe o parecido: $frase", p.m.carrinho.isEmpty() && p.m.rascunho == null)
     }
 
@@ -140,7 +147,7 @@ class NaoTemElogioEPerguntaTest {
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", p.fala.startsWith(TextosDaCasa.QUE_BOM)); assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
-            assertTrue(p.m.carrinho.isEmpty() && p.s.pedido.observacao.isEmpty())
+            assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao)
         }
     }
 
@@ -318,7 +325,7 @@ class NaoTemElogioEPerguntaTest {
 
     /**
      * O que a 1.0.3 levava à cozinha com estas frases (gravado dela em 30/12/2026): recado anotado ou casa chamada. Nenhuma melhora da procura pode
-     * perder um só. A única diferença aceita é a frase que só diz um prato que a casa não tem: ela agora ouve "Não achei".
+     * perder um só, e não há exceção.
      */
     @Test fun nenhumRecadoDa103SePerde() {
         val linhas = requireNotNull(javaClass.getResourceAsStream("/recados-da-1-0-3.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
@@ -329,10 +336,21 @@ class NaoTemElogioEPerguntaTest {
             val (tela, fez, f) = l.split("|", limit = 3)
             val p = Papo().also { it.s = inicio.getValue(tela).s; it.cliente = inicio.getValue(tela).cliente }.diz(f)
             val chamou = p.s.step == OrderStep.HANDOFF
-            val soOPrato = f.removePrefix("quero uma ").removePrefix("me vê 2 ") == "strogonoff de carne" && "Não achei *" in p.fala
-            if (!chamou && !soOPrato && (fez == "CHAMA" || f !in p.s.pedido.observacao || f !in p.fala)) erros += "$l => [${p.s.pedido.observacao}] ${p.fala.take(140)}"
+            if (!chamou && (fez == "CHAMA" || f !in p.s.pedido.observacao || f !in p.fala)) erros += "$l => [${p.s.pedido.observacao}] ${p.fala.take(140)}"
             if (p.m.carrinho.isNotEmpty()) erros += "NO CARRINHO: $l"
         }
         assertEquals("${erros.size} de ${linhas.size}", "", erros.take(30).joinToString("\n"))
+    }
+
+    /** 300 frases de quem não viu o código, metade com preparo e metade pedido comum: o recado é o mesmo da 1.0.3, nem a menos nem à toa. */
+    @Test fun pedidoEPreparoAnotamOMesmoQueA103() {
+        val linhas = requireNotNull(javaClass.getResourceAsStream("/pedidos-da-1-0-3.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
+        assertEquals(600, linhas.size)
+        val erros = linhas.mapNotNull { l ->
+            val (tela, fez, f) = l.split("|", limit = 3)
+            val p = Papo().diz(*(if (tela == "menu") arrayOf("oi") else arrayOf("oi", "1")), f)
+            if ((if (fez == "RECADO") p.s.pedido.observacao.startsWith(f) else p.s.pedido.observacao.isEmpty()) && p.m.carrinho.isEmpty()) null else "$l => [${p.s.pedido.observacao}] ${p.fala.take(120)}"
+        }
+        assertEquals("${erros.size} de ${linhas.size}", "", erros.take(20).joinToString("\n"))
     }
 }

@@ -273,7 +273,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * A procura do prato só acrescenta: o que a casa receberia sem ela, a casa recebe com ela. A mesma frase é respondida das duas formas, e o
-     * recado ou o chamado que só a de sempre faria vale. Um ponto só e sem exceção: toda exceção por palavra calou algum recado (30/12/2026).
+     * recado e o chamado são sempre os da de sempre: a procura não anota nada por conta própria. Um ponto só e sem exceção: toda exceção por palavra
+     * calou algum recado (30/12/2026).
      */
     private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
         var buscou = false
@@ -286,21 +287,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val chamouTambem = com.next.step == OrderStep.HANDOFF || com.effects.any { it is OrderEffect.MarkAttention }
         if (chamou && !chamouTambem) return sem
         val recado = sem.next.pedido.observacao
-        if (recado == antes.pedido.observacao || recado == com.next.pedido.observacao) return com
-        val comRecado = com.next.copy(pedido = com.next.pedido.copy(observacao = recado, observacaoTrazida = sem.next.pedido.observacaoTrazida, comoVeio = sem.next.pedido.comoVeio))
+        if (recado == antes.pedido.observacao && sem.aviso != TextosDaCasa.RECADO_CHEIO) return com
+        val comRecado = com.next.copy(softErrorCount = sem.next.softErrorCount, pedido = com.next.pedido.copy(observacao = recado, observacaoTrazida = sem.next.pedido.observacaoTrazida, comoVeio = sem.next.pedido.comoVeio))
         if (chamouTambem) return com.copy(next = comRecado)
         val vai = sem.aviso ?: return sem
         val texto = com.reply as? OrderReply.Texto ?: return sem
-        val seu = com.aviso?.let { a -> a.indexOf(TextosDaCasa.VAI_COMO_RECADO).takeIf { it >= 0 }?.let(a::substring) }
         val corpo = when {
             TextosDaCasa.NAO_ANOTEI in texto.corpo -> texto.corpo.replace(TextosDaCasa.NAO_ANOTEI, vai)
-            // A procura anotou só um pedaço da frase: vale o recado inteiro, dito uma vez.
-            seu != null && seu in texto.corpo -> texto.corpo.replace(seu, vai)
             texto.corpo.startsWith(TextosDaCasa.QUE_BOM) -> texto.corpo.replaceFirst("\n\n", "\n$vai\n\n")
             texto.corpo.startsWith("Não achei") -> texto.corpo.replaceFirst("\n\n", "\n$vai\n\n")
             else -> "$vai\n\n${texto.corpo}"
         }
-        val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (seu != null) it.replace(seu, vai) else it }?.let { if (vai in it) it else "$it\n$vai" } ?: vai
+        val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (vai in it) it else "$it\n$vai" } ?: vai
         return com.copy(next = comRecado, reply = texto.copy(corpo = corpo), aviso = aviso)
     }
 
@@ -1048,11 +1046,6 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(anotou).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = quantas)) }
     }
 
-    /** O prato vai para a tela, e o que a frase conta além dele vai para a casa: "uma feijoada pra minha mãe, que faz hemodiálise". `null`: não conta nada. */
-    private fun comORecado(p: Pedido, escrito: String, loja: LojaNoTurno): Pair<Pedido, String>? =
-        if (perguntaAlemDoPrato(escrito, loja) || !contaAlemDoPrato(escrito, loja)) null
-        else recadoDoMenu(p, escrito, loja)?.takeIf { it.first.observacao != p.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
-
     /** Ele pediu uma restrição que a casa não escreveu no prato que vai aparecer. Vale em todo caminho que mostra prato: pode envolver alergia. */
     private fun semRegistro(escrito: String, mostrados: List<String>, loja: LojaNoTurno): String? {
         val falta = naoTemAssim(escrito, loja.casa.cardapio)
@@ -1085,19 +1078,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if ('?' !in escrito && !falaDeAlergia(dito, loja.casa.cardapio) && !queixaDoQueChegou(dito, loja.casa.cardapio)) semModoDePreparo(escrito, loja.casa.cardapio)?.takeIf { podeProcurar(it, loja) }?.let { prato ->
             // "Quero 2 marmitas sem cebola" é o pedido inteiro: no papel, a casa leria 2 com 1 no carrinho. Só avisa, e o resumo lembra a frase.
             val pedidoInteiro = naoAnotado(s, escrito, dito, ctx, loja) != null
-            // "Feijoada sem couve pra minha mãe que faz hemodiálise": o que a frase conta além do prato vai para a casa, sempre.
             val falta = naoTemAssim(prato, loja.casa.cardapio)
             val contaMais = contaAlemDoPrato(falta?.resto ?: prato, loja)
             if (pedidoInteiro && !contaMais && aListaJaMostra(s, prato, ctx, loja, noMenu)) return null
-            // "Strogonoff de carne sem arroz" que a casa não faz não vira recado no de frango.
-            val recado = if ((pedidoInteiro || falta != null) && !contaMais) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
-            procurarNoCardapio(recado?.first ?: s.pedido, prato, ctx.habitual, loja, noMenu)?.let { achado ->
-                val aviso = listOfNotNull(semRegistro(prato, achado.pedido.montagem.achados, loja), recado?.second ?: TextosDaCasa.NAO_ANOTEI).joinToString("\n")
+            procurarNoCardapio(s.pedido, prato, ctx.habitual, loja, noMenu)?.let { achado ->
+                val aviso = listOfNotNull(semRegistro(prato, achado.pedido.montagem.achados, loja), TextosDaCasa.NAO_ANOTEI).joinToString("\n")
                 val insiste = !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achado.pedido.montagem.achados
                 val fala = (if (falta != null && achado is Andamento.Falar) achado.copy(fala = achado.fala.copy(avisos = achado.fala.avisos + aviso)) else achado.avisando(aviso)).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
                 val saida = aplicar(s, fala, ctx, loja, chegou = true)
                 if (saida.next.step == OrderStep.HANDOFF) return saida
-                return (if (recado == null && !insiste) saida.contandoDuvida(s) else saida).copy(aviso = aviso)
+                return (if (!insiste) saida.contandoDuvida(s) else saida).copy(aviso = aviso)
             }
         }
         // "Dá pra tirar o tomate do x-salada?", "o pudim é zero açúcar?": mostra o prato e diz que não sabe. Quem conta da própria saúde segue para a casa.
@@ -1107,10 +1097,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             }
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
-        // "Lasanha à bolonhesa" que a casa não faz não vira recado na de berinjela: só vai o que a frase conta além disso.
         val falta = naoTemAssim(escrito, loja.casa.cardapio)
-        val alem = if (falta != null && !contaAlemDoPrato(falta.resto, loja)) null else comORecado(s.pedido, escrito, loja)
-        val achou = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu)
+        val achou = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu)
         // Em "É esse?" só vale outro prato achado: o resto segue como resposta não entendida.
         if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
         val tipo = (achou as? Andamento.Falar)?.pedido?.montagem?.tipoDeAchado
@@ -1123,7 +1111,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "O strogonoff leva leite?": mostra o prato, e diz que isso só a casa responde.
             val mostrados = achou.pedido.montagem.achados
             val semRegistro = semRegistro(escrito, mostrados, loja).takeIf { falta != null || !('?' in escrito && perguntaAlemDoPrato(escrito, loja)) }
-            val aviso = semRegistro?.let { nao -> listOfNotNull(nao, alem?.second).joinToString("\n") } ?: alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { falta == null && (detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja)) }
+            val aviso = semRegistro ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { if (falta != null) contaAlemDoPrato(falta.resto, loja) else detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
             // O que a casa não tem vem antes de qualquer outro aviso.

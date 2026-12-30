@@ -78,9 +78,10 @@ class RecadoNuncaSePerdeTest {
             fun erro(o: String) { erros.getOrPut("$o, $tela") { ArrayList() } += "$f => [${com.next.pedido.observacao}] ${com.fala().take(120)}" }
             if (sem.chama()) { chamados++; if (!com.chama()) erro("chamado perdido") }
             val recado = sem.next.pedido.observacao
+            if (recado == s.pedido.observacao && com.next.pedido.observacao != recado) erro("recado à toa")
             if (recado != s.pedido.observacao) {
                 recados++
-                if (recado !in com.next.pedido.observacao) erro("recado perdido") else if ("Vai como recado" in sem.fala() && "Vai como recado" !in com.fala()) erro("recado sem aviso")
+                if (recado != com.next.pedido.observacao) erro("recado perdido") else if ("Vai como recado" in sem.fala() && "Vai como recado" !in com.fala()) erro("recado sem aviso")
             }
             if (com.next.pedido.montagem.carrinho != sem.next.pedido.montagem.carrinho) erro("carrinho diferente")
         }
