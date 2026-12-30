@@ -89,6 +89,12 @@ private val FALA_DE_ALGUEM = Regex("\\b(?:sou|somos|virei|estou|to|tou|e|eh|minh
 /** O que ele procura, sem "quero" e "tem". Vazio: não sobrou nada para procurar. */
 fun oQueProcura(escrito: String): String = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
 
+/** "Quero duas marmitas" e "2 marmitas": ele disse quantas, e a busca não anota quantidade. */
+fun dizQuantas(escrito: String): Boolean = escrito.any(Char::isDigit) || comecaComQuantas(escrito)
+
+/** O número vem na frente: em "coca 2 l" ele é do produto. */
+fun comecaComQuantas(escrito: String): Boolean = oQueProcura(escrito).substringBefore(' ').let { it in POR_EXTENSO || VEZES.matches(it) }
+
 /** [oQueProcura] com as letras dele: "Arroz e feijão", e não "arroz feijao". */
 fun comoEscreveu(escrito: String): String {
     val procurado = oQueProcura(escrito).split(' ').toSet()

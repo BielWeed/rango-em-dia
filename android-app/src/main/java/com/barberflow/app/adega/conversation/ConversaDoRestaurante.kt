@@ -16,6 +16,8 @@ import com.barberflow.app.cardapio.comoEscreveu
 import com.barberflow.app.cardapio.estaProcurando
 import com.barberflow.app.cardapio.oQueProcura
 import com.barberflow.app.cardapio.podeProcurar
+import com.barberflow.app.cardapio.comecaComQuantas
+import com.barberflow.app.cardapio.dizQuantas
 import com.barberflow.app.cardapio.isVagueYes
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.procurarNoCardapio
@@ -925,7 +927,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Maria" numa casa que vende "Dona Maria" é o nome dela, e não o prato.
         val nome = parseOrderClientName(escrito)
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty())) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty(), quantas = comecaComQuantas(escrito))) }
     }
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
@@ -942,7 +944,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
-            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || escrito.any(Char::isDigit) }
+            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) }
             return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
