@@ -203,8 +203,9 @@ fun perguntaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
     if ('?' !in escrito) return !COMPRA.containsMatchIn(dito) && (LEVA.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1))
     return SOBRE_O_PRATO.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1)
 }
-private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)(?! (?:uma?|umas|uns|pra|para|pro|la|ai|\\d+)\\b)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
+private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
 private val COMPRA = Regex("\\b(?:quero|queria|manda|mande|me ve|traz|bota|coloca|vou querer)\\b")
+/** "Leva uma feijoada pra minha mãe", sem interrogação, é entrega; com ela, "leva um ovo?" pergunta do prato. */
 private val LEVA = Regex("\\b(?:lev(?:a|am)(?! (?:uma?|umas|uns|pra|para|pro|la|ai|\\d+)\\b)|contem) \\w+")
 private val NO_PRATO = Regex("\\b(?:no|na|nos|nas)\\b")
 

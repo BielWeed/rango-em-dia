@@ -48,11 +48,13 @@ private val ALGUEM = listOf("alguem", "tem alguem", "gente", "tem gente", "algue
 
 private val FRASES: Map<String, List<Pair<List<String>, Pedaco>>> = (
     frases(
-        "oi|oie|opa|ola|oi a todos|oi pra todos|ola a todos|ola pra todos|bom dia a todos|bom dia pra todos|boa tarde a todos|boa tarde pra todos|boa noite a todos|boa noite pra todos|e ai|eai|eae|e ae|iae|iai|hey|ei|psiu|hello|hi|coe|cole|salve|suave|fala|fala ai|fala tu|fala comigo|fala cmg|diga ai|qual foi|aoba|o de casa",
+        "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|iai|hey|ei|psiu|hello|hi|coe|cole|salve|suave|fala|fala ai|fala tu|fala comigo|fala cmg|diga ai|qual foi|aoba|o de casa",
         "bom dia|bo dia|bon dia|bn dia|bm dia|bdia|b dia|boa dia|boa tarde|bo tarde|btarde|b tarde|boa noite|boa note|bo noite|bom noite|bom tarde|bnoite|b noite|boa madrugada|boa madruga",
         "buenas|buenas tarde|buenas tardes|buenas noite|buenas noites|bom domingo|bom sabado|bom feriado|como vai|como vao|como estao|com licenca|licenca",
         "tudo bem|td bem|tudo bm|td bm|tudo bom|td bom|ta tudo bem|tudo bem por ai|tudo bom por ai|tudo em paz",
     ).map { it to Pedaco.OI } +
+        // "Pra todos" sozinho pode ser o resto de um recado ("manda talher").
+        listOf("oi", "ola", "opa", "salve", "bom dia", "boa tarde", "boa noite").flatMap { o -> listOf("a", "pra", "para").flatMap { frases("$o $it todos|$o $it todas") } }.map { it to Pedaco.OI } +
         VOCE.flatMap { v -> frases("tudo bem com $v|td bem com $v|tudo bom com $v|tudo bem e $v|e $v|como vai $v|como $v esta|como $v ta|como $v vai|$v ta bem|$v esta bem") }.map { it to Pedaco.OI } +
         frases(
             "blz|beleza|bao|bao demais|ta bao|tranquilo|tranquilidade|joia|firmeza|de boa|na paz|boa|show|show de bola|top|legal",

@@ -379,7 +379,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val tipo = conversaCurta(escrito) ?: return null
-        if ((s.softErrorCount >= MAX_DUVIDAS && tipo != ConversaCurta.PRESENCA) || (!escreveOLugar(s) && !naObservacao(s) && soNomeDoCardapio(dito, loja))) return null
+        if ((s.softErrorCount >= MAX_DUVIDAS && tipo != ConversaCurta.PRESENCA) || (ondeSeEscolhePrato(s) && soNomeDoCardapio(dito, loja))) return null
         if (s.step != OrderStep.ASK_NAME && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.PEDIDO) return null
         // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
         if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
@@ -889,6 +889,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun soPodeSerAResposta(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
         podeSerAResposta(s, dito, ctx, loja) && menuEmPalavras(dito, loja, temPedido = false, soCompra = false) == null && !querComprar(comoMarmita(dito, loja)) && !perguntaDeHorario(dito, loja) &&
             duvida(s, escrito, dito, loja) == null
+
+    /** Na quantidade, no pagamento e no resumo, "opa" é cumprimento até na casa do "Opa Burguer". */
+    private fun ondeSeEscolhePrato(s: OrderConversationState) = s.step != OrderStep.PEDIDO || (s.pedido.parte == Parte.MONTANDO && s.pedido.montagem.tela in TELAS_SEM_ITEM)
 
     private fun soNomeDoCardapio(dito: String, loja: LojaNoTurno): Boolean {
         val c = loja.casa.cardapio

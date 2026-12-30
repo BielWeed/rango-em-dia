@@ -169,7 +169,7 @@ class GentilezaTest {
     }
 
     @Test fun perguntaSobreOPratoMostraEMandaFalarComACasa() {
-        for (f in listOf("o strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?")) {
+        for (f in listOf("o strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?", "o pudim leva um pouco de amendoim?", "a parmegiana leva uma salada junto?")) {
             val p = passos().getValue("LISTA").copia().diz(f); assertTrue("$f => ${p.fala}", "falar com a casa" in p.fala)
         }
         assertFalse("falar com a casa" in passos().getValue("LISTA").copia().diz("tem strogonoff aí?").fala)
@@ -254,6 +254,16 @@ class GentilezaTest {
     @Test fun palavrasDeDoisPratosNaoFazemDoCumprimentoUmPrato() {
         val casa = cardapio().let { it.copy(itens = it.itens + Item("pdia", "pratos", "Prato do Dia", precoCents = 2500, ordem = 20) + Item("bocado", "sob", "Bom Bocado", precoCents = 800, ordem = 21)) }
         for ((onde, foto) in passos(casa)) { val p = foto.copia().diz("bom dia"); assertEquals("$onde => ${p.fala}", foto.s.pedido, p.s.pedido); assertEquals(onde, foto.s.step, p.s.step) }
+    }
+
+    @Test fun cumprimentarTodoMundoTambemECumprimento() {
+        for (f in listOf("boa noite para todos", "bom dia a todos", "opa pra todos", "olá pra todas")) assertEquals(f, ConversaCurta.CUMPRIMENTO, conversaCurta(f))
+        assertEquals(null, conversaCurta("pra todos"))
+    }
+
+    @Test fun foraDasListasOpaECumprimentoAteNaCasaDoOpa() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("opa", "lan", "Opa Burguer", precoCents = 2500, ordem = 20)) }
+        for (onde in listOf("PAGAMENTO", "RESUMO", "ENDERECO")) { val p = passos(casa).getValue(onde).copia().diz("opa"); assertTrue("$onde => ${p.fala}", "Oi! 👋" in p.fala) }
     }
 
     @Test fun quemPedeParaLevarContaParaACasa() {
