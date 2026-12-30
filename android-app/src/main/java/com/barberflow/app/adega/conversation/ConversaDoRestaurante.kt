@@ -167,11 +167,26 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        return when (val d = turno(antes, input, ctx)) {
+        return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
         }
+    }
+
+    /**
+     * Frase escrita que deixa o pedido onde estava ("fechar" abaixo do mínimo, "tem parmegiana?" e "tem feijoada?" sem escolher) é entendida e não conta
+     * erro: dois robôs ficariam nisso até o teto da hora. O número, ou qualquer passo dado, zera a conta.
+     */
+    private fun contandoParada(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput): OrderDecision.Reply {
+        if (d.reply == null) return d.copy(next = d.next.copy(paradas = antes.paradas))
+        val agora = d.next.pedido
+        val naBusca = agora.montagem.tela == Tela.BUSCA && antes.pedido.montagem.tela in TELAS_SEM_ITEM && agora.montagem.carrinho == antes.pedido.montagem.carrinho
+        val parou = input.mediaKind == MediaKind.TEXT && input.text.any(Char::isLetter) && antes.step == OrderStep.PEDIDO && d.next.step == OrderStep.PEDIDO &&
+            agora.parte == antes.pedido.parte && (agora == antes.pedido || naBusca)
+        if (!parou) return d.copy(next = d.next.copy(paradas = 0))
+        if (antes.paradas + 1 >= MAX_PARADAS) return pessoa(antes.copy(pedido = agora, paradas = 0), TextosDaCasa.DESISTI)
+        return d.copy(next = d.next.copy(paradas = antes.paradas + 1))
     }
 
     /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira, nem abrir a lista. */
@@ -2554,6 +2569,8 @@ private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
     return numero.length > 1 || numero.singleOrNull()?.let { it > '5' || (it == '5' && !noMenu) } == true
 }
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
+private const val MAX_PARADAS = 10
+private val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
 private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 

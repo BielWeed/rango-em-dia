@@ -115,6 +115,26 @@ class GentilezaTest {
         val brigida = passos().getValue("NOME").copia().diz("Brígida"); assertEquals("Brígida", brigida.cliente.name)
     }
 
+    /** Outro robô repetindo frases que o nosso entende: a casa é chamada, em vez de os dois conversarem até o teto da hora. */
+    @Test fun duasFrasesRepetidasSemFimChamamACasa() {
+        val frases = listOf("tem parmegiana?", "tem strogonoff?", "opa", "só isso", "fechar pedido", "sushi", "tem alguém aí?", "manda uma feijoada")
+        val erros = ArrayList<String>()
+        val passos = passos()
+        for (onde in listOf("LISTA", "MONTANDO_CARRINHO", "PAGAMENTO")) { val foto = passos.getValue(onde); for (a in frases) for (b in frases) {
+            val p = foto.copia(); var vezes = 0
+            // "Fechar" no resumo ou com o carrinho pronto anda de verdade: aí não é conversa sem fim.
+            while (vezes < 40 && p.s.step == OrderStep.PEDIDO) { p.diz(if (vezes % 2 == 0) a else b); vezes++ }
+            if (vezes >= 40) erros += "$onde: $a / $b"
+        } }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    @Test fun quemProcuraEscolheEProcuraDeNovoNaoCaiNaTrava() {
+        val p = passos().getValue("LISTA").copia().diz("tem parmegiana?", "tem strogonoff?", "tem lasanha?", "tem pudim?")
+        assertEquals(p.fala, OrderStep.PEDIDO, p.s.step); assertTrue("${p.s.paradas}", p.s.paradas > 0)
+        p.diz("1"); assertEquals("escolheu: a conta zera", 0, p.s.paradas); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
+    }
+
     @Test fun mensagemEnormeNaoSeguraORobo() {
         for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ")) {
             val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(3000)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }

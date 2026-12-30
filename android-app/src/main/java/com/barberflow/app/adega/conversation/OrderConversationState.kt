@@ -156,6 +156,8 @@ data class OrderConversationState(
     val balao: BalaoAnterior? = null,
     /** Só para os números da casa ([somaDaContagem]): a conversa já entrou na conta, e se o pedido foi escrito numa frase. */
     val naConta: Boolean = false,
+    /** Restaurante: mensagens escritas seguidas em que o pedido não andou. Outro robô do outro lado para aqui, e não no teto da hora. */
+    val paradas: Int = 0,
     val comecouComFrase: Boolean = false,
     /** Restaurante: a última resposta do robô pediu "responda aqui para a casa devolver o valor". Todo turno que responde refaz a marca. */
     val convidouPix: Boolean = false,
