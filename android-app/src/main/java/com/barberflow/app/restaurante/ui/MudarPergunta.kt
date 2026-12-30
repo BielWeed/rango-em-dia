@@ -32,7 +32,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.BasicAlertDialog
@@ -300,6 +299,20 @@ internal fun MudarPergunta(
             .statusBarsPadding()
             .imePadding(),
     ) {
+        TopoFixo(
+            titulo = tituloPergunta,
+            onVoltar = { if (!ocupado) onPronto() },
+            modifier = Modifier.ladosLivres(),
+            voltarHabilitado = !ocupado,
+            tituloHabilitado = !ocupado,
+            onTocarTitulo = {
+                if (!ocupado) {
+                    nomeRascunho = etapa.nome
+                    erroNome = null
+                    editandoNome = true
+                }
+            },
+        )
         LazyColumn(
             modifier = Modifier
                 .weight(1f)
@@ -307,20 +320,15 @@ internal fun MudarPergunta(
                 .ladosLivres(),
             contentPadding = PaddingValues(bottom = 24.dp),
         ) {
-            item(key = "topo", contentType = "topo") {
-                TopoPergunta(
-                    titulo = tituloPergunta,
-                    nomeItem = nomeItem,
-                    habilitado = !ocupado,
-                    onVoltar = { if (!ocupado) onPronto() },
-                    onTocarTitulo = {
-                        if (!ocupado) {
-                            nomeRascunho = etapa.nome
-                            erroNome = null
-                            editandoNome = true
-                        }
-                    },
-                )
+            if (nomeItem.isNotEmpty()) {
+                item(key = "topo", contentType = "topo") {
+                    Text(
+                        text = nomeItem,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = MARGEM_LATERAL, end = MARGEM_LATERAL, bottom = 12.dp),
+                    )
+                }
             }
 
             if (!etapa.ativa) {
@@ -908,59 +916,6 @@ private fun textoOndeFicaOPreco(onde: OndeFicaOPreco): String = when (onde) {
     OndeFicaOPreco.ITEM -> "O preço fica no item."
     OndeFicaOPreco.TAMANHO -> "O preço fica no tamanho."
     OndeFicaOPreco.SABORES -> "O preço fica nos sabores."
-}
-
-@Composable
-private fun TopoPergunta(
-    titulo: String,
-    nomeItem: String,
-    habilitado: Boolean,
-    onVoltar: () -> Unit,
-    onTocarTitulo: () -> Unit,
-) {
-    val cores = MaterialTheme.colorScheme
-    // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone à margem de 24.dp.
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 12.dp, end = MARGEM_LATERAL, top = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onVoltar,
-            enabled = habilitado,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Voltar",
-                tint = if (habilitado) cores.onSurface else cores.onSurfaceVariant,
-            )
-        }
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .heightIn(min = 48.dp)
-                .clip(FORMA_LINHA_TOCAVEL)
-                .clickable(enabled = habilitado, role = Role.Button, onClick = onTocarTitulo)
-                .padding(horizontal = 4.dp, vertical = 4.dp),
-            verticalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = titulo,
-                style = MaterialTheme.typography.headlineMedium,
-                color = cores.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
-            if (nomeItem.isNotEmpty()) {
-                Text(
-                    text = nomeItem,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cores.onSurfaceVariant,
-                )
-            }
-        }
-    }
 }
 
 @Composable

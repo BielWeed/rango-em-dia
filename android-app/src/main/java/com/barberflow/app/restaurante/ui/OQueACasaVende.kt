@@ -22,12 +22,10 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -100,6 +98,10 @@ internal fun OQueACasaVende(
             .background(cores.background)
             .statusBarsPadding(),
     ) {
+        // Na primeira vez não há para onde voltar: o título é do conteúdo, e rola com ele.
+        if (!primeiraVez) {
+            TopoFixo("O que mais sua casa vende?", { if (!ocupado) onVoltar() }, Modifier.ladosLivres(), voltarHabilitado = !ocupado)
+        }
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -108,23 +110,6 @@ internal fun OQueACasaVende(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            if (!primeiraVez) {
-                // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone à margem de 24.dp.
-                Box(modifier = Modifier.padding(start = 12.dp, top = 8.dp)) {
-                    IconButton(
-                        onClick = { if (!ocupado) onVoltar() },
-                        enabled = !ocupado,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Voltar",
-                            tint = cores.onSurface,
-                        )
-                    }
-                }
-            }
-
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -134,13 +119,15 @@ internal fun OQueACasaVende(
                         top = if (primeiraVez) 16.dp else 0.dp,
                     ),
             ) {
-                Text(
-                    text = if (primeiraVez) "O que sua casa vende?" else "O que mais sua casa vende?",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = cores.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Spacer(Modifier.height(6.dp))
+                if (primeiraVez) {
+                    Text(
+                        text = "O que sua casa vende?",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = cores.onSurface,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                }
                 Text(
                     text = if (primeiraVez) "Marque tudo. O cardápio já vem montado, e você só troca nomes e coloca os preços."
                     else "Marque só o que ainda falta. O que você já cadastrou continua como está.",

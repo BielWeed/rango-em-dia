@@ -34,7 +34,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.Check
@@ -356,6 +355,17 @@ internal fun MontarItem(
             .background(cores.background)
             .statusBarsPadding(),
     ) {
+        TopoFixo(
+            titulo = item.nome,
+            onVoltar = { tentarVoltar() },
+            modifier = Modifier.ladosLivres(),
+            tituloHabilitado = !ocupado,
+            onTocarTitulo = {
+                nomeDigitado = item.nome
+                descricaoDigitada = item.descricao
+                editandoNome = true
+            },
+        )
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -364,45 +374,6 @@ internal fun MontarItem(
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 24.dp),
         ) {
-            // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone à margem de 24.dp.
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 12.dp, end = 24.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(
-                    onClick = { tentarVoltar() },
-                    modifier = Modifier.size(48.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Voltar",
-                        tint = cores.onSurface,
-                    )
-                }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .heightIn(min = 48.dp)
-                        .clip(FormaLinhaItem)
-                        .clickable(enabled = !ocupado, role = Role.Button) {
-                            nomeDigitado = item.nome
-                            descricaoDigitada = item.descricao
-                            editandoNome = true
-                        }
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.CenterStart,
-                ) {
-                    Text(
-                        text = item.nome,
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = cores.onSurface,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                }
-            }
-
             if (subtituloCardapio.isNotEmpty()) {
                 Text(
                     text = subtituloCardapio,
