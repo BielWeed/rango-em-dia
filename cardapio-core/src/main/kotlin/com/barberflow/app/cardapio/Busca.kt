@@ -295,7 +295,7 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     }
 
     val achado = if (curta) achar(pedido) else NameMatch.None
-    if (curta) certo(pedido, achado)?.let { return it }
+    if (curta && !citaDoisPratos(escrito, casa.cardapio)) certo(pedido, achado)?.let { return it }
 
     // "Hambúrguer vegano" não vira "É um desses?" com o de carne: característica, só o que a casa escreveu.
     if (ehBuscaAlimentar(normalizar(escrito))) return null
@@ -388,7 +388,7 @@ class NaoTemAssim(val nome: String, val parecidos: List<String>, val resto: Stri
 fun naoTemAssim(escrito: String, c: CardapioDaCasa): NaoTemAssim? {
     val cru = escrito.trim().split(ESPACOS).filter { p -> p.any(Char::isLetterOrDigit) }
     if (cru.size > MAX_PALAVRAS_DA_FRASE) return null
-    val ditas = cru.map { NAO_PALAVRA.replace(normalizar(it), "") }
+    val ditas = cru.map(::semHifenNoNome)
     val itens = c.itens.filter { it.ativo }
     if (itens.isEmpty()) return null
     val citados = pratosCitados(ditas, itens)
@@ -483,7 +483,6 @@ private fun fimDaVariacao(peloNome: Boolean, prato: String, ditas: List<String>,
         val serve = naOpcao || tamanhos.any { t -> t == null || (if (lata) t < 600 else t == quer) }
         return if (serve) null else if (diz(k + 1) in MEDIDAS) k + 1 else k
     }
-    if ((diz(j) == "diet" || diz(j) == "light") && j == ditas.lastIndex) return j.takeIf { !conhecida(diz(j)) }
     if (diz(j) == "zero" || diz(j) == "diet" || diz(j) == "light")
         return j.takeIf { itens.all { ehRefrigerante(it.nome) } && !conhecida(diz(j)) }
     // A casa que só escreveu "Lasanha" não disse de quê: dizer que não tem seria chute.
@@ -497,6 +496,8 @@ private fun fimDaVariacao(peloNome: Boolean, prato: String, ditas: List<String>,
     // Na dúvida é pedido: sem "de", só vale o que não pode ser acompanhamento, gíria nem outro prato ("batata palha", "suco uva").
     if (liga !in setOf("de", "da", "do", "a", "ao", "d")) {
         val bebidaOuDoce = prato in setOf("suco", "sucos", "refrigerante", "refri", "fanta", "sorvete", "mousse", "pudim", "bolo", "torta", "vitamina", "acai")
+        // "Zero queijo" tira o queijo; só o "zero" sozinho é a versão da bebida.
+        if (liga == "zero" && diz(j + 1).let { it.isNotEmpty() && it !in SO_APOIA && it !in PALAVRAS_DE_DETALHE }) return null
         return j.takeIf { (liga in SO_PREPARO || (bebidaOuDoce && liga in SABORES)) && !conhecida(liga) }
     }
     if (jeito.length < 3 || jeito.any(Char::isDigit) || jeito in SO_APOIA || jeito in NUNCA_SOZINHA || jeito in PALAVRAS_DE_DETALHE || jeito in LIGACOES || jeito in NAO_E_JEITO || (jeito !in SABORES && jeito !in SO_PREPARO && jeito !in OUTRO_PREPARO)) return null
@@ -536,7 +537,7 @@ private val OUTRA_COMIDA = setOf(
     "mousse", "bolo", "vitamina", "kibe", "quibe", "nuggets", "asinha", "asinhas", "coxa", "peito", "sobrecoxa", "farofa", "vinagrete", "creme", "geladinho", "picole", "refresco",
 )
 private val SABORES = setOf(
-    "carne", "frango", "peixe", "picanha", "camarao", "calabresa", "queijo", "queijos", "presunto", "palmito", "costela", "porco", "soja", "cheddar", "catupiry", "atum", "bacalhau", "bolonhesa", "alcatra", "contrafile", "patinho", "cupim",
+    "carne", "frango", "peixe", "picanha", "batata", "arroz", "macarrao", "camarao", "calabresa", "queijo", "queijos", "presunto", "palmito", "costela", "porco", "soja", "cheddar", "catupiry", "atum", "bacalhau", "bolonhesa", "alcatra", "contrafile", "patinho", "cupim",
     "maminha", "file", "mignon", "salmao", "tilapia", "merluza", "linguica", "salsicha", "pernil", "lombo", "cordeiro", "figado", "lingua", "cogumelo", "cogumelos", "champignon", "espinafre", "brocolis", "abobora", "abobrinha", "berinjela", "ovo", "ovos",
     "mucarela", "mussarela", "parmesao", "provolone", "ricota", "milho", "ervilha", "mandioca", "aipim", "macaxeira", "mandioquinha", "inhame", "cenoura", "beterraba", "repolho", "rucula", "alface", "tomate", "feijao", "grao", "lentilha", "quinoa",
     "uva", "limao", "maracuja", "morango", "abacaxi", "manga", "goiaba", "acerola", "caju", "caja", "cupuacu", "graviola", "melancia", "melao", "mamao", "laranja", "tangerina", "mexerica", "maca", "pera", "pessego", "ameixa", "banana", "kiwi", "acai",
@@ -598,7 +599,7 @@ private val ANTES_DO_PRATO = setOf("a", "o", "as", "os", "da", "do", "das", "dos
 /** "X-bacon e batata frita", "2 parmegianas 3 cocas": cada prato que ele enumera aparece, e não só o que casou com mais palavras. */
 private fun outrosPratosDaFrase(escrito: String, c: CardapioDaCasa, melhores: Set<String>, pontos: Map<String, Int>): Set<String> {
     val cru = escrito.trim().split(ESPACOS)
-    val ditas = cru.map { NAO_PALAVRA.replace(normalizar(it), "") }
+    val ditas = cru.map(::semHifenNoNome)
     val saida = LinkedHashSet<String>()
     val citados = pratosCitados(ditas, c.itens.filter { it.ativo }).filter { it.pelaCabeca }
     if (citados.size < 2) return saida
@@ -606,14 +607,57 @@ private fun outrosPratosDaFrase(escrito: String, c: CardapioDaCasa, melhores: Se
         val ids = p.itens.map { "item:${it.id}" }
         val inicio = if (p.comXis) p.onde - 1 else p.onde
         val antes = ditas.getOrNull(inicio - 1).orEmpty()
-        val enumera = n == 0 || antes in ENUMERA || antes in POR_EXTENSO || antes.any(Char::isDigit) || cru[inicio - 1].last() in ",;+"
+        val enumera = n == 0 || antes == "e" || antes !in LIGACOES || cru[inicio - 1].last() in ",;+"
         if (!enumera || ids.any { it in melhores }) continue
         val melhor = ids.maxOf { pontos[it] ?: 0 }
         saida += ids.filter { (pontos[it] ?: 0) == melhor }
     }
     return saida
 }
-private val ENUMERA = setOf("e", "uma", "um", "mais", "tambem", "outra", "outro")
+/** "Coca-Cola" e "X-Bacon" chegam como uma palavra só. */
+private fun semHifenNoNome(palavra: String): String = NAO_PALAVRA.replace(normalizar(palavra), "").let { if (it == "cocacola") "coca" else it }
+
+/** Dois pratos de verdade na mesma frase, sem "de" nem "com" ligando um ao outro: "marmita parmegiana", "suco e coca". */
+private fun citaDoisPratos(escrito: String, c: CardapioDaCasa): Boolean {
+    val ditas = escrito.trim().split(ESPACOS).map(::semHifenNoNome)
+    val citados = pratosCitados(ditas, c.itens.filter { it.ativo }).filter { it.pelaCabeca }
+    return citados.zipWithNext().any { (a, b) -> a.itens.none { it in b.itens } && ditas.getOrNull((if (b.comXis) b.onde - 1 else b.onde) - 1).let { it == "e" || it !in LIGACOES } }
+}
+
+/** "0% lactose", "sem glúten", "diet", "vegano": quem escreve isso pode ter alergia ou estar de dieta. "Sem cebola" é modo de preparo, e não entra. */
+private val RESTRICAO = Regex(
+    "\\b(?:(?:sem|zero|0|livre de|nao (?:tem|tenha|leva|vai)) (?:adicao de )?(gluten|lactose|leite|acucar(?:es)?|ovos?|carnes?|amendoim|soja|trigo|alcool|sodio|sal|castanhas?|camarao|frutos do mar|gorduras?)" +
+        "|(diet|light|fit|low carb|lowcarb|cetogenic[oa]|keto|halal|kosher|vegan[oa]s?|vegetarian[oa]s?|integra(?:l|is)|gluten free|lac free))\\b",
+)
+
+/** Ele pediu uma restrição, e algum dos itens [mostrados] não traz isso escrito pela casa: mostrar sem dizer nada daria a entender que atende. */
+fun restricaoSemRegistro(escrito: String, mostrados: List<String>, c: CardapioDaCasa): Boolean {
+    val pedidas = RESTRICAO.findAll(NAO_PALAVRA.replace(normalizar(escrito), " ")).toList()
+    if (pedidas.isEmpty()) return false
+    val textos = mostrados.mapNotNull { token ->
+        val sabor = parseSabor(token)
+        val item = c.itens.firstOrNull { it.id == (sabor?.first ?: token.removePrefix("item:")) } ?: return@mapNotNull null
+        val opcao = sabor?.let { (_, id) -> c.opcoes.firstOrNull { it.id == id } }?.let { o -> c.lista.firstOrNull { it.id == o.opcaoDaCasaId }?.nome }.orEmpty()
+        NAO_PALAVRA.replace(normalizar(listOf(item.nome, item.descricao, c.categorias.firstOrNull { it.id == item.categoriaId }?.nome.orEmpty(), opcao).joinToString(" ")), " ")
+    }
+    return textos.any { texto -> pedidas.any { p ->
+        val oQue = p.groupValues[1]
+        if (oQue.isEmpty()) p.groupValues[2].take(6) !in texto else listOf("sem", "zero", "0").none { "$it $oQue" in texto } && "$oQue free" !in texto && !(oQue.startsWith("acucar") && SEM_ACUCAR_NO_NOME.containsMatchIn(texto))
+    } }
+}
+private val SEM_ACUCAR_NO_NOME = Regex("\\b(?:zero|diet)\\b")
+
+private val SEM_ISTO = "(?:cebol\\w*|tomat\\w*|alfac\\w*|couve|maionese|molho|salada|picles|azeiton\\w*|coentro|alho|pimenta|pimentao|farofa|arroz|feijao|batata|gelo|ervilha|milho|oregano|salsinha|cheiro verde|repolho|cenoura|laranja|bacon|ketchup|mostarda|catupiry|cheddar)"
+private val MODO_DE_PREPARO = Regex(",?\\s*\\bsem (?:a |o |as |os )?$SEM_ISTO(?:(?:,| e| nem|, sem| e sem)? $SEM_ISTO)*\\b", RegexOption.IGNORE_CASE)
+
+/** "X-salada sem tomate" é pedido de x-salada: devolve a frase sem o modo de preparo. `null`: não há um, ou não sobrou prato da casa. */
+fun semModoDePreparo(escrito: String, c: CardapioDaCasa): String? =
+    MODO_DE_PREPARO.replace(escrito, " ").trim().takeIf { it != escrito.trim() && pratosCitados(it.split(ESPACOS).map(::semHifenNoNome), c.itens.filter { i -> i.ativo }).any { p -> p.pelaCabeca } }
+
+/** O prato de que a pergunta fala, pelo nome da casa, quando é um só: "dá pra tirar o tomate do x-salada?". */
+fun pratoDaPergunta(escrito: String, c: CardapioDaCasa): String? =
+    pratosCitados(escrito.trim().split(ESPACOS).map(::semHifenNoNome), c.itens.filter { it.ativo }).filter { it.pelaCabeca }.flatMap { it.itens }.distinct().singleOrNull()?.nome
+
 
 /** "Xis bacon" e "x salada" viram "xbacon" e "xsalada" quando a casa vende assim. */
 private fun juntaOX(ditas: List<String>, daCasa: Set<String>): List<String> {

@@ -151,7 +151,7 @@ class NaoTemElogioEPerguntaTest {
         for (antes in onde) for ((frase, item) in listOf(
             "o bife acebolado e na chapa ou frito?" to "Bife acebolado", "o strogonoff de frango vem com champignon?" to "Strogonoff de frango",
             "a feijoada é muito gordurosa?" to "Feijoada completa", "essa batata frita é grande?" to "Batata frita", "a parmegiana dá pra dividir pra 2?" to "Parmegiana de frango",
-            "qual o tamanho do x-bacon?" to "X-Bacon", "o strogonoff serve 2 pessoas?" to "Strogonoff de frango",
+            "qual o tamanho do x-bacon?" to "X-Bacon", "o strogonoff serve 2 pessoas?" to "Strogonoff de frango", "dá pra tirar o tomate do x-salada?" to "X-Salada", "o pudim é zero açúcar?" to "Pudim de leite",
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", "Essa eu não sei responder" in p.fala && item in p.fala); assertTrue(p.m.carrinho.isEmpty())
@@ -168,11 +168,31 @@ class NaoTemElogioEPerguntaTest {
             for (f in listOf("opa véio, feijoada", "opa veio, feijoada", "feijoada e mais nada", "feijoada, só isso", "feijoada parceiro", "feijoada de responsa", "2 feijoada", "salve, feijoada meu consagrado")) {
                 val p = Papo().diz(*antes, f); assertTrue("$f: ${p.fala}", "Feijoada completa" in p.fala && "Não achei" !in p.fala); assertTrue(p.m.carrinho.isEmpty())
             }
-            for (f in listOf("x-bacon e batata frita", "2 x-bacon 3 batata frita", "quero x-bacon e uma batata frita", "batata frita, x-bacon", "uma batata frita uma x-bacon")) {
+            for (f in listOf("x-bacon e batata frita", "2 x-bacon 3 batata frita", "quero x-bacon e uma batata frita", "batata frita, x-bacon", "uma batata frita uma x-bacon", "x-bacon batata frita")) {
                 val p = Papo().diz(*antes, f); assertTrue("$f: ${p.fala}", "X-Bacon" in p.fala && "Batata frita" in p.fala); assertTrue(p.m.carrinho.isEmpty())
             }
             val s = Papo().diz(*antes, "strogonoff com batata palha"); assertTrue(s.fala, "Strogonoff de frango" in s.fala && "Batata frita" !in s.fala)
         }
         for (f in listOf("a feijoada veio fria", "não quero mais nada")) assertFalse(f, Papo().diz("oi", f).m.tela == Tela.BUSCA)
+    }
+
+    /** Pode envolver alergia: o prato só aparece sem ressalva se a casa escreveu aquilo dele. */
+    @Test fun restricaoQueNaoEstaNoCadastroNuncaPareceAtendida() {
+        val restricoes = listOf("sem glúten", "sem lactose", "sem carne", "vegano", "vegana", "zero açúcar", "sem açúcar", "0% lactose", "0 açucar", "zero lactose", "diet", "light", "low carb", "halal", "sem ovo", "sem leite", "sem amendoim", "integral", "sem álcool", "0% álcool")
+        for (antes in onde) for (prato in listOf("parmegiana", "strogonoff", "feijoada", "x-bacon", "suco de laranja", "pudim", "coca", "lasanha")) for (como in restricoes) for (f in listOf("$prato $como", "quero $prato $como", "tem $prato $como?")) {
+            val p = Papo().diz(*antes, f)
+            val texto = p.fala.replace("\"$f\"", "")
+            val ofereceu = p.m.tela == Tela.BUSCA && p.m.achados.isNotEmpty()
+            val avisou = "Não achei" in texto || "não diz se temos assim" in texto || "não sei responder" in texto || "restrição alimentar" in texto || "Isto é o que está escrito" in texto
+            assertTrue("$f: ${p.fala}", !ofereceu || avisou || p.s.step == OrderStep.HANDOFF); assertTrue(f, p.m.carrinho.isEmpty())
+        }
+    }
+
+    @Test fun modoDePreparoContinuaSendoPedido() {
+        for (antes in onde) for ((f, prato) in listOf("x-salada sem tomate" to "X-Salada", "feijoada sem couve" to "Feijoada completa", "quero um x-bacon sem cebola e tomate" to "X-Bacon", "parmegiana sem molho" to "Parmegiana de frango")) {
+            val p = Papo().diz(*antes, f)
+            assertTrue("$f: ${p.fala}", prato in p.fala && "não diz se temos assim" !in p.fala); assertTrue("$f: ${p.fala}", f in p.s.pedido.observacao || TextosDaCasa.NAO_ANOTEI in p.fala)
+        }
+        assertFalse(Papo().diz("oi", "não quero feijoada").m.tela == Tela.BUSCA)
     }
 }

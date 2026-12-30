@@ -26,7 +26,10 @@ import com.barberflow.app.cardapio.dizMaisQueOPrato
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.naoTemAssim
+import com.barberflow.app.cardapio.pratoDaPergunta
 import com.barberflow.app.cardapio.procurarNoCardapio
+import com.barberflow.app.cardapio.restricaoSemRegistro
+import com.barberflow.app.cardapio.semModoDePreparo
 import com.barberflow.app.cardapio.soElogiaAComida
 import com.barberflow.app.cardapio.temOQueProcurar
 import com.barberflow.app.cardapio.DEVOLVEU_O_QUE_COMEU
@@ -269,7 +272,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
         val semMarca = if (recebido.mediaKind != MediaKind.TEXT) recebido else recebido.copy(text = semMarcaNasPontas(recebido.text), baloes = recebido.baloes.map(::semMarcaNasPontas))
-        val input = semCopia(antes, semMarca, ctx, requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" })
+        val input = semCopia(antes, semMarca, ctx, requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }).let { i -> i.copy(text = zeroPorExtenso(i.text), baloes = i.baloes.map(::zeroPorExtenso)) }
         val loja = requireNotNull(ctx.loja) { "conversa do restaurante sem a casa" }
         if (antes.step == OrderStep.HANDOFF) return OrderDecision.Reply(antes, reply = null)
         if (input.mediaKind == MediaKind.DELETED || input.mediaKind == MediaKind.REACTION) return OrderDecision.Reply(antes, reply = null)
@@ -1024,6 +1027,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (soElogiaAComida(escrito, loja.casa.cardapio) && podeProcurar(NOTA_MAXIMA.replace(dito, "excelente"), loja) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio) && s.softErrorCount < MAX_DUVIDAS) return (
             if (noMenu) menu(s, ctx, loja, listOf(TextosDaCasa.QUE_BOM)) else aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.QUE_BOM), ctx, loja, chegou = true)
         ).contandoDuvida(s)
+        // "X-salada sem tomate" é pedido: mostra o x-salada, e o "sem tomate" segue como recado.
+        if ('?' !in escrito && !falaDeAlergia(dito, loja.casa.cardapio) && !queixaDoQueChegou(dito, loja.casa.cardapio)) semModoDePreparo(escrito, loja.casa.cardapio)?.takeIf { podeProcurar(it, loja) }?.let { prato ->
+            val recado = recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
+            val aviso = recado?.second ?: TextosDaCasa.NAO_ANOTEI
+            procurarNoCardapio(recado?.first ?: s.pedido, prato, ctx.habitual, loja, noMenu)?.let { achado -> return aplicar(s, achado.avisando(aviso), ctx, loja, chegou = true).let { r -> if (r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) } }
+        }
+        // "Dá pra tirar o tomate do x-salada?", "o pudim é zero açúcar?": mostra o prato e diz que não sabe. Quem conta da própria saúde segue para a casa.
+        if ('?' in escrito && !podeProcurar(escrito, loja) && perguntaAlemDoPrato(escrito, loja) && !FALA_DE_SI.containsMatchIn(dito) && !falaDeAlergia(dito, loja.casa.cardapio) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio))
+            pratoDaPergunta(escrito, loja.casa.cardapio)?.let { prato ->
+                procurarNoCardapio(s.pedido, prato, ctx.habitual, loja, noMenu)?.let { return aplicar(s, it.avisando(TextosDaCasa.NAO_SEI), ctx, loja, chegou = true).let { r -> if (r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = TextosDaCasa.NAO_SEI) } }
+            }
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
         // "Lasanha à bolonhesa" que a casa não faz não vira recado na de berinjela: só vai o que a frase conta além disso.
@@ -1040,7 +1054,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
             // "O strogonoff leva leite?": mostra o prato, e diz que isso só a casa responde.
-            val aviso = alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { falta == null && (detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja)) }
+            val mostrados = achou.pedido.montagem.achados
+            val semRegistro = TextosDaCasa.CARDAPIO_NAO_DIZ.takeIf { falta == null && mostrados.isNotEmpty() && restricaoSemRegistro(escrito, mostrados, loja.casa.cardapio) }
+            val aviso = semRegistro?.let { nao -> listOfNotNull(nao, alem?.second).joinToString("\n") } ?: alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { falta == null && (detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja)) }
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
             // O que a casa não tem vem antes de qualquer outro aviso.
@@ -2705,6 +2721,11 @@ private val VAI_FAZER_O_PIX = Regex("[\\s.,!]*((ok|ta|certo|beleza|blz)[\\s.,!]+
 private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F3FB..0x1F3FF
 
 /** O único número que é elogio. "Nota 2" e "chegou 1" continuam com resposta. */
+private val FALA_DE_SI = Regex("\\b(?:sou|somos|tenho|temos|estou|to|tou|posso|podemos|pode comer|meus?|minhas?|filh[oa]s?|marido|esposa|mae|pai|gravida|bebe)\\b")
+/** "0% lactose" e "0 açúcar" valem como "zero lactose": sem isso o número escondia a restrição. */
+private val ZERO_EM_NUMERO = Regex("(?<![\\d.,])0\\s*%?\\s*(?=(?:de )?(?:a[çc][uú]car|lactose|gl[uú]ten|[aá]lcool|gordura|leite|s[oó]dio|carne)(?!\\p{L}))", RegexOption.IGNORE_CASE)
+private fun zeroPorExtenso(texto: String): String = ZERO_EM_NUMERO.replace(texto, "zero ")
+
 /** O "véio" de quem chama (com acento, ou logo depois do cumprimento e antes da vírgula), e o "e mais nada" do fim. "Veio frio" fica. */
 private val SO_FALA = Regex("(?<![\\p{L}\\d])véi(?:o|a)?(?![\\p{L}\\d])|(?<=\\b(?:opa|fala|salve|oi) )vei(?:o|a)?(?=\\s*[,!.])|,?\\s+(?:e\\s+)?(?:mais nada|nada mais|s[óo] isso(?: mesmo)?)\\s*[.!]*$", RegexOption.IGNORE_CASE)
 
