@@ -279,7 +279,9 @@ class GentilezaTest {
     @Test fun pedidoComumAntesDoNomeNaoViraRecado() {
         val nome = passos().getValue("NOME")
         for (f in listOf("Água sem gás", "quero uma feijoada completa", "uma batata frita por favor")) nome.copia().diz(f).let { assertEquals("$f => ${it.fala}", "", it.s.pedido.observacao) }
-        for (f in listOf("feijoada sem couve", "quero uma parmegiana zero queijo")) nome.copia().diz(f).let { assertEquals(it.fala, f, it.s.pedido.observacao) }
+        nome.copia().diz("quero uma parmegiana zero queijo").let { assertEquals(it.fala, "quero uma parmegiana zero queijo", it.s.pedido.observacao) }
+        // O que não vai ao papel nunca some calado.
+        for (f in listOf("feijoada sem couve", "feijoada pra viagem", "feijoada, bem gelada")) nome.copia().diz(f).let { assertTrue("$f => ${it.fala}", it.s.pedido.observacao == f || TextosDaCasa.NAO_ANOTEI_CURTO in it.fala) }
     }
 
     /** O recado anotado antes do nome segue no pedido, aparece no resumo mesmo com outro prato, sai quando ele quer, e quem cancela não o leva ao próximo. */

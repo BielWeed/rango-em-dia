@@ -337,10 +337,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (recebido.mediaKind != MediaKind.TEXT || antes.step !in ANTES_DA_LISTA || (com.aviso != null && com.aviso != TextosDaCasa.SEM_ULTIMO) || com.next.pedido.observacao != antes.pedido.observacao) return com
         val segue = com.next.step in ANTES_DA_LISTA || (com.next.step == OrderStep.PEDIDO && antes.step != OrderStep.ASK_NAME)
         val palavras = recebido.text.split(ESPACOS_DO_TEXTO).count { p -> p.any(Char::isLetter) }
-        if (palavras < (if (ehPergunta(recebido.text) || com.aviso != null) 7 else 4)) return com
+        // "Feijoada sem couve" é curta, mas conta: antes do nome ele só lia "não entendi seu nome".
+        val tira = antes.step == OrderStep.ASK_NAME && semModoDePreparo(recebido.text, loja.casa.cardapio) != null
+        if (!tira && palavras < (if (ehPergunta(recebido.text) || com.aviso != null) 7 else 4)) return com
         val texto = com.reply as? OrderReply.Texto ?: return com
         if (!segue || !loja.recebendo || !semOutroPedido(antes, ctx) || "mande *falar com a casa*" in texto.corpo || com.effects.any { it is OrderEffect.MarkAttention }) return com
-        if (!contaAlemDoPrato(recebido.text, loja) || !(citaComida(normalizeCommand(recebido.text), loja) || citaPratoDaCasa(recebido.text, loja.casa.cardapio))) return com
+        if ((!tira && !contaAlemDoPrato(recebido.text, loja)) || !(citaComida(normalizeCommand(recebido.text), loja) || citaPratoDaCasa(recebido.text, loja.casa.cardapio))) return com
         val aviso = TextosDaCasa.NAO_ANOTEI + "\n" + TextosDaCasa.SE_FOR_ALERGIA
         return com.copy(reply = texto.copy(corpo = "$aviso\n\n" + texto.corpo.replace(TextosDaCasa.NAO_ANOTEI + "\n\n", "")), aviso = aviso)
     }
@@ -1088,7 +1090,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val pergunta = perguntaAlemDoPrato(escrito, loja)
         // A mesma conferência do menu: "Água sem gás" e "Opa, desce um x-bacon" são só o pedido, e virariam recado à toa.
         val conta = contaAlemDoPrato(escrito, loja) || semModoDePreparo(escrito, loja.casa.cardapio) != null
-        val alem = if (pergunta || !conta) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
+        val anotaria = if (pergunta) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
+        val alem = anotaria?.takeIf { conta }
+        // "Feijoada pra viagem" não chega a recado, mas ele precisa ler que ficou de fora.
+        val calou = anotaria != null && !conta && !soNomeDoCardapio(normalizeCommand(escrito), loja)
         val a = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu = true) as? Andamento.Falar ?: return null
         val m = a.pedido.montagem
         val procurado = oQueProcura(escrito)
@@ -1101,7 +1106,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val quantas = comecaComQuantas(escrito)
         // "Feijoada suco" pede dois pratos, e só um entra por vez: a lista também avisa.
         val varios = ' ' in procurado && m.tipoDeAchado == TipoDeAchado.VARIOS && pedeComida(normalizeCommand(escrito), loja)
-        val anotou = alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l } ?: TextosDaCasa.NAO_ANOTEI.takeIf { !quantas && !pergunta && (varios || dizMaisQueOPrato(escrito, loja)) }
+        val anotou = alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l } ?: TextosDaCasa.NAO_ANOTEI.takeIf { !pergunta && (calou || (!quantas && (varios || dizMaisQueOPrato(escrito, loja)))) }
         return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(anotou).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = quantas)) }
     }
 
