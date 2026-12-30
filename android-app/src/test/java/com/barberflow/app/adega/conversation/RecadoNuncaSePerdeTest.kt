@@ -91,19 +91,21 @@ class RecadoNuncaSePerdeTest {
         assertEquals("", erros.entries.joinToString("\n") { (o, l) -> "$o: ${l.size}\n" + l.take(6).joinToString("\n") { "   $it" } })
     }
 
-    /** Antes do nome, "Entendi x com pouco sal" prometia o que não anotou. O detalhe que a lista anotaria, ou diria que não anotou, não pode sumir calado. */
+    /** Antes do nome a frase só espera: dito o nome, ela recebe a resposta que o menu dá, com o mesmo recado e o mesmo aviso, e uma vez só. */
     @Test fun antesDoNomeODetalheNaoSomeCalado() {
-        val lista = depoisDe("oi", "1"); val noNome = depoisDe("oi", ctx = novo)
+        val menu = depoisDe("oi"); val noNome = depoisDe("oi", ctx = novo)
         assertEquals("cliente novo precisa estar no nome", OrderStep.ASK_NAME, noNome.step)
         val erros = ArrayList<String>(); var achou = 0
         for (f in frases()) {
             val nome = responde(noNome, OrderInput(f), novo)
-            assertTrue("$f: ${nome.fala()}", "Entendi" !in nome.fala())
-            if (nome.next.pedido.montagem.achados.isEmpty()) continue
+            assertTrue("$f: ${nome.fala()}", "Entendi" !in nome.fala()); assertTrue(f, nome.next.pedido.montagem.carrinho.isEmpty())
+            if (nome.next.step != OrderStep.ASK_NAME || nome.next.frasesAntesDoNome.isEmpty()) continue
             achou++
-            val naLista = responde(lista, OrderInput(f), conhecido)
-            if (naLista.next.pedido.observacao.isEmpty() && TextosDaCasa.NAO_ANOTEI !in naLista.fala()) continue
-            if (nome.next.pedido.observacao.isEmpty() && !nome.fala().contains("ainda não anotei", ignoreCase = true)) erros += "$f => ${nome.fala().take(140)}"
+            assertEquals(f, "", nome.next.pedido.observacao)
+            val depois = responde(nome.next, OrderInput("Ana Paula"), novo); val noMenu = responde(menu, OrderInput(f), conhecido)
+            val igual = depois.next.pedido.observacao == noMenu.next.pedido.observacao && depois.next.pedido.montagem.achados == noMenu.next.pedido.montagem.achados &&
+                depois.next.step == noMenu.next.step && depois.chama() == noMenu.chama() && depois.fala() == "${TextosDaCasa.prazer("Ana Paula")}\n\n${noMenu.fala()}"
+            if (!igual || depois.next.frasesAntesDoNome.isNotEmpty()) erros += "$f => ${depois.fala().take(140)} X ${noMenu.fala().take(140)}"
         }
         println("@@R nome: achou $achou, calou ${erros.size}")
         assertTrue("$achou", achou > 100)

@@ -1253,14 +1253,19 @@ class ConversaDoRestauranteTest {
         assertEquals("ele pode tirar", "", noResumoDaEntrega().diz(fala, "2", "1").s.pedido.observacao)
     }
 
-    /** Anotado antes do nome: vai no pedido confirmado, e não sobra para o seguinte nem para quem volta horas depois. */
-    @Test fun oRecadoDeAntesDoNomeVaiSoNestePedido() {
-        val f = "me vê uma marmita, minha avó só come coisa mole"
-        fun novo() = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", f, "Ana Paula")
-        val p = novo(); assertEquals(p.fala, f, p.s.pedido.observacao)
-        p.diz("0", "1").ateOResumo(); assertTrue(p.fala, "Observação: $f" in p.fala!!); assertEquals(f, p.confirma().observacao)
-        val depois = Papo("12:00").apply { s = p.s.copy(step = OrderStep.COMPLETE) }.diz("oi"); assertEquals(depois.fala, "", depois.s.pedido.observacao)
-        val parado = novo(); parado.venceu = true; parado.diz("oi"); assertEquals("", parado.s.pedido.observacao)
+    /** O pedido escrito no lugar do nome vai só neste pedido: quem some, cancela ou volta depois não o encontra de novo. */
+    @Test fun oQueFoiEscritoAntesDoNomeNaoSobraParaOutroPedido() {
+        val f = "quero uma marmita sem cebola"
+        fun antes() = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", f).also { assertEquals(it.fala, listOf(f), it.s.frasesAntesDoNome); assertEquals("", it.s.pedido.observacao) }
+        val nada = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")
+        val some = antes(); some.venceu = true; some.diz("oi"); some.venceu = false
+        assertEquals(some.fala, emptyList<String>(), some.s.frasesAntesDoNome); assertEquals(nada.fala, some.diz("Ana Paula").fala)
+        val cancela = antes().diz("cancelar"); assertEquals(cancela.fala, emptyList<String>(), cancela.s.frasesAntesDoNome); assertEquals(nada.fala, cancela.diz("Ana Paula").fala)
+        val errou = antes().diz("123", "Ana Paula"); assertTrue("errar o nome não perde a frase: ${errou.fala}", "Marmita" in errou.fala!! && errou.fala != nada.fala)
+        val p = antes().diz("Ana Paula"); assertEquals(emptyList<String>(), p.s.frasesAntesDoNome)
+        val recado = p.s.pedido.observacao
+        p.diz("0", "1").ateOResumo(); assertEquals(recado, p.confirma().observacao)
+        val depois = Papo("12:00").apply { s = p.s.copy(step = OrderStep.COMPLETE) }.diz("oi"); assertEquals(depois.fala, "", depois.s.pedido.observacao); assertEquals(emptyList<String>(), depois.s.frasesAntesDoNome)
     }
 
     /** O "1" que chega antes do resumo com a observação sair não confirma. */

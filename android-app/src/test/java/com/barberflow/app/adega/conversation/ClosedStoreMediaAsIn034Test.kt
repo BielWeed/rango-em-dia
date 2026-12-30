@@ -82,7 +82,7 @@ class ClosedStoreMediaAsIn034Test {
             ", naConta=false",
             ", paradas=0",
             ", comecouComFrase=false",
-            ", convidouPix=false", ", jaAvisouDe=null",
+            ", convidouPix=false", ", frasesAntesDoNome=[]",
             ", antesDoMenu=false",
         )
 

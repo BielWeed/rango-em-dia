@@ -82,9 +82,8 @@ class PedidoNoLugarDoNomeTest {
 
     /** O que a casa vende é reconhecido, e o nome continua pedido; o resto lê que não deu para entender. */
     private fun assertNomeDeNovo(onde: String, dito: String?, frase: String = "") {
-        // Antes do nome nada é anotado, e ele lê isso primeiro.
-        val fala = dito?.removePrefix(TextosDaCasa.NAO_ANOTEI_CURTO)?.trimStart()
-        if (fala != dito && fala == TextosDaCasa.QUAL_NOME) return
+        val fala = dito
+        if (fala == TextosDaCasa.JA_VEJO) return
         assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || fala == "Oi! 👋\n\n${TextosDaCasa.QUAL_NOME}" || fala == "Por nada! 😊\n\n${TextosDaCasa.QUAL_NOME}" || (fala.orEmpty().removePrefix("Vai como recado junto com o seu pedido: \"${frase.trim()}\"\n\n").startsWith("Já procuro *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
     }
 

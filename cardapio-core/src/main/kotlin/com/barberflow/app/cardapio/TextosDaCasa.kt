@@ -68,11 +68,11 @@ object TextosDaCasa {
 
     const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
     fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
+    /** A frase fica guardada e é respondida assim que ele disser o nome. */
+    const val JA_VEJO = "Já vejo o que você escreveu. Antes, qual é o seu nome?"
     /** [podeSerNome]: "Dona Maria" também é gente, e quem repete é aceito. "Marmita" nunca é, e a promessa seria falsa. */
-    // Nunca "Entendi": a frase pode trazer um detalhe que o robô não anotou.
-    fun nomePrimeiro(procurado: String, podeSerNome: Boolean, emFalta: List<String> = emptyList(), quantas: Boolean = false) =
-        (if (emFalta.isEmpty()) "Já procuro *${limpo(procurado)}* no cardápio." else "${emFalta.joinToString("\n")} Já mostro o que temos.") +
-            (if (quantas) " A quantidade ainda não anotei: você escolhe depois." else "") + " Antes, qual é o seu nome?" +
+    fun nomePrimeiro(procurado: String, podeSerNome: Boolean) =
+        "Já procuro *${limpo(procurado)}* no cardápio. Antes, qual é o seu nome?" +
         if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
     /** Vale também com o recado já salvo: não diz o que mudou, só que vale o que está escrito. */

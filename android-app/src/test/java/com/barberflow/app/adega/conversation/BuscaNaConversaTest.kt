@@ -95,15 +95,16 @@ class BuscaNaConversaTest {
             assertTrue("$f: ${p.fala}", TextosDaCasa.NAO_ANOTEI in p.fala && "Parmegiana de frango" in p.fala); assertTrue(p.m.carrinho.isEmpty())
         }
         for (f in listOf("quero uma parmegiana", "parmegiana")) assertFalse(f, TextosDaCasa.NAO_ANOTEI in Papo().diz("oi", f).fala)
-        val novo = Papo(nome = null).diz("oi", "quero duas parmegianas")
-        assertTrue(novo.fala, "A quantidade ainda não anotei" in novo.fala && "qual é o seu nome" in novo.fala)
-        assertFalse("A quantidade" in Papo(nome = null).diz("oi", "quero uma parmegiana").fala)
+        // Antes do nome a frase só espera: o aviso vem com o prato, igual ao menu.
+        val novo = Papo(nome = null).diz("oi", "quero duas parmegianas"); assertTrue(novo.fala, "qual é o seu nome" in novo.fala)
+        novo.diz("Ana"); assertTrue(novo.fala, TextosDaCasa.NAO_ANOTEI in novo.fala && "Parmegiana de frango" in novo.fala)
+        Papo(nome = null).diz("oi", "quero uma parmegiana", "Ana").let { assertFalse(it.fala, TextosDaCasa.NAO_ANOTEI in it.fala) }
     }
 
     @Test fun pratoEmFaltaAntesDoNomeContaQueAcabou() {
         val p = Papo(cardapio("parm"), nome = null).diz("oi", "parmegiana")
-        assertTrue(p.fala, "*Parmegiana de frango* acabou por hoje." in p.fala && "qual é o seu nome" in p.fala)
-        p.diz("Ana"); assertTrue(p.fala, "Temos também" in p.fala && "Bife acebolado" in p.fala)
+        assertTrue(p.fala, "qual é o seu nome" in p.fala)
+        p.diz("Ana"); assertTrue(p.fala, "acabou por hoje" in p.fala && "Temos também" in p.fala && "Bife acebolado" in p.fala)
     }
 
     @Test fun naListaAbertaProcuraNoCardapioInteiro() {
