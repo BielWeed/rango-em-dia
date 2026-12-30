@@ -36,7 +36,7 @@ internal fun telasDoCliente(): Map<String, TelaDoCliente> {
         opcao("Mudar quantidade")?.let(::manda); compra(1)
         opcao("Tirar um item")?.let(::manda); opcao("Voltar")?.let(::manda)
         opcao("Tirar ingrediente")?.let(::manda); compra(1); opcao("Repetir com mudança")?.let(::manda); compra(1)
-        manda("não sei o que é isso"); opcao("Fechar")?.let(::manda)
+        manda("não sei o que é isso"); opcao("Finalizar")?.let(::manda)
         opcao("Entregar")?.let(::manda); manda("1"); manda("Rua das Flores, 120, portão azul"); manda("1")
         manda(opcao("Dinheiro, com") ?: "1"); manda("2"); Regex("Exemplo: (\\d+)").find(c.texto)?.let { manda(it.groupValues[1]) }
         manda("2"); manda("mandar talher")

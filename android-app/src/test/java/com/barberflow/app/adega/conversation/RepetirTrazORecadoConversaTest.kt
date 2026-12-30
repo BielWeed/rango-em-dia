@@ -85,7 +85,7 @@ class RepetirTrazORecadoConversaTest {
 
     /** Um pedido entregue com [recado], e a conversa nova três dias depois. */
     private fun jaPediu(recado: String) {
-        diz("oi", "Fazer pedido", "Marmita", "M,", "Bife", "1 2", "Pronto", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix")
+        diz("oi", "Fazer pedido", "Marmita", "M,", "Bife", "1 2", "Pronto", "Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix")
         assertEquals(Parte.RESUMO, s.pedido.parte); gravado = OrderStateCodec.encode(s.copy(pedido = s.pedido.copy(observacao = recado))); diz("Confirmar")
         runBlocking { for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) store.moveStatus(ultimaChave, st, agora + 1, null) }
         assertEquals(recado, ultimo().order.observacao)
@@ -123,7 +123,7 @@ class RepetirTrazORecadoConversaTest {
 
     /** Largou o carrinho com o recado escrito, e o último pedido não tinha observação: o que ele disse chega à cozinha. */
     @Test fun oRecadoDoCarrinhoLargadoFicaMesmoSemOUltimoTer() {
-        jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Fechar", "Sim", "2", naoReconhecida); assertEquals(fala, naoReconhecida, s.pedido.observacao)
+        jaPediu(""); diz("oi", "Fazer pedido", "Marmita", "M,", "Frango", "1 2", "Pronto", "Finalizar", "Sim", "2", naoReconhecida); assertEquals(fala, naoReconhecida, s.pedido.observacao)
         diz("0", "Repetir o último", "Sim"); assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertTrue("é o carrinho do último: $fala", "*1x Marmita M*\n_Bife" in fala)
         assertTrue(fala, fala.startsWith("$mantive\n\n📋 *Confira seu pedido*")); assertTrue(fala, "\nObservação: $naoReconhecida\n" in fala); aCasaNaoFoiChamada(); println("--- MANTIVE\n$fala")
         diz("Confirmar"); aCasaNaoFoiChamada(); assertEquals(naoReconhecida, ultimo().order.observacao); assertTrue(cozinha(), cozinha().endsWith("*OBS DO CLIENTE: $naoReconhecida*"))
@@ -147,7 +147,7 @@ class RepetirTrazORecadoConversaTest {
         diz("oi", "Fazer pedido", "Marmita", "G,", "Bife", "1 2", "Pronto"); gravado = OrderStateCodec.encode(s.copy(pedido = s.pedido.copy(observacao = "tocar a campainha")))
         diz("0", "Repetir o último"); assertEquals(Tela.CARRINHO, s.pedido.montagem.tela); assertTrue(fala, "mudou de R$ 22,00 para R$ 25,00" in fala); assertFalse(fala, aviso in fala)
         assertEquals(1, s.pedido.montagem.carrinho.size)
-        diz("Fechar", "Sim"); assertTrue(fala, fala.startsWith(aviso)); assertTrue(fala, "\nObservação: tocar a campainha; $camarao\n" in fala); aCasaNaoFoiChamada()
+        diz("Finalizar", "Sim"); assertTrue(fala, fala.startsWith(aviso)); assertTrue(fala, "\nObservação: tocar a campainha; $camarao\n" in fala); aCasaNaoFoiChamada()
     }
 
     /** Dita no menu, antes de "Repetir": a mesma alergia entra uma vez só, e a nova soma à do último. */
@@ -166,7 +166,7 @@ class RepetirTrazORecadoConversaTest {
         assertTrue(s.pedido.observacao, camarao in s.pedido.observacao && "tenho alergia a amendoim" in s.pedido.observacao)
         // A casa atendeu e o robô voltou com o carrinho guardado (`retomarOuApagar`): o recado já é outro, e o aviso do último não reaparece.
         gravado = OrderStateCodec.encode(OrderConversationState(orderKey = "volta", pedido = s.pedido.guardado()))
-        diz("oi", "Fazer pedido", "Fechar"); if (s.pedido.parte == Parte.CONFERE_ENDERECO) diz("Está certo")
+        diz("oi", "Fazer pedido", "Finalizar"); if (s.pedido.parte == Parte.CONFERE_ENDERECO) diz("Está certo")
         assertEquals(fala, Parte.RESUMO, s.pedido.parte); assertFalse(fala, aviso in fala); assertTrue(fala, "amendoim" in fala && "camarão" in fala)
     }
 }

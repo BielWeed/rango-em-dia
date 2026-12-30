@@ -863,7 +863,7 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
 
         val menuBody = "👋 Olá, *Lucas*!\n\n*1*  🍽️ Fazer pedido"
         val confirmBody = listOf(
-            "✅ *Recebemos seu pedido #1.*",
+            "🎉 *Recebemos seu pedido #1!*",
             "",
             "💳 *Chave Pix*",
             "",
@@ -898,7 +898,7 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
         assertEquals(SendResult.Sent, dispatcher.dispatch("reply:menu-comb-1", withConfirmations = listOf("reply:conf-comb-1")))
         assertEquals("só o envio atualizado pode sair", 1, entregues.size)
         val enviado = entregues.single()
-        assertEquals("confirmação não pode sair duplicada: $enviado", 1, enviado.split("Recebemos seu pedido #1.").size - 1)
+        assertEquals("confirmação não pode sair duplicada: $enviado", 1, enviado.split("Recebemos seu pedido #1!").size - 1)
         assertEquals("chave nova deve aparecer uma única vez: $enviado", 1, enviado.split(pixNova).size - 1)
         assertTrue("\nMaria Souza, R$ 40,00\n" in enviado)
         assertTrue(menuBody in enviado)
@@ -917,7 +917,7 @@ class FilaDaChavePixTest : RestauranteWhatsAppHarness() {
 
         val menuBody = "👋 Olá, *Lucas*!\n\n*1*  🍽️ Fazer pedido"
         val confirmBody = listOf(
-            "✅ *Recebemos seu pedido #1.*",
+            "🎉 *Recebemos seu pedido #1!*",
             "",
             "💳 *Chave Pix*",
             "",

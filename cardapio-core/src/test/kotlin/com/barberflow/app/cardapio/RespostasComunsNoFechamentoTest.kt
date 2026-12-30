@@ -10,26 +10,26 @@ import org.junit.Test
 class RespostasComunsNoFechamentoTest {
     private val habitualEntrega = Habitual(Recebimento.ENTREGA, Pagamento.PIX, comTroco = false, bairroId = "centro", endereco = "Rua das Flores, 120")
 
-    private fun noConfereEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120").also {
+    private fun noConfereEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120").also {
         assertEquals(Parte.CONFERE_ENDERECO, it.parte)
     }
 
     private fun noPagamento(total35: Boolean = false): Fechando {
         val cardapio = if (total35) marmita().opcao("tam.m") { it.copy(precoCents = 3_000) } else marmita()
-        return marmitaPronta(cardapio).faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").also {
+        return marmitaPronta(cardapio).faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").also {
             assertEquals(Parte.PAGAMENTO, it.parte)
         }
     }
 
     private fun noEndereco(ajuste: (LojaNoTurno) -> LojaNoTurno = { it }): Fechando {
-        val c = marmitaPronta().casa(ajuste).faz("Fechar")
+        val c = marmitaPronta().casa(ajuste).faz("Finalizar")
         return (if (c.parte == Parte.RECEBER) c.faz("Entregar", "Centro") else c.faz("Centro")).also { assertEquals(Parte.ENDERECO, it.parte) }
     }
 
     private fun noIgual(veioDoRepetir: Boolean, ajuste: (LojaNoTurno) -> LojaNoTurno = { it }): Fechando {
         val linhas = marmitaPronta().p.montagem.carrinho
         val c = Fechando(marmita()).casa(ajuste).apply { habitual = habitualEntrega }
-        return (if (veioDoRepetir) c.repete(linhas) else marmitaPronta().casa(ajuste).apply { habitual = habitualEntrega }.faz("Fechar")).also {
+        return (if (veioDoRepetir) c.repete(linhas) else marmitaPronta().casa(ajuste).apply { habitual = habitualEntrega }.faz("Finalizar")).also {
             assertEquals(Parte.IGUAL, it.parte)
         }
     }
@@ -77,14 +77,14 @@ class RespostasComunsNoFechamentoTest {
     /** "Não vi o número da casa. Mande 2 para corrigir." e ele responde "ok": é "tá, vou corrigir". */
     @Test fun comOEnderecoEmDuvidaOkNaoConfirma() {
         for (rua in listOf("Rua das Flores", "perto da praça")) {
-            val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", rua)
+            val tela = marmitaPronta().faz("Finalizar", "Entregar", "Centro", rua)
             assertEquals(rua, Parte.CONFERE_ENDERECO, tela.parte)
             for (fala in listOf("ok", "Ok.", "blz", "beleza")) {
-                val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", rua).diz(fala)
+                val c = marmitaPronta().faz("Finalizar", "Entregar", "Centro", rua).diz(fala)
                 assertEquals("$rua | $fala", Parte.CONFERE_ENDERECO, c.parte)
                 assertFalse("$rua | $fala", c.p.enderecoConferido)
             }
-            for (fala in listOf("1", "sim", "tá certo", "tudo certo")) assertEquals("$rua | $fala", Parte.PAGAMENTO, marmitaPronta().faz("Fechar", "Entregar", "Centro", rua).diz(fala).parte)
+            for (fala in listOf("1", "sim", "tá certo", "tudo certo")) assertEquals("$rua | $fala", Parte.PAGAMENTO, marmitaPronta().faz("Finalizar", "Entregar", "Centro", rua).diz(fala).parte)
         }
     }
 
@@ -200,7 +200,7 @@ class RespostasComunsNoFechamentoTest {
             assertFalse(fala, c.falar.entendeu)
         }
         val semDinheiro = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX, Pagamento.CARTAO)) }
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").diz("troco pra 50")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").diz("troco pra 50")
         assertEquals(Parte.PAGAMENTO, semDinheiro.parte)
         assertNull(semDinheiro.p.pagamento)
         assertNull(semDinheiro.p.trocoCents)
@@ -251,7 +251,7 @@ class RespostasComunsNoFechamentoTest {
             assertEquals(fala, "", depois.pedido.observacao)
             assertTrue(fala, depois.duvida)
         }
-        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix").diz("troca pra dinheiro")
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Finalizar", "Pix").diz("troca pra dinheiro")
         assertEquals(Parte.RESUMO, soRetira.parte)
         assertTrue(soRetira.falar.duvida)
         assertEquals("Para mudar o pagamento, mande 4 no resumo.", soRetira.avisos)

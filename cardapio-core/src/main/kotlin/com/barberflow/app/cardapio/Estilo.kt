@@ -20,7 +20,11 @@ object Estilo {
     const val ESCREVER = "📝"
     const val DE_NOVO = "🔁"
     const val QUANTIDADE = "🔢"
+    /** Só para ler a linha copiada de uma mensagem antiga: hoje é [LIXEIRA], porque o ❌ parecia cancelar o pedido inteiro. */
     const val REMOVER = "❌"
+    const val LIXEIRA = "🗑️"
+    const val MUDAR = "✏️"
+    const val FESTA = "🎉"
     const val PEDIDO = "📦"
     const val CONVERSA = "💬"
     /** Só DENTRO da mensagem: no começo dela o 📍 é como o WhatsApp anuncia um pino, e a resposta do robô voltaria lida como fala da casa (18/12). */
@@ -64,7 +68,7 @@ object Estilo {
     internal val PRATO_DUPLICADOS: List<String> = PARES_PRATO.groupingBy { it.first }.eachCount().filterValues { it > 1 }.keys.toList()
     private val PRATO = PARES_PRATO.toMap()
 
-    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, MENOS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
+    private val DA_CASA = setOf(OLA, PRAZER, PRIVACIDADE, CARDAPIO, CARRINHO, CONFIRA, CERTO, MAIS_UM, MENOS_UM, ESCREVER, DE_NOVO, QUANTIDADE, REMOVER, LIXEIRA, MUDAR, FESTA, PEDIDO, CONVERSA, LUGAR, ONDE, PAGAR, DINHEIRO, HORA, ENTREGA)
     /** Todos os que o robô usa. Outro emoji no texto é do nome que a casa cadastrou, ou do que o cliente escreveu. */
     val EMOJIS: Set<String> = DA_CASA + PRATO.values
 

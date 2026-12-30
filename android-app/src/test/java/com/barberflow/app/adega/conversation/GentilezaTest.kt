@@ -76,7 +76,7 @@ class GentilezaTest {
             foto(if (g.parte == Parte.MONTANDO) "MONTANDO_" + g.montagem.tela else g.parte.name, p)
             if (g.parte == Parte.RESUMO) break
             fun num(vararg r: String) = r.firstNotNullOfOrNull { x -> p.fala.lines().firstOrNull { l -> x in l && l.startsWith("*") }?.substringAfter("*")?.substringBefore("*") }
-            p.diz(if (g.parte == Parte.ENDERECO) "Rua das Flores, 120" else num("Fechar", "Entregar", "Centro", "Está certo", "Dinheiro, sem troco", "Dinheiro") ?: "1")
+            p.diz(if (g.parte == Parte.ENDERECO) "Rua das Flores, 120" else num("Finalizar", "Entregar", "Centro", "Está certo", "Dinheiro, sem troco", "Dinheiro") ?: "1")
         }
         for (n in listOf("ENDERECO", "BAIRRO", "PAGAMENTO", "RESUMO")) assertTrue("faltou $n em ${fotos.keys}", n in fotos)
         return fotos

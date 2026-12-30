@@ -382,7 +382,7 @@ class RespostasComunsNaMontagemTest {
 
     @Test fun perguntaDeRepetirComMudancaDeixaClaroQueEMaisUm() {
         val c = Conversa(acaiComTamanhos("300 ml", "500 ml")).comeca().escolhe("Açaí").escolhe("500 ml").escolhe("Granola")
-        assertEquals(listOf("Fechar pedido", "Pedir mais", "Mudar quantidade", "Tirar um item", "Repetir com mudança"), c.opcoes)
+        assertEquals(listOf("Finalizar pedido", "Pedir mais", "Mudar quantidade", "Tirar um item", "Repetir com mudança"), c.opcoes)
 
         c.escolhe("Repetir com mudança")
         assertEquals(Tela.QUAL_ETAPA, c.m.tela)

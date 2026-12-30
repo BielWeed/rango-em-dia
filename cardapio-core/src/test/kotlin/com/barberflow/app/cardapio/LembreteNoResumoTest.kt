@@ -160,7 +160,7 @@ class LembreteNoResumoTest {
 
     @Test fun acompanhaOPedidoDoCardapioAoResumoENaoVaiParaACasa() {
         val c = Fechando(marmita()).also { it.p = Pedido(fraseDoComeco = frase) }.comeca()
-        c.faz("Marmita", "M,", "Frango", "1 2 4", "Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
+        c.faz("Marmita", "M,", "Frango", "1 2 4", "Finalizar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
         assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, c.lembra())
         val fechado = c.diz("1").fechado
         assertEquals("", fechado.observacao); assertFalse("$fechado", "coca" in "$fechado")

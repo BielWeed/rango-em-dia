@@ -230,7 +230,7 @@ class UmPorVezTest {
 
     // ---- O endereço conferido
 
-    private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+    private fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
 
     @Test fun enderecoSoValeDepoisDeConferido() {
         val c = noEndereco().diz("Rua das Flores, 120"); assertEquals(Parte.CONFERE_ENDERECO, c.parte); assertFalse(entende(c.p, "1"))
@@ -251,6 +251,6 @@ class UmPorVezTest {
         val c = noEndereco().diz("Rua das Flores, 120").diz("3"); assertEquals(Parte.BAIRRO, c.parte)
         c.faz("Jardim"); assertEquals(Parte.CONFERE_ENDERECO, c.parte); assertTrue(c.texto, c.texto.contains("Rua das Flores, 120\nJardim América · R$ 6,00"))
         val f = c.faz("Está certo", "Pix", "Confirmar").fechado; assertEquals(2_800L, f.totalCents); assertEquals("Jardim América", f.bairro?.nome)
-        assertEquals("um bairro só não oferece trocar", 2, marmitaPronta().casa { l -> l.copy(bairros = l.bairros.take(1)) }.faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120").opcoes.size)
+        assertEquals("um bairro só não oferece trocar", 2, marmitaPronta().casa { l -> l.copy(bairros = l.bairros.take(1)) }.faz("Finalizar", "Entregar", "Centro").diz("Rua das Flores, 120").opcoes.size)
     }
 }

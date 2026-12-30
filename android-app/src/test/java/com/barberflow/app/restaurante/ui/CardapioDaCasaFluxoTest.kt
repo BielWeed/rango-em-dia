@@ -646,7 +646,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
             textosDaJanelaDoTopo().any { it.contains("Filé do teste") && it.contains("R$ 25,00") }
         }
 
-        clicar("Fechar")
+        clicar("Finalizar")
         esperar("voltou para o rascunho no MontarItem") {
             val t = textosDaJanelaDoTopo()
             roots().size == 2 && t.contains("Filé do teste") && t.contains("Salvar")

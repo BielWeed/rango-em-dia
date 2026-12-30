@@ -328,7 +328,7 @@ class MontagemTest {
     // ---- O carrinho
 
     @Test fun numerosDoCarrinho() {
-        val quatro = listOf("Fechar pedido", "Pedir mais", "Mudar quantidade", "Tirar um item")
+        val quatro = listOf("Finalizar pedido", "Pedir mais", "Mudar quantidade", "Tirar um item")
         assertEquals(quatro + "Repetir com mudança", marmitaPronta().opcoes)
         assertEquals(quatro, Conversa(esfirras()).comeca().dizTudo("1", "1").opcoes)
         val bife = Conversa(marmita()).comeca().escolhe("Marmita").escolhe("M").escolhe("Bife").escolhe("Nenhum")

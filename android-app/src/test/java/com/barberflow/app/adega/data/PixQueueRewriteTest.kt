@@ -19,7 +19,7 @@ class PixQueueRewriteTest {
         val body = listOf(
             "João da Silva, seu aviso anterior segue aqui.",
             "",
-            "✅ *Recebemos seu pedido #20.*",
+            "🎉 *Recebemos seu pedido #20!*",
             "A casa vai conferir. Para saber como está, mande *meu pedido*.",
             "🕐 Previsão: entre 12h40 e 13h.",
             "",

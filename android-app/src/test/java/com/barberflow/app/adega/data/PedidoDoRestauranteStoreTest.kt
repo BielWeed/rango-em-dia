@@ -70,7 +70,7 @@ class PedidoDoRestauranteStoreTest {
     /** Conversa até o resumo, escolhendo pela opção que começa com cada texto. */
     private fun noResumo(vararg fim: String, c: CardapioDaCasa = cardapio): Pedido {
         var a: Andamento = fazerPedido(Pedido(), null, loja(c))
-        for (f in listOf("Marmita", "M,", "Bife", "1 2", "Pronto", "Fechar") + fim) {
+        for (f in listOf("Marmita", "M,", "Bife", "1 2", "Pronto", "Finalizar") + fim) {
             val opcoes = (a as Andamento.Falar).fala.opcoes
             val i = opcoes.indexOfFirst { it.texto.startsWith(f) }
             a = responder(a.pedido, listOf(if (i >= 0) "${i + 1}" else f), null, loja(c))

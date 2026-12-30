@@ -11,7 +11,7 @@ class EnderecoComNumeroTest {
         val antes = p; diz(*baloes); a = guardarAFrase(antes, falar, baloes.toList(), habitual, loja); p = a.pedido; return this
     }
 
-    private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+    private fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
 
     @Test fun saudeComNumeroSemPronomeVaiAoPapel() {
         val frases = listOf(

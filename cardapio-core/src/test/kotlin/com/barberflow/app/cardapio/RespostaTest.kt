@@ -17,6 +17,12 @@ class RespostaTest {
     private fun n(vararg v: Int) = Resposta.Numeros(v.toList())
     private fun ruim(m: MotivoRuim) = Resposta.Ruim(m)
 
+    /** A linha de hoje e a que já está na conversa de quem recebeu o resumo antes de o aplicativo atualizar. */
+    @Test fun aLinhaDeConfirmarCopiadaValeANovaEAAntiga() {
+        for (t in listOf("*1*  ✅ Confirmar pedido", "1 Confirmar pedido", "✅ Confirmar pedido", "*1*  ✅ Confirmar", "1 Confirmar", "✅ Confirmar")) assertEquals(t, true, confirmaOResumo(t))
+        for (t in listOf("*2*  ✅ Confirmar pedido", "2 Confirmar pedido", "~1  ✅ Confirmar pedido~", "não confirmar pedido")) assertEquals(t, false, confirmaOResumo(t))
+    }
+
     @Test fun jeitosDeMandarVariosNumeros() {
         for (texto in listOf("1 3 5", "1,3,5", "1, 3 e 5", "1 e 3 e 5", "1\n3\n5", "1 3 5.", " 1  3 5 !", "1 E 3\u00A05",
             "1\uFE0F\u20E3 3\u20E3 5")) assertEquals(texto, n(1, 3, 5), ler(texto))
@@ -29,7 +35,7 @@ class RespostaTest {
         for (texto in listOf("0", "0.", "0)", "0\uFE0F\u20E3")) assertEquals(texto, 0, numeroSozinho(texto))
         for (texto in listOf("", "1 2", "1/2", "1x", "2 marmitas", "um", "-1", "10h", "2*3", "*2*3", "*2*3*", "1*", "**", "*", "~1~", "*~1~*", "~*1*~")) assertEquals(texto, null, numeroSozinho(texto))
         for (texto in listOf("1.", "sim", "Sim!", "confirmar", "Pode confirmar")) assertEquals(texto, true, confirmaOResumo(texto))
-        for (texto in listOf("2", "não", "sim, mas é casa 2", "~sim~", "~1~", "~confirmar~", "~1 Confirmar~", "*~1  ✅ Confirmar~*")) assertEquals(texto, false, confirmaOResumo(texto))
+        for (texto in listOf("2", "não", "sim, mas é casa 2", "~sim~", "~1~", "~confirmar~", "~1 Confirmar~", "*~1  ✅ Confirmar pedido~*")) assertEquals(texto, false, confirmaOResumo(texto))
     }
 
     @Test fun numeroComEnfeiteQueSoPodeSerUmNumero() {

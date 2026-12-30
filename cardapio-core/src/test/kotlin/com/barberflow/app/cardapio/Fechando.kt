@@ -47,7 +47,7 @@ internal class Fechando(var cardapio: CardapioDaCasa, var quando: String = "2026
 internal fun marmitaPronta(c: CardapioDaCasa = marmita()) = Fechando(c).comeca().faz("Marmita", "M,", "Frango", "1 2 4")
 
 /** Até o resumo: entrega no Centro, no Pix. R$ 27,00. */
-internal fun noResumo(c: CardapioDaCasa = marmita()) = marmitaPronta(c).faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
+internal fun noResumo(c: CardapioDaCasa = marmita()) = marmitaPronta(c).faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
 
 /** As linhas do resumo e do carrinho sem o enfeite, que quem põe é o [Estilo]. */
 internal fun resumoSimples(linhas: List<LinhaDoCarrinho>) = linhasDoResumo(linhas).map { it.simples }

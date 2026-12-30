@@ -119,7 +119,7 @@ class RepetirTrazORecadoTest {
                 for (t in listOf(c.texto, texto(cheios))) {
                     val onde = "$quantos linhas de $letras, ${t.length}: $t"
                     assertTrue(onde, t.length <= MAX_MENSAGEM); assertTrue(onde, topo in t); assertTrue(onde, "\nObservação: $obs\n" in t)
-                    assertTrue(onde, "\n*Total: " in t); assertTrue(onde, "\n*1*  ✅ Confirmar\n" in t); assertTrue(onde, t.endsWith("\n*0*  Menu principal")); assertTrue(onde, rua in t)
+                    assertTrue(onde, "\n*Total: " in t); assertTrue(onde, "\n*1*  ✅ Confirmar pedido\n" in t); assertTrue(onde, t.endsWith("\n*0*  Menu principal")); assertTrue(onde, rua in t)
                     assertEquals(onde, quantos, t.lines().count { it.startsWith("*${QUANTIDADE_MAXIMA}x Prato especial") })
                 }
                 if (quantos == 15) assertEquals("o SEM vem antes do corte", quantos, c.texto.lines().count { "SEM cebola" in it })
@@ -173,7 +173,7 @@ class RepetirTrazORecadoTest {
     @Test fun comItemQueMudouOCarrinhoVemAntesEORecadoEspera() {
         val c = Fechando(marmita().opcao("tam.m") { it.copy(precoCents = 2_500) }).repete(linhas, listOf("Pastel"), camarao)
         assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertFalse("o aviso é do resumo", aviso in c.texto); assertEquals(camarao, c.p.observacao)
-        c.faz("Fechar", *ateOResumo); assertTrue(c.texto, c.texto.startsWith(aviso)); assertEquals(camarao, c.diz("1").fechado.observacao)
+        c.faz("Finalizar", *ateOResumo); assertTrue(c.texto, c.texto.startsWith(aviso)); assertEquals(camarao, c.diz("1").fechado.observacao)
         val nada = Fechando(marmita()).repete(emptyList(), listOf("Pastel"), camarao)
         assertEquals("nada foi repetido", "" to Tela.ITENS, nada.p.observacao to nada.p.montagem.tela)
     }
@@ -185,7 +185,7 @@ class RepetirTrazORecadoTest {
         val desistiu = c.p; c.diz("1").faz(*ateOResumo)
         assertEquals("não posso ovo; $camarao", c.p.observacao); assertTrue(c.texto, c.texto.startsWith(aviso))
         c.p = desistiu; c.diz("0"); assertEquals("não posso ovo", c.p.observacao)
-        c.comeca().faz("Ver carrinho", "Fechar", *ateOResumo); assertFalse(c.texto, aviso in c.texto); assertFalse(c.texto, "camarão" in c.texto)
+        c.comeca().faz("Ver carrinho", "Finalizar", *ateOResumo); assertFalse(c.texto, aviso in c.texto); assertFalse(c.texto, "camarão" in c.texto)
     }
 
     /** O lembrete da frase sai quando a mensagem enche; este aviso não: é por ele que o cliente sabe que há recado antigo. */

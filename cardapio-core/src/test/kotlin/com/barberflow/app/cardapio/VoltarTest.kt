@@ -460,32 +460,32 @@ class VoltarTest {
     @Test fun voltarNasTelasDoFechamento() {
         // IGUAL -> Voltar -> CARRINHO (e ao fechar de novo, IGUAL volta)
         val ig = marmitaPronta(); ig.habitual = Habitual(Recebimento.RETIRADA, Pagamento.PIX)
-        ig.faz("Fechar"); assertEquals(Parte.IGUAL, ig.parte); assertEquals("Voltar", ig.opcoes.last())
+        ig.faz("Finalizar"); assertEquals(Parte.IGUAL, ig.parte); assertEquals("Voltar", ig.opcoes.last())
         assertTrue(entende(ig.p, "volta")); assertTrue(entende(ig.p, "${ig.opcoes.size}"))
         ig.diz("volta"); assertEquals(Tela.CARRINHO, ig.p.montagem.tela); assertEquals(1, ig.p.montagem.carrinho.size)
-        assertEquals(Parte.IGUAL, ig.faz("Fechar").parte)
+        assertEquals(Parte.IGUAL, ig.faz("Finalizar").parte)
 
         // RECEBER -> Voltar -> CARRINHO
-        val rec = marmitaPronta().faz("Fechar"); assertEquals(Parte.RECEBER, rec.parte)
+        val rec = marmitaPronta().faz("Finalizar"); assertEquals(Parte.RECEBER, rec.parte)
         rec.faz("Voltar"); assertEquals(Tela.CARRINHO, rec.p.montagem.tela); assertEquals(1, rec.p.montagem.carrinho.size)
 
         // BAIRRO (com 2 jeitos) -> Voltar -> RECEBER; só entrega -> Voltar -> CARRINHO
-        val bai = marmitaPronta().faz("Fechar", "Entregar"); assertEquals(Parte.BAIRRO, bai.parte)
+        val bai = marmitaPronta().faz("Finalizar", "Entregar"); assertEquals(Parte.BAIRRO, bai.parte)
         bai.faz("Voltar"); assertEquals(Parte.RECEBER, bai.parte)
-        val soEnt = marmitaPronta().casa { it.copy(retirada = null) }.faz("Fechar"); assertEquals(Parte.BAIRRO, soEnt.parte)
+        val soEnt = marmitaPronta().casa { it.copy(retirada = null) }.faz("Finalizar"); assertEquals(Parte.BAIRRO, soEnt.parte)
         soEnt.faz("Voltar"); assertEquals(Tela.CARRINHO, soEnt.p.montagem.tela)
 
         // PAGAMENTO (entrega) -> Voltar -> CONFERE_ENDERECO; (retirada) -> RECEBER; (só retirada) -> CARRINHO
-        val pagEnt = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
+        val pagEnt = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
         assertEquals(Parte.PAGAMENTO, pagEnt.parte)
         pagEnt.faz("Voltar"); assertEquals(Parte.CONFERE_ENDERECO, pagEnt.parte)
-        val pagRet = marmitaPronta().faz("Fechar", "Retirar"); assertEquals(Parte.PAGAMENTO, pagRet.parte)
+        val pagRet = marmitaPronta().faz("Finalizar", "Retirar"); assertEquals(Parte.PAGAMENTO, pagRet.parte)
         pagRet.faz("Voltar"); assertEquals(Parte.RECEBER, pagRet.parte)
-        val soRet = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar"); assertEquals(Parte.PAGAMENTO, soRet.parte)
+        val soRet = marmitaPronta().casa { it.copy(entrega = null) }.faz("Finalizar"); assertEquals(Parte.PAGAMENTO, soRet.parte)
         soRet.faz("Voltar"); assertEquals(Tela.CARRINHO, soRet.p.montagem.tela)
 
         // TROCO -> "voltar" escrito -> PAGAMENTO
-        val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com")
+        val troco = marmitaPronta().faz("Finalizar", "Retirar", "Dinheiro, com")
         assertEquals(Parte.TROCO, troco.parte)
         troco.diz("voltar"); assertEquals(Parte.PAGAMENTO, troco.parte)
 

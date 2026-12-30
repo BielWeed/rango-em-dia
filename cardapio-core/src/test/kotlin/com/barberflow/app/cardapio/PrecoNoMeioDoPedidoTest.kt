@@ -417,13 +417,13 @@ class PrecoNoMeioDoPedidoTest {
         }
 
         val noResumo = noCarrinhoDaHamburgueria()
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120, portão azul", "Está certo", "Pix")
             .diz("quanto ta o x bacon?")
         assertEquals(Parte.RESUMO, noResumo.parte)
         assertEquals(TextosDaCasa.NAO_SEI, noResumo.avisos)
         assertFalse(noResumo.falar.entendeu)
 
-        val noPagamento = noCarrinhoDaHamburgueria().faz("Fechar", "Retirar").diz("quanto ta o x bacon?")
+        val noPagamento = noCarrinhoDaHamburgueria().faz("Finalizar", "Retirar").diz("quanto ta o x bacon?")
         assertEquals(Parte.PAGAMENTO, noPagamento.parte)
         assertEquals(TextosDaCasa.NAO_SEI, noPagamento.avisos)
         assertFalse(noPagamento.falar.entendeu)

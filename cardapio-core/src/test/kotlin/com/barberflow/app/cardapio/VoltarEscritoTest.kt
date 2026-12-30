@@ -37,24 +37,24 @@ class VoltarEscritoTest {
         assertEquals("🥟 *Quantas de cada, nesta ordem?*\n\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n\n*0*  Menu principal", varios.texto)
 
         // Troco
-        val troco = marmitaPronta().faz("Fechar", "Retirar", "Dinheiro, com")
+        val troco = marmitaPronta().faz("Finalizar", "Retirar", "Dinheiro, com")
         assertEquals(Parte.TROCO, troco.parte)
         assertEquals("💵 *Troco para quanto?*\n\n*Total: R$ 22,00*\n\nExemplo: 100. Ou mande *voltar*.", troco.texto)
 
         // Endereço (normal, com localização, outro bairro e outro bairro com localização)
-        val end = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+        val end = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
         assertEquals(Parte.ENDERECO, end.parte)
         assertEquals("🏠 *Rua, número e um ponto de referência?*\n\nOu mande *voltar*.", end.texto)
 
-        val loc = marmitaPronta().localiza().faz("Fechar", "Entregar", "Centro")
+        val loc = marmitaPronta().localiza().faz("Finalizar", "Entregar", "Centro")
         assertEquals(Parte.ENDERECO, loc.parte)
         assertEquals("🏠 *Qual é o número e um ponto de referência?*\n\nOu mande *voltar*.", loc.texto)
 
-        val outro = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.faz("Fechar", "Entregar", "Outro bairro")
+        val outro = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.faz("Finalizar", "Entregar", "Outro bairro")
         assertEquals(Parte.ENDERECO, outro.parte)
         assertEquals("🏠 *Rua, número, bairro e um ponto de referência?*\n\nOu mande *voltar*.", outro.texto)
 
-        val outroLoc = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.localiza().faz("Fechar", "Entregar", "Outro bairro")
+        val outroLoc = marmitaPronta().casa { it.copy(bairros = listOf(Bairro(OUTRO_BAIRRO, "Outro bairro", 900))) }.localiza().faz("Finalizar", "Entregar", "Outro bairro")
         assertEquals(Parte.ENDERECO, outroLoc.parte)
         assertEquals("🏠 *Qual é o bairro, o número e um ponto de referência?*\n\nOu mande *voltar*.", outroLoc.texto)
 
@@ -95,7 +95,7 @@ class VoltarEscritoTest {
 
     @Test fun voltarNoConfiraOEnderecoVoltaADigitarORua() {
         for (palavra in listOf("voltar", "volta", "Voltar!")) {
-            val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120")
+            val c = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120")
             val carrinhoAntes = c.p.montagem.carrinho
             assertEquals(Parte.CONFERE_ENDERECO, c.parte)
 
@@ -136,7 +136,7 @@ class VoltarEscritoTest {
         }
 
         // Casa só com dinheiro ainda tem pergunta de pagamento (com ou sem troco).
-        val soDinheiro = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.DINHEIRO)) }.faz("Fechar", "Retirar", "Dinheiro, sem")
+        val soDinheiro = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.DINHEIRO)) }.faz("Finalizar", "Retirar", "Dinheiro, sem")
         assertEquals(Parte.RESUMO, soDinheiro.parte)
         soDinheiro.diz("voltar")
         assertEquals(Parte.PAGAMENTO, soDinheiro.parte)
@@ -150,7 +150,7 @@ class VoltarEscritoTest {
         for (unico in listOf(Pagamento.PIX, Pagamento.CARTAO)) {
             // 1) Entrega: pula pagamento e vai a "Confira o endereço"
             val entrega = marmitaPronta().casa { it.copy(pagamentos = setOf(unico)) }
-                .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("portão azul")
+                .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("portão azul")
             val carrinhoEnt = entrega.p.montagem.carrinho
             assertEquals("$unico entrega", Parte.RESUMO, entrega.parte)
             entrega.diz("voltar")
@@ -162,7 +162,7 @@ class VoltarEscritoTest {
 
             // 2) Retirada (casa com entrega e retirada): vai a "Como quer receber?"
             val retirada = marmitaPronta().casa { it.copy(pagamentos = setOf(unico)) }
-                .faz("Fechar", "Retirar", "Escrever").diz("sem talher")
+                .faz("Finalizar", "Retirar", "Escrever").diz("sem talher")
             val carrinhoRet = retirada.p.montagem.carrinho
             assertEquals("$unico retirada", Parte.RESUMO, retirada.parte)
             retirada.diz("voltar")
@@ -174,7 +174,7 @@ class VoltarEscritoTest {
 
             // 3) Só retirada (sem nenhuma pergunta anterior): vai ao carrinho mantendo observação e itens
             val soRetira = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(unico)) }
-                .faz("Fechar", "Escrever").diz("embalar separado")
+                .faz("Finalizar", "Escrever").diz("embalar separado")
             val carrinhoSo = soRetira.p.montagem.carrinho
             assertEquals("$unico só retirada", Parte.RESUMO, soRetira.parte)
             soRetira.diz("voltar")
@@ -184,7 +184,7 @@ class VoltarEscritoTest {
             assertTrue("$unico só retirada entendeu", soRetira.falar.entendeu)
             assertEquals("embalar separado", soRetira.p.observacao)
             assertEquals(carrinhoSo, soRetira.p.montagem.carrinho)
-            soRetira.faz("Fechar")
+            soRetira.faz("Finalizar")
             assertEquals(Parte.RESUMO, soRetira.parte)
             assertEquals("embalar separado", soRetira.p.observacao)
         }
@@ -194,7 +194,7 @@ class VoltarEscritoTest {
 
     @Test fun casaComUmBairroSoVoltaAteComoQuerReceberETrocaPorRetiradaRefazendoOTotal() {
         val c = marmitaPronta().casa { it.copy(bairros = it.bairros.take(1)) }
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever").diz("mandar talher")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever").diz("mandar talher")
         val carrinhoAntes = c.p.montagem.carrinho
         assertEquals(Parte.RESUMO, c.parte)
         assertEquals(Visto(500L, 2_700L), c.p.visto)
@@ -225,7 +225,7 @@ class VoltarEscritoTest {
 
         // Mesmo caminho com 1 bairro só E 1 pagamento só (Pix): pula pagamento na ida e na volta.
         val soPix = marmitaPronta().casa { it.copy(bairros = it.bairros.take(1), pagamentos = setOf(Pagamento.PIX)) }
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("sem guardanapo")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("sem guardanapo")
         assertEquals(Visto(500L, 2_700L), soPix.p.visto)
         soPix.diz("voltar"); assertEquals(Parte.CONFERE_ENDERECO, soPix.parte); assertTrue(soPix.falar.refeita)
         soPix.diz("voltar"); assertEquals(Parte.ENDERECO, soPix.parte); assertTrue(soPix.falar.refeita)
@@ -244,11 +244,11 @@ class VoltarEscritoTest {
         val cenarios = listOf(
             "vários pagamentos" to noResumo(),
             "só Pix com entrega" to marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX)) }
-                .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo"),
+                .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo"),
             "só Pix com retirada" to marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX)) }
-                .faz("Fechar", "Retirar"),
+                .faz("Finalizar", "Retirar"),
             "só Pix e só retirada" to marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }
-                .faz("Fechar"),
+                .faz("Finalizar"),
         )
         for ((nome, c) in cenarios) {
             assertEquals(nome, Parte.RESUMO, c.parte)

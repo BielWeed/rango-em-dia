@@ -19,7 +19,7 @@ class RecadoEnderecoEDuvidaHorarioTest {
         return this
     }
 
-    private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+    private fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
 
     // ---- 1. Duvidas.kt: falso positivo de "ele abre" / portão / porta / interfone / embalagem
 

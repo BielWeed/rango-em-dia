@@ -16,7 +16,7 @@ class CategoriaNoNomeTest {
         ),
     )
 
-    private fun Fechando.ateOResumo() = faz("Fechar", "Retirar", "Pix").also { assertEquals(texto, Parte.RESUMO, parte) }
+    private fun Fechando.ateOResumo() = faz("Finalizar", "Retirar", "Pix").also { assertEquals(texto, Parte.RESUMO, parte) }
     private fun soOPastel(c: CardapioDaCasa) = Fechando(c).comeca().faz("Pastéis", "Carne")
     private fun Fechando.linhas() = p.montagem.carrinho
 
@@ -142,8 +142,8 @@ class CategoriaNoNomeTest {
 
     @Test fun avisoDizQualDosDoisSaiuOuMudou() {
         fun osDois() = soOPastel(casa()).faz("Pedir mais", "Esfirras", "Carne")
-        assertTrue(osDois().muda { c -> c.item("ec") { it.copy(acabou = Acabou(null)) } }.faz("Fechar").avisos.contains("Carne (Esfirras) saiu do pedido"))
-        assertTrue(osDois().muda { c -> c.item("pc") { it.copy(precoCents = 950) } }.faz("Fechar").avisos.contains("Carne (Pastéis) mudou de R$ 9,00 para R$ 9,50."))
+        assertTrue(osDois().muda { c -> c.item("ec") { it.copy(acabou = Acabou(null)) } }.faz("Finalizar").avisos.contains("Carne (Esfirras) saiu do pedido"))
+        assertTrue(osDois().muda { c -> c.item("pc") { it.copy(precoCents = 950) } }.faz("Finalizar").avisos.contains("Carne (Pastéis) mudou de R$ 9,00 para R$ 9,50."))
         val tirou = osDois().faz("Tirar um item").diz("1"); assertTrue(tirou.avisos, "Tirei do pedido: Carne (Pastéis)." in tirou.avisos)
     }
 

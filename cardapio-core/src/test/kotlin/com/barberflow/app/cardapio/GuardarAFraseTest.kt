@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** A frase que nenhuma pergunta entendeu vai no recado do pedido, e o cliente lê isso (decisão da caça 68, itens g a l). */
 class GuardarAFraseTest {
-    private val ateOPagamento = arrayOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
+    private val ateOPagamento = arrayOf("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
     private val crohn = "tenho crohn, nada de verdura crua"
     private val seFor = "Se for alergia, mande *falar com a casa*."
 
@@ -17,10 +17,10 @@ class GuardarAFraseTest {
     }
     private fun vai(frase: String) = "Vai como recado junto com o seu pedido: \"$frase\"\nEle não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
     private fun passos(): Map<String, () -> Fechando> = mapOf(
-        "lista" to { Fechando(marmita()).comeca().faz("Marmita") }, "carrinho" to { marmitaPronta() }, "receber" to { marmitaPronta().faz("Fechar") }, "bairro" to { marmitaPronta().faz("Fechar", "Entregar") },
+        "lista" to { Fechando(marmita()).comeca().faz("Marmita") }, "carrinho" to { marmitaPronta() }, "receber" to { marmitaPronta().faz("Finalizar") }, "bairro" to { marmitaPronta().faz("Finalizar", "Entregar") },
         "pagamento" to { marmitaPronta().faz(*ateOPagamento) }, "troco" to { marmitaPronta().faz(*ateOPagamento, "Dinheiro, com") }, "resumo" to { noResumo() },
     )
-    private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+    private fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
 
     @Test fun aFraseQueNinguemEntendeuVaiNoRecadoEEleLe() {
         for ((onde, abre) in passos()) for (fala in listOf(crohn, "to com 8 meses de gravidez, nada cru", "bife bem passado e sem casca de pão por favor")) {

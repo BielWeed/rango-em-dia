@@ -140,7 +140,7 @@ class ClienteAutomaticoTest {
                 repeat(40) {
                     if (p.memoria.allOrders().size > feitos) return p.respostas - antes
                     fun n(texto: String) = p.ultima.lines().map(Estilo::semEnfeite).firstOrNull { Regex("\\d+\\)? .*").matches(it) && texto in it }?.substringBefore(' ')
-                    val resposta = if (p.opcoes().isEmpty()) p.respostaBoa(Random(1)) else n("Fechar pedido") ?: n("Está certo") ?: n("Pronto, pode seguir") ?: n("Quero assim mesmo") ?: n("Confirmar") ?: n("Tudo igual") ?: "1"
+                    val resposta = if (p.opcoes().isEmpty()) p.respostaBoa(Random(1)) else n("Finalizar pedido") ?: n("Está certo") ?: n("Pronto, pode seguir") ?: n("Quero assim mesmo") ?: n("Confirmar") ?: n("Tudo igual") ?: "1"
                     p.diz(resposta)
                 }
                 error("não fechou: " + p.linhas.takeLast(6).joinToString("\n"))

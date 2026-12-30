@@ -58,18 +58,18 @@ class RepetirDizAComidaTest {
         val maisCaro = casa.opcao("tam.m") { it.copy(precoCents = 2_500) }
         for (c in listOf(nova(maisCaro).repete(listOf(bife)), nova().repete(listOf(bife), listOf("Pastel")))) {
             assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertEquals(Parte.MONTANDO, c.parte); assertTrue(c.avisos.isNotEmpty())
-            assertEquals(curta, c.faz("Fechar").texto)
+            assertEquals(curta, c.faz("Finalizar").texto)
         }
     }
 
     @Test fun quemPassaPeloCarrinhoLeATelaDeSempre() {
-        assertEquals("1 Fazer pedido", curta, marmitaPronta(casa).also { it.habitual = ipe }.faz("Fechar").texto)
+        assertEquals("1 Fazer pedido", curta, marmitaPronta(casa).also { it.habitual = ipe }.faz("Finalizar").texto)
         for (volta in listOf("4", "voltar", "Voltar", "mudar o pedido")) {
             val c = repetido(bife).diz(volta); assertEquals(volta, Parte.MONTANDO to Tela.CARRINHO, c.parte to c.p.montagem.tela)
-            assertEquals(volta, curta, c.faz("Fechar").texto)
+            assertEquals(volta, curta, c.faz("Finalizar").texto)
         }
         // Voltou ao menu e entrou por "1 Fazer pedido", que abre o carrinho.
-        val c = repetido(bife).diz("0"); assertTrue(c.a is Andamento.Menu); assertEquals(curta, c.comeca().faz("Fechar").texto)
+        val c = repetido(bife).diz("0"); assertTrue(c.a is Andamento.Menu); assertEquals(curta, c.comeca().faz("Finalizar").texto)
         assertTrue("e repetir de novo mostra outra vez", "*1x Marmita M*: bife acebolado" in comida(c.repete(listOf(bife))))
     }
 
@@ -92,8 +92,8 @@ class RepetirDizAComidaTest {
     @Test fun semDezoitoAnosALeituraEDoQueSobrou() {
         for (muda in listOf({ l: LojaNoTurno -> l }, ::semBairro)) {
             val c = repetidoEm(muda, *cerveja.toTypedArray()).faz("Tenho menos"); assertEquals(Tela.CARRINHO, c.p.montagem.tela); assertEquals(1, c.p.montagem.carrinho.size)
-            assertTrue(c.texto, c.texto.startsWith("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.\n\n🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Fechar pedido\n"))
-            assertFalse(titulo in c.texto); c.faz("Fechar"); assertFalse(c.parte == Parte.MONTANDO); assertFalse(c.texto, "Marmita" in c.texto || "Cerveja" in c.texto)
+            assertTrue(c.texto, c.texto.startsWith("Cerveja 600 ml não pode entrar no pedido: é só para maiores de 18.\n\n🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Finalizar pedido\n"))
+            assertFalse(titulo in c.texto); c.faz("Finalizar"); assertFalse(c.parte == Parte.MONTANDO); assertFalse(c.texto, "Marmita" in c.texto || "Cerveja" in c.texto)
         }
     }
 
@@ -126,8 +126,8 @@ class RepetirDizAComidaTest {
         // Já leu a comida em "Igual à última vez?".
         for (c in listOf(repetido(bife).diz("2"), repetido(bife).diz("3"), repetido(bife).localiza(), repetido(bife).casa(::semBairro).diz("1"))) { assertFalse("${c.parte}", c.parte == Parte.IGUAL); assertFalse(c.texto, titulo in c.texto) }
         val mudou = nova(casa.opcao("tam.m") { it.copy(precoCents = 2_500) }).casa(::semBairro).repete(listOf(bife)); assertEquals(Tela.CARRINHO, mudou.p.montagem.tela)
-        assertFalse(titulo in mudou.texto); assertFalse(titulo in mudou.faz("Fechar").texto)
-        assertFalse("1 Fazer pedido", titulo in marmitaPronta(casa).faz("Fechar").texto)
+        assertFalse(titulo in mudou.texto); assertFalse(titulo in mudou.faz("Finalizar").texto)
+        assertFalse("1 Fazer pedido", titulo in marmitaPronta(casa).faz("Finalizar").texto)
         // Um jeito só de receber e de pagar: a primeira tela já é o resumo, com os itens.
         val direto = repetidoEm({ it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }, bife); direto.habitual = null; direto.repete(listOf(bife))
         assertEquals(Parte.RESUMO, direto.parte); assertFalse(titulo in direto.texto); assertEquals(1, direto.texto.lines().count { "Marmita M" in it })

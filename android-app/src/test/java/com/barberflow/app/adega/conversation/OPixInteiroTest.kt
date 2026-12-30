@@ -69,13 +69,13 @@ class OPixInteiroTest {
         val semPix = "A casa não está aceitando Pix agora."
         for (fala in PEDEM_A_CHAVE) {
             confere("pagamento", fala, noPagamento(), "$depois o pedido.", "💳 *Como vai pagar?*")
-            confere("resumo no Pix", fala, noResumo("Pix"), "$depois. Para confirmar, mande 1.", "*1*  ✅ Confirmar")
+            confere("resumo no Pix", fala, noResumo("Pix"), "$depois. Para confirmar, mande 1.", "*1*  ✅ Confirmar pedido")
             for ((forma, dito) in listOf("cartão" to "no cartão", "sem troco" to "em dinheiro"))
                 confere("resumo $forma", fala, noResumo(forma), "Este pedido está $dito. Para pagar no Pix, mande 4 e mude o pagamento. $depois.", "*4*  🔁 Mudar entrega ou pagamento")
             confere("observação", fala, noResumo("Pix").diz("2", "sem cebola", "2"), "$depois. Para confirmar, mande 1.", "Observação: sem cebola", ficaNaParte = false)
-            confere("observação, sem Pix", fala, noResumo("cartão", semPix = true).diz("2"), semPix, "*1*  ✅ Confirmar", ficaNaParte = false)
+            confere("observação, sem Pix", fala, noResumo("cartão", semPix = true).diz("2"), semPix, "*1*  ✅ Confirmar pedido", ficaNaParte = false)
             confere("pagamento, sem Pix", fala, noPagamento(semPix = true), semPix, "💳 *Como vai pagar?*")
-            confere("resumo, sem Pix", fala, noResumo("cartão", semPix = true), semPix, "*1*  ✅ Confirmar")
+            confere("resumo, sem Pix", fala, noResumo("cartão", semPix = true), semPix, "*1*  ✅ Confirmar pedido")
         }
     }
 
@@ -216,11 +216,11 @@ class OPixInteiroTest {
             // Com dois abertos no Pix, o robô não escolhe um número.
             val aviso = "$doNovo " + if (dois) "Para a chave dos outros pedidos, mande 0 e depois *chave*." else "Para a chave do pedido #14, mande 0 e depois *chave*."
             confere("pagamento", fala, aberto(noPagamento()), aviso, "💳 *Como vai pagar?*")
-            confere("resumo", fala, aberto(noResumo("Pix")), aviso, "*1*  ✅ Confirmar")
+            confere("resumo", fala, aberto(noResumo("Pix")), aviso, "*1*  ✅ Confirmar pedido")
             confere("observação", fala, aberto(noResumo("Pix").diz("2", "sem cebola", "2")), aviso, "Observação: sem cebola", ficaNaParte = false)
         }
         // O outro não é no Pix: não há duas chaves a confundir, e o texto é o de sempre.
-        confere("outro em dinheiro", "chave", comPix(noResumo("Pix"), forma = PaymentMethod.CASH), "A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.", "*1*  ✅ Confirmar")
+        confere("outro em dinheiro", "chave", comPix(noResumo("Pix"), forma = PaymentMethod.CASH), "A chave Pix vai na próxima mensagem, assim que você confirmar. Para confirmar, mande 1.", "*1*  ✅ Confirmar pedido")
         assertFalse(comPix(noResumo("Pix")).diz("chave").fala!!, "pix@" in comPix(noResumo("Pix")).diz("chave").fala!!)
     }
 
@@ -308,14 +308,14 @@ class OPixInteiroTest {
     @Test fun comOSegundoEmDinheiroAChaveEDoPedidoAberto() {
         val chave = "💳 *Chave Pix do pedido #14:*\n\npix@cantinadavila.exemplo"
         for (forma in listOf("cartão", "sem troco")) {
-            confere("resumo $forma", "chave", comPix(noResumo(forma)), chave, "*1*  ✅ Confirmar")
-            confere("observação $forma", "manda a chave", comPix(noResumo(forma).diz("2")), chave, "*1*  ✅ Confirmar", ficaNaParte = false)
+            confere("resumo $forma", "chave", comPix(noResumo(forma)), chave, "*1*  ✅ Confirmar pedido")
+            confere("observação $forma", "manda a chave", comPix(noResumo(forma).diz("2")), chave, "*1*  ✅ Confirmar pedido", ficaNaParte = false)
         }
         val troco = comPix(noPagamento().diz("4")); assertEquals(Parte.TROCO, troco.s.pedido.parte); confere("troco", "chave", troco, chave, "roco")
         confere("sem Pix agora", "chave", comPix(noPagamento(semPix = true)), chave, "💳 *Como vai pagar?*")
         val dois = comPix(noResumo("cartão")).apply { abertos = abertos + abertos.single().copy(id = "outro", orderNumber = 15) }
-        confere("dois", "chave", dois, "💳 *Chave Pix dos pedidos #14 e #15:*\n\npix@cantinadavila.exemplo", "*1*  ✅ Confirmar")
-        confere("sem chave cadastrada", "chave", comPix(noResumo("cartão")).apply { ajuste = { it.copy(pixChave = "") } }, "Este pedido está no cartão. Para pagar no Pix, mande 4 e mude o pagamento. A chave Pix vai na próxima mensagem, assim que você confirmar.", "*1*  ✅ Confirmar")
+        confere("dois", "chave", dois, "💳 *Chave Pix dos pedidos #14 e #15:*\n\npix@cantinadavila.exemplo", "*1*  ✅ Confirmar pedido")
+        confere("sem chave cadastrada", "chave", comPix(noResumo("cartão")).apply { ajuste = { it.copy(pixChave = "") } }, "Este pedido está no cartão. Para pagar no Pix, mande 4 e mude o pagamento. A chave Pix vai na próxima mensagem, assim que você confirmar.", "*1*  ✅ Confirmar pedido")
     }
 
     /** A foto é da tela de erro do banco, e não um comprovante. */

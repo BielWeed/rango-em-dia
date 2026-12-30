@@ -125,7 +125,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         }
 
         val confirmReply = fake.sent.last().second
-        assertTrue("Confirmação do restaurante: $confirmReply", confirmReply.contains("✅ *Recebemos seu pedido #1.*"))
+        assertTrue("Confirmação do restaurante: $confirmReply", confirmReply.contains("🎉 *Recebemos seu pedido #1!*"))
         assertTrue("Total com entrega: $confirmReply", confirmReply.contains("R$ 40,00"))
         val order = allOrders().single()
         assertEquals(1, order.order.orderNumber)
@@ -366,7 +366,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
 
         val newReplies = fake.sent.drop(sentBefore).map { it.second }
         assertEquals("Confirmação e resposta da localização devem sair na ordem", 2, newReplies.size)
-        assertTrue(newReplies[0].contains("✅ *Recebemos seu pedido #1.*"))
+        assertTrue(newReplies[0].contains("🎉 *Recebemos seu pedido #1!*"))
         assertTrue(newReplies[1].contains("#1") && newReplies[1].contains("A casa vai ver"))
         assertEquals(AttentionReason.MEDIA.name, bindings.get(chat)?.attentionReason)
         assertEquals(1, allOrders().size)
@@ -556,7 +556,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
             now += 3_000L
             processor().process(batch(event("1", time = now - 400L), event(repetido, time = now), conversationId = conversa, label = nome))
             assertEquals("\"1\" e \"$repetido\"", antes + 1, fake.sent.size)
-            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("✅ *Recebemos seu pedido #${i + 1}.*"))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.contains("🎉 *Recebemos seu pedido #${i + 1}!*"))
             assertEquals(i + 1, allOrders().size)
         }
     }
@@ -604,7 +604,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         )
         assertEquals(SendResult.Sent, secondConfirm)
         assertEquals("Deve entregar apenas a confirmação pendente, sem abrir menu nem segundo pedido", sentBeforeB + 1, fake.sent.size)
-        assertTrue(fake.sent.last().second.contains("✅ *Recebemos seu pedido #2.*"))
+        assertTrue(fake.sent.last().second.contains("🎉 *Recebemos seu pedido #2!*"))
         assertEquals("SENT", db.dao().outboxMessage("reply:c2-b1")?.state)
         assertNull(db.dao().outboxMessage("reply:c2-b2"))
         assertEquals(2, allOrders().size)
@@ -665,7 +665,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
         // 2º "1": agora sim, cliente viu o preço novo -> grava com o preço do banco.
         assertEquals(SendResult.Sent, say("1"))
         val confirmReply = fake.sent.last().second
-        assertTrue(confirmReply.contains("✅ *Recebemos seu pedido #1.*"))
+        assertTrue(confirmReply.contains("🎉 *Recebemos seu pedido #1!*"))
         assertTrue(confirmReply.contains("R$ 47,00"))
 
         val saved = allOrders().single()
@@ -1702,7 +1702,7 @@ class RestauranteWhatsAppTest : RestauranteWhatsAppHarness() {
             now += 60_000L
             processor().process(batch(event(dito, time = now - 300L), event(dito, time = now), conversationId = conversa, label = "Cliente $i"))
             assertEquals(dito, i + 1, allOrders().size); assertFalse("$dito chamou a casa", isWaitingForStoreNow(db, conversa))
-            assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("✅ *Recebemos seu pedido"))
+            assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("🎉 *Recebemos seu pedido"))
             // Depois de a confirmação sair, o "sim" que sobrou também não vira recado.
             say("sim", conversationId = conversa, label = "Cliente $i"); assertFalse("$dito e sim", isWaitingForStoreNow(db, conversa))
         }

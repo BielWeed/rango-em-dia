@@ -422,7 +422,7 @@ class CasaDoRestauranteTest {
         assertTrue(resumo, resumo.contains("*Total: R$ 38,00*\n_com a entrega de "))
 
         val confirmado = dizer("1") // Confirmar
-        assertTrue(confirmado, confirmado.startsWith("✅ *Recebemos seu pedido #1.*"))
+        assertTrue(confirmado, confirmado.startsWith("🎉 *Recebemos seu pedido #1!*"))
         assertTrue(confirmado, confirmado.contains("Casa da Praça, R$ 38,00"))
         assertTrue(confirmado, confirmado.contains("pix@casadapraca.exemplo"))
 

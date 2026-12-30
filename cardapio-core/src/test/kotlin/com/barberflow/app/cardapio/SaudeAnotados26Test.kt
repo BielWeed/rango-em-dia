@@ -109,7 +109,7 @@ class SaudeAnotados26Test {
     // ---- 2. Restrição + troco ou data na observação
 
     private fun escrevendo(pagar: String = "Pix") = marmitaPronta()
-        .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
+        .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
         .also { if (it.parte == Parte.TROCO) it.diz("50") }
         .faz("Escrever")
 
@@ -164,7 +164,7 @@ class SaudeAnotados26Test {
     // ---- 3. Endereço + troco juntos
 
     @Test fun enderecoComTrocoAvisaQueTrocoAindaNaoFoiAnotado() {
-        fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+        fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
         for (fala in listOf(
             "Rua das Flores 120, troco pra 50",
             "Rua das Flores, 120, troco para R$ 100",
@@ -215,7 +215,7 @@ class SaudeAnotados26Test {
 
         // Preço subiu e troco já não cobre: reexibir abre a tela do troco.
         val semTroco = marmitaPronta()
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30")
             .muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_600) } }
             .deNovo()
         assertEquals(Parte.TROCO, semTroco.parte)
@@ -230,7 +230,7 @@ class SaudeAnotados26Test {
         // Taxa sobe R$ 5 -> R$ 8 (22 + 8 = 30 == troco velho!) e item cai R$ 22 -> R$ 20 (total novo = 28 < 30):
         // reconferir ANTES da checagem de troco preserva o troco para R$ 30,00.
         val c = marmitaPronta()
-            .faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30")
+            .faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com", "30")
             .casa { l -> l.copy(bairros = l.bairros.map { if (it.id == "centro") it.copy(taxaCents = 800) else it }) }
             .muda { it.opcao("tam.m") { o -> o.copy(precoCents = 2_000) } }
             .deNovo()

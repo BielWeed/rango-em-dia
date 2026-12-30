@@ -9,13 +9,13 @@ import org.junit.Test
 /** Testes da Caça 77 no núcleo do fechamento: dinheiro na observação, ações em rajada, correção de troco e recados fora do endereço. */
 class RajadaEObservacaoFechamentoTest {
     private fun escrevendo(pagar: String = "Pix"): Fechando {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
+        val c = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
         if (c.parte == Parte.TROCO) c.diz("50")
         return c.faz("Escrever").also { assertEquals(Parte.OBSERVACAO, it.parte) }
     }
 
     private fun noConfereEndereco(rua: String = "Rua das Flores, 120") =
-        marmitaPronta().faz("Fechar", "Entregar", "Centro", rua).also { assertEquals(Parte.CONFERE_ENDERECO, it.parte) }
+        marmitaPronta().faz("Finalizar", "Entregar", "Centro", rua).also { assertEquals(Parte.CONFERE_ENDERECO, it.parte) }
 
     private fun Fechando.guarda(vararg baloes: String): Fechando {
         val antes = p
@@ -95,7 +95,7 @@ class RajadaEObservacaoFechamentoTest {
             c.copy(itens = c.itens + Item("coca", "bebidas", "Coca-Cola lata", precoCents = 600, ordem = 3))
         }
         val comCoca = marmitaPronta(cardapioComCoca)
-            .faz("Pedir mais", "Bebidas", "Coca-Cola", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever")
+            .faz("Pedir mais", "Bebidas", "Coca-Cola", "1", "Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever")
             .diz("sem cebola")
 
         for (fala in listOf(

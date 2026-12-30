@@ -85,7 +85,7 @@ class EstiloDasTelasTest {
     /** O nome que a casa ou o cliente escreveu com * ou _ não abre nem fecha negrito. */
     @Test fun nomeComAsteriscoNaoQuebraONegrito() {
         val c = Fechando(marmita().item("marmita") { it.copy(nome = "Mar*mita_ da casa") }).comeca().faz("Mar", "M,", "Frango", "1 2 4")
-        val textos = listOf(c.texto, c.faz("Fechar", "Retirar", "Pix").texto, TextosDaCasa.ola("A*na_"), TextosDaCasa.prazer("*Ana"), TextosDaCasa.boasVindas("_Ze*"), Estilo.titulo("a*b_c"), Estilo.opcao(1, "x_*y"))
+        val textos = listOf(c.texto, c.faz("Finalizar", "Retirar", "Pix").texto, TextosDaCasa.ola("A*na_"), TextosDaCasa.prazer("*Ana"), TextosDaCasa.boasVindas("_Ze*"), Estilo.titulo("a*b_c"), Estilo.opcao(1, "x_*y"))
         confere("marca sobrando", textos.filter { t -> t.lines().any { l -> l.count { it == '*' } % 2 != 0 || l.count { it == '_' } % 2 != 0 } })
         assertTrue(c.texto, "*1x Marmita da casa M*" in c.texto)
     }
@@ -391,22 +391,22 @@ class EstiloDasTelasTest {
         assertTrue(
             carrinho.texto,
             carrinho.texto.contains(
-                "*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
+                "*1*  ✅ Finalizar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  🗑️ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
             ),
         )
         assertEquals(3, copiaDaTela(carrinho.p, "*3*  🔢 Mudar quantidade", carrinho.habitual, carrinho.loja))
-        assertEquals(4, copiaDaTela(carrinho.p, "*4*  ❌ Tirar um item", carrinho.habitual, carrinho.loja))
+        assertEquals(4, copiaDaTela(carrinho.p, "*4*  🗑️ Tirar um item", carrinho.habitual, carrinho.loja))
         assertEquals(5, copiaDaTela(carrinho.p, "*5*  🔁 Repetir com mudança", carrinho.habitual, carrinho.loja))
         assertTrue(pareceLinhaDeOpcao("3 🔢 Mudar quantidade"))
-        assertTrue(pareceLinhaDeOpcao("4 ❌ Tirar um item"))
+        assertTrue(pareceLinhaDeOpcao("4 🗑️ Tirar um item"))
         assertFalse("🔢" in Estilo.semEmoji(carrinho.texto))
-        assertFalse("❌" in Estilo.naSaida(carrinho.texto, comEmojis = false))
+        assertFalse("🗑️" in Estilo.naSaida(carrinho.texto, comEmojis = false))
 
         val comIngrediente = Fechando(marmita()).comeca().faz("Marmita", "M,", "Bife", "1 2 4")
         assertTrue(
             comIngrediente.texto,
             comIngrediente.texto.contains(
-                "*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  ➖ Tirar ingrediente\n*6*  🔁 Repetir com mudança\n\n*0*  Menu principal",
+                "*1*  ✅ Finalizar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  🗑️ Tirar um item\n*5*  ➖ Tirar ingrediente\n*6*  🔁 Repetir com mudança\n\n*0*  Menu principal",
             ),
         )
         assertEquals(5, copiaDaTela(comIngrediente.p, "*5*  ➖ Tirar ingrediente", comIngrediente.habitual, comIngrediente.loja))
@@ -422,17 +422,17 @@ class EstiloDasTelasTest {
         assertTrue(
             resumo.texto,
             resumo.texto.contains(
-                "*1*  ✅ Confirmar\n*2*  📝 Escrever uma observação\n*3*  🛒 Mudar o pedido\n*4*  🔁 Mudar entrega ou pagamento\n\n*0*  Menu principal",
+                "*1*  ✅ Confirmar pedido\n*2*  📝 Escrever uma observação\n*3*  ✏️ Mudar o pedido\n*4*  🔁 Mudar entrega ou pagamento\n\n*0*  Menu principal",
             ),
         )
-        assertEquals(3, copiaDaTela(resumo.p, "*3*  🛒 Mudar o pedido", resumo.habitual, resumo.loja))
+        assertEquals(3, copiaDaTela(resumo.p, "*3*  ✏️ Mudar o pedido", resumo.habitual, resumo.loja))
         assertEquals(4, copiaDaTela(resumo.p, "*4*  🔁 Mudar entrega ou pagamento", resumo.habitual, resumo.loja))
 
-        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix")
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Finalizar", "Pix")
         assertTrue(soRetira.texto, "*4*  💳 Mudar pagamento" in soRetira.texto)
         assertEquals(4, copiaDaTela(soRetira.p, "*4*  💳 Mudar pagamento", soRetira.habitual, soRetira.loja))
 
-        val soPix = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar", "Retirar")
+        val soPix = marmitaPronta().casa { it.copy(pagamentos = setOf(Pagamento.PIX)) }.faz("Finalizar", "Retirar")
         assertTrue(soPix.texto, "*4*  🛵 Mudar entrega" in soPix.texto)
         assertEquals(4, copiaDaTela(soPix.p, "*4*  🛵 Mudar entrega", soPix.habitual, soPix.loja))
 

@@ -61,8 +61,8 @@ internal data class Desenho(
 
 /** Um emoji por ação do carrinho, do resumo e de mudança, para nenhuma opção da lista destoar sem ele. */
 private val EMOJI_DA_ACAO = mapOf(
-    FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, MUDAR_QUANTIDADE to Estilo.QUANTIDADE, TIRAR to Estilo.REMOVER, REPETIR to Estilo.DE_NOVO,
-    "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER, "itens" to Estilo.CARRINHO, "mudar-entrega" to Estilo.DE_NOVO,
+    FECHAR to Estilo.CERTO, PEDIR to Estilo.MAIS_UM, MUDAR_QUANTIDADE to Estilo.QUANTIDADE, TIRAR to Estilo.LIXEIRA, REPETIR to Estilo.DE_NOVO,
+    "confirmar" to Estilo.CERTO, "observacao" to Estilo.ESCREVER, "itens" to Estilo.MUDAR, "mudar-entrega" to Estilo.DE_NOVO,
     "mudar:entrega" to Estilo.ENTREGA, "mudar:pagamento" to Estilo.PAGAR,
 )
 /** Quem repete o último não tem de onde voltar: ali [VOLTAR] é "Mudar o pedido", uma escolha como as outras. */
@@ -624,7 +624,7 @@ internal class Listas(private val casa: CasaNoTurno) {
         val alvo = linhaParaRepetir(m)?.let(m.carrinho::getOrNull)
         val repetir = if (alvo?.retrato?.temEtapas == true) listOf(Opcao(REPETIR, "Repetir com mudança")) else emptyList()
         return Desenho(
-            opcoes = listOf(Opcao(FECHAR, "Fechar pedido"), Opcao(PEDIR, "Pedir mais"), Opcao(MUDAR_QUANTIDADE, "Mudar quantidade"), Opcao(TIRAR, "Tirar um item")) +
+            opcoes = listOf(Opcao(FECHAR, "Finalizar pedido"), Opcao(PEDIR, "Pedir mais"), Opcao(MUDAR_QUANTIDADE, "Mudar quantidade"), Opcao(TIRAR, "Tirar um item")) +
                 ingrediente + repetir,
             titulo = "Seu pedido até agora",
             corpo = linhas + "" + Estilo.total("Subtotal", total),

@@ -15,7 +15,7 @@ import org.junit.Test
  * - Item 3: pergunta de restrição/ingrediente no passo do endereço vai para a observação mantendo o passo no endereço.
  */
 class EntregueCuidado26Test {
-    private val ateOPagamento = arrayOf("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
+    private val ateOPagamento = arrayOf("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo")
     private val marca = " $PAGAMENTO_A_CONFERIR"
 
     private fun Fechando.guarda(vararg baloes: String): Fechando {
@@ -26,7 +26,7 @@ class EntregueCuidado26Test {
         return this
     }
 
-    private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
+    private fun noEndereco() = marmitaPronta().faz("Finalizar", "Entregar", "Centro")
 
     private fun passosDeFechamento(): Map<String, () -> Fechando> = mapOf(
         "carrinho" to { marmitaPronta() },
@@ -71,8 +71,8 @@ class EntregueCuidado26Test {
             "pago no pix, meu filho tem problema",
         )
         val passosExtras = mapOf(
-            "receber" to { marmitaPronta().faz("Fechar") },
-            "bairro" to { marmitaPronta().faz("Fechar", "Entregar") },
+            "receber" to { marmitaPronta().faz("Finalizar") },
+            "bairro" to { marmitaPronta().faz("Finalizar", "Entregar") },
             "endereco" to { noEndereco() },
         )
         for (fala in cuidados) {

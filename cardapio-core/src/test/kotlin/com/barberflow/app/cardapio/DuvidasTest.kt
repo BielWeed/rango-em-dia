@@ -190,7 +190,7 @@ class DuvidasTest {
 
     /** Apertou "Entregar" sem querer: as palavras de retirada valem também na lista de bairros. */
     @Test fun vouBuscarNaListaDeBairrosTrocaParaRetirada() {
-        val f = marmitaPronta().faz("Fechar", "Entrega"); assertEquals(Parte.BAIRRO, f.parte)
+        val f = marmitaPronta().faz("Finalizar", "Entrega"); assertEquals(Parte.BAIRRO, f.parte)
         f.diz("vou buscar"); assertEquals(Recebimento.RETIRADA, f.p.recebimento); assertEquals(Parte.PAGAMENTO, f.parte)
     }
 
@@ -201,7 +201,7 @@ class DuvidasTest {
         val repetidos = loja.copy(bairros = listOf(Bairro("a", "Centro", 500), Bairro("b", "centro", 700), Bairro("c", "Jardim América", 600)))
         val resposta = respostaDaCasa("entrega no centro?", repetidos)!!
         assertTrue(resposta, "Centro (R$ 5,00)" in resposta && "centro (R$ 7,00)" in resposta && "Jardim América" !in resposta)
-        assertEquals(Parte.ENDERECO, marmitaPronta().faz("Fechar", "Entrega").diz("no bairro Centro").parte)
+        assertEquals(Parte.ENDERECO, marmitaPronta().faz("Finalizar", "Entrega").diz("no bairro Centro").parte)
     }
 
     @Test fun nomeDeGenteNaoViraDuvida() {
@@ -216,8 +216,8 @@ class DuvidasTest {
     }
 
     @Test fun mesmaOpcaoComOutraPalavra() {
-        val e = marmitaPronta().faz("Fechar").diz("é pra entrega"); assertEquals(Parte.BAIRRO, e.parte)
-        val r = marmitaPronta().faz("Fechar").diz("vou buscar"); assertEquals(Parte.PAGAMENTO, r.parte)
+        val e = marmitaPronta().faz("Finalizar").diz("é pra entrega"); assertEquals(Parte.BAIRRO, e.parte)
+        val r = marmitaPronta().faz("Finalizar").diz("vou buscar"); assertEquals(Parte.PAGAMENTO, r.parte)
         assertEquals(Pagamento.CARTAO, r.diz("no débito").p.pagamento)
     }
 
@@ -556,10 +556,10 @@ class DuvidasTest {
     /** O aviso promete que o recado vai no fim: o resumo sempre oferece a observação, na entrega e na retirada. */
     @Test fun oResumoSempreOfereceAObservacao() {
         for (jeito in listOf("Entregar", "Retirar")) {
-            val c = marmitaPronta().faz("Fechar", jeito); if (jeito == "Entregar") c.faz("Centro", "Rua das Flores, 120", "Está certo"); c.faz("Pix")
+            val c = marmitaPronta().faz("Finalizar", jeito); if (jeito == "Entregar") c.faz("Centro", "Rua das Flores, 120", "Está certo"); c.faz("Pix")
             assertEquals(Parte.RESUMO, c.parte); assertTrue(c.texto, "Escrever uma observação" in c.texto)
         }
-        val soRetira = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar")
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Finalizar")
         assertEquals(Parte.RESUMO, soRetira.parte); assertTrue(soRetira.texto, "Escrever uma observação" in soRetira.texto)
     }
 

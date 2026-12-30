@@ -50,7 +50,7 @@ class RecadoDaRecusaDeNovoTelaTest : ShellHarness() {
         }
         val activity = launch(null)
         activity.shows("Ver todos"); activity.click("Ver todos"); activity.shows("Carla Teste", "Marina Teste")
-        activity.click("Carla Teste"); activity.shows("Pedido cancelado · Recusado pela casa", "Fechar"); activity.doesNotShow(porEnviar, "Avisar cliente"); activity.click("Fechar")
+        activity.click("Carla Teste"); activity.shows("Pedido cancelado · Recusado pela casa", "Finalizar"); activity.doesNotShow(porEnviar, "Avisar cliente"); activity.click("Finalizar")
         activity.click("Marina Teste"); activity.shows("Pedido cancelado · Cozinha cheia", porEnviar, "Avisar cliente")
         activity.click("Avisar cliente")
         var abriu: Intent? = null

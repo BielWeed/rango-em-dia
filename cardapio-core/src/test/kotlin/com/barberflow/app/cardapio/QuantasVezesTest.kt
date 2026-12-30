@@ -35,7 +35,7 @@ class QuantasVezesTest {
             val d = quantas("10 mini coxinhas").diz("10").diz(dito); assertEquals(dito, listOf(10), d.levou()); assertEquals(Tela.CARRINHO, d.m.tela)
             assertEquals(dito, emptyList<Int>(), d.m.aConfirmar)
         }
-        // "1" é uma vez, e não "Fechar pedido"; outro número alto entra direto.
+        // "1" é uma vez, e não "Finalizar pedido"; outro número alto entra direto.
         for ((dito, n) in listOf("1" to 1, "opção 1" to 1, "2" to 2, "20" to 20, "sim, 20" to 20)) {
             val d = quantas("10 mini coxinhas").diz("10").diz(dito); assertEquals(dito, listOf(n), d.levou()); assertEquals(Tela.CARRINHO, d.m.tela); assertTrue(d.passo is Passo.Mostrar)
         }

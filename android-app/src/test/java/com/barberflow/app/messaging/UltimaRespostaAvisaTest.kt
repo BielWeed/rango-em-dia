@@ -224,7 +224,7 @@ class UltimaRespostaAvisaTest {
 
         fillMinuteTo(MessagingSettings.MAX_CONVERSATION_MINUTE_REPLIES - 1); now += 1_000L
         assertEquals(SendResult.Sent, sendBatch(confirmEv, event("menu", id = "ev-after", time = now)))
-        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("✅ *Recebemos seu pedido #1.*"))
+        assertTrue(fake.sent.last().second, fake.sent.last().second.startsWith("🎉 *Recebemos seu pedido #1!*"))
         assertTrue(fake.sent.none { it.second == AvisoDeLimite.COM_CARRINHO || it.second == AvisoDeLimite.SEM_CARRINHO })
     }
 
@@ -256,7 +256,7 @@ class UltimaRespostaAvisaTest {
                 }
             }
             fun escolhe(vararg itens: String): Papo = apply { for (item in itens) texto(requireNotNull(numero(item)) { "Faltou '$item' em:\n$fala" }) }
-            fun fechar(): Papo = escolhe("Fechar", "Entregar", "Centro").texto("Rua das Flores, 120").escolhe("Está certo", "Pix", "Confirmar")
+            fun fechar(): Papo = escolhe("Finalizar", "Entregar", "Centro").texto("Rua das Flores, 120").escolhe("Está certo", "Pix", "Confirmar")
         }
 
         // 12 marmitas diferentes (6 com Bife acebolado SEM cebola), um número por vez.
@@ -280,7 +280,7 @@ class UltimaRespostaAvisaTest {
                 pMarmita.escolhe("Cebola")
             }
         }
-        pMarmita.fechar(); assertTrue(pMarmita.fala, pMarmita.fala.startsWith("✅ *Recebemos seu pedido #1.*"))
+        pMarmita.fechar(); assertTrue(pMarmita.fala, pMarmita.fala.startsWith("🎉 *Recebemos seu pedido #1!*"))
 
         // 10 macarrões completos (4 ingredientes + 3 adicionais pagos), um número por vez.
         val tams = listOf("P,", "M,", "G,"); val massas = listOf("Espaguete", "Penne", "Talharim"); val molhos = listOf("Bolonhesa", "Molho branco", "Ao sugo", "Alho e óleo")
@@ -289,7 +289,7 @@ class UltimaRespostaAvisaTest {
             if (i > 0) pMacarrao.escolhe("Pedir mais")
             pMacarrao.escolhe("Macarrão", tams[i % 3], massas[i % 3], molhos[i % 4], "Frango desfiado", "Presunto", "Milho", "Brócolis", "Queijo ralado", "Camarão", "Carne moída extra")
         }
-        pMacarrao.fechar(); assertTrue(pMacarrao.fala, pMacarrao.fala.startsWith("✅ *Recebemos seu pedido #1.*"))
+        pMacarrao.fechar(); assertTrue(pMacarrao.fala, pMacarrao.fala.startsWith("🎉 *Recebemos seu pedido #1!*"))
 
         // 11 açaís com o máximo de acompanhamentos (3) e adicionais do modelo (4 disponíveis), um número por vez.
         val pAcai = Papo("acai").texto("oi", "Ana")
@@ -297,7 +297,7 @@ class UltimaRespostaAvisaTest {
             if (i > 0) pAcai.escolhe("Pedir mais")
             pAcai.escolhe("Açaí", if (i % 2 == 0) "500 ml" else "700 ml", "Granola", "Banana", "Leite em pó", "Morango", "Creme de avelã", "Chocolate granulado", "Castanha")
         }
-        pAcai.fechar(); assertTrue(pAcai.fala, pAcai.fala.startsWith("✅ *Recebemos seu pedido #1.*"))
+        pAcai.fechar(); assertTrue(pAcai.fala, pAcai.fala.startsWith("🎉 *Recebemos seu pedido #1!*"))
 
         val teto = MessagingSettings.MAX_CONVERSATION_HOURLY_REPLIES - 1
         println("MEDIDA respostas: 12 marmitas=${pMarmita.respostas}, 10 macarroes=${pMacarrao.respostas}, 11 acais=${pAcai.respostas}")

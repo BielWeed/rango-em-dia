@@ -169,7 +169,7 @@ class ConversaDoRestauranteTest {
         val passos = emCadaPasso(); val menu = "menu" to { Papo("13:50").diz("oi") }; val erros = ArrayList<String>()
         val falas = mapOf(
             "lista" to listOf("~1~"), "carrinho" to listOf("~1~"), "quantidade" to listOf("~2~"), "receber" to listOf("~1~", "~Entregar~"), "bairro" to listOf("~1~"), "confere o endereco" to listOf("~1~", "~sim~", "~não~"),
-            "pagamento" to listOf("~1~", "~pix~"), "troco" to listOf("~100~", "~R$ 100~", "~sem troco~"), "resumo" to listOf("~1~", "~sim~", "~confirmar~", "~1  ✅ Confirmar~", "*~sim~*"), "menu" to listOf("~1~"),
+            "pagamento" to listOf("~1~", "~pix~"), "troco" to listOf("~100~", "~R$ 100~", "~sem troco~"), "resumo" to listOf("~1~", "~sim~", "~confirmar~", "~1  ✅ Confirmar pedido~", "*~sim~*"), "menu" to listOf("~1~"),
         )
         for ((onde, abre) in passos + menu) for (f in falas[onde].orEmpty()) {
             val antes = abre().s; val p = runCatching { abre().diz(f) }.getOrNull()
@@ -361,7 +361,7 @@ class ConversaDoRestauranteTest {
             assertTrue("$nome: com o teto cheio volta a contar como erro", papo.s.invalidCount > 0 || papo.s.step != passo)
         }
         val resumo = naEntrega().diz("2", "1"); assertEquals(Parte.RESUMO, resumo.s.pedido.parte); resumo.diz("certo, obrigada")
-        assertTrue(resumo.fala, "Falta confirmar o pedido: mande 1." in resumo.fala!!); assertTrue(resumo.fala, "*1*  ✅ Confirmar" in resumo.fala!!)
+        assertTrue(resumo.fala, "Falta confirmar o pedido: mande 1." in resumo.fala!!); assertTrue(resumo.fala, "*1*  ✅ Confirmar pedido" in resumo.fala!!)
         assertEquals("agradecer não confirma", Parte.RESUMO, resumo.s.pedido.parte)
         assertTrue(soAgradece("ok obrigada")); assertFalse("pode ser resposta", soAgradece("ok")); assertFalse(soAgradece("obrigada quero uma coca"))
     }

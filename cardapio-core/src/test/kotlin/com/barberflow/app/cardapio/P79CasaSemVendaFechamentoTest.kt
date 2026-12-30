@@ -60,7 +60,7 @@ class P79CasaSemVendaFechamentoTest {
         val voltou = c.comeca()
         assertTrue(voltou.a is Andamento.Falar)
         assertEquals(1, voltou.p.montagem.carrinho.size)
-        val aoFechar = voltou.faz("Fechar")
+        val aoFechar = voltou.faz("Finalizar")
         assertTrue(aoFechar.a is Andamento.ChamarPessoa)
         assertEquals(1, aoFechar.p.montagem.carrinho.size)
     }

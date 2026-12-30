@@ -25,7 +25,7 @@ class FalasTest {
             c.diz("2").texto.also { assertTrue(it, it.startsWith(MONTANDO_COM_FRANGO)) }.removePrefix(MONTANDO_COM_FRANGO),
         )
         assertEquals(
-            "🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Fechar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  ❌ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
+            "🛒 *Seu pedido até agora*\n\n*1x Marmita M* · R$ 22,00\n_Frango grelhado. Arroz, feijão, salada._\n\n*Subtotal: R$ 22,00*\n\n*1*  ✅ Finalizar pedido\n*2*  ➕ Pedir mais\n*3*  🔢 Mudar quantidade\n*4*  🗑️ Tirar um item\n*5*  🔁 Repetir com mudança\n\n*0*  Menu principal",
             c.diz("1 2 4").texto,
         )
     }
@@ -126,7 +126,7 @@ class FalasTest {
         val c = Conversa(esfirras()).comeca()
         assertEquals("🥟 *Esfirras: qual vai ser?*\n\n*1*  Carne · R$ 7,00\n*2*  Frango · R$ 7,00\n*3*  Queijo · R$ 7,50\n\nMande um número por vez. Depois dá para pedir mais.\n\n*0*  Menu principal", c.texto)
         assertEquals("🥟 *Quantas de cada, nesta ordem?*\n\nCarne, Queijo\n\nExemplo: 3 2. Ou mande *voltar*.\n\n*0*  Menu principal", c.diz("1 3").texto)
-        assertTrue(c.diz("3 2").texto.startsWith("🛒 *Seu pedido até agora*\n\n*3x Carne* · R$ 21,00\n*2x Queijo* · R$ 15,00\n\n*Subtotal: R$ 36,00*\n\n*1*  ✅ Fechar pedido"))
+        assertTrue(c.diz("3 2").texto.startsWith("🛒 *Seu pedido até agora*\n\n*3x Carne* · R$ 21,00\n*2x Queijo* · R$ 15,00\n\n*Subtotal: R$ 36,00*\n\n*1*  ✅ Finalizar pedido"))
     }
 
     @Test fun contem() {

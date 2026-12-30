@@ -31,7 +31,7 @@ class RecadoCertoTest {
     }
 
     @Test fun casaSemRetiradaExplicaENaoGrava() {
-        val c = marmitaPronta().casa { it.copy(retirada = null) }.faz("Fechar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever").diz("vou buscar")
+        val c = marmitaPronta().casa { it.copy(retirada = null) }.faz("Finalizar", "Centro", "Rua das Flores, 120", "Está certo", "Pix", "Escrever").diz("vou buscar")
         assertEquals(Parte.OBSERVACAO, c.parte); assertEquals("", c.p.observacao); assertFalse(c.falar.entendeu)
         assertTrue(c.avisos, TextosDaCasa.SEM_RETIRADA in c.avisos)
     }
@@ -102,7 +102,7 @@ class RecadoCertoTest {
 
     // ---- Troco escrito na observação
 
-    private fun emDinheiro(pagar: String = "Dinheiro, sem") = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
+    private fun emDinheiro(pagar: String = "Dinheiro, sem") = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", pagar)
         .also { if (it.parte == Parte.TROCO) it.diz("50") }.faz("Escrever")
 
     @Test fun trocoNaObservacaoERespostaDoTroco() {
@@ -146,7 +146,7 @@ class RecadoCertoTest {
         val total = 2_700L; fun reaisDe(c: Long) = "R$ " + "%,d".format(java.util.Locale.ROOT, c / 100).replace(',', '.') + ",00"
         for (valor in listOf(227L, 235L, 1_000L)) {
             val aviso = "Para ${reaisDe(valor * 100)}, o troco seria de ${reaisDe(valor * 100 - total)}. Confira o valor e mande de novo."
-            val tela = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor")
+            val tela = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor")
             assertEquals("$valor", Parte.TROCO, tela.parte); assertEquals(aviso, tela.avisos); assertNull(tela.p.trocoCents); assertEquals("corrigiu", 5_000L, tela.diz("50").p.trocoCents)
             // Na observação, abre a pergunta do troco: ali "50" é entendido, e o recado que veio junto não se perde.
             for ((fala, recado) in listOf("troco pra $valor" to "", "sem cebola, troco pra $valor" to "sem cebola", "vou pagar com $valor" to "")) {
@@ -156,7 +156,7 @@ class RecadoCertoTest {
             assertNull("junto da alergia", emDinheiro().let { trocoJuntoDe(it.p, "tenho alergia a ovo, troco pra $valor", it.loja) })
         }
         for (valor in listOf(226L, 200L, 50L)) {
-            assertEquals("$valor", valor * 100, marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor").p.trocoCents)
+            assertEquals("$valor", valor * 100, marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com").diz("$valor").p.trocoCents)
             assertEquals("$valor", valor * 100, emDinheiro().diz("troco pra $valor").p.trocoCents)
         }
         // Dividido vai para a casa como ele escreveu: ali o robô não faz conta nenhuma.
@@ -165,10 +165,10 @@ class RecadoCertoTest {
 
     /** Tirou um item depois de dizer o troco: a sobra cresceu, e a conta volta para ele conferir. */
     @Test fun trocoQueFicouAltoDepoisDeTirarUmItemPedeDeNovo() {
-        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
+        val c = marmitaPronta(marmita().comBebidas()).faz("Pedir mais", "Bebidas", "Água", "1", "Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, com")
         val total = 2_700L + c.p.montagem.carrinho.last().let { subtotal(listOf(it))!! }; val nota = total + 19_900L
         c.diz("${nota / 100},${"%02d".format(nota % 100)}"); assertEquals(c.avisos, Parte.RESUMO, c.parte); assertEquals(nota, c.p.trocoCents)
-        c.faz("Mudar o pedido", "Tirar um item", "Água", "Fechar"); assertEquals(Parte.TROCO, c.parte); assertNull(c.p.trocoCents); assertTrue(c.avisos, "Confira o valor e mande de novo." in c.avisos)
+        c.faz("Mudar o pedido", "Tirar um item", "Água", "Finalizar"); assertEquals(Parte.TROCO, c.parte); assertNull(c.p.trocoCents); assertTrue(c.avisos, "Confira o valor e mande de novo." in c.avisos)
     }
 
     // ---- Pagamento dividido: o recado inteiro vai para a casa, e o robô não faz conta de troco
@@ -216,7 +216,7 @@ class RecadoCertoTest {
     @Test fun comoVaiPagarEnsinaADividir() {
         val pix = "Para dividir, escolha *Pix* aqui: a chave vai depois de confirmar. No resumo, mande *2* e escreva quem paga como."
         val outra = "Para dividir, escolha uma das formas aqui. No resumo, mande *2* e escreva quem paga como."
-        fun pagando() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").also { assertEquals(Parte.PAGAMENTO, it.parte) }
+        fun pagando() = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo").also { assertEquals(Parte.PAGAMENTO, it.parte) }
         for ((fala, ensina) in listOf("9 no pix e 3 em dinheiro" to pix, "1 no pix e 2 no cartão" to pix, "metade no pix" to pix, "metade no pix e metade em dinheiro?" to pix, "metade no cartão e o resto em dinheiro" to outra)) {
             val c = pagando().diz(fala); assertEquals(fala, Parte.PAGAMENTO, c.parte); assertEquals(fala, ensina, c.avisos); assertNull(fala, c.p.pagamento)
         }
@@ -281,7 +281,7 @@ class RecadoCertoTest {
     }
 
     @Test fun trocoJuntoDeOutraFraseSoQuandoDaParaSeparar() {
-        val c = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, sem")
+        val c = marmitaPronta().faz("Finalizar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Dinheiro, sem")
         val (p, resto) = trocoJuntoDe(c.p, "tenho alergia a ovo e troco pra 100", c.loja)!!
         assertEquals("tenho alergia a ovo" to 10_000L, resto to p.trocoCents); assertTrue(p.comTroco)
         for (fala in listOf("tenho alergia a ovo troco pra 100", "tenho alergia a ovo e troco pra 2")) assertNull(fala, trocoJuntoDe(c.p, fala, c.loja))
@@ -300,11 +300,11 @@ class RecadoCertoTest {
 
     @Test fun oNumeroDaVoltaValeNaCasaQueSoEntregaOuSoRetira() {
         val soEntrega = marmitaPronta().casa { it.copy(retirada = null, pagamentos = setOf(Pagamento.PIX)) }
-            .faz("Fechar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("errei o endereço")
+            .faz("Finalizar", "Centro", "Rua das Flores, 120", "Está certo", "Escrever").diz("errei o endereço")
         assertEquals("Não anotei esse recado. Para mudar o endereço, mande 4 no resumo.", soEntrega.avisos); assertTrue(soEntrega.opcoes[3], soEntrega.opcoes[3].startsWith("Mudar entrega"))
-        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Fechar", "Pix", "Escrever").diz("errei o endereço")
+        val soRetira = marmitaPronta().casa { it.copy(entrega = null) }.faz("Finalizar", "Pix", "Escrever").diz("errei o endereço")
         assertEquals("Não anotei esse recado. Para mudar o pagamento, mande 4 no resumo.", soRetira.avisos); assertTrue(soRetira.opcoes[3], soRetira.opcoes[3].startsWith("Mudar pagamento"))
-        val nada = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Fechar", "Escrever").diz("errei o endereço")
+        val nada = marmitaPronta().casa { it.copy(entrega = null, pagamentos = setOf(Pagamento.PIX)) }.faz("Finalizar", "Escrever").diz("errei o endereço")
         assertEquals("Não anotei esse recado. Neste pedido não há endereço nem pagamento para mudar.", nada.avisos); assertEquals(3, nada.opcoes.size)
     }
 
@@ -500,9 +500,9 @@ class RecadoCertoTest {
     // ---- Retirada dita com "ok" na frente, ou junto do pedido
 
     private fun telas() = linkedMapOf<String, () -> Fechando>(
-        "receber" to { marmitaPronta().faz("Fechar") },
-        "bairro" to { marmitaPronta().faz("Fechar", "Entregar") },
-        "endereco" to { marmitaPronta().faz("Fechar", "Entregar", "Centro") },
+        "receber" to { marmitaPronta().faz("Finalizar") },
+        "bairro" to { marmitaPronta().faz("Finalizar", "Entregar") },
+        "endereco" to { marmitaPronta().faz("Finalizar", "Entregar", "Centro") },
         "resumo" to { noResumo() },
         "observacao" to { escrevendo() },
     )

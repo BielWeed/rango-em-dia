@@ -110,7 +110,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
             else -> "com a entrega de ${reais(visto.taxaCents)}"
         }
         val opcoes = listOfNotNull(
-            Opcao("confirmar", "Confirmar"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
+            Opcao("confirmar", "Confirmar pedido"), Opcao("observacao", "Escrever uma observação"), Opcao("itens", "Mudar o pedido"), when {
                 soRetira && soUmPagamento -> null
                 soRetira -> Opcao("mudar:pagamento", "Mudar pagamento")
                 soUmPagamento -> Opcao("mudar:entrega", "Mudar entrega")
@@ -273,13 +273,15 @@ fun faixa(de: Instant?, ate: Instant, fuso: java.time.ZoneId): String {
 /** O bairro que cobra a taxa do resto da cidade. Começa com `@` para nunca ser o id de um bairro cadastrado. */
 const val OUTRO_BAIRRO: String = "@resto-da-cidade"
 
-/** "Recebemos seu pedido #20.", com a chave Pix e o documento, quando for o caso. */
+/** "Recebemos seu pedido #20!", com a chave Pix e o documento, quando for o caso. */
 fun textoRecebido(numero: Int, f: PedidoFechado, loja: LojaNoTurno): String = textoRecebido(numero, f.conferirIdade, f.recebimento, f.pagamento, f.totalCents, f.previsaoDe, f.previsaoAte, loja, pagamentoDividido(f.observacao, f.pagamento).isNotEmpty(), poeParteNoPix(f.observacao, f.pagamento))
 
 /** [parteNoPix]: escolheu dinheiro ou cartão e pôs uma parte no Pix ([poeParteNoPix]). Sem a chave aqui, ele teria de pedir. */
 fun textoRecebido(numero: Int, conferirIdade: Boolean, recebimento: Recebimento, pagamento: Pagamento, totalCents: Long, previsaoDe: Instant?, previsaoAte: Instant?, loja: LojaNoTurno, dividido: Boolean = false, parteNoPix: Boolean = false): String = buildList<String> {
-    add(Estilo.titulo("Recebemos seu pedido #$numero.", Estilo.CERTO))
-    add("A casa vai conferir. Para saber como está, mande *meu pedido*.")
+    add(Estilo.titulo("Recebemos seu pedido #$numero!", Estilo.FESTA))
+    // Com o Pix ainda por pagar, "deu tudo certo" faria ele achar que acabou.
+    val deuCerto = if (pagamento == Pagamento.PIX || parteNoPix) "" else "Deu tudo certo! "
+    add("${deuCerto}A casa vai conferir. Para saber como está, mande *meu pedido*.")
     // A promessa gravada: se o prazo mudou depois do resumo, é aqui que o cliente fica sabendo.
     previsaoAte?.let { add(Estilo.comEmoji(Estilo.HORA, "Previsão: ${faixa(previsaoDe, it, loja.casa.fuso)}.")) }
     if (conferirIdade) add("Tenha um documento com foto na ${if (recebimento == Recebimento.ENTREGA) "entrega" else "retirada"}.")

@@ -7,7 +7,7 @@ import org.junit.Test
 
 /** Quem lê pouco responde com palavra simples, copia a opção da tela e não rola a mensagem para cima. */
 class ClienteComPressaTest {
-    private fun noPagamento() = marmitaPronta().faz("Fechar", "Retirar").also { assertEquals(Parte.PAGAMENTO, it.parte) }
+    private fun noPagamento() = marmitaPronta().faz("Finalizar", "Retirar").also { assertEquals(Parte.PAGAMENTO, it.parte) }
 
     @Test fun dinheiroCopiadoDaTelaVale() {
         for (sem in listOf("dinheiro sem troco", "Dinheiro, sem troco", "sem troco")) {
@@ -20,7 +20,7 @@ class ClienteComPressaTest {
 
     @Test fun totalApareceAntesDePagar() {
         assertTrue("*Total: R$ 22,00*\n" in noPagamento().texto)
-        val entrega = marmitaPronta().faz("Fechar", "Entregar", "Centro").diz("Rua das Flores, 120").diz("1")
+        val entrega = marmitaPronta().faz("Finalizar", "Entregar", "Centro").diz("Rua das Flores, 120").diz("1")
         assertTrue(entrega.texto, "*Total: R$ 27,00*\n_com a entrega_\n" in entrega.texto)
         assertTrue("*Total: R$ 27,00*\n_com a entrega_\n" in entrega.diz("4").texto)
     }
@@ -28,7 +28,7 @@ class ClienteComPressaTest {
     /** O exemplo do troco cobre o total que está logo acima dele. */
     @Test fun exemploDoTrocoCobreOTotal() {
         assertTrue("Exemplo: 100." in noPagamento().diz("4").texto)
-        val caro = marmitaPronta().faz("Mudar quantidade").diz("5").faz("Fechar", "Retirar").diz("4")
+        val caro = marmitaPronta().faz("Mudar quantidade").diz("5").faz("Finalizar", "Retirar").diz("4")
         assertTrue(caro.texto, "*Total: R$ 110,00*\n\nExemplo: 200." in caro.texto)
         assertEquals("Em dinheiro: mande 3 para sem troco ou 4 para com troco.", noPagamento().diz("com troco para 100").avisos)
     }
