@@ -75,7 +75,7 @@ object TextosDaCasa {
         if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
     /** Vale também com o recado já salvo: não diz o que mudou, só que vale o que está escrito. */
-    const val VALE_O_RESUMO = "O pedido vai como está escrito aqui embaixo. Para confirmar assim mesmo, mande 1."
+    const val VALE_O_RESUMO = "Seu pedido ainda não foi enviado. Ele vai como está escrito aqui embaixo: para confirmar, mande 1."
     /** Número entre asteriscos ("se mudou, mande *2*") é só sugestão, e não resposta a um pedido dele. */
     private val PEDE_OUTRA_COISA = Regex(
         "Não entendi|mande [2-9]\\b|mande \\*?cancelar|mande o número|só com o número|outra hora ou outro dia|Sobre vale-refeição|Sobre pagar depois|" +

@@ -7,6 +7,7 @@ import com.barberflow.app.messaging.OwnerNotice
 import com.barberflow.app.messaging.SendResult
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +49,17 @@ class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
     }
 
     @Test
+    fun cancelarAntesDeOAvisoSairNaoLevaOAviso() = runBlocking<Unit> {
+        deNovo(); say("troca o endereço"); now += 20_000L
+        val semCanal = object : MessagingAdapter { override suspend fun send(conversationId: String, body: String): SendResult = SendResult.Unavailable("sem canal") }
+        processor(adapter = semCanal).process(batch(event("ok", time = now)))
+        val linha = db.dao().outboxForConversation(chat, 1).single()
+        assertEquals("PENDING", linha.state); assertTrue(linha.body, TextosDaCasa.VALE_O_RESUMO in linha.body)
+        say("cancelar")
+        assertEquals(0, pedidos()); assertFalse(fake.sent.last().second, TextosDaCasa.VALE_O_RESUMO in fake.sent.last().second)
+    }
+
+    @Test
     fun umEConfirmarContinuamFechando() = runBlocking<Unit> {
         for (ok in listOf("1", "confirmar")) {
             deNovo(); say("troca o endereço"); say(ok, stepMs = 20_000L); assertEquals(ok, 1, pedidos())
@@ -60,7 +72,8 @@ class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
         deNovo(); say("sem cebola"); say("ok", stepMs = 20_000L)
         assertEquals("sem cebola", allOrders().single().order.observacao)
         // O número é da frase dele, e não um passo que falta.
-        deNovo(); say("por favor mande 2 garfos"); say("ok", stepMs = 20_000L); assertEquals(1, pedidos())
+        deNovo(); say("por favor mande 2 garfos"); say("ok", stepMs = 20_000L)
+        assertEquals("por favor mande 2 garfos", allOrders().single().order.observacao)
     }
 
     @Test

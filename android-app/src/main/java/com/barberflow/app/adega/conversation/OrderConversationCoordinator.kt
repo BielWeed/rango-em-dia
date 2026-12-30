@@ -595,7 +595,7 @@ class OrderConversationCoordinator(
         // Quem vai falar com uma pessoa, ou acabou de apagar os dados, não precisa mais dele. E a chave vai sozinha, para ele copiar.
         // "Ainda não foi enviado, mande 1 de novo" só vai com o resumo: em outra tela o 1 é outra coisa.
         val levaOResumo = outcome.menuRebuilt && fechaOPedido(outcome.state)
-        val aindaVale = if (levaOResumo) avisoPreso else avisoPreso?.lines()?.filter { it != TextosDaCasa.AINDA_NAO_ENVIADO }?.joinToString("\n")?.ifBlank { null }
+        val aindaVale = if (levaOResumo) avisoPreso else avisoPreso?.lines()?.filter { it != TextosDaCasa.AINDA_NAO_ENVIADO && it != TextosDaCasa.VALE_O_RESUMO }?.joinToString("\n")?.ifBlank { null }
         val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && Estilo.semEnfeite(it) !in Estilo.semEnfeite(outcome.reply.orEmpty()) }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
