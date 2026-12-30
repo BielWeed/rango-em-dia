@@ -71,6 +71,18 @@ diz(not fora, f'itens e precos ficaram iguais {fora}'); diz(len(t0) == 2 and t0[
 diz([{**x, 'aceitaAte': 0, 'id': 0} for x in t0['Marmitas']] == [{**x, 'aceitaAte': 0, 'id': 0} for x in t1['Marmitas']], 'da marmita, so mudou a hora de fechar')
 toca('Marmitas'); toca('Hoje não vou vender Marmitas'); mostra('Você fechou só por hoje.'); foto('26-fechado-hoje'); toca('Voltar a vender Marmitas'); time.sleep(2); diz(lido() == (c1, t1), 'voltar a vender deixa tudo como estava'); volta(); volta()
 
+print('== endereco sem retirada')
+def casa(): return sh(f'sqlite3 {D}/databases/rango-em-dia.db "select retiradaAtiva, enderecoDaCasa from restaurante"')
+def escrito(): return [n['text'] for n in nos() if n['class'].endswith('EditText')]
+def aviso(): sh(f'am start -W -n {P}/com.barberflow.app.MainActivity -f 0x34000000 --es com.robopedidos.app.EXTRA_OPEN_TAB PEDIDOS'); time.sleep(5)
+toca('Retirada no local')
+if toca('Desligar retirada', obrigatorio=False, seg=5): time.sleep(2); toca('Retirada no local')
+foto('27-retirada-desligada'); diz(not acha('Salvar sem ligar'), 'sem mudar nada, um botao so'); campo(0, 'RuaCentral50'); foto('27-retirada-digitando'); sh('input keyevent 4'); time.sleep(1); foto('27-retirada-mudou')
+toca('Salvar sem ligar'); time.sleep(2); foto('27-retirada-salva'); diz(casa() == '0|RuaCentral50', 'endereco salvo sem ligar a retirada: ' + casa())
+print('== notificacao com algo escrito'); toca('Retirada no local'); campo(0, 'RuaNova9'); sh('input keyevent 4'); time.sleep(1); aviso(); mostra('Sair sem salvar?'); foto('28-aviso-pergunta'); toca('Continuar aqui'); diz(escrito() == ['RuaNova9'], f'o que ela escreveu continua: {escrito()}')
+sh('input keyevent 3'); time.sleep(4); sh(f'am kill {P}'); time.sleep(2); diz(not sh(f'pidof {P}'), 'o Android fechou o aplicativo no fundo'); aviso(); mostra('Sair sem salvar?'); foto('28-aviso-depois-de-fechado'); toca('Continuar aqui'); diz(escrito() == ['RuaNova9'], f'o que ela escreveu voltou: {escrito()}')
+aviso(); toca('Sair sem salvar'); mostra('Pedidos'); diz(not acha('Endereço para buscar'), 'saiu para Pedidos'); foto('28-pedidos'); diz(casa() == '0|RuaCentral50', 'sair sem salvar nao gravou: ' + casa())
+
 print('== desligar o robo'); sh(f'am force-stop {P}')
 X = f'{D}/shared_prefs/messaging_safety.xml'; x = sh(f'cat {X}'); print(x[:500])
 novo = re.sub(r'<boolean name="(paused|operational)"[^>]*/>', '', x) if '</map>' in x else "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n</map>"
