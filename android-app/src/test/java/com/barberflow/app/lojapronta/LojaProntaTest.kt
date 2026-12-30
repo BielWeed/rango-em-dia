@@ -439,6 +439,41 @@ class LojaProntaTest {
         assertNotNull(LojaProntaActivity.aoAbrirOApp(context, outro))
     }
 
+    /** Pausa pelo limite por hora já vencida: a próxima leitura religa o robô sozinha, sem passar por [ligarRoboDetalhado]. */
+    private fun pausaPorLimiteVencida() {
+        prefs("messaging_safety").edit().putBoolean("operational", true).putBoolean("paused", true)
+            .putBoolean("op_hourly_limit_paused", true).putLong("op_hourly_limit_resume_at", System.currentTimeMillis() - 60_000).commit()
+    }
+
+    @Test fun `a retomada automatica nao liga o robo de quem ainda nao conferiu a loja`() = runBlocking {
+        montarCasa()
+        val arquivo = gerarLojaPronta(db, comPix = true)
+        // Controle: sem abrir a loja, este mesmo estado religa sozinho.
+        pausaPorLimiteVencida()
+        assertFalse("o controle não religou: o teste não mede nada", MessagingSettings(context).paused)
+
+        val outro = banco()
+        pausaPorLimiteVencida()
+        val fluxo = LojaProntaFluxo(context, outro)
+        fluxo.iniciar(chega(arquivo), recriada = false)
+        assertTrue(fluxo.assentar() is TelaDaLoja.Resumo)
+        fluxo.eOMeu()
+        fluxo.assentar()
+        assertTrue(ConferenciaDaLoja(context).pendente())
+        prontoParaLigar()
+        RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("a retomada automática ligou o robô", MessagingSettings(context).paused)
+    }
+
+    /** O app morre depois de pausar para trocar a loja e antes de limpar as preferências: a retomada do limite também não volta. */
+    @Test fun `troca interrompida no meio nao deixa a retomada automatica para tras`() {
+        pausaPorLimiteVencida()
+        MessagingSettings(context).pauseForMaintenance()
+        assertTrue(MessagingSettings(context).paused)
+        assertTrue(MessagingSettings(context).pausedAsStored)
+    }
+
     /** Porta nova que solte o robô sem passar por [ligarRoboDetalhado] cai aqui. */
     @Test fun `so uma linha do aplicativo liga o robo pela mao da dona`() {
         val fontes = java.io.File("src/main/java").takeIf { it.isDirectory } ?: java.io.File("android-app/src/main/java")
