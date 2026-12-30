@@ -6,39 +6,101 @@ import java.util.Locale
 /** Mensagem que é só gentileza: não pede, não responde e não conta nada. */
 internal enum class ConversaCurta { CUMPRIMENTO, PRESENCA, OBRIGADO, TCHAU }
 
-private val MARCAS = Regex("\\p{Mn}+")
-private val NAO_LETRA = Regex("[^a-z0-9]+")
-private val REPETIDA = Regex("([a-z])\\1+")
+/** De que é feita a frase. [TALVEZ]: também é resposta ("beleza", "tudo certo"). [TEMPERO]: só vale junto de outra ("chefe", "sô"). */
+private enum class Pedaco { OI, TALVEZ, CHAMA, VALEU, ATE, TEMPERO }
+
 private const val ACENO = "\uD83D\uDC4B"
+private val MARCAS = Regex("\\p{Mn}+")
+private val PALAVRA = Regex("[a-z0-9]+")
+private val REPETIDA = Regex("([a-z])\\1+")
+/** Mensagem maior não é gentileza, e um "oi oi oi..." sem fim não segura o robô. */
+private const val MAX_LETRAS = 200
+private const val MAX_PALAVRAS = 40
 
-// Escritas já sem letra repetida: "opaaa", "hello" e "pessoal" chegam aqui como "opa", "helo" e "pesoal".
-private const val OI = "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|hey|ei|psiu|helo|coe|salve|suave|(?:bom|boa) (?:dia|tarde|noite)|" +
-    "(?:tudo|td) (?:bem|bom|joia|tranquilo)(?: (?:com|c) (?:voce|vc))?|como (?:vai|vao)(?: (?:voce|vc)s?)?|como (?:voce|vc) (?:esta|ta)|fala(?: (?:ai|tu))?"
-/** Também são resposta ("blz", "beleza", "tudo certo"): sozinhas, só valem como cumprimento em pergunta. */
-private const val OI_PERGUNTANDO = "blz|beleza|bao|tudo bao|(?:tudo|td) certo|tranquilo|joia"
-private const val TEM_ALGUEM = "alo|(?:(?:voce|vc)s? )?(?:ta|tao|esta|estao) (?:ai|on)|(?:tem )?alguem ai|(?:ta|esta) me ouvindo"
-private const val VALEU = "(?:muito )?(?:obrigad[oa]|brigad[oa]|obg)(?: por tudo)?|valeu|vlw|tmj|agradeco|viu"
-private const val ATE = "tchau|ate (?:mais|logo|amanha|breve)|falou|flw"
-private const val A_QUEM_FALA = "chefe|chefia|mano|mana|amig[oa]s?|irmao|parceir[oa]|moc[oa]|gente|pesoal|galera|meu|minha|patrao|patroa|querid[oa]s?|vizinh[oa]|campeao"
+/** Só estas aceitam um deslize ("noti", "tade", "obrgado"): nas curtas, uma letra trocada já é outra palavra. */
+private val COM_DESLIZE = listOf("noite", "tarde", "obrigado", "obrigada")
+private val NAO_E_DESLIZE = setOf("obrigado", "obrigada", "norte", "obriga", "tardes", "noites")
 
-private val TODA = Regex("(?:(?:$OI|$OI_PERGUNTANDO|$TEM_ALGUEM|$VALEU|$ATE|$A_QUEM_FALA)(?: |$))+")
-private val TEM_OI = Regex("(?:^| )(?:$OI)(?: |$)")
-private val TEM_OI_PERGUNTANDO = Regex("(?:^| )(?:$OI_PERGUNTANDO)(?: |$)")
-private val TEM_PRESENCA = Regex("(?:^| )(?:$TEM_ALGUEM)(?: |$)")
-private val TEM_VALEU = Regex("(?:^| )(?:$VALEU)(?: |$)")
-private val TEM_ATE = Regex("(?:^| )(?:$ATE)(?: |$)")
+/** "Opaaa" e "hello" contam como "opa" e "helo", aqui e nas listas abaixo. */
+private fun simples(palavra: String): String {
+    val p = REPETIDA.replace(palavra, "$1")
+    return if (p in NAO_E_DESLIZE) p else COM_DESLIZE.firstOrNull { it[0] == p.firstOrNull() && umDeslize(p, it) } ?: p
+}
+
+/** Uma letra a mais, a menos ou trocada, ou duas vizinhas invertidas. */
+private fun umDeslize(a: String, b: String): Boolean {
+    if (a.length !in b.length - 1..b.length + 1) return false
+    val i = a.zip(b).indexOfFirst { (x, y) -> x != y }.let { if (it < 0) minOf(a.length, b.length) else it }
+    val ra = a.substring(i); val rb = b.substring(i)
+    return ra.drop(1) == rb.drop(1) || ra.drop(1) == rb || ra == rb.drop(1) ||
+        (ra.length >= 2 && rb.length >= 2 && ra[0] == rb[1] && ra[1] == rb[0] && ra.drop(2) == rb.drop(2))
+}
+
+private fun palavras(limpo: String): List<String> = PALAVRA.findAll(limpo).take(MAX_PALAVRAS + 1).map { simples(it.value) }.toList()
+private fun frases(vararg textos: String): List<List<String>> = textos.flatMap { it.split('|') }.map { palavras(it) }
+
+private val VOCE = listOf("voce", "voces", "vc", "vcs", "ce", "ces", "tu")
+private val AI = listOf("ai", "on", "online", "por ai", "disponivel", "atendendo", "atendeno", "atendendo ainda", "atendendo agora", "me ouvindo", "no zap", "nesse zap", "nesse numero")
+private val ESTA = listOf("ta", "tao", "esta", "estao")
+private val ALGUEM = listOf("alguem", "tem alguem", "gente", "tem gente", "alguem ta", "alguem esta")
+
+private val FRASES: Map<String, List<Pair<List<String>, Pedaco>>> = (
+    frases(
+        "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|iai|hey|ei|psiu|hello|hi|coe|cole|salve|suave|fala|fala ai|fala tu|fala comigo|fala cmg|diga ai|qual foi|aoba|o de casa",
+        "bom dia|bo dia|bon dia|bn dia|bm dia|bdia|b dia|boa dia|boa tarde|bo tarde|btarde|b tarde|boa noite|boa note|bo noite|bom noite|bom tarde|bnoite|b noite|boa madrugada|boa madruga",
+        "buenas|buenas tarde|buenas tardes|buenas noite|buenas noites|bom domingo|bom sabado|bom feriado|como vai|como vao|como estao|com licenca|licenca",
+        "tudo bem|td bem|tudo bm|td bm|tudo bom|td bom|ta tudo bem|tudo bem por ai|tudo bom por ai|tudo em paz|a todos|a todas|pra todos|para todos",
+    ).map { it to Pedaco.OI } +
+        VOCE.flatMap { v -> frases("tudo bem com $v|td bem com $v|tudo bom com $v|tudo bem e $v|e $v|como vai $v|como $v esta|como $v ta|como $v vai|$v ta bem|$v esta bem") }.map { it to Pedaco.OI } +
+        frases(
+            "blz|beleza|bao|bao demais|ta bao|tranquilo|tranquilidade|joia|firmeza|de boa|na paz|boa|show|show de bola|top|legal",
+            "tudo certo|td certo|tudo certinho|td certinho|tudo joia|td joia|tudo tranquilo|td tranquilo|tudo beleza|td beleza|tudo blz|td blz|tudo ok|td ok|tudo bao|td bao|tudo certo por ai",
+        ).map { it to Pedaco.TALVEZ } +
+        (
+            frases("alo|alou|atendendo|atendendo ainda|tem alguem|tem gente") + ESTA.flatMap { e -> AI.flatMap { a -> frases("$e $a") } } +
+                VOCE.flatMap { v -> ESTA.flatMap { e -> AI.flatMap { a -> frases("$v $e $a") } } } + ALGUEM.flatMap { q -> AI.flatMap { a -> frases("$q $a") } }
+            ).map { it to Pedaco.CHAMA } +
+        (
+            frases(
+                "valeu|valew|vlw|vlws|obrigado|obrigada|obrigadu|obrigadao|brigado|brigada|brigadu|brigadao|brigadinho|brigadinha|obg|obgd|obgda|tmj|tamo junto|tamos junto|estamos juntos",
+                "agradeco|agradecido|agradecida|gratidao|grato|grata|deus lhe pague|deus te pague",
+            ) + listOf("muito", "mt", "mto").flatMap { frases("$it obrigado|$it obrigada|$it obg|$it grato") } +
+                listOf("deus abencoe", "deus te abencoe", "deus lhe abencoe", "que deus abencoe", "que deus te abencoe").flatMap { d -> frases(d) + VOCE.flatMap { frases("$d $it") } } +
+                listOf("obrigado", "obrigada", "obg", "valeu").flatMap { o ->
+                    listOf("atencao", "atendimento", "ajuda", "informacao", "paciencia", "forca", "carinho", "tudo", "gentileza").flatMap { frases("$o pela $it|$o pelo $it|$o por $it") }
+                }
+            ).map { it to Pedaco.VALEU } +
+        frases(
+            "tchau|xau|tchauzinho|ate mais|ate mais tarde|ate logo|ate amanha|ate breve|ate a proxima|ate depois|falou|flw|falows|abraco|abracos|abs|um abraco|grande abraco|bjs|bj|beijo|beijos",
+            "fica com deus|fique com deus|fiquem com deus|vai com deus|boas vendas|bom trabalho|bom descanso|bom fim de semana|boa semana|tenha um bom dia|tenha uma boa noite|tenha uma boa tarde",
+        ).map { it to Pedaco.ATE } +
+        frases(
+            "chefe|chefia|chefinho|amigo|amiga|amigos|amigas|amigao|mano|mana|irmao|irma|parceiro|parceira|parca|moco|moca|gente|pessoal|galera|rapaziada|familia|povo|turma|gurizada|guri|guria|pia|pivete",
+            "patrao|patroa|querido|querida|queridos|campeao|consagrado|guerreiro|mestre|rei|pai|tio|tia|brother|bro|man|cara|velho|veio|jovem|truta|cria|menor|boy|mah|quebrada|vizinho|vizinha|senhor|senhora",
+            "cumpade|compadre|cumpadi|comadre|amor|menino|menina|meninas|lindo|linda|meu|minha|viu|hein|ai|demais|mesmo|so|uai|bah|tche|oxe|oxente|ow|ne|amem|igualmente",
+        ).map { it to Pedaco.TEMPERO }
+    ).sortedByDescending { it.first.size }.groupBy { it.first.first() }
 
 /** A frase INTEIRA é gentileza? "Opa, tem feijoada?", "opa, 1" e "beleza" (que pode ser um sim) não são. */
 internal fun conversaCurta(escrito: String): ConversaCurta? {
-    val limpo = MARCAS.replace(Normalizer.normalize(escrito, Normalizer.Form.NFD), "").lowercase(Locale.ROOT)
-    val dito = REPETIDA.replace(NAO_LETRA.replace(limpo, " ").trim(), "$1")
-    if (dito.isEmpty()) return ConversaCurta.CUMPRIMENTO.takeIf { ACENO in escrito }
-    if (!TODA.matches(dito)) return null
+    if (escrito.length > MAX_LETRAS) return null
+    val ditas = palavras(MARCAS.replace(Normalizer.normalize(escrito, Normalizer.Form.NFD), "").lowercase(Locale.ROOT))
+    if (ditas.isEmpty()) return ConversaCurta.CUMPRIMENTO.takeIf { ACENO in escrito }
+    if (ditas.size > MAX_PALAVRAS) return null
+    // De trás para a frente: de cada palavra, dá para chegar ao fim só com gentileza? E com quais pedaços?
+    val ateOFim = arrayOfNulls<Set<Pedaco>>(ditas.size + 1); ateOFim[ditas.size] = emptySet()
+    for (i in ditas.indices.reversed()) {
+        val (frase, pedaco) = FRASES[ditas[i]].orEmpty().firstOrNull { (f, _) ->
+            i + f.size <= ditas.size && ateOFim[i + f.size] != null && f.indices.all { ditas[i + it] == f[it] }
+        } ?: continue
+        ateOFim[i] = ateOFim[i + frase.size].orEmpty() + pedaco
+    }
+    val feita = ateOFim[0] ?: return null
     return when {
-        TEM_PRESENCA.containsMatchIn(dito) -> ConversaCurta.PRESENCA
-        TEM_ATE.containsMatchIn(dito) -> ConversaCurta.TCHAU
-        TEM_VALEU.containsMatchIn(dito) && dito != "viu" -> ConversaCurta.OBRIGADO
-        TEM_OI.containsMatchIn(dito) || ('?' in escrito && TEM_OI_PERGUNTANDO.containsMatchIn(dito)) -> ConversaCurta.CUMPRIMENTO
+        Pedaco.CHAMA in feita -> ConversaCurta.PRESENCA
+        Pedaco.ATE in feita -> ConversaCurta.TCHAU
+        Pedaco.VALEU in feita -> ConversaCurta.OBRIGADO
+        Pedaco.OI in feita || ('?' in escrito && Pedaco.TALVEZ in feita) -> ConversaCurta.CUMPRIMENTO
         else -> null
     }
 }

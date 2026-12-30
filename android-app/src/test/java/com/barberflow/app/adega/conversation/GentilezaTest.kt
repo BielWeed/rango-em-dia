@@ -97,8 +97,33 @@ class GentilezaTest {
         assertEquals(null, conversaCurta("blz")); assertEquals(ConversaCurta.CUMPRIMENTO, conversaCurta("blz?"))
     }
 
+    /** Estas pedem uma pessoa, e continuam chamando a casa. */
+    private val PEDEM_GENTE = setOf("opa alguem pra atender?", "Oi, pode me atender?")
+    private val CEGAS = with(SmallTalkCases) { BLIND_GREETINGS + BLIND_GREETINGS_2 + BLIND_GREETINGS_3 + BLIND_THANKS + BLIND_THANKS_2 + BLIND_THANKS_3 }.distinct() - PEDEM_GENTE
+
+    @Test fun asListasEscritasPorOutraPessoaTambemSaoReconhecidas() {
+        assertEquals(emptyList<String>(), CEGAS.filter { conversaCurta(it) == null })
+        assertEquals(emptyList<String>(), with(SmallTalkCases) { BLIND_OTHERS + BLIND_OTHERS_2 + BLIND_OTHERS_3 }.filter { conversaCurta(it) != null })
+    }
+
+    /** "Ok, obrigado" e "beleza" não são o nome dele nem o lugar da entrega. */
+    @Test fun concordarNaoViraNomeNemEndereco() {
+        for (f in listOf("beleza", "ok, obrigado", "ok obrigada", "blz valeu", "tudo certo", "show", "firmeza")) {
+            val nome = passos().getValue("NOME").copia().diz(f); assertEquals("$f => ${nome.fala}", OrderStep.ASK_NAME, nome.s.step)
+            val rua = passos().getValue("ENDERECO").copia().diz(f); assertEquals("$f => ${rua.fala}", "", rua.s.pedido.endereco.orEmpty())
+        }
+        val brigida = passos().getValue("NOME").copia().diz("Brígida"); assertEquals("Brígida", brigida.cliente.name)
+    }
+
+    @Test fun mensagemEnormeNaoSeguraORobo() {
+        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ")) {
+            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(3000)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
+            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" x3000 levou $ms ms", ms < 3000)
+        }
+    }
+
     @Test fun emNenhumPassoViraBuscaNomeEnderecoNemErro() {
-        for ((onde, foto) in passos()) for (f in SmallTalkCases.GREETINGS - "blz" + SmallTalkCases.PRESENCE + SmallTalkCases.THANKS + SmallTalkCases.GOODBYES) {
+        for ((onde, foto) in passos()) for (f in SmallTalkCases.GREETINGS - "blz" + SmallTalkCases.PRESENCE + SmallTalkCases.THANKS + SmallTalkCases.GOODBYES + CEGAS) {
             val p = foto.copia().diz(f); val caso = "$onde: \"$f\" => ${p.fala}"
             for (ruim in listOf("Não entendi", "Não achei", "quis dizer", "não sei responder", "Preciso do endereço")) assertFalse(caso, ruim in p.fala)
             assertEquals(caso, foto.s.step, p.s.step); assertEquals(caso, foto.s.pedido, p.s.pedido); assertEquals(caso, foto.s.invalidCount, p.s.invalidCount)
