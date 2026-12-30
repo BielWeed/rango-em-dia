@@ -20,7 +20,7 @@ jobs:
           - nome: vendas-antes
             sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572
           - nome: vendas-depois
-            sha: 924a23721a6d6a366a3dcbb231de9319969ff7f0
+            sha: 0a628b822ec85b382131ae8ac9e8fb654b43d1a1
     steps:
       - uses: actions/checkout@v4
       - name: Codigo

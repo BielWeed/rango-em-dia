@@ -33,7 +33,6 @@ poe() { # $1 pedidos novos
   sh am force-stop $P; sleep 2; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm; a push $S/v.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO 2>/dev/null
 }
 for n in 0 1 6; do poe $n; abre; ve v1-normal-$n-pedidos; done
-t "VENDIDO"; ve v2-normal-aberto
 sh wm size 720x1280; sh wm density 320; sh settings put system font_scale 1.3; sleep 5
 for n in 0 1 6; do poe $n; abre; ve v3-pequeno-letra-grande-$n-pedidos; done
 sh settings put system font_scale 1.0; sleep 3; abre; ve v4-pequeno-letra-normal-6-pedidos
