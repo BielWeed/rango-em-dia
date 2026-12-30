@@ -121,9 +121,10 @@ internal fun ChaveDoRobo(db: AppDatabase, host: ScreenHost) {
             BotaoDaLoja(Acao("Deixar ligado") { perguntando = false }, host.busy)
             BotaoDaFolha("Só pausar pedidos por 1 hora", MaterialTheme.colorScheme.onSurface, MaterialTheme.colorScheme.outline, !host.busy) {
                 perguntando = false
-                host.gravarNaHora("Pedidos pausados por 1 hora. O robô continua respondendo.") {
-                    RoomCasaRepository(db).pausar(Instant.now().plusSeconds(UMA_HORA_EM_SEGUNDOS))
-                    null
+                // Pelo botão vermelho o robô não está respondendo: prometer que continua seria mentira.
+                host.gravarNaHora("Pedidos pausados por 1 hora." + if (chave.checked) " O robô continua respondendo." else "") {
+                    val pausou = RoomCasaRepository(db).pausarSemEncurtar(Instant.now().plusSeconds(UMA_HORA_EM_SEGUNDOS))
+                    if (pausou) null else "Os pedidos já estavam pausados por mais tempo. Nada mudou."
                 }
             }
             BotaoDaFolha("Desligar o robô", MaterialTheme.colorScheme.error, MaterialTheme.colorScheme.error, !host.busy) {

@@ -208,6 +208,24 @@ class LojaSemCadastroTest : ShellHarness() {
         val chave = activity.chaves().single()
         assertEquals(ToggleableState.Off, chave.config[SemanticsProperties.ToggleableState])
         assertTrue("sem cadastro a chave não liga", chave.config.contains(SemanticsProperties.Disabled))
+        assertEquals("o leitor de tela diz de quem é a chave", listOf("Robô responde os clientes"), chave.config[SemanticsProperties.ContentDescription])
+
+        // Pausar por 1 hora não encurta "Até eu voltar", e daqui o robô não está respondendo.
+        val casa = com.barberflow.app.adega.data.RoomCasaRepository(db)
+        fun pausa() = runBlocking { db.restaurante().casa()?.pausadaAte }
+        runBlocking { casa.pausar(null) }
+        activity.click("Desligar o robô")
+        activity.shows("Só pausar pedidos por 1 hora")
+        activity.click("Só pausar pedidos por 1 hora")
+        activity.shows("Os pedidos já estavam pausados por mais tempo. Nada mudou.")
+        assertEquals(-1L, pausa())
+        runBlocking { casa.voltarDaPausa() }
+        activity.click("Desligar o robô")
+        activity.shows("Só pausar pedidos por 1 hora")
+        activity.click("Só pausar pedidos por 1 hora")
+        activity.shows("Pedidos pausados por 1 hora.")
+        activity.doesNotShow("Pedidos pausados por 1 hora. O robô continua respondendo.")
+        assertTrue((pausa() ?: 0L) > System.currentTimeMillis())
 
         activity.click("Desligar o robô")
         activity.shows("Desligar o robô?", "Deixar ligado", "Só pausar pedidos por 1 hora")

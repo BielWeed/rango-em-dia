@@ -166,6 +166,16 @@ class CasaDoRestauranteTest {
         casa.voltarDaPausa(); assertTrue(naLoja().recebendo)
     }
 
+    @Test fun pausarSemEncurtarSoEstica() = runBlocking {
+        monta("marmita"); fun pausa() = runBlocking { db.restaurante().casa()!!.pausadaAte }
+        val uma = meioDia.plusSeconds(3_600); val tres = meioDia.plusSeconds(10_800)
+        assertTrue("sem pausa", casa.pausarSemEncurtar(uma)); assertEquals(uma.toEpochMilli(), pausa())
+        assertTrue("pausa menor", casa.pausarSemEncurtar(tres)); assertEquals(tres.toEpochMilli(), pausa())
+        assertFalse("pausa maior", casa.pausarSemEncurtar(uma)); assertEquals(tres.toEpochMilli(), pausa())
+        casa.pausar(null)
+        assertFalse("até eu voltar", casa.pausarSemEncurtar(tres)); assertEquals(RestauranteEntity.ATE_EU_VOLTAR, pausa())
+    }
+
     /** O motivo de a tabela ser separada: salvar os ajustes da loja não pode mexer na casa. */
     @Test fun salvarAjustesDaLojaNaoApagaACasa() = runBlocking {
         monta("marmita"); casa.mudarCasa { it.copy(retiradaAtiva = true, enderecoDaCasa = "Rua do Mercado, 10") }
