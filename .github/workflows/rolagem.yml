@@ -17,10 +17,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nome: antes
-            sha: 9c633cca4145c1c07611e67db270d47b506d5db3
-          - nome: depois
-            sha: 88cf1dff17d708ba56639105859029d05b716673
+          - nome: passeio
+            sha: 88045bff2e528e1917a2f545bbc398c44449563a
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
@@ -57,7 +55,7 @@ jobs:
           emulator-port: 5580
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: bash /tmp/ens/rolagem.sh
+          script: bash /tmp/ens/passeio.sh
       - name: Guardar o log e as telas
         if: always()
         uses: actions/upload-artifact@v4
@@ -65,5 +63,5 @@ jobs:
           name: rolagem-${{ matrix.nome }}
           if-no-files-found: warn
           path: |
-            /tmp/ens/rolagem.log
+            /tmp/ens/passeio.log
             /tmp/ens/*.png
