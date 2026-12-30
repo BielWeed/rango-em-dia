@@ -111,4 +111,25 @@ class ExemploCegaTest {
             }
         }
     }
+
+    /** O recado que a versão no ar entrega à cozinha não pode sumir: prato (e o que não existe) × modo de preparo × saúde, restrição, recado e nome. */
+    @Test fun recados() {
+        val modos = listOf("", " sem cebola", " sem couve e tomate", " bem passada")
+        val conta = listOf("", " pra minha mãe que faz hemodiálise", ", meu marido é diabético", ", sou alérgica a camarão", " sem glúten", " zero lactose", " zero nozes", " livre de porco", " vegana", " light", ", estou grávida", ", a nutri liberou só 200g", ", minha filha tem lúpus", " sem amendoim por favor", " que não leva leite",
+            ", manda talher", ", deixa na portaria", ", é pro João", ", meu nome é Ana Paula", ", capricha no molho", " pra 2 pessoas", ", troco pra 50", " com pouco sal", ", não posso comer pimenta")
+        val formas = listOf("quero uma %", "%", "me vê 2 %")
+        val casas = listOf(Triple("treze", cardapio(), listOf("feijoada", "x-salada", "strogonoff", "strogonoff de carne", "suco de uva")), Triple("opcoes", casaComOpcoes(), listOf("marmita", "suco de uva", "lasanha à bolonhesa")),
+            Triple("marmita", SampleRestaurante.cardapio("marmita"), listOf("marmita", "suco de cupuaçu")), Triple("pizza", SampleRestaurante.cardapio("pizza"), listOf("pizza de calabresa", "pizza de camarão")))
+        for ((casa, c, pratos) in casas) for (prato in pratos) for (m in modos) for (k in conta) for (j in formas) for ((tela, antes) in listOf("nome" to listOf("oi"), "menu" to listOf("oi"), "lista" to listOf("oi", "1"), "busca" to listOf("oi", pratos[0]))) {
+            val f = j.replace("%", prato + m + k)
+            val r = try {
+                val p = Papo(c, if (tela == "nome") null else "Ana"); for (a in antes) p.diz(a); p.diz(f)
+                val fala = (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6"); val passo = p.s.step; val obs = p.s.pedido.observacao; val ef = p.d.effects.joinToString("+") { it.toString() }
+                var fim = "-"
+                if (tela == "menu" && j == formas[0] && passo != OrderStep.HANDOFF) { p.diz("1"); p.ateOResumo(); fim = if (p.s.pedido.parte == Parte.RESUMO) p.s.pedido.observacao else "PAROU em ${p.s.step}/${p.s.pedido.parte}" }
+                "$passo|${p.m.carrinho.size}|$obs|$fim|$ef|$fala"
+            } catch (e: Throwable) { "ERRO $e" }
+            println("@@Z $casa|$tela|$prato|$m|$k|$f|" + r.replace("\n", "\u00b6"))
+        }
+    }
 }

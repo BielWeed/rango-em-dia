@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
-          - { nome: antes, sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
-          - { nome: motor, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':cardapio-core:test', teste: '*' }
-          - { nome: conversa, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: v105, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: cruza-no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
+          - { nome: cruza-v105, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
