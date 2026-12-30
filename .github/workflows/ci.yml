@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572, alvo: ':android-app:testDebugUnitTest', teste: '*.OkNaRajadaTest' }
-          - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.OkNaRajadaTest' }
+          - { nome: v105, sha: b6119a5d55bdb7089a57dd22949dc13d322583cd, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
+          - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
@@ -24,7 +24,7 @@ jobs:
       - name: Codigo da versao medida
         run: rm -rf android-app cardapio-core; git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
       - name: So o teste da medicao
-        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/OkNaRajadaTest.kt
+        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDoOkTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDaConversaTest.kt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
