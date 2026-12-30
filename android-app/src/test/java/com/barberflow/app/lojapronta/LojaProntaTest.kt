@@ -33,7 +33,11 @@ import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import com.barberflow.app.messaging.RobotWatchdogReceiver
+import com.barberflow.app.messaging.desligarRobo
+import com.barberflow.app.messaging.ligarRobo
 import com.barberflow.app.messaging.ligarRoboDetalhado
+import com.barberflow.app.messaging.sharedPrefsDiskText
 import com.barberflow.licensing.DeviceCode
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -361,6 +365,88 @@ class LojaProntaTest {
         assertNull(emUso.restaurante().casa())
         assertNull(emUso.store().settings())
         assertNotNull(emUso.dao().client("cli-1"))
+    }
+
+    private fun prefs(nome: String) = context.getSharedPreferences(nome, Context.MODE_PRIVATE)
+
+    /** Tudo o que a casa tem gravado, tabela por tabela. */
+    private fun retrato(de: AppDatabase): Map<String, String> {
+        val banco = de.openHelper.writableDatabase
+        val tabelas = banco.query("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+        return tabelas.associateWith { t ->
+            banco.query("SELECT * FROM `$t`").use { c -> buildList { while (c.moveToNext()) add((0 until c.columnCount).map { c.getString(it) }) } }.toString()
+        }
+    }
+
+    @Test fun `arquivo recebido em celular em uso nao muda uma linha e o robo continua ligado`() = runBlocking {
+        montarCasa()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444"))
+        val arquivo = gerarLojaPronta(db, comPix = true)
+        prontoParaLigar()
+        assertTrue(ligarRoboDetalhado(context, db).ligou)
+        val casaAntes = retrato(db)
+        val roboAntes = prefs("messaging_safety").all.toMap()
+
+        val fluxo = LojaProntaFluxo(context, db)
+        fluxo.iniciar(chega(arquivo), recriada = false)
+        assertEquals(TelaDaLoja.JaTemLoja, fluxo.assentar())
+        // Nem insistindo no "Sim": a segunda checagem é a do banco, já com a porta da manutenção fechada.
+        fluxo.eOMeu()
+        fluxo.assentar()
+
+        assertEquals(casaAntes, retrato(db))
+        assertFalse("o robô parou", MessagingSettings(context).paused)
+        assertEquals(roboAntes, prefs("messaging_safety").all.toMap())
+        assertFalse(ConferenciaDaLoja(context).pendente())
+    }
+
+    @Test fun `quem so atualiza o aplicativo continua com o robo ligado e sem pergunta`() = runBlocking {
+        montarCasa()
+        prontoParaLigar()
+        MessagingSettings(context).paused = false
+        // Quem vem da versão de antes não tem nenhuma marca da loja pronta.
+        assertTrue(prefs("loja_pronta").all.isEmpty())
+        RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(MessagingSettings(context).paused)
+        assertNull(LojaProntaActivity.aoAbrirOApp(context, db))
+        // E desligar e ligar de novo segue sem conferência.
+        desligarRobo(context)
+        assertTrue(ligarRoboDetalhado(context, db).ligou)
+        assertNull(shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity)
+    }
+
+    @Test fun `a trava fica no disco vale depois de reiniciar e em todas as chaves do robo`() = runBlocking {
+        montarCasa()
+        val outro = banco()
+        prontoParaLigar()
+        val fluxo = LojaProntaFluxo(context, outro)
+        fluxo.iniciar(chega(gerarLojaPronta(db, comPix = false)), recriada = false)
+        assertTrue(fluxo.assentar() is TelaDaLoja.Resumo)
+        fluxo.eOMeu()
+        fluxo.assentar()
+        val noDisco = sharedPrefsDiskText(prefs("loja_pronta"))
+        for (passo in PassoDaConferencia.entries) assertTrue("$passo só na memória", noDisco.contains(passo.name))
+
+        // O celular reinicia e o passo a passo é refeito: nada disso liga o robô.
+        RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+        shadowOf(Looper.getMainLooper()).idle()
+        prontoParaLigar()
+        // A chave de Instalação e Clientes, e a do guia "Ligar o robô".
+        assertEquals(CONFIRA_A_LOJA_ANTES, ligarRobo(context, outro).mensagem)
+        assertFalse(ligarRoboDetalhado(context, outro).ligou)
+        assertTrue(MessagingSettings(context).paused)
+        assertNotNull(LojaProntaActivity.aoAbrirOApp(context, outro))
+    }
+
+    /** Porta nova que solte o robô sem passar por [ligarRoboDetalhado] cai aqui. */
+    @Test fun `so uma linha do aplicativo liga o robo pela mao da dona`() {
+        val fontes = java.io.File("src/main/java").takeIf { it.isDirectory } ?: java.io.File("android-app/src/main/java")
+        val ligar = Regex("""setPausedByOwner\([^)]*false|setPausedFromOwner\(false|[sS]ettings(\([^)]*\))?\.paused = false|messaging\.paused = false""")
+        val onde = fontes.walk().filter { it.extension == "kt" }.flatMap { arq ->
+            arq.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.filter { ligar.containsMatchIn(it) }.map { arq.name }
+        }.toList()
+        assertEquals(listOf("RobotToggle.kt"), onde)
     }
 
     @Test fun `cliente que chega entre o resumo e o sim barra a troca`() = runBlocking {
