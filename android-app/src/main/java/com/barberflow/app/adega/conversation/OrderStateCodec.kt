@@ -49,6 +49,7 @@ object OrderStateCodec {
         if (state.emMontagem) root.put("emMontagem", true)
         state.alergiaEm?.let { root.put("alergiaEm", it) }
         if (state.naConta) root.put("naConta", true)
+        if (state.paradas > 0) root.put("paradas", state.paradas)
         if (state.comecouComFrase) root.put("comecouComFrase", true)
         if (state.convidouPix) root.put("convidouPix", true)
         state.balao?.let {
@@ -114,6 +115,7 @@ object OrderStateCodec {
             alergiaEm = root.optionalLong("alergiaEm"),
             balao = root.optJSONObject("balao")?.let(::decodeBalao),
             naConta = root.optionalBoolean("naConta", false),
+            paradas = root.optInt("paradas", 0).coerceIn(0, 100),
             comecouComFrase = root.optionalBoolean("comecouComFrase", false),
             convidouPix = root.optionalBoolean("convidouPix", false),
             version = version,

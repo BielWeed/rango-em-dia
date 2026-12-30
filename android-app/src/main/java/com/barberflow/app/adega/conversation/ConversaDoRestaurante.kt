@@ -21,6 +21,7 @@ import com.barberflow.app.cardapio.comecaComQuantas
 import com.barberflow.app.cardapio.dizQuantas
 import com.barberflow.app.cardapio.isVagueYes
 import com.barberflow.app.cardapio.simQueTambemEEntendi
+import com.barberflow.app.cardapio.contaAlemDoPrato
 import com.barberflow.app.cardapio.dizMaisQueOPrato
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
@@ -166,11 +167,26 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        return when (val d = turno(antes, input, ctx)) {
+        return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
         }
+    }
+
+    /**
+     * Frase escrita que deixa o pedido onde estava ("fechar" abaixo do mínimo, "tem parmegiana?" e "tem feijoada?" sem escolher) é entendida e não conta
+     * erro: dois robôs ficariam nisso até o teto da hora. O número, ou qualquer passo dado, zera a conta.
+     */
+    private fun contandoParada(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput): OrderDecision.Reply {
+        if (d.reply == null) return d.copy(next = d.next.copy(paradas = antes.paradas))
+        val agora = d.next.pedido
+        val naBusca = agora.montagem.tela == Tela.BUSCA && antes.pedido.montagem.tela in TELAS_SEM_ITEM && agora.montagem.carrinho == antes.pedido.montagem.carrinho
+        val parou = input.mediaKind == MediaKind.TEXT && input.text.any(Char::isLetter) && antes.step == OrderStep.PEDIDO && d.next.step == OrderStep.PEDIDO &&
+            agora.parte == antes.pedido.parte && (agora == antes.pedido || naBusca)
+        if (!parou) return d.copy(next = d.next.copy(paradas = 0))
+        if (antes.paradas + 1 >= MAX_PARADAS) return pessoa(antes.copy(pedido = agora, paradas = 0), TextosDaCasa.DESISTI)
+        return d.copy(next = d.next.copy(paradas = antes.paradas + 1))
     }
 
     /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira, nem abrir a lista. */
@@ -361,15 +377,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val tipo = conversaCurta(escrito) ?: return null
-        if (s.softErrorCount >= MAX_DUVIDAS || soNomeDoCardapio(dito, loja)) return null
+        if ((s.softErrorCount >= MAX_DUVIDAS && tipo != ConversaCurta.PRESENCA) || soNomeDoCardapio(dito, loja)) return null
         if (s.step != OrderStep.ASK_NAME && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.PEDIDO) return null
         // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
         if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
         if (s.step == OrderStep.MAIN_MENU && !atende(s, loja)) return null
-        // Com um pedido na casa, quem chama quer saber dele, e quem chama de novo não quer o robô: aí é gente que responde. A chamada
-        // conta por duas no teto, para "opa" e "tá aí?" ainda serem respondidos e o segundo "tá aí?" não.
-        if (tipo == ConversaCurta.PRESENCA && (emAndamento(ctx).isNotEmpty() || s.softErrorCount >= 2)) return if (querGente(s, escrito, dito, loja)) null else pessoa(s, TextosDaCasa.PESSOA)
-        if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && (soAgradece(dito) || soObrigado(dito))) return null
+        // Quem chama de novo não quer o robô: aí é gente que responde. A chamada conta por duas no teto, para "opa" e "tá aí?" ainda serem
+        // respondidos e o segundo "tá aí?" não. Com um pedido na casa, o primeiro pode ser sobre ele, e segue o caminho de sempre.
+        if (tipo == ConversaCurta.PRESENCA && s.softErrorCount >= 2) return if (querGente(s, escrito, dito, loja)) null else pessoa(s, TextosDaCasa.PESSOA)
+        if (tipo == ConversaCurta.PRESENCA && emAndamento(ctx).isNotEmpty() && (s.step == OrderStep.MAIN_MENU || querGente(s, escrito, dito, loja))) return null
+        if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && soAgradece(dito)) return null
         val oi = when (tipo) {
             ConversaCurta.CUMPRIMENTO -> "Oi! 👋"
             ConversaCurta.PRESENCA -> "Oi! 👋 Estou aqui, sou o atendimento automático. Para falar com uma pessoa, mande *falar com a casa*."
@@ -965,7 +982,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun procuraAntesDoNome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         if (!podeProcurar(escrito, loja)) return null
-        val a = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu = true) as? Andamento.Falar ?: return null
+        val alem = comORecado(s.pedido, escrito, loja)
+        val a = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu = true) as? Andamento.Falar ?: return null
         val m = a.pedido.montagem
         val procurado = oQueProcura(escrito)
         // "Bia" não é "Bife": no lugar do nome, só o certo ou o erro de uma palavra comprida.
@@ -974,8 +992,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val nome = parseOrderClientName(escrito)
         if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty(), quantas = comecaComQuantas(escrito))) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second?.lines()?.first()).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty(), quantas = comecaComQuantas(escrito))) }
     }
+
+    /** O prato vai para a tela, e o que a frase conta além dele vai para a casa: "uma feijoada pra minha mãe, que faz hemodiálise". `null`: não conta nada. */
+    private fun comORecado(p: Pedido, escrito: String, loja: LojaNoTurno): Pair<Pedido, String>? =
+        if (perguntaAlemDoPrato(escrito, loja) || !contaAlemDoPrato(escrito, loja)) null
+        else recadoDoMenu(p, escrito, loja)?.takeIf { it.first.observacao != p.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
@@ -984,7 +1007,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
-        val achou = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu)
+        val alem = comORecado(s.pedido, escrito, loja)
+        val achou = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu)
         // Em "É esse?" só vale outro prato achado: o resto segue como resposta não entendida.
         if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
         val tipo = (achou as? Andamento.Falar)?.pedido?.montagem?.tipoDeAchado
@@ -995,11 +1019,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
             // "O strogonoff leva leite?": mostra o prato, e diz que isso só a casa responde.
-            val aviso = if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
+            val aviso = alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
             val fala = achou.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
-            return aplicar(s, fala, ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
+            val naoAnotou = aviso == TextosDaCasa.NAO_ANOTEI && !insiste
+            return aplicar(s, fala, ctx, loja, chegou = true).let { if (naoAnotou && it.next.step != OrderStep.HANDOFF) it.contandoDuvida(s) else it }.let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
         if (procurado.isEmpty() || procurado.split(' ').size > 2 || !comida) return null
@@ -2544,7 +2569,9 @@ private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
     return numero.length > 1 || numero.singleOrNull()?.let { it > '5' || (it == '5' && !noMenu) } == true
 }
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
-private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b")
+private const val MAX_PARADAS = 10
+private val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
+private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 
 /** Duas palavras ou mais que não são saudação nem agradecimento: ele quer dizer alguma coisa. */

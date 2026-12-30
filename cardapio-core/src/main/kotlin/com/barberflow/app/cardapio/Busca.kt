@@ -170,21 +170,42 @@ fun dizMaisQueOPrato(escrito: String, loja: LojaNoTurno): Boolean {
     if (escrito.length > MAX_QUERY_LETTERS || comecaComQuantas(limpa)) return true
     val palavras = NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' ')
     // "Marmita grande, frango, arroz. Cartão na entrega": o que sobra além do prato também não ficou anotado.
-    return sobraDoPrato(palavras, loja) >= 2 || palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO || it == "duzia" || it == "duzias" } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
+    return sobraDoPrato(palavras, loja) >= (if ('?' in escrito) 2 else 1) || palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO || it == "duzia" || it == "duzias" } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
 }
 
+/** Quantas palavras não são do prato, nem do jeito de pedir. A que parece o prato com letra trocada só é perdoada se nenhuma outra disser qual ele é. */
 private fun sobraDoPrato(palavras: List<String>, loja: LojaNoTurno): Int {
-    val daCasa = palavrasDosNomes(loja.casa.cardapio)
-    return palavras.count { it.length > 2 && it !in SO_APOIA && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it !in daCasa && semDiminutivo(it, daCasa) == it }
+    val c = loja.casa.cardapio
+    val daCasa = palavrasDosNomes(c)
+    val nomes = c.itens.map { NameEntry(it.id, it.nome, "") }
+    val ditas = juntaOX(palavras, daCasa)
+    val estranhas = ditas.filter { it.length > 2 && it.any(Char::isLetter) && it !in SO_APOIA && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it !in POR_EXTENSO && it !in SEM_IMPORTANCIA && it !in daCasa && semDiminutivo(it, daCasa) == it }
+        .associateWith { findByName(it, nomes, emptySet(), emptySet(), EQUIVALENTES, emptySet()) }.filterValues { it is NameMatch.None || it is NameMatch.Maybe }
+    val disseOPrato = ditas.any { it.length > 2 && it !in estranhas && (it in daCasa || semDiminutivo(it, daCasa) != it) }
+    val perdoada = if (disseOPrato) 0 else estranhas.entries.count { it.key.length >= 6 && it.value is NameMatch.Maybe }.coerceAtMost(1)
+    return estranhas.size - perdoada
 }
+
+/** Além do prato, a frase conta alguma coisa ("pra minha mãe que faz hemodiálise", "zero queijo"): a casa precisa ler, e o robô não precisa saber o que é. */
+fun contaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
+    val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    return sobraDoPrato(dito.split(' '), loja) >= 1 || TIRA_SEM_DIZER_SEM.findAll(dito).any { it.groupValues[1] !in PALAVRAS_DE_DETALHE }
+}
+private val TIRA_SEM_DIZER_SEM = Regex("\\b(?:zero|livre de|pouc[oa]) ([a-z]+)")
+/** Não dizem nada à cozinha. */
+private val SEM_IMPORTANCIA = setOf("fome", "varado", "varada", "cheguei", "larica", "morrendo", "morto", "morta", "doido", "doida", "louco", "louca", "vontade", "desejo", "muita", "muito", "pressa", "com", "aquela", "aquele", "estou", "tou", "hein", "caramba", "nossa")
 
 /** "O strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?": pergunta sobre o prato, e não se ele existe. */
 fun perguntaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
-    if ('?' !in escrito || dizQuantas(escrito)) return false
+    if (dizQuantas(escrito)) return false
     val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    // Muita gente pergunta sem a interrogação: "tem amendoim no pudim", "o strogonoff leva leite".
+    if ('?' !in escrito) return !COMPRA.containsMatchIn(dito) && (LEVA.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1))
     return SOBRE_O_PRATO.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1)
 }
 private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
+private val COMPRA = Regex("\\b(?:quero|queria|manda|mande|me ve|traz|bota|coloca|vou querer)\\b")
+private val LEVA = Regex("\\b(?:lev(?:a|am)|contem) \\w+")
 private val NO_PRATO = Regex("\\b(?:no|na|nos|nas)\\b")
 
 private val PEDE_PREPARO = setOf("bem", "bastante", "passado", "passados", "crocante", "crocantes", "sequinha", "sequinho", "recheado", "recheados", "recheada", "recheadas")
@@ -245,7 +266,7 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     val aVenda = listas.itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }
     val entradas = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
     val porId = entradas.associateBy { it.id }
-    fun achar(texto: String) = findByName(texto, entradas, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
+    fun achar(texto: String) = findByName(texto, entradas, if (texto in CUMPRIMENTOS) emptySet() else PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
     fun certo(texto: String, achado: NameMatch): ResultadoDaBusca? {
         if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
             val tokens = deduplicar(idsDe(achado), achado, texto, porId)

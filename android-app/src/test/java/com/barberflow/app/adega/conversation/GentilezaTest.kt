@@ -97,8 +97,53 @@ class GentilezaTest {
         assertEquals(null, conversaCurta("blz")); assertEquals(ConversaCurta.CUMPRIMENTO, conversaCurta("blz?"))
     }
 
+    /** Estas pedem uma pessoa, e continuam chamando a casa. */
+    private val PEDEM_GENTE = setOf("opa alguem pra atender?", "Oi, pode me atender?")
+    private val CEGAS = with(SmallTalkCases) { BLIND_GREETINGS + BLIND_GREETINGS_2 + BLIND_GREETINGS_3 + BLIND_THANKS + BLIND_THANKS_2 + BLIND_THANKS_3 }.distinct() - PEDEM_GENTE
+
+    @Test fun asListasEscritasPorOutraPessoaTambemSaoReconhecidas() {
+        assertEquals(emptyList<String>(), CEGAS.filter { conversaCurta(it) == null })
+        assertEquals(emptyList<String>(), with(SmallTalkCases) { BLIND_OTHERS + BLIND_OTHERS_2 + BLIND_OTHERS_3 }.filter { conversaCurta(it) != null })
+    }
+
+    /** "Ok, obrigado" e "beleza" não são o nome dele nem o lugar da entrega. */
+    @Test fun concordarNaoViraNomeNemEndereco() {
+        for (f in listOf("beleza", "ok, obrigado", "ok obrigada", "blz valeu", "tudo certo", "show", "firmeza")) {
+            val nome = passos().getValue("NOME").copia().diz(f); assertEquals("$f => ${nome.fala}", OrderStep.ASK_NAME, nome.s.step)
+            val rua = passos().getValue("ENDERECO").copia().diz(f); assertEquals("$f => ${rua.fala}", "", rua.s.pedido.endereco.orEmpty())
+        }
+        val brigida = passos().getValue("NOME").copia().diz("Brígida"); assertEquals("Brígida", brigida.cliente.name)
+    }
+
+    /** Outro robô repetindo frases que o nosso entende: a casa é chamada, em vez de os dois conversarem até o teto da hora. */
+    @Test fun duasFrasesRepetidasSemFimChamamACasa() {
+        val frases = listOf("tem parmegiana?", "tem strogonoff?", "opa", "só isso", "fechar pedido", "sushi", "tem alguém aí?", "manda uma feijoada")
+        val erros = ArrayList<String>()
+        val passos = passos()
+        for (onde in listOf("LISTA", "MONTANDO_CARRINHO", "PAGAMENTO")) { val foto = passos.getValue(onde); for (a in frases) for (b in frases) {
+            val p = foto.copia(); var vezes = 0
+            // "Fechar" no resumo ou com o carrinho pronto anda de verdade: aí não é conversa sem fim.
+            while (vezes < 40 && p.s.step == OrderStep.PEDIDO) { p.diz(if (vezes % 2 == 0) a else b); vezes++ }
+            if (vezes >= 40) erros += "$onde: $a / $b"
+        } }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    @Test fun quemProcuraEscolheEProcuraDeNovoNaoCaiNaTrava() {
+        val p = passos().getValue("LISTA").copia().diz("tem parmegiana?", "tem strogonoff?", "tem lasanha?", "tem pudim?")
+        assertEquals(p.fala, OrderStep.PEDIDO, p.s.step); assertTrue("${p.s.paradas}", p.s.paradas > 0)
+        p.diz("1"); assertEquals("escolheu: a conta zera", 0, p.s.paradas); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
+    }
+
+    @Test fun mensagemEnormeNaoSeguraORobo() {
+        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ")) {
+            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(3000)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
+            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" x3000 levou $ms ms", ms < 3000)
+        }
+    }
+
     @Test fun emNenhumPassoViraBuscaNomeEnderecoNemErro() {
-        for ((onde, foto) in passos()) for (f in SmallTalkCases.GREETINGS - "blz" + SmallTalkCases.PRESENCE + SmallTalkCases.THANKS + SmallTalkCases.GOODBYES) {
+        for ((onde, foto) in passos()) for (f in SmallTalkCases.GREETINGS - "blz" + SmallTalkCases.PRESENCE + SmallTalkCases.THANKS + SmallTalkCases.GOODBYES + CEGAS) {
             val p = foto.copia().diz(f); val caso = "$onde: \"$f\" => ${p.fala}"
             for (ruim in listOf("Não entendi", "Não achei", "quis dizer", "não sei responder", "Preciso do endereço")) assertFalse(caso, ruim in p.fala)
             assertEquals(caso, foto.s.step, p.s.step); assertEquals(caso, foto.s.pedido, p.s.pedido); assertEquals(caso, foto.s.invalidCount, p.s.invalidCount)
@@ -150,6 +195,52 @@ class GentilezaTest {
             assertEquals("$onde: $f => ${p.fala}", emptyList<String>(), p.m.achados); assertTrue("$onde: $f => ${p.fala}", f in p.s.pedido.observacao || p.s.step == OrderStep.HANDOFF)
         }
         for (f in listOf("to com fome, manda uma feijoada", "to com muita vontade de uma parmegiana")) assertTrue(f, passos().getValue("MENU").copia().diz(f).m.achados.isNotEmpty())
+    }
+
+    private val CONTAM = listOf(
+        "me vê uma feijoada pra uma gestante", "quero uma feijoada pra uma lactante", "manda uma feijoada pra um acamado",
+        "quero uma feijoada light", "me vê uma feijoada pra uma pessoa com lúpus", "quero uma feijoada pra minha vó que sofre de lúpus",
+        "quero uma feijoada pro meu pai que sofre do rim", "me vê uma parmegiana, meu marido é renal crônico", "to com pressa, manda uma feijoada, minha mãe é renal",
+        "quero uma feijoada pra minha mãe que faz hemodiálise", "quero uma feijoada pra minha esposa que faz quimio", "quero uma feijoada pro meu marido, ele fez transplante",
+        "me vê uma parmegiana, meu marido é cardíaco", "quero uma feijoada, meu pai infartou mês passado", "quero uma feijoada, estou amamentando",
+        "quero uma feijoada, estou enjoada", "quero uma parmegiana, estou em pós-operatório", "quero uma parmegiana, tirei o siso ontem",
+        "quero uma parmegiana, uso dentadura", "quero uma parmegiana, estou de aparelho", "me vê uma feijoada, minha labirintite atacou",
+        "me vê uma feijoada pra quem mora sozinha e tem úlcera", "quero uma feijoada pra minha mãe com alzheimer", "manda uma feijoada, ela é autista",
+        "quero uma feijoada, é pra uma senhora de 90 anos", "quero uma feijoada, a nutricionista cortou gordura", "quero uma feijoada, a nutri liberou só 200g",
+        "quero uma feijoada de baixo sódio", "manda uma feijoada fraca de sal", "quero uma parmegiana, sigo halal",
+        "quero uma parmegiana, porco me ataca", "quero uma feijoada, carne de porco me dá gastura", "quero uma feijoada livre de porco",
+        "quero uma parmegiana zero queijo", "me vê uma feijoada, manda talher", "quero uma feijoada, laranja à parte",
+        "quero uma feijoada, capricha na couve", "quero uma feijoada e deixa na portaria",
+    )
+
+    /** O prato pode aparecer, mas o que ele contou além dele chega à cozinha, e ele lê isso. */
+    @Test fun oQueContaAlemDoPratoVaiParaACasa() {
+        val erros = ArrayList<String>()
+        for (onde in listOf("MENU", "LISTA")) for (f in CONTAM) {
+            val p = passos().getValue(onde).copia().diz(f)
+            if (p.s.step != OrderStep.HANDOFF && (f !in p.s.pedido.observacao || f !in p.fala)) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
+            assertTrue(f, p.m.carrinho.isEmpty())
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    @Test fun pedidoComumNaoViraRecado() {
+        val erros = ArrayList<String>()
+        for (onde in listOf("MENU", "LISTA")) for (f in listOf("quero uma feijoada", "cheguei varado de fome, bota pra descer uma parmegiana", "me vê uma fejoada", "manda um xis bacon no capricho", "tem parmegiana aí?", "uma feijoadinha por favor", "vou querer um strogonoff hoje")) {
+            val p = passos().getValue(onde).copia().diz(f)
+            if (p.s.pedido.observacao.isNotEmpty() || p.m.achados.isEmpty()) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    @Test fun perguntaSemInterrogacaoTambemMandaFalarComACasa() {
+        for (f in listOf("tem amendoim no pudim", "o strogonoff leva leite")) {
+            val p = passos().getValue("LISTA").copia().diz(f); assertTrue("$f => ${p.fala}", "falar com a casa" in p.fala)
+        }
+    }
+
+    @Test fun chamarDepoisDeMuitasCortesiasAindaChamaACasa() {
+        for ((onde, foto) in passos()) { val p = foto.copia(); p.s = p.s.copy(softErrorCount = 5); assertEquals(onde, OrderStep.HANDOFF, p.diz("tá aí?").s.step) }
     }
 
     @Test fun pratoComNomeDeCumprimentoGanha() {
