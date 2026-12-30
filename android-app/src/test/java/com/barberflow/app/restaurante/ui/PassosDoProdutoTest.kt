@@ -90,7 +90,7 @@ class PassosDoProdutoTest : ClientesHarness() {
         roots().asReversed()
             .flatMap { it.walk().toList() }
             .filter { it.config.contains(SemanticsActions.SetText) }
-            .sortedWith(compareBy<SemanticsNode> { it.boundsInRoot.top }.thenBy { it.boundsInRoot.left })
+            .sortedWith(compareBy<SemanticsNode> { it.positionInRoot.y }.thenBy { it.positionInRoot.x })
 
     private fun camposPorRotulo(rotulo: String): List<SemanticsNode> {
         val diretos = todosOsCamposEditaveis().filter { no ->
@@ -102,11 +102,11 @@ class PassosDoProdutoTest : ClientesHarness() {
         // Caso o rótulo fique num Text irmão acima do campo.
         val rotulos = allNodes()
             .filter { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == rotulo } }
-            .sortedWith(compareBy<SemanticsNode> { it.boundsInRoot.top }.thenBy { it.boundsInRoot.left })
+            .sortedWith(compareBy<SemanticsNode> { it.positionInRoot.y }.thenBy { it.positionInRoot.x })
         val editaveis = todosOsCamposEditaveis()
         return rotulos.mapNotNull { r ->
             val irmao = r.parent?.walk()?.firstOrNull { it.config.contains(SemanticsActions.SetText) }
-            irmao ?: editaveis.firstOrNull { it.boundsInRoot.top >= r.boundsInRoot.top - 2f }
+            irmao ?: editaveis.firstOrNull { it.positionInRoot.y >= r.positionInRoot.y - 2f }
         }.distinctBy { it.id }
     }
 
@@ -147,7 +147,7 @@ class PassosDoProdutoTest : ClientesHarness() {
         val porDescricao = clicaveis.firstOrNull { no ->
             val descs = no.walk().flatMap { it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().asSequence() }.toList()
             descs.any { d ->
-                d.contains(nome, ignoreCase = true) && palavras.any { p -> d.contains(p, ignoreCase = true) }
+                " $d".contains(" $nome", ignoreCase = true) && palavras.any { p -> d.contains(p, ignoreCase = true) }
             }
         }
         val alvo = porDescricao ?: clicaveis.firstOrNull { no ->
@@ -300,7 +300,9 @@ class PassosDoProdutoTest : ClientesHarness() {
             rascunhoEstado,
             passoBorda,
             linhasDaFicha(rascunhoEstado, passoBorda),
-        ) { "x" } as? ResultadoDaFicha.Falta)?.mensagem
+            novoId = { "x" },
+            exigePrecoDoPago = true,
+        ) as? ResultadoDaFicha.Falta)?.mensagem
 
         clicar("Salvar")
         if (erroEsperado != null) {
@@ -418,7 +420,7 @@ class PassosDoProdutoTest : ClientesHarness() {
     fun erroDeAplicarLinhasApareceNoCampoCertoERolaAteEle() {
         val comprida = cardapioTamanhosComprido()
         val passo = PassoDaFicha.Tamanhos(etapaId = "et-tam", comPreco = true, saboresId = null)
-        val esperado = aplicarLinhas(comprida, passo, linhasDaFicha(comprida, passo)) { "x" } as ResultadoDaFicha.Falta
+        val esperado = aplicarLinhas(comprida, passo, linhasDaFicha(comprida, passo), { "x" }) as ResultadoDaFicha.Falta
 
         abrir(rascunho = comprida, itemId = "prato", soUm = passo)
 
@@ -502,7 +504,7 @@ class PassosDoProdutoTest : ClientesHarness() {
         val campoPreco = camposPorRotulo("Preço").first()
         assertTrue(
             "em fontScale 1,3 o preço empilha abaixo do nome",
-            campoPreco.boundsInRoot.top >= campoNome.boundsInRoot.bottom - 1f,
+            campoPreco.positionInRoot.y >= campoNome.positionInRoot.y + campoNome.size.height - 1f,
         )
         for (no in tocaveis()) {
             assertTrue(
@@ -519,7 +521,7 @@ class PassosDoProdutoTest : ClientesHarness() {
         val grd = camposPorRotulo("Grande").first()
         assertTrue(
             "em fontScale 1,3 Grande empilha abaixo de Pequena",
-            grd.boundsInRoot.top >= peq.boundsInRoot.bottom - 1f,
+            grd.positionInRoot.y >= peq.positionInRoot.y + peq.size.height - 1f,
         )
     }
 

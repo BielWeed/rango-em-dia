@@ -297,6 +297,8 @@ fun aplicarLinhas(
     passo: PassoDaFicha,
     linhas: List<LinhaDaFicha>,
     novoId: () -> String,
+    /** Pergunta o valor também da opção paga que já estava sem preço: a borda do modelo nasce assim, e sem ele o cliente não a vê. */
+    exigePrecoDoPago: Boolean = false,
 ): ResultadoDaFicha {
     if (passo is PassoDaFicha.Quantas) return ResultadoDaFicha.Pronto(c)
     val etapa = c.etapas.firstOrNull { it.id == passo.etapaId } ?: return ResultadoDaFicha.Pronto(c)
@@ -364,7 +366,7 @@ fun aplicarLinhas(
 
     for (linha in linhasValidas) {
         val opAntes = linha.opcaoId?.let { ativasPorId[it]?.first }
-        validarPrecosDaLinha(linha, opAntes, passo, etapa, tamanhos, porTamanho)?.let { return it }
+        validarPrecosDaLinha(linha, opAntes, passo, etapa, tamanhos, porTamanho, exigePrecoDoPago)?.let { return it }
     }
 
     var atual = c
@@ -451,6 +453,7 @@ private fun validarPrecosDaLinha(
     etapa: Etapa,
     tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
     porTamanho: Boolean,
+    exigePrecoDoPago: Boolean = false,
 ): ResultadoDaFicha.Falta? = when (passo) {
     is PassoDaFicha.Tamanhos -> if (passo.comPreco) validarPrecoPrincipal(linha, null, null, linha.precos[""]) else null
     is PassoDaFicha.Sabores -> when {
@@ -465,11 +468,11 @@ private fun validarPrecosDaLinha(
             ResultadoDaFicha.Falta(linha.chave, k.ifEmpty { null }, noNome = false, mensagem = mensagemDoProblema(Problema(Defeito.PRECO_INVALIDO, limpo(linha.nome))))
         }
         porTamanho -> tamanhos.firstNotNullOfOrNull { (tam, casa) ->
-            val eraNull = opAntes != null && opAntes.acrescimoEm(tam.id) == null
+            val eraNull = !exigePrecoDoPago && opAntes != null && opAntes.acrescimoEm(tam.id) == null
             validarAcrescimo(linha, tam.id, casa.nome, linha.precos[tam.id], passo.pago, eraNull)
         }
         else -> {
-            val eraNull = opAntes != null && opAntes.precoCents == null
+            val eraNull = !exigePrecoDoPago && opAntes != null && opAntes.precoCents == null
             validarAcrescimo(linha, null, null, linha.precos[""], passo.pago, eraNull)
         }
     }

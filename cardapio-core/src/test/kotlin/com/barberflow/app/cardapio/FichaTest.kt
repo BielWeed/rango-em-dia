@@ -343,6 +343,14 @@ class FichaTest {
             ResultadoDaFicha.Falta("cat", null, false, "Quanto você cobra a mais por Catupiry? Se não cobra, escreva 0."),
             aplicarLinhas(cp, pBorda, novaPagaVazia, ids("bp1")),
         )
+        // No cadastro novo a borda do modelo não passa em branco: sem preço o cliente nunca a veria.
+        val exigida = aplicarLinhas(cp, pBorda, linhasBorda, ids("bp0"), exigePrecoDoPago = true) as ResultadoDaFicha.Falta
+        assertEquals(linhasBorda.single().chave, exigida.chave)
+        val comPreco = linhasBorda.map { it.copy(precos = mapOf("" to 800L)) }
+        val borda8 = (aplicarLinhas(cp, pBorda, comPreco, ids("bp3"), exigePrecoDoPago = true) as ResultadoDaFicha.Pronto).cardapio
+        assertEquals(800L, borda8.opcoes.first { it.id == linhasBorda.single().opcaoId }.precoCents)
+        // O que não é pago continua podendo ficar em branco.
+        assertTrue(aplicarLinhas(carneComNull, passoCarne, linhasDaFicha(carneComNull, passoCarne), ids("bp4"), exigePrecoDoPago = true) is ResultadoDaFicha.Pronto)
         val novaPagaZero = linhasBorda + LinhaDaFicha("ch", null, "Cheddar", mapOf("" to 0L))
         val comCheddarZero = (aplicarLinhas(cp, pBorda, novaPagaZero, ids("bp2")) as ResultadoDaFicha.Pronto).cardapio
         assertEquals(0L, comCheddarZero.opcoes.last().precoCents)

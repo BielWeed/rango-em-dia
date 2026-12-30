@@ -426,7 +426,7 @@ internal fun PassosDoProduto(
             return
         }
 
-        when (val resultado = aplicarLinhas(base, passo, linhas, novoId)) {
+        when (val resultado = aplicarLinhas(base, passo, linhas, novoId, exigePrecoDoPago = true)) {
             is ResultadoDaFicha.Falta -> {
                 falta = resultado
                 erroSeq += 1
