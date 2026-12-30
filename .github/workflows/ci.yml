@@ -15,11 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: conversa-a, sha: b97dfd6f5733edb6c2d600ec94eacba35e24e598, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
-          - { nome: conversa, sha: 06d14ac9b0851dc63a95b11aa7cc4c9dbc16eca8, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
-          - { nome: sempre, sha: 06d14ac9b0851dc63a95b11aa7cc4c9dbc16eca8, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: trava, sha: 06d14ac9b0851dc63a95b11aa7cc4c9dbc16eca8, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: v105, sha: 06d14ac9b0851dc63a95b11aa7cc4c9dbc16eca8, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
+          - { nome: gentileza, sha: a181c769aea99600364f6ed7b407c22fade976c9, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.GentilezaTest' }
+          - { nome: restaurante, sha: a181c769aea99600364f6ed7b407c22fade976c9, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ConversaDoRestauranteTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
