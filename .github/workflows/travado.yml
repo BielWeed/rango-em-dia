@@ -1,0 +1,43 @@
+name: Teste travado
+on:
+  push:
+    branches: [ensaio-travado]
+permissions:
+  contents: read
+concurrency:
+  group: ensaio-travado
+  cancel-in-progress: true
+jobs:
+  repetir:
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        vez: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat loja.txt >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {cache-read-only: true}
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova; cd /tmp/nova; git checkout -q --detach "$LOJA"
+          # Metade das vezes com a maquina ocupada, como nas fatias do CI.
+          [ $(( ${{ matrix.vez }} % 2 )) -eq 0 ] || { yes > /dev/null & yes > /dev/null & yes > /dev/null & }
+          G="bash ./gradlew --no-daemon -Dorg.gradle.jvmargs=-Xmx4g -Pkotlin.daemon.jvmargs=-Xmx3g"
+          $G -q :android-app:compileDebugUnitTestKotlin
+          for i in $(seq 1 14); do
+            $G :android-app:testDebugUnitTest --rerun --tests "com.barberflow.app.ui.ShellInteractionTest.turning on robot*" > /tmp/saida.txt 2>&1 &
+            P=$!; T=0; V=0
+            while kill -0 $P 2>/dev/null; do
+              sleep 5; T=$((T+5)); X=$(pgrep -f 'Gradle Test Executor' | head -1); [ -z "$X" ] || V=$((V+5))
+              if [ $V -ge 150 ]; then
+                for k in 1 2 3 4; do echo "== RETRATO vez $i"; jstack $X | grep -A45 -E '"(SDK 34 Main Thread|Test worker|main|DefaultDispatcher|arch_disk)|deadlock' | head -400; sleep 4; done
+                exit 1
+              fi
+            done
+            wait $P; R=$?; echo "vez $i: saida $R em ${T}s"
+            [ $R -eq 0 ] || { tail -80 /tmp/saida.txt; exit 1; }
+          done
