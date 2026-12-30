@@ -15,10 +15,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: sempre, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: sempre-conversa, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: hoje-relativo, sha: d2d00476f284e8aacefe5863342af6e9bb5f2da6, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
+          - { nome: hoje-gravado, sha: d2d00476f284e8aacefe5863342af6e9bb5f2da6, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.NaoTemElogioEPerguntaTest' }
+          - { nome: sem-excecao-relativo, sha: d2d00476f284e8aacefe5863342af6e9bb5f2da6, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
+          - { nome: sem-excecao-gravado, sha: d2d00476f284e8aacefe5863342af6e9bb5f2da6, tira: 'sim', alvo: ':android-app:testDebugUnitTest', teste: '*.NaoTemElogioEPerguntaTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
