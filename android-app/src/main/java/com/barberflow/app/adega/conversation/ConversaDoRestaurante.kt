@@ -1158,8 +1158,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (ctx.screenUndelivered) {
             val dito = normalizeCommand(escrito)
             val resposta = if (ehPergunta(escrito) && escrito.none { it.isDigit() } && !mexeNoPedido(dito, loja)) duvida(s, escrito, dito, loja, soCurta = false) else null
-            val tela = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(resposta), ctx, loja, chegou = true)
-            return if (resposta == null) tela else tela.contandoDuvida(s).copy(aviso = resposta)
+            // "1" e logo "tem parmegiana?": o prato que ele diz é respondido. Ele não viu a lista, então o robô mostra o achado e pergunta: nada vai ao carrinho.
+            val escolhendo = s.pedido.parte == Parte.MONTANDO && (s.pedido.montagem.tela in TELAS_SEM_ITEM || s.pedido.montagem.tela == Tela.CARRINHO)
+            val falaDeComida = resposta == null && escolhendo && s.softErrorCount < MAX_DUVIDAS && dito.any(Char::isLetter) && parseMenuNumber(dito) == null && conversaCurta(escrito) == null
+            if (falaDeComida && semOutroPedido(s, ctx)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
+            val diz = resposta ?: TextosDaCasa.NAO_SEI.takeIf { falaDeComida && ehPergunta(escrito) && podeProcurar(escrito, loja) }
+            val tela = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(diz), ctx, loja, chegou = true)
+            return if (diz == null) tela else tela.contandoDuvida(s).copy(aviso = diz)
         }
         // Passou dos 15 minutos, ou a casa fechou na mão: não faz ele responder o resto para nada.
         if (loja.acabou(s.pedido)) return fechada(s, ctx, loja)

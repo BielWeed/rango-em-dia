@@ -91,7 +91,9 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             // Na tela que já mostra o prato, só o nome não prova nada: vale a primeira linha da resposta que ele leria sozinha.
             val titulo = normal.lines().first { it.isNotBlank() }
             for ((jeito, veio) in mapOf("mesmo lote" to mesmoLote(ida, abre, frase), "na fila" to respostaNaFila(ida, abre, frase))) {
-                val chegou = titulo in veio && veio.isNotBlank()
+                // Na lista e no carrinho, na pressa, o robô mostra o achado e pergunta, em vez de pôr no carrinho uma escolha feita às cegas.
+                val achado = onde != "menu" && le in veio && listOf("É esse?", "Você quis dizer?", "Achei no cardápio").any { it in veio }
+                val chegou = veio.isNotBlank() && (titulo in veio || achado)
                 println("@@${if (chegou) "OK" else "PERDEU"} $onde | $jeito | $frase | quer: $titulo | veio: ${veio.replace("\n", " / ").take(260)}")
                 if (!chegou) perdidas += "$onde, $jeito: $frase"
             }
@@ -167,14 +169,18 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
         }
     }
 
-    /** O nome do prato na pressa nunca vira pedido sozinho: o carrinho só muda com a escolha feita na lista. */
+    private suspend fun carrinho(quem: String) = RoomOrderSessionStore(db).load(quem)?.state?.pedido?.montagem?.carrinho.orEmpty().map { it.itemId to it.quantidade }
+
+    /** O nome do prato na pressa nunca vira pedido sozinho: o carrinho fica como a primeira mensagem o deixou. */
     @Test
-    fun doMenuNadaVaiAoCarrinhoSozinho() = runBlocking<Unit> {
+    fun naPressaNadaVaiAoCarrinhoSozinho() = runBlocking<Unit> {
         casa()
-        for (frase in frases.keys) {
-            val quem = outroCliente(); now += 10_000L
-            manda(quem, event("Oi", time = now - 900L), event(frase, time = now - 300L))
-            assertEquals(frase, emptyList<Any>(), RoomOrderSessionStore(db).load(quem)?.state?.pedido?.montagem?.carrinho.orEmpty())
+        for ((onde, caminho) in antes) for (frase in frases.keys) {
+            val (ida, abre) = caminho
+            val calmo = outroCliente(); for (f in ida + abre) say(f, conversationId = calmo)
+            val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
+            now += 10_000L; manda(quem, event(abre, time = now - 900L), event(frase, time = now - 300L))
+            assertEquals("$onde: $frase", carrinho(calmo), carrinho(quem))
         }
     }
 }
