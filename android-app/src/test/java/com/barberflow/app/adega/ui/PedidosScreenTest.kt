@@ -597,7 +597,7 @@ class PedidosScreenTest : ShellHarness() {
         val activity = launch(null)
         activity.shows("Nenhum pedido em andamento", "Ontem, quarta 16", "1 pedido · R$ 89,90", "Ver")
         activity.click("Ver")
-        activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "1 entrega · R$ 6 de taxa", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Finalizar")
+        activity.shows("Quarta, 16 de dezembro", "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 89,90", "1 entrega · R$ 6 de taxa", "Das 6h de quarta às 6h de quinta.", "Ana Paula", "Fechar")
         activity.click("Ana Paula")
         activity.shows("Rua das Flores, 120")
         activity.doesNotShow("Voltar para a fila")
@@ -1452,7 +1452,7 @@ class PedidosScreenTest : ShellHarness() {
         activity.click("Ver todos")
         activity.shows("Encerrados hoje · 1", "Hoje: 1 entrega · R$ 6 de taxa", "ENTREGUE", "Ana Paula")
         activity.click("Ana Paula")
-        activity.shows("Voltar para a fila", "Finalizar")
+        activity.shows("Voltar para a fila", "Fechar")
 
         val relogio = shadowOf(android.os.Looper.getMainLooper())
         relogio.idleFor(Duration.ofSeconds(1))
@@ -1520,9 +1520,9 @@ class PedidosScreenTest : ShellHarness() {
 
         // Pedido cancelado não mostra "Voltar para a fila".
         activity.click("Marcos Silva")
-        activity.shows("Pedido cancelado · Acabou um item", "Finalizar")
+        activity.shows("Pedido cancelado · Acabou um item", "Fechar")
         activity.doesNotShow("Voltar para a fila")
-        activity.click("Finalizar")
+        activity.click("Fechar")
 
         // Retirada entregue hoje volta para "PRONTO PARA RETIRAR" com o botão "Retirado".
         activity.click("Ana Paula")

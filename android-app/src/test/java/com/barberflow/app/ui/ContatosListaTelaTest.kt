@@ -364,7 +364,7 @@ internal class ContatosListaTelaTest : ContatosListaHarness() {
         abrir(leitura = LeituraContatos.SemPermissao)
         mostra("Sem acesso aos contatos")
         naoMostra("Tentar de novo")
-        clicar("Finalizar")
+        clicar("Fechar")
         assertEquals(1, fechou)
     }
 

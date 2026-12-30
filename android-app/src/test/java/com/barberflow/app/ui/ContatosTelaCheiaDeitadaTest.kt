@@ -81,12 +81,12 @@ class ContatosTelaCheiaDeitadaTest : ClientesHarness() {
     )
 
     private fun caixasDoResultado() = listOf(
-        nodeWithDescription("Finalizar").boundsInRoot,
+        nodeWithDescription("Fechar").boundsInRoot,
         clickableWithText("Ver clientes").boundsInRoot,
     )
 
     private fun caixasDoExemplo() = listOf(
-        clickableWithText("Finalizar").boundsInRoot,
+        clickableWithText("Fechar").boundsInRoot,
         textoSolto("Testar o robô").boundsInRoot,
         clickableWithText("Recomeçar").boundsInRoot,
         clickableWithText("Enviar").boundsInRoot,

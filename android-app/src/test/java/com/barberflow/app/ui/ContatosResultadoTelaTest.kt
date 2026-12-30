@@ -148,7 +148,7 @@ class ContatosResultadoTelaTest : ClientesHarness() {
 
         assertFalse("Ver clientes continua travado depois de girar", clickableWithText("Ver clientes").isEnabled())
         assertFalse("Desfazer esta importação continua travado depois de girar", clickableWithText("Desfazer esta importação").isEnabled())
-        assertFalse("Fechar continua travado depois de girar", nodeWithDescription("Finalizar").isEnabled())
+        assertFalse("Fechar continua travado depois de girar", nodeWithDescription("Fechar").isEnabled())
         voltarDaJanelaDeCima()
         assertEquals("voltar não fecha depois de girar enquanto desfaz", 0, fechou)
         // Mesmo um toque direto pela árvore de acessibilidade não abre pergunta nem roda de novo.
@@ -176,7 +176,7 @@ class ContatosResultadoTelaTest : ClientesHarness() {
         )
         naoMostra("Desfazer esta importação", ContatosTextos.DESFAZER_FALHOU)
         assertTrue("Ver clientes volta a funcionar no fim", clickableWithText("Ver clientes").isEnabled())
-        assertTrue("Fechar volta a funcionar no fim", nodeWithDescription("Finalizar").isEnabled())
+        assertTrue("Fechar volta a funcionar no fim", nodeWithDescription("Fechar").isEnabled())
         assertEquals(1, desfeitos)
     }
 
@@ -198,7 +198,7 @@ class ContatosResultadoTelaTest : ClientesHarness() {
         mostra(ContatosTextos.DESFAZER_FALHOU, "Desfazer esta importação", "Pronto")
         assertTrue(clickableWithText("Ver clientes").isEnabled())
         assertTrue(clickableWithText("Desfazer esta importação").isEnabled())
-        assertTrue(nodeWithDescription("Finalizar").isEnabled())
+        assertTrue(nodeWithDescription("Fechar").isEnabled())
 
         portao = null
         resposta = ResultadoDesfazer.Desfeito(previsaoDoDesenho)
@@ -337,7 +337,7 @@ class ContatosResultadoTelaTest : ClientesHarness() {
     @Test
     fun `the close button, ver clientes and back do what they say`() {
         abrir()
-        tocar(nodeWithDescription("Finalizar"), "Finalizar")
+        tocar(nodeWithDescription("Fechar"), "Fechar")
         assertEquals(1, fechou)
         clicar("Ver clientes")
         assertEquals(1, verClientes)

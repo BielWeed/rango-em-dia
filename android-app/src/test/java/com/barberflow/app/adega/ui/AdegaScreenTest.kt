@@ -170,7 +170,7 @@ class AdegaScreenTest : ShellHarness() {
         val activity = launchAdega()
         activity.shows("Testar o robô", "Conversa de mentira")
         activity.click("Conversa de mentira")
-        activity.shows("Cantina da Vila · exemplo", "Finalizar")
+        activity.shows("Cantina da Vila · exemplo", "Fechar")
     }
 
     @Test

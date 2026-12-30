@@ -414,9 +414,9 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
 
         rolarFolhaDoTopoAteOFim()
         val voltarParaFila = requireNotNull(botaoNaFolhaOrNull("Voltar para a fila")) { "esperava Voltar para a fila no corpo" }
-        val fechar = requireNotNull(botaoNaFolhaOrNull("Finalizar")) { "esperava Fechar no corpo" }
+        val fechar = requireNotNull(botaoNaFolhaOrNull("Fechar")) { "esperava Fechar no corpo" }
         confereVisivelEInteiroNaFolha(voltarParaFila, "Voltar para a fila")
-        confereVisivelEInteiroNaFolha(fechar, "Finalizar")
+        confereVisivelEInteiroNaFolha(fechar, "Fechar")
         assertFalse("pedido entregue não oferece Cancelar pedido", botaoNaFolhaOrNull("Cancelar pedido") != null)
     }
 
@@ -469,8 +469,8 @@ class OrderDetailSheetRodapeFixoTest : ClientesSheetHarness() {
         assertTrue("pedido cancelado não pode ter rodapé fixo visível; encontrados=${botoesVisiveisAbaixo.map { it.boundsInRoot }}", botoesVisiveisAbaixo.isEmpty())
 
         rolarFolhaDoTopoAteOFim()
-        val fechar = requireNotNull(botaoNaFolhaOrNull("Finalizar")) { "esperava Fechar no corpo" }
-        confereVisivelEInteiroNaFolha(fechar, "Finalizar")
+        val fechar = requireNotNull(botaoNaFolhaOrNull("Fechar")) { "esperava Fechar no corpo" }
+        confereVisivelEInteiroNaFolha(fechar, "Fechar")
     }
 
     @Test

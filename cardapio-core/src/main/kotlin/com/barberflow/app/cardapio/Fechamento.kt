@@ -845,6 +845,9 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
         val (_, fala) = telaAtual ?: telaDeAgora(p) ?: return null
+        // "Fechar pedido", "só isso": no carrinho é a opção de finalizar, que ainda passa por entrega, pagamento e resumo.
+        if (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.CARRINHO && '?' !in balao && TERMINOU_DE_ESCOLHER.matches(escrito.trim(' ', '.', '!', ',')))
+            p.montagem.mostrados.indexOf(FECHAR).takeIf { it >= 0 }?.let { return "${it + 1}" }
         // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
         // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
         val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
@@ -1698,6 +1701,11 @@ private val QUER_FECHAR = Regex(
     "((sim|ok|entao|isso)[,.!]? )?(pode (mandar|fechar|enviar|confirmar|finalizar)|isso mesmo|isso ai|tudo certo|(ta|esta) tudo certo|perfeito|fechado|fechou|correto" +
         "|ok|blz|beleza|pode ser|certinho|(ta|esta) certo|pode fazer|manda ver|bora|e isso|show" +
         "|(confirma|finaliza|finalizar|manda)( ai)?)( (sim|por favor|pf))?",
+)
+/** A mensagem inteira, e só no carrinho. No resumo quem confirma é o 1 ou um "sim" claro. */
+private val TERMINOU_DE_ESCOLHER = Regex(
+    "(?:(?:ok|sim|isso|certo|beleza|blz|pronto|ta bom),? )?(?:(?:(?:pode|quero|vou|vamos|bora|podemos) )?(?:fechar|finalizar|concluir|encerrar)(?: (?:o |a |meu |minha )?(?:pedido|compra|carrinho|conta))?" +
+        "|(?:fecha|finaliza|conclui) (?:o |a |meu |minha )?(?:pedido|compra|carrinho|conta)|(?:e |por enquanto (?:e )?|pode ser )?so isso(?: mesmo| por enquanto)?|(?:quero )?mais nada|nada mais)(?: por favor)?",
 )
 private const val JUNTO_DE_FECHAR = "(?:sim|ok|okay|entao|isso|beleza|blz|certo|joia|ja|ai|agora|(?:o |meu |o meu )?pedido|por favor|pf|pfv|moc[ao]|obrigad[oa]|valeu|e)"
 private val FECHOU_E_MAIS_NADA = Regex(

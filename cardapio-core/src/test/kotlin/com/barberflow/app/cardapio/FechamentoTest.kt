@@ -375,6 +375,14 @@ class FechamentoTest {
         assertFalse("o resumo só vale depois de lido", noResumo().let { entende(it.p, "sim", it.loja) })
     }
 
+    /** Escrito no carrinho, vai para a entrega; no resumo, a mesma palavra não confirma. */
+    @Test fun fecharEscritoLevaAEntregaENuncaConfirma() {
+        for (f in listOf("fechar", "Fechar pedido", "finalizar", "Finalizar pedido", "✅ Finalizar pedido", "concluir", "só isso", "só isso mesmo", "pode fechar", "quero finalizar a compra", "mais nada", "ok, só isso"))
+            assertEquals(f, Parte.RECEBER, marmitaPronta().diz(f).parte)
+        for (f in listOf("fechar?", "só isso sem cebola", "não quero fechar", "~fechar~", "que horas fecha")) assertEquals(f, Parte.MONTANDO, marmitaPronta().diz(f).parte)
+        for (f in listOf("fechar", "fechar pedido", "finalizar", "concluir", "só isso")) assertFalse(f, noResumo().diz(f).a is Andamento.Confirmado)
+    }
+
     @Test fun quemEscreveONomeDaOpcaoEscolhe() {
         val c = marmitaPronta().diz("fechar pedido"); assertEquals(Parte.RECEBER, c.parte)
         assertEquals(Parte.BAIRRO, c.diz("Entregar").parte)
