@@ -303,7 +303,9 @@ class NaoTemElogioEPerguntaTest {
         for (antes in onde) {
             for (f in listOf("parmegiana sem batata frita", "parmegiana sem tomate e sem batata frita", "parmegiana sem batatas fritas")) Papo().diz(*antes, f).let { assertTrue("$f: ${it.fala}", "Parmegiana de frango" in it.fala && "Batata frita" !in it.fala && "Não achei" !in it.fala) }
             Papo().diz(*antes, "strogonoff de carne sem arroz").let {
-                assertTrue(it.fala, it.fala.startsWith("Não achei *strogonoff de carne*") && "Strogonoff de frango" in it.fala); assertEquals(it.fala, "", it.s.pedido.observacao)
+                assertTrue(it.fala, it.fala.startsWith("Não achei *strogonoff de carne*") && "Strogonoff de frango" in it.fala)
+                // Papel a mais é melhor que recado perdido: o "sem arroz" vai para a casa, como sempre foi.
+                assertTrue(it.fala, "strogonoff de carne sem arroz" in it.s.pedido.observacao && "strogonoff de carne sem arroz" in it.fala)
             }
         }
     }

@@ -191,6 +191,17 @@ fun contaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
     val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
     return sobraDoPrato(dito.split(' '), loja) >= 1 || TIRA_SEM_DIZER_SEM.findAll(dito).any { it.groupValues[1] !in PALAVRAS_DE_DETALHE }
 }
+
+/**
+ * A frase inteira é o prato (que a casa tem ou não) e o jeito de pedir, ou é só elogio: não há recado a perder. Qualquer palavra que o robô não
+ * conhece, qualquer "sem" e qualquer restrição fazem dela mais do que isso.
+ */
+fun soDizOPrato(escrito: String, loja: LojaNoTurno): Boolean {
+    val c = loja.casa.cardapio
+    if (soElogiaAComida(escrito, c)) return true
+    val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    return !temRecusa(escrito) && !RESTRICAO.containsMatchIn(dito) && !contaAlemDoPrato(naoTemAssim(escrito, c)?.resto ?: escrito, loja)
+}
 private val TIRA_SEM_DIZER_SEM = Regex("\\b(?:zero|livre de|pouc[oa]) ([a-z]+)")
 /** Não dizem nada à cozinha. */
 private val SEM_IMPORTANCIA = setOf("fome", "varado", "varada", "cheguei", "larica", "morrendo", "morto", "morta", "doido", "doida", "louco", "louca", "vontade", "desejo", "muita", "muito", "pressa", "com", "aquela", "aquele", "estou", "tou", "hein", "caramba", "nossa")
