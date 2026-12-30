@@ -70,6 +70,8 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
             Destination.Instalacao,
             Destination.InstalacaoItem(InstallItem.COPIA),
             Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO),
+            Destination.InstalacaoItem(InstallItem.HORA),
+            Destination.Ajuste(com.barberflow.app.ui.shell.AjusteItem.PAGAMENTO),
             Destination.Tab(MainTab.CLIENTES),
         )
         for (destination in protectedOnHostBusy) {
@@ -100,6 +102,7 @@ class InstalacaoBackGuard05100Test : ClientesHarness() {
         val guardedOnHostBusy = setOf(
             InstallItem.COPIA,
             InstallItem.FUNCIONAMENTO,
+            InstallItem.HORA,
         )
         for (item in InstallItem.entries) {
             assertEquals(item in guardedOnHostBusy, isInstallItemBackBlocked(item, hostBusy = true, backBlocked = false))

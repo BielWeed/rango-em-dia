@@ -3,10 +3,12 @@ package com.barberflow.app.ajustes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -99,7 +101,8 @@ internal fun ChaveDoRobo(db: AppDatabase, host: ScreenHost) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             NomeEEstado("Robô responde os clientes", chave.subtitle, Modifier.weight(1f))
-            Chave(ligada = false, habilitada = false)
+            // Travada, mas ainda é uma chave para quem usa leitor de tela. O toque passa para a linha, que leva ao que falta.
+            Box(Modifier.toggleable(value = false, enabled = false, role = Role.Switch, onValueChange = {})) { Chave(ligada = false, habilitada = false) }
         }
     }
     // Ligado para o aplicativo, mas sem poder responder: ainda dá para desligar.

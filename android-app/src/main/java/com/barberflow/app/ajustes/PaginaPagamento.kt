@@ -126,7 +126,13 @@ internal fun PaginaPagamento(p: NaPagina) {
             Campo(
                 "Sua chave Pix", chave, { chave = it; gravacao.mexeu() }, p.ocupado,
                 erro = erroChave.takeIf { conferido },
-                ajuda = normalizada?.takeIf { it.isNotEmpty() }?.let { "${describePixKey(it)}: $it" } ?: "Celular com DDD, CPF, CNPJ, e-mail ou chave aleatória.",
+                ajuda = when {
+                    normalizada.isNullOrEmpty() -> "Celular com DDD, CPF, CNPJ, e-mail ou chave aleatória."
+                    escrita == loja.pixKey -> null
+                    // Só repete a chave quando ela vai ser guardada de outro jeito.
+                    normalizada == escrita -> describePixKey(normalizada)
+                    else -> "${describePixKey(normalizada)}: $normalizada"
+                },
                 teclado = KeyboardOptions(imeAction = ImeAction.Next),
             )
             Campo(

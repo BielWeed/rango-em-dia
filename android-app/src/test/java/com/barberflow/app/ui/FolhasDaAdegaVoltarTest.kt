@@ -514,7 +514,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
             db.orders().insertOrder(testOrderEntity(id = "p1").copy(customerNameSnapshot = "Carlos Mendes"))
         }
         val detalhe = detalheDe("Bruno Lima", true)
-        val ancoras = listOf("Nome da casa", "Carlos Mendes", "Bruno Lima", "Editar cliente")
+        val ancoras = listOf("Pedido mínimo", "Carlos Mendes", "Bruno Lima", "Editar cliente")
         var qual by mutableStateOf(0)
         mostrar {
             when (qual) {
@@ -579,9 +579,9 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
                 )
             }
         }
-        esperarTexto("Nome da casa")
+        esperarTexto("Pedido mínimo")
         assentar()
-        val topoInicial = topoDe("Nome da casa")
+        val topoInicial = topoDe("Pedido mínimo")
 
         currentState = secondState
         Snapshot.sendApplyNotifications()
@@ -593,7 +593,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
 
         voltar()
         assentar()
-        confereNoLugar("Nome da casa", topoInicial, "troca de executionState sem recriar rememberFechamentoDaFolha")
+        confereNoLugar("Pedido mínimo", topoInicial, "troca de executionState sem recriar rememberFechamentoDaFolha")
 
         secondState.onBusyChange(false)
         Snapshot.sendApplyNotifications()

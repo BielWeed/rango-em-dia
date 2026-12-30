@@ -24,13 +24,13 @@ import com.barberflow.app.activation.MemoryActivationStore
 import com.barberflow.app.activation.MemoryClockStore
 import com.barberflow.app.activation.TestKeys
 import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.ajustes.ChaveDoRobo
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.OutboxEntity
 import com.barberflow.app.instalacao.FuncionamentoPanel
 import com.barberflow.app.instalacao.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.app.messaging.MessagingSettings
-import com.barberflow.app.screens.InstalacaoScreen
 import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.shell.ScreenColumn
 import com.barberflow.licensing.DeviceCode
@@ -172,23 +172,20 @@ class PanelToggledRobotHealthCancelGuards05105Test : ClientesHarness() {
     }
 
     @Test(timeout = 30_000)
-    fun `InstalacaoScreen clears toggledRobot on next poll when real status returns to previous polledRobot`() {
+    fun `ChaveDoRobo clears the toggled state on next poll when real status returns to previous polledRobot`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val database = openInMemoryDb()
         prepareReadyRobot(context, database)
 
         mostrar {
             val scope = rememberCoroutineScope()
-            InstalacaoScreen(
+            ChaveDoRobo(
                 db = database,
-                data = fakeAppData(),
                 host = ScreenHost(
                     busy = false,
                     execute = { block -> scope.launch { block() } },
                     navigate = {},
                 ),
-                onBack = {},
-                onOpen = {},
             )
         }
 
@@ -197,6 +194,7 @@ class PanelToggledRobotHealthCancelGuards05105Test : ClientesHarness() {
         }
 
         tocar(robotSwitchNode(), "switch do robô")
+        clicar("Desligar o robô")
         awaitCondition("toggledRobot deve refletir desligado após toque") {
             robotSwitchNode().config.getOrNull(SemanticsProperties.ToggleableState) == ToggleableState.Off
         }

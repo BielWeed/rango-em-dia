@@ -1,6 +1,7 @@
 package com.barberflow.app.ajustes
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
@@ -78,7 +79,7 @@ private fun ListaDeTaxas(p: NaPagina, abrir: (String) -> Unit) {
                 Linha("Outros bairros", loja.cityDeliveryFeeCents?.let(::taxaEmTexto) ?: NAO_ENTREGO, !p.ocupado) { abrir(OUTROS_BAIRROS) }
             },
         )
-        TextButton(onClick = { abrir(BAIRRO_NOVO) }, enabled = !p.ocupado, modifier = Modifier.heightIn(min = 48.dp)) {
+        TextButton(onClick = { abrir(BAIRRO_NOVO) }, enabled = !p.ocupado, contentPadding = PaddingValues(vertical = 8.dp), modifier = Modifier.heightIn(min = 48.dp)) {
             Text("+ Outro bairro", fontSize = 16.sp, fontWeight = FontWeight.Medium)
         }
         Cartao(

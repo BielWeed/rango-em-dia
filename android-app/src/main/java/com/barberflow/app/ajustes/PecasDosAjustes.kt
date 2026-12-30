@@ -1,6 +1,8 @@
 package com.barberflow.app.ajustes
 
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +38,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
@@ -95,6 +98,7 @@ internal fun PaginaDeAjuste(
         if (temRodape) reserva?.value = ALTURA_DO_RODAPE
         onDispose { if (temRodape) reserva?.value = 0.dp }
     }
+    TecladoNaoEmpurraATela()
     Box(Modifier.imePadding()) {
         TelaDaLojaPronta(
             titulo = titulo,
@@ -116,6 +120,21 @@ internal fun PaginaDeAjuste(
                 TextButton(onClick = { perguntando = false; aoVoltar() }) { Text("Sair sem salvar", color = MaterialTheme.colorScheme.error) }
             },
         )
+    }
+}
+
+/**
+ * A página já encolhe com o teclado (`imePadding`). Sem isto, em tela baixa o Android também empurra a janela para cima
+ * e o título fica por baixo do relógio do celular (visto no Android 14, 360 dp de largura e letra 1.5).
+ */
+@Composable
+private fun TecladoNaoEmpurraATela() {
+    val janela = LocalActivity.current?.window ?: return
+    DisposableEffect(janela) {
+        val antes = janela.attributes.softInputMode
+        @Suppress("DEPRECATION")
+        janela.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+        onDispose { janela.setSoftInputMode(antes) }
     }
 }
 
@@ -209,7 +228,8 @@ internal fun Campo(
             disabledContainerColor = MaterialTheme.colorScheme.surface,
             errorContainerColor = MaterialTheme.colorScheme.surface,
         ),
-        modifier = Modifier.fillMaxWidth(),
+        // Com a letra grande o rótulo quebra em duas linhas e sobe para fora do campo.
+        modifier = Modifier.fillMaxWidth().padding(top = if (LocalDensity.current.fontScale >= 1.3f) 12.dp else 0.dp),
     )
 }
 

@@ -79,7 +79,7 @@ class AjustesTest : ShellHarness() {
 
     private fun aba() = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
 
-    private fun pagina(item: AjusteItem) = launch(AppNavigationState().navigate(Destination.Ajuste(item)))
+    private fun pagina(item: AjusteItem) = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)).navigate(Destination.Ajuste(item)))
 
     private fun <T> espera(ler: suspend () -> T, ok: (T) -> Boolean): T {
         var valor = runBlocking { ler() }
@@ -366,6 +366,10 @@ class AjustesTest : ShellHarness() {
         assertEquals("", runBlocking { loja.settings().pixKey })
         tela.escreve("Sua chave Pix", "(34) 99999-0000")
         tela.shows("Celular: +5534999990000")
+        tela.escreve("Sua chave Pix", "loja@exemplo.com")
+        tela.shows("E-mail")
+        tela.doesNotShow("E-mail: loja@exemplo.com")
+        tela.escreve("Sua chave Pix", "(34) 99999-0000")
         tela.toca("Salvar")
         val salvo = espera({ loja.settings() }) { it.pixKey.isNotEmpty() }
         assertEquals("+5534999990000", salvo.pixKey)
@@ -463,6 +467,29 @@ class AjustesTest : ShellHarness() {
         val salvo = espera({ loja.settings() }) { !it.alcoholCutoffEnabled }
         assertEquals("desligar não perde o horário", 540 to 1_320, salvo.alcoholStartMinute to salvo.alcoholEndMinute)
         tela.shows("Horário de venda", "Vende até você fechar")
+    }
+
+    @Test
+    fun `turning the drink cutoff on over a whole day suggests real hours and turning it off again changes nothing`() {
+        runBlocking { loja.saveSettings(cadastro.copy(alcoholCutoffEnabled = false, alcoholStartMinute = 0, alcoholEndMinute = 1_439)) }
+        val antes = fotoDoBanco()
+        val tela = pagina(AjusteItem.BEBIDA)
+        tela.toca("Parar de vender mais cedo")
+        tela.shows("23:00", "08:00", "dia seguinte")
+        tela.doesNotShow("23:59", "00:00")
+        tela.toca("Parar de vender mais cedo")
+        tela.toca("Salvar")
+        tela.shows("Robô responde os clientes")
+        assertEquals(antes, fotoDoBanco())
+    }
+
+    @Test
+    fun `the keyboard shrinks the settings page instead of pushing the title under the clock`() {
+        val tela = pagina(AjusteItem.NOME)
+        fun modo() = tela.window.attributes.softInputMode and android.view.WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST
+        assertEquals(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE, modo())
+        tela.volta()
+        assertEquals("as outras telas ficam como estavam", android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_UNSPECIFIED, modo())
     }
 
     @Test

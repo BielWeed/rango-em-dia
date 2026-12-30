@@ -227,21 +227,29 @@ internal fun PaginaBebida(p: NaPagina) {
         titulo = "Bebida alcoólica",
         ocupado = p.ocupado,
         aoVoltar = p.voltar,
-        mudou = para != loja.alcoholCutoffEnabled || paraAs != loja.alcoholEndMinute || voltaAs != loja.alcoholStartMinute,
+        mudou = para != loja.alcoholCutoffEnabled || (para && (paraAs != loja.alcoholEndMinute || voltaAs != loja.alcoholStartMinute)),
         erro = if (para && iguais && conferido) "Os dois horários não podem ser iguais." else gravacao.erro,
         salvar = Acao("Salvar") {
             conferido = true
             if (!para || !iguais) {
                 gravacao.gravar("Horário da bebida salvo.") {
                     mudarLoja(p.db) {
-                        if (iguais) it.copy(alcoholCutoffEnabled = false) else it.copy(alcoholCutoffEnabled = para, alcoholStartMinute = voltaAs, alcoholEndMinute = paraAs)
+                        if (!para) it.copy(alcoholCutoffEnabled = false) else it.copy(alcoholCutoffEnabled = true, alcoholStartMinute = voltaAs, alcoholEndMinute = paraAs)
                     }
                 }
             }
         },
     ) {
         Cartao({
-            LinhaDeChave("Parar de vender mais cedo", para, !p.ocupado, "O resto do cardápio continua à venda") { para = it; gravacao.mexeu() }
+            LinhaDeChave("Parar de vender mais cedo", para, !p.ocupado, "O resto do cardápio continua à venda") {
+                para = it
+                // "Para às 23:59, volta 00:00" é o dia inteiro guardado, e não um horário de alguém.
+                if (it && voltaAs == 0 && paraAs == 1_439) {
+                    voltaAs = StoreSettings().alcoholStartMinute
+                    paraAs = StoreSettings().alcoholEndMinute
+                }
+                gravacao.mexeu()
+            }
         })
         if (para) {
             ClockTilePair(

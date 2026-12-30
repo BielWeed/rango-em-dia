@@ -73,6 +73,7 @@ class ShellInteractionTest : ShellHarness() {
         activity.onBackPressedDispatcher.onBackPressed(); settle()
         activity.shows("Mais ajustes")
         activity.click("Mais ajustes")
+        activity.shows("Guardar ou mandar a loja")
         activity.click("Guardar ou mandar a loja")
         activity.shows("Guardar uma cópia")
         activity.doesNotShow("Dados de exemplo", "Adicionar dados de demonstração")
@@ -780,6 +781,7 @@ class ShellInteractionTest : ShellHarness() {
         val first = started.get()
         first.click("Ajustes")
         first.click("Mais ajustes")
+        first.shows("Guardar ou mandar a loja")
         first.click("Guardar ou mandar a loja")
         first.shows("Guardar uma cópia")
 

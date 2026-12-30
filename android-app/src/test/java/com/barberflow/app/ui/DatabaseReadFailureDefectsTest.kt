@@ -696,12 +696,12 @@ class DatabaseReadFailureDefectsTest {
                     dataFlows = instalacaoMatchFlows,
                 )
             }
-            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico deste celular")
             instalacaoMatch.doesNotShow(mismatchText)
 
             instalacaoMatchGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
             settle()
-            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico deste celular")
             instalacaoMatch.doesNotShow(mismatchText)
 
             // Nem quando bot_settings carrega São Paulo em aparelho de Manaus: a frase não foi aprovada para este aplicativo.
@@ -746,7 +746,7 @@ class DatabaseReadFailureDefectsTest {
             val activity = launch {
                 OperationalApp(
                     db = db,
-                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)),
+                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.HORA)),
                     dataFlows = flows,
                 )
             }
