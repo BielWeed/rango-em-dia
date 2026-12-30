@@ -3161,6 +3161,28 @@ class ConversaDoRestauranteTest {
         assertTrue(recemEntregue(hora = "14:30").diz("3").fala!!.endsWith("🕐 Estamos fechados agora.\nMarmitas: amanhã a partir das 11h"))
     }
 
+    /** Cliente novo, casa fechada: a pergunta mais comum virava "Não entendi seu nome" três vezes e chamava a casa. */
+    @Test
+    fun perguntaDaHoraAntesDoNomeComACasaFechada() {
+        val aviso = "🕐 Estamos fechados agora.\nMarmitas: amanhã a partir das 11h"
+        fun novo(hora: String = "23:30") = Papo(hora, cliente = AdegaTestFixture.newCustomer())
+        for (fala in listOf("que horas abre?", "abre hoje?", "qual o horário de vocês?", "estão abertos?")) {
+            val p = novo().diz(fala)
+            assertTrue("$fala: ${p.fala}", p.fala!!.startsWith("👋") && "\n\n$aviso\n\n" in p.fala!! && p.fala!!.endsWith(TextosDaCasa.QUAL_NOME))
+            p.diz(fala); assertEquals("$fala, de novo", "$aviso\n\n${TextosDaCasa.QUAL_NOME}", p.fala)
+            assertEquals("segue esperando o nome, sem contar erro", OrderStep.ASK_NAME to 0, p.s.step to p.s.invalidCount)
+            p.diz("Bruna Souza"); assertTrue("o nome ainda vale: ${p.fala}", "Prazer, *Bruna Souza*!" in p.fala!! && p.fala!!.endsWith(aviso))
+        }
+        val depoisDoOi = novo().diz("oi", "que horas abre?")
+        assertEquals("$aviso\n\n${TextosDaCasa.QUAL_NOME}", depoisDoOi.fala)
+        // Tem teto: outro robô repetindo a pergunta não vira laço.
+        val laco = novo(); repeat(12) { laco.diz("que horas abre?") }
+        assertEquals(OrderStep.HANDOFF, laco.s.step)
+        // Aberta, a resposta é a de sempre, e "oi" fechado continua igual.
+        assertTrue("Marmitas: agora, até as 14h." in novo("12:00").diz("oi", "que horas abre?").fala!!)
+        assertFalse("Estamos fechados" in novo().diz("oi").fala!!)
+    }
+
     /** "Que horas chega?" depois de "Entregue" recebia o horário da casa. */
     @Test fun depoisDeEntreguePerguntarQueHorasChegaChamaACasa() {
         for (passo in passosComPedidoFeito) for (fala in listOf(
