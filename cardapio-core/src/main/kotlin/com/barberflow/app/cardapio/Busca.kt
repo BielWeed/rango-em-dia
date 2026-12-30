@@ -266,7 +266,7 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     val aVenda = listas.itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }
     val entradas = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
     val porId = entradas.associateBy { it.id }
-    fun achar(texto: String) = findByName(texto, entradas, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
+    fun achar(texto: String) = findByName(texto, entradas, if (texto in CUMPRIMENTOS) emptySet() else PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
     fun certo(texto: String, achado: NameMatch): ResultadoDaBusca? {
         if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
             val tokens = deduplicar(idsDe(achado), achado, texto, porId)

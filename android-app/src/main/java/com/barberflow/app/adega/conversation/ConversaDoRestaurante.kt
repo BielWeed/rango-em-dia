@@ -367,10 +367,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
         if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
         if (s.step == OrderStep.MAIN_MENU && !atende(s, loja)) return null
-        // Com um pedido na casa, quem chama quer saber dele, e quem chama de novo não quer o robô: aí é gente que responde. A chamada
-        // conta por duas no teto, para "opa" e "tá aí?" ainda serem respondidos e o segundo "tá aí?" não.
-        if (tipo == ConversaCurta.PRESENCA && (emAndamento(ctx).isNotEmpty() || s.softErrorCount >= 2)) return if (querGente(s, escrito, dito, loja)) null else pessoa(s, TextosDaCasa.PESSOA)
-        if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && (soAgradece(dito) || soObrigado(dito))) return null
+        // Quem chama de novo não quer o robô: aí é gente que responde. A chamada conta por duas no teto, para "opa" e "tá aí?" ainda serem
+        // respondidos e o segundo "tá aí?" não. Com um pedido na casa, o primeiro pode ser sobre ele, e segue o caminho de sempre.
+        if (tipo == ConversaCurta.PRESENCA && s.softErrorCount >= 2) return if (querGente(s, escrito, dito, loja)) null else pessoa(s, TextosDaCasa.PESSOA)
+        if (tipo == ConversaCurta.PRESENCA && emAndamento(ctx).isNotEmpty() && (s.step == OrderStep.MAIN_MENU || querGente(s, escrito, dito, loja))) return null
+        if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && soAgradece(dito)) return null
         val oi = when (tipo) {
             ConversaCurta.CUMPRIMENTO -> "Oi! 👋"
             ConversaCurta.PRESENCA -> "Oi! 👋 Estou aqui, sou o atendimento automático. Para falar com uma pessoa, mande *falar com a casa*."
@@ -1007,7 +1008,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
             val fala = achou.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
-            return aplicar(s, fala, ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
+            val naoAnotou = aviso == TextosDaCasa.NAO_ANOTEI && !insiste
+            return aplicar(s, fala, ctx, loja, chegou = true).let { if (naoAnotou && it.next.step != OrderStep.HANDOFF) it.contandoDuvida(s) else it }.let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
         if (procurado.isEmpty() || procurado.split(' ').size > 2 || !comida) return null
