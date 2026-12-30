@@ -112,6 +112,7 @@ class GentilezaTest {
             val nome = passos().getValue("NOME").copia().diz(f); assertEquals("$f => ${nome.fala}", OrderStep.ASK_NAME, nome.s.step)
             val rua = passos().getValue("ENDERECO").copia().diz(f); assertEquals("$f => ${rua.fala}", "", rua.s.pedido.endereco.orEmpty())
         }
+        for (f in listOf("Helô", "Heloísa")) assertEquals(f, passos().getValue("NOME").copia().diz(f).cliente.name)
         val brigida = passos().getValue("NOME").copia().diz("Brígida"); assertEquals("Brígida", brigida.cliente.name)
     }
 
@@ -247,6 +248,19 @@ class GentilezaTest {
         val casa = cardapio().let { it.copy(itens = it.itens + Item("opa", "lan", "Opa Burguer", precoCents = 2500, ordem = 20) + Item("salve", "lan", "Salve", precoCents = 2500, ordem = 21)) }
         assertEquals(listOf("item:opa"), Papo(casa).diz("oi", "opa").m.achados)
         assertEquals(listOf("item:salve"), Papo(casa).diz("oi", "salve").m.achados)
+    }
+
+    /** "Prato do Dia" e "Bom Bocado" não fazem de "bom dia" um prato, nem um endereço. */
+    @Test fun palavrasDeDoisPratosNaoFazemDoCumprimentoUmPrato() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("pdia", "pratos", "Prato do Dia", precoCents = 2500, ordem = 20) + Item("bocado", "sob", "Bom Bocado", precoCents = 800, ordem = 21)) }
+        for ((onde, foto) in passos(casa)) { val p = foto.copia().diz("bom dia"); assertEquals("$onde => ${p.fala}", foto.s.pedido, p.s.pedido); assertEquals(onde, foto.s.step, p.s.step) }
+    }
+
+    @Test fun quemPedeParaLevarContaParaACasa() {
+        for (f in listOf("moça, leva uma feijoada pra minha mãe que faz hemodiálise", "a feijoada leva pra minha vó que faz quimio")) {
+            val p = passos().getValue("LISTA").copia().diz(f)
+            assertTrue("$f => ${p.fala}", p.s.step == OrderStep.HANDOFF || f.substringAfter("minha ") in p.s.pedido.observacao)
+        }
     }
 
     @Test fun enderecoComPalavraDeCumprimentoFicaInteiro() {

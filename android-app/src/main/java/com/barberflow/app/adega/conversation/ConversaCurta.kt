@@ -21,8 +21,10 @@ private const val MAX_PALAVRAS = 40
 private val COM_DESLIZE = listOf("noite", "tarde", "obrigado", "obrigada")
 private val NAO_E_DESLIZE = setOf("obrigado", "obrigada", "norte", "obriga", "tardes", "noites")
 
-/** "Opaaa" e "hello" contam como "opa" e "helo", aqui e nas listas abaixo. */
+/** "Opaaa" conta como "opa", aqui e nas listas abaixo. */
 private fun simples(palavra: String): String {
+    // "Helô" é nome; "hello" é oi. Juntar as letras faria dos dois a mesma palavra.
+    if (palavra == "hello") return palavra
     val p = REPETIDA.replace(palavra, "$1")
     return if (p in NAO_E_DESLIZE) p else COM_DESLIZE.firstOrNull { it[0] == p.firstOrNull() && umDeslize(p, it) } ?: p
 }
@@ -46,10 +48,10 @@ private val ALGUEM = listOf("alguem", "tem alguem", "gente", "tem gente", "algue
 
 private val FRASES: Map<String, List<Pair<List<String>, Pedaco>>> = (
     frases(
-        "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|iai|hey|ei|psiu|hello|hi|coe|cole|salve|suave|fala|fala ai|fala tu|fala comigo|fala cmg|diga ai|qual foi|aoba|o de casa",
+        "oi|oie|opa|ola|oi a todos|oi pra todos|ola a todos|ola pra todos|bom dia a todos|bom dia pra todos|boa tarde a todos|boa tarde pra todos|boa noite a todos|boa noite pra todos|e ai|eai|eae|e ae|iae|iai|hey|ei|psiu|hello|hi|coe|cole|salve|suave|fala|fala ai|fala tu|fala comigo|fala cmg|diga ai|qual foi|aoba|o de casa",
         "bom dia|bo dia|bon dia|bn dia|bm dia|bdia|b dia|boa dia|boa tarde|bo tarde|btarde|b tarde|boa noite|boa note|bo noite|bom noite|bom tarde|bnoite|b noite|boa madrugada|boa madruga",
         "buenas|buenas tarde|buenas tardes|buenas noite|buenas noites|bom domingo|bom sabado|bom feriado|como vai|como vao|como estao|com licenca|licenca",
-        "tudo bem|td bem|tudo bm|td bm|tudo bom|td bom|ta tudo bem|tudo bem por ai|tudo bom por ai|tudo em paz|a todos|a todas|pra todos|para todos",
+        "tudo bem|td bem|tudo bm|td bm|tudo bom|td bom|ta tudo bem|tudo bem por ai|tudo bom por ai|tudo em paz",
     ).map { it to Pedaco.OI } +
         VOCE.flatMap { v -> frases("tudo bem com $v|td bem com $v|tudo bom com $v|tudo bem e $v|e $v|como vai $v|como $v esta|como $v ta|como $v vai|$v ta bem|$v esta bem") }.map { it to Pedaco.OI } +
         frases(

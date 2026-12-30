@@ -167,7 +167,7 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input) else it }) {
+        return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
@@ -178,15 +178,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * Frase escrita que deixa o pedido onde estava ("fechar" abaixo do mínimo, "tem parmegiana?" e "tem feijoada?" sem escolher) é entendida e não conta
      * erro: dois robôs ficariam nisso até o teto da hora. O número, ou qualquer passo dado, zera a conta.
      */
-    private fun contandoParada(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput): OrderDecision.Reply {
-        if (d.reply == null) return d.copy(next = d.next.copy(paradas = antes.paradas))
+    private fun contandoParada(antes: OrderConversationState, d: OrderDecision.Reply, input: OrderInput, depoisDeHoras: Boolean): OrderDecision.Reply {
+        // Quem volta horas depois começa do zero.
+        val jaParadas = if (depoisDeHoras) 0 else antes.paradas
+        if (d.reply == null) return d.copy(next = d.next.copy(paradas = jaParadas))
         val agora = d.next.pedido
         val naBusca = agora.montagem.tela == Tela.BUSCA && antes.pedido.montagem.tela in TELAS_SEM_ITEM && agora.montagem.carrinho == antes.pedido.montagem.carrinho
         val parou = input.mediaKind == MediaKind.TEXT && input.text.any(Char::isLetter) && antes.step == OrderStep.PEDIDO && d.next.step == OrderStep.PEDIDO &&
             agora.parte == antes.pedido.parte && (agora == antes.pedido || naBusca)
         if (!parou) return d.copy(next = d.next.copy(paradas = 0))
-        if (antes.paradas + 1 >= MAX_PARADAS) return pessoa(antes.copy(pedido = agora, paradas = 0), TextosDaCasa.DESISTI)
-        return d.copy(next = d.next.copy(paradas = antes.paradas + 1))
+        if (jaParadas + 1 >= MAX_PARADAS) return pessoa(antes.copy(pedido = agora, paradas = 0), TextosDaCasa.DESISTI)
+        return d.copy(next = d.next.copy(paradas = jaParadas + 1))
     }
 
     /** Calado, ou respondendo só a chave da casa e o valor do outro pedido, o robô não tirou o convite da conversa: ele continua valendo. O número que não valeu também não o tira, nem abrir a lista. */
@@ -377,7 +379,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val tipo = conversaCurta(escrito) ?: return null
-        if ((s.softErrorCount >= MAX_DUVIDAS && tipo != ConversaCurta.PRESENCA) || soNomeDoCardapio(dito, loja)) return null
+        if ((s.softErrorCount >= MAX_DUVIDAS && tipo != ConversaCurta.PRESENCA) || (!escreveOLugar(s) && !naObservacao(s) && soNomeDoCardapio(dito, loja))) return null
         if (s.step != OrderStep.ASK_NAME && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.PEDIDO) return null
         // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
         if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
@@ -893,7 +895,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val doCardapio = (c.itens.map { it.nome } + c.categorias.map { it.nome } + c.lista.map { it.nome }).flatMap { normalizeCommand(it).split(NAO_E_LETRA) }.toSet()
         val palavras = dito.split(NAO_E_LETRA).filter { it.isNotEmpty() }
         // "Opa" sozinho só liga palavras, menos na casa que vende o "Opa Burguer".
-        return palavras.filter { it !in PALAVRAS_DE_LIGACAO }.ifEmpty { palavras.takeIf { conversaCurta(dito) != null }.orEmpty() }.let { p -> p.isNotEmpty() && p.all { it in doCardapio } }
+        // "Bom dia" só é prato se as duas palavras estão no mesmo nome: "Prato do Dia" e "Bom Bocado" não fazem um.
+        if (conversaCurta(dito) != null) return palavras.isNotEmpty() && c.itens.any { i -> normalizeCommand(i.nome).split(NAO_E_LETRA).containsAll(palavras) }
+        return palavras.filter { it !in PALAVRAS_DE_LIGACAO }.let { p -> p.isNotEmpty() && p.all { it in doCardapio } }
     }
 
     /** "Sim, manda o pix": a frente responde ao convite, e o resto pede o dinheiro dele. */
