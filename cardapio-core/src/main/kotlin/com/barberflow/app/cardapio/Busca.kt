@@ -9,7 +9,7 @@ import java.text.Normalizer
 import java.util.Locale
 
 /** O jeito como a busca casou, guardado no estado para redesenhar com o mesmo título. */
-enum class TipoDeAchado { EXATO, QUIS_DIZER, TALVEZ, VARIOS }
+enum class TipoDeAchado { EXATO, QUIS_DIZER, TALVEZ, VARIOS, NO_LUGAR }
 
 internal sealed interface ResultadoDaBusca {
     data class Lista(
@@ -284,7 +284,7 @@ private fun procurarEmFalta(
     return if (parecidos.isEmpty()) {
         ResultadoDaBusca.EmFalta(avisos)
     } else {
-        ResultadoDaBusca.Lista(parecidos, TipoDeAchado.VARIOS, procurado, avisos)
+        ResultadoDaBusca.Lista(parecidos, TipoDeAchado.NO_LUGAR, procurado, avisos)
     }
 }
 

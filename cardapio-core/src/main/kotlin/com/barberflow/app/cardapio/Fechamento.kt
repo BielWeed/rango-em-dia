@@ -146,7 +146,7 @@ fun estaProcurando(p: Pedido): Boolean = p.parte == Parte.MONTANDO && p.montagem
     (p.montagem.tela in TELAS_DE_PROCURA || (p.montagem.tela == Tela.BUSCA && !confirmandoOAchado(p.montagem)))
 
 /** "Você quis dizer?" e "É esse?" pedem um sim: só o número, um sim claro ([isClearYes]), "não" ou o nome inteiro respondem. */
-private fun confirmandoOAchado(m: Montagem): Boolean = m.tela == Tela.BUSCA && m.tipoDeAchado != null && m.tipoDeAchado != TipoDeAchado.VARIOS
+private fun confirmandoOAchado(m: Montagem): Boolean = m.tela == Tela.BUSCA && m.tipoDeAchado in setOf(TipoDeAchado.EXATO, TipoDeAchado.QUIS_DIZER, TipoDeAchado.TALVEZ)
 
 /** O número da linha que ele copiou da tela de agora ([numeroDaCopia]). `null`: não é cópia, e a mensagem segue como veio. */
 fun copiaDaTela(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno): Int? = Fechador(loja, habitual).copiaDaTela(p, escrito)

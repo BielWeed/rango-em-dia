@@ -228,7 +228,7 @@ class BuscaTest {
         val comParecidos = Conversa(muitas).comeca().busca("carne")
         assertEquals(Tela.BUSCA, comParecidos.m.tela)
         assertEquals(listOf("*Carne* acabou por hoje."), comParecidos.fala.avisos)
-        assertEquals("Achei no cardápio", comParecidos.fala.titulo)
+        assertEquals("Temos também", comParecidos.fala.titulo)
         assertEquals(5, comParecidos.m.achados.size)
         assertFalse("item:carne" in comParecidos.m.achados)
 
