@@ -483,10 +483,12 @@ class BuscaTest {
         )
     }
 
-    private fun acha(frase: String): List<String> = Conversa(casaCheia()).comeca().let { c ->
-        c.busca(frase)
-        assertTrue("\"$frase\" não pode ir sozinha ao carrinho", c.carrinho.isEmpty())
-        c.m.achados
+    /** O que a busca mostra; vazio quando a frase não vira busca. */
+    private fun acha(frase: String): List<String> {
+        val c = Conversa(casaCheia()).comeca()
+        val m = buscar(c.m, frase, c.casa)?.montagem ?: return emptyList()
+        assertTrue("\"$frase\" não pode ir sozinha ao carrinho", m.carrinho.isEmpty())
+        return m.achados
     }
 
     @Test fun conversaEmVoltaDoPratoNaoAtrapalha() {
