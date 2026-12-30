@@ -167,7 +167,17 @@ object TextosDaCasa {
     /** A frase que o robô não entendeu e guardou. Nunca diz que a casa já leu: quem tem alergia ainda precisa falar com ela. */
     const val VAI_COMO_RECADO = "Vai como recado junto com o seu pedido:"
     fun vaiComoRecado(frase: String): String = "$VAI_COMO_RECADO \"${limpo(frase)}\"\n" +
-        "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
+        RECADO_NAO_MUDA
+
+    private const val RECADO_NAO_MUDA = "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
+
+    /** A mesma tela sem prometer recado: no lugar de "vai como recado", ele lê que não foi anotado e como avisar a casa. */
+    fun semPrometerRecado(fala: String): String {
+        val aviso = "$NAO_ANOTEI\n$SE_FOR_ALERGIA"
+        val de = fala.indexOf(VAI_COMO_RECADO); val ate = if (de < 0) -1 else fala.indexOf(RECADO_NAO_MUDA, de)
+        if (ate < 0) return if (SE_FOR_ALERGIA in fala) fala else "$aviso\n\n$fala"
+        return fala.take(de) + aviso + fala.drop(ate + RECADO_NAO_MUDA.length).removePrefix("\n$FALTA_PEDIR")
+    }
 
     /** A mesma frase escrita no lugar do endereço: já está guardada, qualquer que seja a resposta à conferência. */
     const val ERA_RECADO = "Se era um recado, ele já vai com o pedido. Mande 2 e escreva o endereço."

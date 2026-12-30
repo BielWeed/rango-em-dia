@@ -91,7 +91,7 @@ class RecadoNuncaSePerdeTest {
         assertEquals("", erros.entries.joinToString("\n") { (o, l) -> "$o: ${l.size}\n" + l.take(6).joinToString("\n") { "   $it" } })
     }
 
-    /** Antes do nome a frase só espera: dito o nome, ela recebe a resposta que o menu dá, com o mesmo recado e o mesmo aviso, e uma vez só. */
+    /** Antes do nome a frase só espera: dito o nome, ela recebe a resposta que o menu dá, uma vez só, e nunca vira recado: o que o menu anotaria vira aviso. */
     @Test fun antesDoNomeODetalheNaoSomeCalado() {
         val menu = depoisDe("oi"); val noNome = depoisDe("oi", ctx = novo)
         assertEquals("cliente novo precisa estar no nome", OrderStep.ASK_NAME, noNome.step)
@@ -103,8 +103,11 @@ class RecadoNuncaSePerdeTest {
             achou++
             assertEquals(f, "", nome.next.pedido.observacao)
             val depois = responde(nome.next, OrderInput("Ana Paula"), novo); val noMenu = responde(menu, OrderInput(f), conhecido)
-            val igual = depois.next.pedido.observacao == noMenu.next.pedido.observacao && depois.next.pedido.montagem.achados == noMenu.next.pedido.montagem.achados &&
-                depois.next.step == noMenu.next.step && depois.chama() == noMenu.chama() && depois.fala() == "${TextosDaCasa.prazer("Ana Paula")}\n\n${noMenu.fala()}"
+            val anotaria = noMenu.next.pedido.observacao.isNotEmpty()
+            val fala = if (anotaria) TextosDaCasa.SE_FOR_ALERGIA in depois.fala() && TextosDaCasa.NAO_ANOTEI in depois.fala() && "Vai como recado" !in depois.fala()
+                else depois.fala() == "${TextosDaCasa.prazer("Ana Paula")}\n\n${noMenu.fala()}"
+            val igual = fala && depois.next.pedido.observacao.isEmpty() && depois.next.pedido.montagem.achados == noMenu.next.pedido.montagem.achados &&
+                depois.next.step == noMenu.next.step && depois.chama() == noMenu.chama()
             if (!igual || depois.next.frasesAntesDoNome.isNotEmpty()) erros += "$f => ${depois.fala().take(140)} X ${noMenu.fala().take(140)}"
         }
         println("@@R nome: achou $achou, calou ${erros.size}")

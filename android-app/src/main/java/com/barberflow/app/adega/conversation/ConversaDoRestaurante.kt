@@ -1091,14 +1091,24 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun falaDaComidaOuDaSaude(escrito: String, dito: String, loja: LojaNoTurno): Boolean =
         citaComida(dito, loja) || citaPratoDaCasa(escrito, loja.casa.cardapio) || contaSaudeOuRestricao(dito)
 
-    /** O que ele escreveu antes do nome entra pela porta do menu, com as regras do menu: o nome só vem em cima. `null`: não escreveu nada. */
+    /**
+     * O que ele escreveu antes do nome entra pela porta do menu, e só adianta as telas: nunca vira recado para a cozinha (decisão do
+     * Gabriel, 30/12/2026). O que o menu anotaria vira o aviso de que não foi anotado. O que já estava no pedido fica. `null`: não escreveu nada.
+     */
     private fun comoNoMenu(s: OrderConversationState, frases: List<String>, nome: String, gravar: List<OrderEffect>, ctx: OrderTurnContext): OrderDecision.Reply? {
         if (frases.isEmpty()) return null
         val noMenu = s.copy(frasesAntesDoNome = emptyList()).vai(OrderStep.MAIN_MENU)
-        val r = turno(noMenu, OrderInput(frases.joinToString("\n"), MediaKind.TEXT, frases), ctx.copy(screenUndelivered = false, menuPorLer = false)) as? OrderDecision.Reply ?: return null
+        val r = turno(noMenu, OrderInput(frases.joinToString("\n"), MediaKind.TEXT, frases), ctx.copy(screenUndelivered = false, menuPorLer = false)).let { it as? OrderDecision.Reply }?.let { semRecado(s.pedido, it) } ?: return null
         // Sem texto ainda pode haver chamado: ele não se perde.
         val texto = r.reply as? OrderReply.Texto ?: return r.somando(gravar)
         return r.copy(reply = texto.copy(corpo = "${TextosDaCasa.prazer(nome)}\n\n${TextosDaCasa.semOla(texto.corpo, nome)}")).somando(gravar)
+    }
+
+    private fun semRecado(antes: Pedido, r: OrderDecision.Reply): OrderDecision.Reply {
+        if (r.next.pedido.observacao == antes.observacao) return r
+        val pedido = r.next.pedido.copy(observacao = antes.observacao, observacaoTrazida = antes.observacaoTrazida, comoVeio = antes.comoVeio)
+        val texto = r.reply as? OrderReply.Texto
+        return r.copy(next = r.next.copy(pedido = pedido), reply = texto?.copy(corpo = TextosDaCasa.semPrometerRecado(texto.corpo)) ?: r.reply, aviso = r.aviso?.let(TextosDaCasa::semPrometerRecado))
     }
 
     /** "Já procuro *parmegiana*": só o texto. `null`: não é prato, ou pode ser o nome dele. */

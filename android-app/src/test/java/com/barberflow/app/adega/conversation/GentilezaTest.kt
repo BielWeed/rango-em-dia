@@ -261,24 +261,29 @@ class GentilezaTest {
         assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
     }
 
-    /** O que ele pede no lugar do nome só adianta as telas: dito o nome, a resposta é a do menu, igual, uma vez só. */
+    /** O que ele pede no lugar do nome só adianta as telas: dito o nome, a resposta é a do menu, uma vez só, e nunca vira recado. */
     @Test fun oQueEscreveAntesDoNomeValeComoNoMenu() {
         val saude = requireNotNull(javaClass.getResourceAsStream("/saude-de-fora.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
         val comuns = listOf("quero uma parmegiana", "quero duas parmegianas", "Água sem gás", "feijoada pra viagem", "feijoada sem couve", "feijoada, bem gelada", "uma batata frita por favor", "Boa noite, se puder mandar um Bife acebolado eu agradeço",
             "quero uma pizza de calabresa", "quero uma parmegiana zero queijo", "me vê uma parmegiana, meu marido é renal crônico", "feijoada suco", "strogonoff de carne", "opa, desce uma coca", "bora de parmegiana", "nossa q pudim gostoso", "melhor parmegiana da cidade",
             "Ta aberto? Manda um Strogonoff de frango e uma Água sem gás", "Por favor, anota uma Feijoada completa pra entrega")
-        val fotos = passos(); val erros = ArrayList<String>(); var guardou = 0
+        val fotos = passos(); val erros = ArrayList<String>(); var guardou = 0; var anotou = 0
         for (f in saude + comuns) {
             val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(f)
             val esperou = p.s.step == OrderStep.ASK_NAME && p.s.frasesAntesDoNome.isNotEmpty()
             if (esperou) { guardou++; if (p.s.pedido.observacao.isNotEmpty() || "Vai como recado" in p.fala || "não anotei" in p.fala) erros += "falou antes da hora: $f => ${p.fala.take(160)}" }
             if (p.s.step == OrderStep.ASK_NAME) p.diz("Ana Paula")
-            fun Papo.fim() = listOf(s.step == OrderStep.HANDOFF, s.pedido.observacao, m.carrinho.size)
+            // O que já ia antes de guardar a frase (alergia que ele conta) continua igual ao menu; a guardada nunca é recado.
+            val anotaria = esperou && menu.s.pedido.observacao.isNotEmpty(); if (anotaria) anotou++
+            fun Papo.fim() = listOf(s.step == OrderStep.HANDOFF, if (anotaria) "" else s.pedido.observacao, m.carrinho.size, m.achados)
+            if (esperou && p.s.pedido.observacao.isNotEmpty()) erros += "virou recado: $f"
+            if (anotaria && (TextosDaCasa.NAO_ANOTEI !in p.fala || TextosDaCasa.SE_FOR_ALERGIA !in p.fala || "Vai como recado" in p.fala || TextosDaCasa.FALTA_PEDIR in p.fala || p.fala.split("não anotei").size != 2)) erros += "aviso: $f => ${p.fala.take(400)}"
             if (p.fim() != menu.fim()) erros += "$f => ${p.fim()} X ${menu.fim()} | ${p.fala.take(160)}"
-            else if (esperou && p.fala != "${TextosDaCasa.prazer("Ana Paula")}\n\n${menu.fala}") erros += "$f => ${p.fala.take(200)} X ${menu.fala.take(200)}"
+            else if (esperou && !anotaria && p.fala != "${TextosDaCasa.prazer("Ana Paula")}\n\n${menu.fala}") erros += "$f => ${p.fala.take(200)} X ${menu.fala.take(200)}"
             if (p.s.frasesAntesDoNome.isNotEmpty()) erros += "ficou guardada: $f"
         }
-        println("@@R antes do nome: guardou $guardou de ${saude.size + comuns.size}, diferentes ${erros.size}")
+        assertTrue("o menu precisa anotar várias destas: $anotou", anotou > 50)
+        println("@@R antes do nome: guardou $guardou de ${saude.size + comuns.size}, o menu anotaria $anotou, diferentes ${erros.size}")
         assertTrue("$guardou", guardou > 100); assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
     }
 
@@ -291,8 +296,8 @@ class GentilezaTest {
             assertEquals(p.s, OrderStateCodec.decode(OrderStateCodec.encode(p.s)) { "outra" })
             assertEquals("$falas", uma.fala, p.diz("Ana Paula").fala)
         }
-        assertEquals(1, uma.fala.split("Vai como recado").size - 1)
-        uma.diz("0"); assertFalse(uma.fala, "Prazer" in uma.fala); assertEquals(f, uma.s.pedido.observacao)
+        assertEquals(uma.fala, 1, uma.fala.split("não anotei").size - 1); assertFalse(uma.fala, "Vai como recado" in uma.fala); assertTrue(uma.fala, TextosDaCasa.SE_FOR_ALERGIA in uma.fala)
+        uma.diz("0"); assertFalse(uma.fala, "Prazer" in uma.fala); assertEquals("", uma.s.pedido.observacao)
         // Texto sem fim não é guardado, e ele lê isso.
         val enorme = "quero uma parmegiana " + "bem quente ".repeat(500)
         nome.copia().diz(enorme).let { assertEquals(emptyList<String>(), it.s.frasesAntesDoNome); assertTrue(it.fala.take(200), TextosDaCasa.NAO_ANOTEI_CURTO in it.fala) }
@@ -303,10 +308,10 @@ class GentilezaTest {
     }
 
     /** O recado que o menu anota segue no pedido, aparece no resumo mesmo com outro prato, sai quando ele quer, e quem cancela não o leva ao próximo. */
-    @Test fun recadoDeAntesDoNomeApareceNoResumoSaiESomeAoCancelar() {
+    @Test fun recadoDoMenuApareceNoResumoSaiESomeAoCancelar() {
         fun Papo.num(vararg r: String) = r.firstNotNullOfOrNull { x -> fala.lines().firstOrNull { l -> x in l && l.startsWith("*") }?.substringAfter("*")?.substringBefore("*") }
         val f = "me vê uma parmegiana, meu marido é renal crônico"; val outro = "Bife acebolado"
-        val p = passos().getValue("NOME").copia().diz(f, "Ana Paula")
+        val p = passos().getValue("MENU").copia().diz(f)
         assertEquals(p.fala, f, p.s.pedido.observacao); assertTrue(p.fala, p.m.carrinho.isEmpty())
         p.copia().diz("cancelar").let { assertEquals("cancelou logo: ${it.fala}", "", it.s.pedido.observacao) }
         p.diz("0", "1", "1"); p.diz(requireNotNull(p.num(outro)) { p.fala })
@@ -318,8 +323,8 @@ class GentilezaTest {
         p.diz("1"); assertEquals("", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertFalse(p.fala, "Observação:" in p.fala)
     }
 
-    /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */
-    @Test fun saudeEscritaNoMenuNaListaEAntesDoNomeChegaACasaEOPedidoSegue() {
+    /** As oito que a 1.0.3 só anotava com a lista aberta: no menu e na lista chegam à casa uma vez só; antes do nome ele lê como avisar. O pedido segue igual. */
+    @Test fun saudeEscritaNoMenuENaListaChegaACasaEAntesDoNomeAvisa() {
         val fotos = passos(); val erros = ArrayList<String>()
         for (onde in listOf("MENU", "LISTA", "NOME")) for (f in listOf(
             "me vê uma parmegiana, meu marido é renal crônico", "me vê uma parmegiana, meu marido é cardíaco", "quero uma parmegiana, estou em pós-operatório", "quero uma parmegiana, tirei o siso ontem",
@@ -327,9 +332,11 @@ class GentilezaTest {
         )) {
             val p = fotos.getValue(onde).copia().diz(f)
             if (onde == "NOME") { assertEquals(p.fala, "", p.s.pedido.observacao); p.diz("Ana Paula") }
-            if (p.s.pedido.observacao != f || p.fala.split("Vai como recado").size != 2 || f !in p.fala || p.m.carrinho.isNotEmpty()) { erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(200)}"; continue }
+            val vai = if (onde == "NOME") "" else f
+            if (onde == "NOME") { if (vai != p.s.pedido.observacao || TextosDaCasa.SE_FOR_ALERGIA !in p.fala || "Vai como recado" in p.fala || p.m.carrinho.isNotEmpty()) { erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(200)}"; continue } }
+            else if (p.s.pedido.observacao != f || p.fala.split("Vai como recado").size != 2 || f !in p.fala || p.m.carrinho.isNotEmpty()) { erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(200)}"; continue }
             for (i in 1..4) if (p.m.carrinho.isEmpty()) p.diz("1")
-            if (p.m.carrinho.size != 1 || p.s.pedido.observacao != f) erros += "$onde, até o carrinho: $f => ${p.m.carrinho.size} item, [${p.s.pedido.observacao}] ${p.fala.take(200)}"
+            if (p.m.carrinho.size != 1 || p.s.pedido.observacao != vai) erros += "$onde, até o carrinho: $f => ${p.m.carrinho.size} item, [${p.s.pedido.observacao}] ${p.fala.take(200)}"
         }
         assertEquals("", erros.joinToString("\n"))
     }
