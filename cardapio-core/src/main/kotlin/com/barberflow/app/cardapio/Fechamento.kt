@@ -138,7 +138,14 @@ fun reexibir(p: Pedido, habitual: Habitual?, loja: LojaNoTurno): Andamento = Fec
  * Quantidade, receber, endereço, pagamento, troco e confirmar são decisão, e ali a semelhança nunca é consultada: sempre `null`.
  */
 fun procurarNoCardapio(p: Pedido, escrito: String, habitual: Habitual?, loja: LojaNoTurno, noMenu: Boolean = false): Andamento? =
-    if (noMenu || estaProcurando(p)) Fechador(loja, habitual).procurar(p, escrito) else null
+    if (noMenu || estaProcurando(p)) Fechador(loja, habitual).procurar(p, escrito)
+    else if (p.parte == Parte.MONTANDO && p.montagem.conferencia == null && confirmandoOAchado(p.montagem)) Fechador(loja, habitual).procurar(p, escrito)?.takeIf { achouOutro(p, it) }
+    else null
+
+/** Em "É esse?", outro prato escrito troca a procura. O mesmo nome de novo não: ali ele precisa responder. */
+private fun achouOutro(p: Pedido, a: Andamento): Boolean = (a as? Andamento.Falar)?.pedido?.montagem.let {
+    it?.tela == Tela.BUSCA && it.tipoDeAchado != TipoDeAchado.TALVEZ && it.achados != p.montagem.achados
+}
 
 private val TELAS_DE_PROCURA = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS)
 
