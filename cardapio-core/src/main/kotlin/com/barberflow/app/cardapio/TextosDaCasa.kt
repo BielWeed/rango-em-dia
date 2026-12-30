@@ -76,6 +76,8 @@ object TextosDaCasa {
 
     /** Vale também com o recado já salvo: não diz o que mudou, só que vale o que está escrito. */
     const val VALE_O_RESUMO = "Seu pedido ainda não foi enviado. Ele vai como está escrito aqui embaixo: para confirmar, mande 1."
+    /** Ele pediu uma mudança, e depois só cumprimentou ou agradeceu. O "mande N" mantém [deixouPorFazer]: o "ok" seguinte ainda não fecha. */
+    fun nadaMudou(numeros: List<Int>) = "Ainda não mudei nada no seu pedido. Para mudar, mande ${numeros.joinToString(" ou ")}."
     /** Número entre asteriscos ("se mudou, mande *2*") é só sugestão, e não resposta a um pedido dele. */
     private val PEDE_OUTRA_COISA = Regex(
         "Não entendi|mande [2-9]\\b|mande \\*?cancelar|mande o número|só com o número|outra hora ou outro dia|Sobre vale-refeição|Sobre pagar depois|" +

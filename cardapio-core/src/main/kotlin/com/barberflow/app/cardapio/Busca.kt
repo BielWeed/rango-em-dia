@@ -169,11 +169,23 @@ fun dizMaisQueOPrato(escrito: String, loja: LojaNoTurno): Boolean {
     val limpa = semConversa(escrito, loja.casa.cardapio)
     if (escrito.length > MAX_QUERY_LETTERS || comecaComQuantas(limpa)) return true
     val palavras = NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' ')
-    val daCasa = palavrasDosNomes(loja.casa.cardapio)
     // "Marmita grande, frango, arroz. Cartão na entrega": o que sobra além do prato também não ficou anotado.
-    val sobra = palavras.count { it.length > 2 && it !in SO_APOIA && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it !in daCasa && semDiminutivo(it, daCasa) == it }
-    return sobra >= 2 || palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO || it == "duzia" || it == "duzias" } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
+    return sobraDoPrato(palavras, loja) >= 2 || palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO || it == "duzia" || it == "duzias" } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
 }
+
+private fun sobraDoPrato(palavras: List<String>, loja: LojaNoTurno): Int {
+    val daCasa = palavrasDosNomes(loja.casa.cardapio)
+    return palavras.count { it.length > 2 && it !in SO_APOIA && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it !in daCasa && semDiminutivo(it, daCasa) == it }
+}
+
+/** "O strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?": pergunta sobre o prato, e não se ele existe. */
+fun perguntaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
+    if ('?' !in escrito || dizQuantas(escrito)) return false
+    val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    return SOBRE_O_PRATO.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1)
+}
+private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
+private val NO_PRATO = Regex("\\b(?:no|na|nos|nas)\\b")
 
 private val PEDE_PREPARO = setOf("bem", "bastante", "passado", "passados", "crocante", "crocantes", "sequinha", "sequinho", "recheado", "recheados", "recheada", "recheadas")
 

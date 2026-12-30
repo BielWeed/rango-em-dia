@@ -15,6 +15,7 @@ import com.barberflow.app.cardapio.TipoDeAchado
 import com.barberflow.app.cardapio.comoEscreveu
 import com.barberflow.app.cardapio.estaProcurando
 import com.barberflow.app.cardapio.oQueProcura
+import com.barberflow.app.cardapio.perguntaAlemDoPrato
 import com.barberflow.app.cardapio.podeProcurar
 import com.barberflow.app.cardapio.comecaComQuantas
 import com.barberflow.app.cardapio.dizQuantas
@@ -361,11 +362,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val tipo = conversaCurta(escrito) ?: return null
         if (s.softErrorCount >= MAX_DUVIDAS || soNomeDoCardapio(dito, loja)) return null
-        // Com um pedido na casa, quem chama quer saber dele, e quem chama de novo não quer o robô: aí é gente que responde.
-        if (tipo == ConversaCurta.PRESENCA && (emAndamento(ctx).isNotEmpty() || s.softErrorCount > 0)) return null
+        if (s.step != OrderStep.ASK_NAME && s.step != OrderStep.MAIN_MENU && s.step != OrderStep.PEDIDO) return null
         // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
         if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
         if (s.step == OrderStep.MAIN_MENU && !atende(s, loja)) return null
+        // Com um pedido na casa, quem chama quer saber dele, e quem chama de novo não quer o robô: aí é gente que responde. A chamada
+        // conta por duas no teto, para "opa" e "tá aí?" ainda serem respondidos e o segundo "tá aí?" não.
+        if (tipo == ConversaCurta.PRESENCA && (emAndamento(ctx).isNotEmpty() || s.softErrorCount >= 2)) return if (querGente(s, escrito, dito, loja)) null else pessoa(s, TextosDaCasa.PESSOA)
         if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && (soAgradece(dito) || soObrigado(dito))) return null
         val oi = when (tipo) {
             ConversaCurta.CUMPRIMENTO -> "Oi! 👋"
@@ -373,17 +376,24 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ConversaCurta.OBRIGADO -> "Por nada! 😊"
             ConversaCurta.TCHAU -> "Até mais! 👋"
         }
-        return when (s.step) {
+        val respondeu = when (s.step) {
             OrderStep.ASK_NAME -> s.diz("$oi\n\n${TextosDaCasa.QUAL_NOME}").contandoDuvida(s)
             OrderStep.MAIN_MENU -> menu(s, ctx, loja, listOf(oi)).contandoDuvida(s)
             // Tela que não saiu e casa que fechou têm resposta própria.
             OrderStep.PEDIDO -> if (ctx.screenUndelivered || loja.acabou(s.pedido)) null else {
                 val tela = reexibir(s.pedido, ctx.habitual, loja)
-                val falta = FALTA_CONFIRMAR.takeIf { tipo != ConversaCurta.CUMPRIMENTO && tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
+                val falta = faltaNoResumo(tela, ctx, lembra = tipo != ConversaCurta.CUMPRIMENTO)
                 aplicar(s, tela.avisando(listOfNotNull(oi, falta).joinToString("\n")), ctx, loja).contandoDuvida(s)
             }
             else -> null
         }
+        return if (tipo == ConversaCurta.PRESENCA) respondeu?.let { it.contandoDuvida(it.next) } else respondeu
+    }
+
+    /** No resumo, o que ainda falta: a mudança que ele pediu e não fez (sem isto o "ok" seguinte fecharia com o endereço velho) ou só confirmar. */
+    private fun faltaNoResumo(tela: Andamento, ctx: OrderTurnContext, lembra: Boolean): String? {
+        if (tela !is Andamento.Falar || tela.pedido.parte != Parte.RESUMO) return null
+        return if (ctx.mudancaPorFazer) TextosDaCasa.nadaMudou(tela.pedido.mostrados.mapIndexedNotNull { i, t -> (i + 1).takeIf { t == "itens" || t.startsWith("mudar") } }) else FALTA_CONFIRMAR.takeIf { lembra }
     }
 
     /** Sem nada aberto, no começo ou em "pedido confirmado", ele responde ao recado do cancelamento que acabou de ler. */
@@ -970,6 +980,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
         // "A feijoada veio fria" fala do que já chegou, e não do que ele quer.
+        // "Troca a feijoada pela parmegiana" muda o pedido que ele já tem: mostrar o prato faria os dois irem.
+        if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
         val achou = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu)
@@ -982,7 +994,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
-            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
+            // "O strogonoff leva leite?": mostra o prato, e diz que isso só a casa responde.
+            val aviso = if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
             val fala = achou.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
@@ -1191,7 +1204,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (a is Andamento.Falar && !a.entendeu && soAgradece(normalizeCommand(escrito)) && s.softErrorCount < MAX_DUVIDAS) {
             // "Certo, obrigada" no resumo é de quem acha que já pediu. Vale a tela que vai sair: se a casa desligou o Pix, o 1 é outra coisa.
             val tela = reexibir(s.pedido, ctx.habitual, loja)
-            return aplicar(s, tela.avisando(FALTA_CONFIRMAR.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }), ctx, loja).contandoDuvida(s)
+            return aplicar(s, tela.avisando(faltaNoResumo(tela, ctx, lembra = true)), ctx, loja).contandoDuvida(s)
         }
         // Escreveu o pedido na lista aberta: diz que não anotou. A primeira vez não é erro; insistindo, conta como não entendido.
         val naoAnotei = if (a is Andamento.Falar && !a.entendeu && parte == Parte.MONTANDO && s.pedido.montagem.tela !in NAO_E_LISTA) naoAnotado(s, escrito, dito, ctx, loja) else null
@@ -2531,6 +2544,7 @@ private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
     return numero.length > 1 || numero.singleOrNull()?.let { it > '5' || (it == '5' && !noMenu) } == true
 }
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
+private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b")
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 
 /** Duas palavras ou mais que não são saudação nem agradecimento: ele quer dizer alguma coisa. */

@@ -48,6 +48,15 @@ class OkDepoisDaMudancaTest : RestauranteWhatsAppHarness() {
         }
     }
 
+    /** Cumprimentar ou agradecer no meio não apaga a mudança que falta. */
+    @Test
+    fun cumprimentoNoMeioNaoFechaSemAMudanca() = runBlocking<Unit> {
+        for (meio in listOf("opa", "tá aí?", "valeu", "tchau")) for (f in naoFeitas) {
+            deNovo(); say(f); say(meio, stepMs = 20_000L); say("ok", stepMs = 20_000L)
+            assertEquals("$f + $meio + ok", 0, pedidos())
+        }
+    }
+
     @Test
     fun cancelarAntesDeOAvisoSairNaoLevaOAviso() = runBlocking<Unit> {
         deNovo(); say("troca o endereço"); now += 20_000L

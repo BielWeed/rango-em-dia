@@ -55,7 +55,7 @@ class GentilezaTest {
                 val loja = SampleRestaurante.loja(c, agora).copy(casa = casaNoTurno(c, turnos, CasaAgora(), agora, SampleRestaurante.FUSO))
                 val ctx = AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja)
                                 val r = conversa.responder(s, OrderInput(f, MediaKind.TEXT), ctx)
-                if (r !is OrderDecision.Reply) { return this }
+                if (r !is OrderDecision.Reply) throw AssertionError("\"$f\" fechou o pedido: $r")
                 d = r
                 s = d.next
                 d.effects.filterIsInstance<OrderEffect.ConfirmName>().forEach { cliente = cliente.copy(name = it.name, nameConfirmed = true) }
@@ -84,9 +84,12 @@ class GentilezaTest {
 
     private fun Papo.copia(c: CardapioDaCasa = this.c) = Papo(c).also { it.s = s; it.cliente = cliente }
 
+    /** Aqui "alô?" é quem chama por alguém. */
+    private val ALO = listOf("alô", "alooo")
+
     @Test fun aListaDaCasaIrmaSeparaGentilezaDoResto() {
-        for (f in SmallTalkCases.GREETINGS - "blz") assertEquals(f, ConversaCurta.CUMPRIMENTO, conversaCurta(f))
-        for (f in SmallTalkCases.PRESENCE) assertEquals(f, ConversaCurta.PRESENCA, conversaCurta(f))
+        for (f in SmallTalkCases.GREETINGS - "blz" - ALO) assertEquals(f, ConversaCurta.CUMPRIMENTO, conversaCurta(f))
+        for (f in SmallTalkCases.PRESENCE + ALO) assertEquals(f, ConversaCurta.PRESENCA, conversaCurta(f))
         for (f in SmallTalkCases.THANKS) assertEquals(f, ConversaCurta.OBRIGADO, conversaCurta(f))
         for (f in SmallTalkCases.GOODBYES) assertEquals(f, ConversaCurta.TCHAU, conversaCurta(f))
         for (f in SmallTalkCases.NOT_SMALL_TALK + SmallTalkCases.ADDRESSES + SmallTalkCases.PEOPLE + SmallTalkCases.WITH_ORDER.map { it.first }) assertEquals(f, null, conversaCurta(f))
@@ -113,7 +116,17 @@ class GentilezaTest {
     }
 
     @Test fun quemChamaDeNovoFalaComAlguem() {
-        for ((onde, foto) in passos()) assertEquals(onde, OrderStep.HANDOFF, foto.copia().diz("tem alguém aí?", "tem alguém aí?").s.step)
+        for ((onde, foto) in passos()) for (f in listOf("tem alguém aí?", "tá aí?", "alô?", "tá me ouvindo?")) {
+            val um = foto.copia().diz("opa", f); assertEquals("$onde: opa, $f => ${um.fala}", foto.s.step, um.s.step); assertTrue("$onde: $f => ${um.fala}", "Estou aqui" in um.fala)
+            val dois = um.diz(f); assertEquals("$onde: $f duas vezes => ${dois.fala}", OrderStep.HANDOFF, dois.s.step); assertEquals("$onde: $f", foto.s.pedido.observacao, dois.s.pedido.observacao)
+        }
+    }
+
+    @Test fun perguntaSobreOPratoMostraEMandaFalarComACasa() {
+        for (f in listOf("o strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?")) {
+            val p = passos().getValue("LISTA").copia().diz(f); assertTrue("$f => ${p.fala}", "falar com a casa" in p.fala)
+        }
+        assertFalse("falar com a casa" in passos().getValue("LISTA").copia().diz("tem strogonoff aí?").fala)
     }
 
     @Test fun tresOpaSeguidosNaoChamamAtendente() {

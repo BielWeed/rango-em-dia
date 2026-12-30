@@ -12,11 +12,11 @@ private val REPETIDA = Regex("([a-z])\\1+")
 private const val ACENO = "\uD83D\uDC4B"
 
 // Escritas já sem letra repetida: "opaaa", "hello" e "pessoal" chegam aqui como "opa", "helo" e "pesoal".
-private const val OI = "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|hey|ei|psiu|helo|alo|coe|salve|suave|(?:bom|boa) (?:dia|tarde|noite)|" +
+private const val OI = "oi|oie|opa|ola|e ai|eai|eae|e ae|iae|hey|ei|psiu|helo|coe|salve|suave|(?:bom|boa) (?:dia|tarde|noite)|" +
     "(?:tudo|td) (?:bem|bom|joia|tranquilo)(?: (?:com|c) (?:voce|vc))?|como (?:vai|vao)(?: (?:voce|vc)s?)?|como (?:voce|vc) (?:esta|ta)|fala(?: (?:ai|tu))?"
 /** Também são resposta ("blz", "beleza", "tudo certo"): sozinhas, só valem como cumprimento em pergunta. */
 private const val OI_PERGUNTANDO = "blz|beleza|bao|tudo bao|(?:tudo|td) certo|tranquilo|joia"
-private const val TEM_ALGUEM = "(?:(?:voce|vc)s? )?(?:ta|tao|esta|estao) (?:ai|on)|(?:tem )?alguem ai|(?:ta|esta) me ouvindo"
+private const val TEM_ALGUEM = "alo|(?:(?:voce|vc)s? )?(?:ta|tao|esta|estao) (?:ai|on)|(?:tem )?alguem ai|(?:ta|esta) me ouvindo"
 private const val VALEU = "(?:muito )?(?:obrigad[oa]|brigad[oa]|obg)(?: por tudo)?|valeu|vlw|tmj|agradeco|viu"
 private const val ATE = "tchau|ate (?:mais|logo|amanha|breve)|falou|flw"
 private const val A_QUEM_FALA = "chefe|chefia|mano|mana|amig[oa]s?|irmao|parceir[oa]|moc[oa]|gente|pesoal|galera|meu|minha|patrao|patroa|querid[oa]s?|vizinh[oa]|campeao"
