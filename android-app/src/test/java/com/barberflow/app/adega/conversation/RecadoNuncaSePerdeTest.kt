@@ -89,21 +89,22 @@ class RecadoNuncaSePerdeTest {
         assertEquals("", erros.entries.joinToString("\n") { (o, l) -> "$o: ${l.size}\n" + l.take(6).joinToString("\n") { "   $it" } })
     }
 
-    /** Antes do nome, "Entendi x com pouco sal" promete. O detalhe que a lista anotaria, ou diria que não anotou, não pode sumir calado. */
+    /** Antes do nome, "Entendi x com pouco sal" prometia o que não anotou. O detalhe que a lista anotaria, ou diria que não anotou, não pode sumir calado. */
     @Test fun antesDoNomeODetalheNaoSomeCalado() {
         val lista = depoisDe("oi", "1"); val noNome = depoisDe("oi", ctx = novo)
         assertEquals("cliente novo precisa estar no nome", OrderStep.ASK_NAME, noNome.step)
-        val erros = ArrayList<String>(); var entendeu = 0
+        val erros = ArrayList<String>(); var achou = 0
         for (f in frases()) {
             val nome = responde(noNome, OrderInput(f), novo)
-            if ("Entendi" !in nome.fala()) continue
-            entendeu++
-            val naLista = responde(lista, OrderInput(f), conhecido.copy(semBusca = true))
+            assertTrue("$f: ${nome.fala()}", "Entendi" !in nome.fala())
+            if (nome.next.pedido.montagem.achados.isEmpty()) continue
+            achou++
+            val naLista = responde(lista, OrderInput(f), conhecido)
             if (naLista.next.pedido.observacao.isEmpty() && TextosDaCasa.NAO_ANOTEI !in naLista.fala()) continue
-            if (nome.next.pedido.observacao.isEmpty() && "Ainda não anotei" !in nome.fala()) erros += "$f => ${nome.fala().take(140)}"
+            if (nome.next.pedido.observacao.isEmpty() && !nome.fala().contains("ainda não anotei", ignoreCase = true)) erros += "$f => ${nome.fala().take(140)}"
         }
-        println("@@R nome: entendeu $entendeu, calou ${erros.size}")
-        assertTrue("$entendeu", entendeu > 100)
-        assertEquals("${erros.size} de $entendeu", "", erros.take(20).joinToString("\n"))
+        println("@@R nome: achou $achou, calou ${erros.size}")
+        assertTrue("$achou", achou > 100)
+        assertEquals("${erros.size} de $achou", "", erros.take(20).joinToString("\n"))
     }
 }

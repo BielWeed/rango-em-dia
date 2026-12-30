@@ -69,8 +69,9 @@ object TextosDaCasa {
     const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
     fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
     /** [podeSerNome]: "Dona Maria" também é gente, e quem repete é aceito. "Marmita" nunca é, e a promessa seria falsa. */
+    // Nunca "Entendi": a frase pode trazer um detalhe que o robô não anotou.
     fun nomePrimeiro(procurado: String, podeSerNome: Boolean, emFalta: List<String> = emptyList(), quantas: Boolean = false) =
-        (if (emFalta.isEmpty()) "Entendi *${limpo(procurado)}*, e já mostro." else "${emFalta.joinToString("\n")} Já mostro o que temos.") +
+        (if (emFalta.isEmpty()) "Já procuro *${limpo(procurado)}* no cardápio." else "${emFalta.joinToString("\n")} Já mostro o que temos.") +
             (if (quantas) " A quantidade ainda não anotei: você escolhe depois." else "") + " Antes, qual é o seu nome?" +
         if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
@@ -161,7 +162,8 @@ object TextosDaCasa {
     const val SE_FOR_ALERGIA = "Se for alergia, mande *falar com a casa*."
 
     /** A frase que o robô não entendeu e guardou. Nunca diz que a casa já leu: quem tem alergia ainda precisa falar com ela. */
-    fun vaiComoRecado(frase: String): String = "Vai como recado junto com o seu pedido: \"${limpo(frase)}\"\n" +
+    const val VAI_COMO_RECADO = "Vai como recado junto com o seu pedido:"
+    fun vaiComoRecado(frase: String): String = "$VAI_COMO_RECADO \"${limpo(frase)}\"\n" +
         "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
 
     /** A mesma frase escrita no lugar do endereço: já está guardada, qualquer que seja a resposta à conferência. */

@@ -30,7 +30,6 @@ import com.barberflow.app.cardapio.pratoDaPergunta
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.restricaoSemRegistro
 import com.barberflow.app.cardapio.semModoDePreparo
-import com.barberflow.app.cardapio.soDizOPrato
 import com.barberflow.app.cardapio.soElogiaAComida
 import com.barberflow.app.cardapio.temOQueProcurar
 import com.barberflow.app.cardapio.tiraSemDizerSem
@@ -274,7 +273,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * A procura do prato só acrescenta: o que a casa receberia sem ela, a casa recebe com ela. A mesma frase é respondida das duas formas, e o
-     * recado ou o chamado que só a de sempre faria vale. Um ponto só, para nenhuma regra da procura calar uma doença (30/12/2026).
+     * recado ou o chamado que só a de sempre faria vale. Um ponto só e sem exceção: toda exceção por palavra calou algum recado (30/12/2026).
      */
     private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
         var buscou = false
@@ -282,22 +281,27 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val loja = ctx.loja
         // Só quando a procura respondeu: ler duas vezes um texto enorme prenderia o robô.
         if (loja == null || !buscou || com !is OrderDecision.Reply) return com
-        if (soDizOPrato(recebido.text, loja)) return com
         val sem = turnoInteiro(antes, recebido, ctx.copy(semBusca = true)) as? OrderDecision.Reply ?: return com
         val chamou = sem.next.step == OrderStep.HANDOFF || sem.effects.any { it is OrderEffect.MarkAttention }
         val chamouTambem = com.next.step == OrderStep.HANDOFF || com.effects.any { it is OrderEffect.MarkAttention }
         if (chamou && !chamouTambem) return sem
         val recado = sem.next.pedido.observacao
-        if (chamouTambem || recado == antes.pedido.observacao || recado == com.next.pedido.observacao) return com
+        if (recado == antes.pedido.observacao || recado == com.next.pedido.observacao) return com
+        val comRecado = com.next.copy(pedido = com.next.pedido.copy(observacao = recado, observacaoTrazida = sem.next.pedido.observacaoTrazida, comoVeio = sem.next.pedido.comoVeio))
+        if (chamouTambem) return com.copy(next = comRecado)
         val vai = sem.aviso ?: return sem
         val texto = com.reply as? OrderReply.Texto ?: return sem
+        val seu = com.aviso?.let { a -> a.indexOf(TextosDaCasa.VAI_COMO_RECADO).takeIf { it >= 0 }?.let(a::substring) }
         val corpo = when {
             TextosDaCasa.NAO_ANOTEI in texto.corpo -> texto.corpo.replace(TextosDaCasa.NAO_ANOTEI, vai)
+            // A procura anotou só um pedaço da frase: vale o recado inteiro, dito uma vez.
+            seu != null && seu in texto.corpo -> texto.corpo.replace(seu, vai)
+            texto.corpo.startsWith(TextosDaCasa.QUE_BOM) -> texto.corpo.replaceFirst("\n\n", "\n$vai\n\n")
             texto.corpo.startsWith("Não achei") -> texto.corpo.replaceFirst("\n\n", "\n$vai\n\n")
             else -> "$vai\n\n${texto.corpo}"
         }
-        val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (vai in it) it else "$it\n$vai" } ?: vai
-        return com.copy(next = com.next.copy(pedido = com.next.pedido.copy(observacao = recado, observacaoTrazida = sem.next.pedido.observacaoTrazida)), reply = texto.copy(corpo = corpo), aviso = aviso)
+        val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (seu != null) it.replace(seu, vai) else it }?.let { if (vai in it) it else "$it\n$vai" } ?: vai
+        return com.copy(next = comRecado, reply = texto.copy(corpo = corpo), aviso = aviso)
     }
 
     private fun turnoInteiro(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
@@ -1027,7 +1031,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     private fun procuraAntesDoNome(s: OrderConversationState, escrito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         if (!podeProcurar(escrito, loja)) return null
-        val alem = comORecado(s.pedido, escrito, loja)
+        // Quem decide se há recado é a regra de sempre, e nunca as palavras da procura.
+        val pergunta = perguntaAlemDoPrato(escrito, loja)
+        val alem = if (pergunta) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
         val a = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu = true) as? Andamento.Falar ?: return null
         val m = a.pedido.montagem
         val procurado = oQueProcura(escrito)
@@ -1037,7 +1043,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val nome = parseOrderClientName(escrito)
         if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l }).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = comecaComQuantas(escrito))) }
+        val quantas = comecaComQuantas(escrito)
+        val anotou = alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l } ?: TextosDaCasa.NAO_ANOTEI.takeIf { !quantas && !pergunta && dizMaisQueOPrato(escrito, loja) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(anotou).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = quantas)) }
     }
 
     /** O prato vai para a tela, e o que a frase conta além dele vai para a casa: "uma feijoada pra minha mãe, que faz hemodiálise". `null`: não conta nada. */
