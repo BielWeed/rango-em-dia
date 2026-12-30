@@ -5,6 +5,10 @@ import android.app.Person
 import android.os.PowerManager
 import android.os.Process
 import android.service.notification.StatusBarNotification
+import com.barberflow.app.MaintenancePause
+import com.barberflow.app.data.DataMaintenanceLock
+import com.barberflow.app.undoPauseIfItFailed
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -553,6 +557,69 @@ class ListenerReconnectTest {
                 handled.lastIndexOf("oi") < handled.lastIndexOf("quero 2 fardos"),
             )
             assertFalse(settings.paused)
+        } finally {
+            controller.destroy()
+            RobotWatchdog.cancel(context)
+            settings.setListenerConnected(false)
+            settings.clearLocalData()
+        }
+    }
+
+    @Test(timeout = 30_000)
+    fun `message refused during a data swap that failed is read again and a swap that worked reads nothing`() {
+        val settings = MessagingSettings(context).apply {
+            setListenerConnected(false)
+            clearLocalData()
+            operationalEnabled = true
+            paused = false
+        }
+        val controller = Robolectric.buildService(WhatsAppNotificationService::class.java).create()
+        try {
+            val service = controller.get()
+            service.reconnectSweepRetryDelaysMs = listOf(20L)
+            service.profileSerialProvider = { 7L }
+            service.rebindRequester = { }
+            val reads = AtomicInteger(0)
+            var tray = emptyArray<StatusBarNotification>()
+            service.activeNotificationsProvider = { reads.incrementAndGet(); tray }
+            val handled = CopyOnWriteArrayList<String>()
+            val again = CountDownLatch(1)
+            service.operationalAttemptHandler = { work ->
+                handled += work.batch.events.last().body
+                again.countDown()
+                null
+            }
+            service.onListenerConnected()
+            val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+            while (reads.get() == 0 && System.nanoTime() < deadline) Thread.sleep(10)
+            Thread.sleep(200)
+            tray = arrayOf(operationalNotification(id = 1, body = "quero 2 fardos", postTime = 1_000L, shortcut = "chat-troca-1"))
+            val before = reads.get()
+
+            runBlocking { DataMaintenanceLock.withMaintenance { DataMaintenanceLock.markDatabaseUntouched() } }
+            Thread.sleep(300)
+            assertEquals("sem falha não há o que reler", before, reads.get())
+
+            settings.paused = true
+            runBlocking { runCatching { DataMaintenanceLock.withMaintenance { DataMaintenanceLock.markDatabaseUntouched(); error("falhou") } } }
+            Thread.sleep(300)
+            assertEquals("robô desligado não relê", before, reads.get())
+
+            settings.paused = false
+            runBlocking { runCatching { DataMaintenanceLock.withMaintenance { error("falhou sem dizer que o banco ficou igual") } } }
+            Thread.sleep(300)
+            assertEquals("com o banco mexido não relê", before, reads.get())
+
+            // Como a troca de verdade: pausa, falha e devolve o robô. A releitura só pode vir depois de ele voltar.
+            val pause = MaintenancePause(settings)
+            runBlocking {
+                runCatching {
+                    DataMaintenanceLock.withMaintenance { undoPauseIfItFailed(pause::undo) { pause.pause(); error("falhou") } }
+                }
+            }
+            assertFalse(settings.paused)
+            assertTrue("a mensagem que chegou na troca não foi relida", again.await(5, TimeUnit.SECONDS))
+            assertEquals("quero 2 fardos", handled.first())
         } finally {
             controller.destroy()
             RobotWatchdog.cancel(context)

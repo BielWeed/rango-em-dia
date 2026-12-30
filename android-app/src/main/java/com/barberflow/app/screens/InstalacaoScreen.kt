@@ -82,6 +82,7 @@ import com.barberflow.app.instalacao.rotuloBotao
 import com.barberflow.app.instalacao.shouldShowSummaryCard
 import com.barberflow.app.instalacao.startSettingsActivitySafely
 import com.barberflow.app.instalacao.summarizeInstallation
+import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.desligarRobo
 import com.barberflow.app.messaging.ligarRobo
@@ -150,7 +151,7 @@ private data class ToggledRobotOverride(
 )
 
 /**
- * O que a Cópia de segurança precisa do dono do banco (OperationalApp): ele guarda os seletores de arquivo
+ * O que a tela "Guardar ou mandar a loja" precisa do dono do banco (OperationalApp): ele guarda os seletores de arquivo
  * e a lógica de exportar, restaurar e apagar; aqui só ficam os botões e as confirmações de cada um.
  */
 internal class CopiaActions(
@@ -161,6 +162,11 @@ internal class CopiaActions(
     val onRestoreConfirm: (Uri) -> Unit,
     val onEraseConfirmed: () -> Unit,
     val isFilePickerInFlight: () -> Boolean = { false },
+    /** As contagens de hoje e da cópia escolhida; `null` enquanto a cópia é lida. */
+    val troca: TrocaDaCopia? = null,
+    val onMandarLoja: (comPix: Boolean) -> Unit = {},
+    /** A chave da casa para mostrar antes de mandar; `null` = não há chave, e a opção nem aparece. */
+    val chavePix: suspend () -> String? = { null },
 )
 
 /**

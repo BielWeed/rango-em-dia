@@ -30,7 +30,7 @@ class ShellScreensTest : ShellHarness() {
             InstallItem.ATIVACAO to "Ativação",
             InstallItem.FUNCIONAMENTO to "Como está o robô",
             InstallItem.ATUALIZACOES to "Versão do app",
-            InstallItem.COPIA to "Fazer cópia agora",
+            InstallItem.COPIA to "Guardar uma cópia",
             InstallItem.AJUDA to "Primeiros passos da casa",
         )
         assertEquals("todo item precisa de um teste", InstallItem.entries.toSet(), marker.keys)
@@ -44,7 +44,7 @@ class ShellScreensTest : ShellHarness() {
 
     @Test fun `Copia keeps the three data actions and hides demo data`() {
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)))
-        activity.shows("Fazer cópia agora", "Restaurar cópia", "Apagar dados do aparelho")
+        activity.shows("Guardar uma cópia", "Voltar para uma cópia", "Mandar a loja para outra pessoa", "Apagar dados do aparelho")
         activity.doesNotShow("Dados de exemplo", "Adicionar dados de demonstração")
         val allTexts = texts(activity)
         assertTrue(

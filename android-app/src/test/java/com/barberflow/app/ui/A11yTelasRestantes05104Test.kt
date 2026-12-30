@@ -159,8 +159,10 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
                 )
             }
         }
-        assertTrue(unmergedExact("Guardar uma cópia").config.contains(SemanticsProperties.Heading))
-        assertTrue(unmergedExact("Restaurar uma cópia").config.contains(SemanticsProperties.Heading))
+        clicar("Mandar a loja para outra pessoa")
+        assertTrue(unmergedExact("Mandar a loja pronta").config.contains(SemanticsProperties.Heading))
+        assertTrue(unmergedExact("NÃO VAI").config.contains(SemanticsProperties.Heading))
+        clicar("Escolher para quem mandar")
         assertTrue(unmergedExact("Apagar dados deste celular").config.contains(SemanticsProperties.Heading))
 
         clicar("Apagar dados do aparelho")

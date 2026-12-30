@@ -45,6 +45,11 @@ import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
 import com.barberflow.app.instalacao.rememberRoboGuiaActionState
+import com.barberflow.app.lojapronta.CopiaEscolhida
+import com.barberflow.app.lojapronta.LojaProntaException
+import com.barberflow.app.lojapronta.TrocaDaCopia
+import com.barberflow.app.lojapronta.casaVazia
+import com.barberflow.app.lojapronta.mandarLojaPronta
 import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.PedidoEsperando
@@ -60,6 +65,7 @@ import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.LocalFeedbackBottomReserve
 import com.barberflow.app.ui.LocalPeCoberto
 import com.barberflow.app.ui.feedbackAutoDismissMs
+import com.barberflow.app.ui.feedbackErrorMessage
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.operationalExecute
 import com.barberflow.app.ui.parseFeedbackKind
@@ -615,6 +621,7 @@ private fun OperationalAppContent(
         withContextExactVm(Dispatchers.IO) {
             try {
                 reconciliarLimpezaPendenteCopia(appContext, db)
+                avisarTrocaInterrompida(appContext, db)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -647,6 +654,30 @@ private fun OperationalAppContent(
         }
     }
     val filePickerGuard = rememberFilePickerGuard()
+    val copiaEscolhida = remember(appContext, db) { CopiaEscolhida(appContext, db) }
+    var troca by remember { mutableStateOf<TrocaDaCopia?>(null) }
+    // Só depois de escolher onde guardar o de hoje; em texto para sobreviver ao app morto com o seletor aberto.
+    var guardarHojeEmText by rememberSaveable { mutableStateOf<String?>(null) }
+    // À parte de restoreUriText: um aviso que mude de tela logo depois da escolha não pode deixar o arquivo do de hoje vazio e calado.
+    var trocarPorText by rememberSaveable { mutableStateOf<String?>(null) }
+    var trocandoPelaCopia by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(restoreUriText) {
+        troca = null
+        val escolhida = restoreUriText
+        if (escolhida == null) {
+            trocandoPelaCopia = false
+            copiaEscolhida.apagar()
+            return@LaunchedEffect
+        }
+        try {
+            troca = copiaEscolhida.preparar(Uri.parse(escolhida), zone)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            restoreUriText = null
+            showFeedback(feedbackErrorMessage(error), FeedbackKind.ERROR)
+        }
+    }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         try {
             val isBusy = executionState.busy || executionState.inFlight.get()
@@ -657,7 +688,19 @@ private fun OperationalAppContent(
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         try {
-            if (uri != null && isOnCopiaScreen(currentNav)) {
+            if (trocandoPelaCopia) {
+                // Desistiu de guardar o de hoje: nada se apaga e a tela da troca continua aberta.
+                trocandoPelaCopia = false
+                val escolhida = restoreUriText
+                if (uri != null) {
+                    if (escolhida == null || executionState.busy) {
+                        showFeedback(HOJE_NAO_GUARDADO, FeedbackKind.ERROR)
+                    } else {
+                        trocarPorText = escolhida
+                        guardarHojeEmText = uri.toString()
+                    }
+                }
+            } else if (uri != null && isOnCopiaScreen(currentNav)) {
                 if (executionState.busy) {
                     showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
                 } else {
@@ -820,32 +863,18 @@ private fun OperationalAppContent(
         openClientesComVoce = { go(nav.openClientesComVoce()) },
         openHorarios = { go(nav.openHorarios()) },
     )
-    val copia = CopiaActions(
-        restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
-        onExport = {
-            if (!busy) {
-                filePickerGuard.launch(
-                    onFailure = { showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR) },
-                ) {
-                    export.launch("rango-em-dia-dados.json")
+    /** [hojeEm]: onde guardar o que está no celular ANTES da troca; `null` só em celular vazio. Falhou a guarda, nada se apaga. */
+    fun trocarPelaCopia(escolhida: Uri, hojeEm: Uri?) {
+        // Antes de fechar a tela: fechá-la apaga a cópia que não está reservada.
+        if (!executionState.inFlight.get()) copiaEscolhida.reservar(escolhida)
+        restoreUriText = null
+        // Girar a tela no meio não interrompe a troca nem engole o que ela tem a dizer (a chave Pix que voltou, a limpeza que faltou).
+        execute {
+            finishDespiteRotation {
+                // A cópia é lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
+                val completion = copiaEscolhida.usar(escolhida) { abrirCopia ->
+                    guardarHojeETrocar(appContext, db, hojeEm, abrirCopia, copiaEm = escolhida)
                 }
-            }
-        },
-        onPickBackup = {
-            if (!busy) {
-                filePickerGuard.launch(
-                    onFailure = { showFeedback("Não foi possível abrir os arquivos deste celular. Tente de novo.", FeedbackKind.ERROR) },
-                ) {
-                    pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                }
-            }
-        },
-        onRestoreDismiss = { restoreUriText = null },
-        isFilePickerInFlight = filePickerGuard::isInFlight,
-        onRestoreConfirm = { uri ->
-            restoreUriText = null
-            execute {
-                val completion = restoreBackupFromCopia(appContext, db, uri)
                 executionState.markCommitted()
                 // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
                 val ativacao = try {
@@ -868,6 +897,75 @@ private fun OperationalAppContent(
                     RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
                     RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
                 }
+            }
+        }
+    }
+    LaunchedEffect(guardarHojeEmText) {
+        val destino = guardarHojeEmText ?: return@LaunchedEffect
+        val escolhida = trocarPorText ?: return@LaunchedEffect
+        guardarHojeEmText = null
+        trocarPorText = null
+        trocarPelaCopia(Uri.parse(escolhida), Uri.parse(destino))
+    }
+    val copia = CopiaActions(
+        restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
+        onExport = {
+            if (!busy) {
+                filePickerGuard.launch(
+                    onFailure = { showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR) },
+                ) {
+                    export.launch("rango-em-dia-dados.json")
+                }
+            }
+        },
+        onPickBackup = {
+            if (!busy) {
+                filePickerGuard.launch(
+                    onFailure = { showFeedback("Não foi possível abrir os arquivos deste celular. Tente de novo.", FeedbackKind.ERROR) },
+                ) {
+                    pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }
+            }
+        },
+        onRestoreDismiss = {
+            restoreUriText = null
+        },
+        isFilePickerInFlight = filePickerGuard::isInFlight,
+        onRestoreConfirm = { escolhida ->
+            if (!busy) {
+                if (troca?.celularVazio == true) {
+                    trocarPelaCopia(escolhida, null)
+                } else {
+                    trocandoPelaCopia = true
+                    filePickerGuard.launch(
+                        onFailure = {
+                            trocandoPelaCopia = false
+                            showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
+                        },
+                    ) {
+                        export.launch(NOME_DA_COPIA_DE_HOJE)
+                    }
+                }
+            }
+        },
+        troca = troca,
+        onMandarLoja = { comPix ->
+            execute {
+                try {
+                    mandarLojaPronta(appContext, db, comPix)
+                } catch (recusa: LojaProntaException) {
+                    throw FeedbackNotice(recusa.message.orEmpty())
+                }
+                ""
+            }
+        },
+        chavePix = {
+            try {
+                db.store().settings()?.pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let(::chavePixParaLer)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
             }
         },
         onEraseConfirmed = {
@@ -1055,10 +1153,27 @@ private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
 }
 
 private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
+internal const val HOJE_NAO_GUARDADO = "Não deu para guardar o que está hoje no celular, então nada foi apagado. Tente de novo."
+internal const val PEDIDOS_ANTIGOS_NAO_CABEM =
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas os pedidos mais antigos não couberam nele. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. Os pedidos que não couberam serão perdidos."
+internal const val HOJE_GRANDE_DEMAIS =
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas ficou grande demais para abrir de novo no aplicativo. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. O de hoje não volta mais para o aplicativo."
+internal const val HOJE_SEM_MEMORIA = "Faltou memória no celular, então nada foi apagado. Feche outros aplicativos e tente de novo."
+internal const val DESTINO_E_A_COPIA = "Esse arquivo é a própria cópia. Guarde o de hoje com outro nome. Nada foi apagado."
+private const val NOME_DA_COPIA_DE_HOJE = "rango-em-dia-antes-da-troca.json"
 private const val EXPORT_TEMP_PREFIX = "barber-flow-export-"
 private const val EXPORT_TEMP_SUFFIX = ".json.tmp"
 internal const val EXPORT_TEMP_MAX_AGE_MS = 60L * 60L * 1_000L
 internal const val FUTURE_EXPORT_TEMP_TOLERANCE_MS = 5L * 60L * 1_000L
+
+private val exportTempsInUse = HashSet<File>()
+
+/** As cópias que ficaram pela metade quando o app morreu levam clientes. A que está sendo escrita agora fica. */
+internal fun apagarSobrasDeExportacao(cacheDir: File) = synchronized(exportTempsInUse) {
+    cacheDir.listFiles().orEmpty()
+        .filter { it.isFile && it.name.startsWith(EXPORT_TEMP_PREFIX) && it.name.endsWith(EXPORT_TEMP_SUFFIX) && it !in exportTempsInUse }
+        .forEach { it.delete() }
+}
 
 internal fun purgeStaleExportTempFiles(
     cacheDir: File,
@@ -1176,7 +1291,9 @@ internal suspend fun exportBackupToUri(
                 cacheDir.mkdirs()
             }
             purgeStaleExportTempFiles(cacheDir, nowMs = now())
-            val tempFile = File.createTempFile(EXPORT_TEMP_PREFIX, EXPORT_TEMP_SUFFIX, cacheDir)
+            val tempFile = synchronized(exportTempsInUse) {
+                File.createTempFile(EXPORT_TEMP_PREFIX, EXPORT_TEMP_SUFFIX, cacheDir).also { exportTempsInUse += it }
+            }
             var opened = false
             try {
                 val summary = FileOutputStream(tempFile).use { stagedOutput ->
@@ -1203,6 +1320,7 @@ internal suspend fun exportBackupToUri(
                 throw error
             } finally {
                 runCatching { tempFile.delete() }
+                synchronized(exportTempsInUse) { exportTempsInUse -= tempFile }
             }
         }
     } catch (cancelled: CancellationException) {
@@ -1215,6 +1333,11 @@ internal suspend fun restoreBackupFromCopia(
     context: Context,
     db: AppDatabase,
     uri: Uri,
+    openInputStream: (ContentResolver, Uri) -> InputStream? = { resolver, target -> resolver.openInputStream(target) },
+    /** A loja veio de outra pessoa: o robô só liga depois de conferir horário, taxas e Pix. A loja pronta exige sempre. */
+    exigirConferencia: Boolean = false,
+    /** Última checagem, com o robô já pausado e antes de tocar no banco: lançar aqui não muda nada. */
+    antesDeTrocar: suspend () -> Unit = {},
 ): RestoreCompletion {
     val appContext = context.applicationContext ?: context
     val messaging = com.barberflow.app.messaging.MessagingSettings(appContext)
@@ -1226,11 +1349,14 @@ internal suspend fun restoreBackupFromCopia(
         context = appContext,
         db = db,
         uri = uri,
+        openInputStream = openInputStream,
         validateStream = { transfer.validateBackupStream(it) },
         maintenancePause = MaintenancePause(messaging),
         restoreValidated = { validated ->
+            antesDeTrocar()
             transfer.restoreValidated(
                 validated = validated,
+                exigirConferencia = exigirConferencia || validated.lojaPronta,
                 beforeTransactionCommit = {
                     CopiaLimpezaPendente.gravarSentinela(
                         db = db,
@@ -1254,6 +1380,89 @@ internal suspend fun restoreBackupFromCopia(
             )
         },
     )
+}
+
+/**
+ * "Guardar o de hoje e trocar". O de hoje é guardado já com o robô parado e a manutenção fechada, no mesmo passo da troca: um pedido que
+ * chegasse entre guardar e trocar sumiria sem estar em arquivo nenhum. Não guardou: nada se apaga e o robô volta como estava.
+ * [hojeEm] só é `null` em celular vazio.
+ */
+internal suspend fun guardarHojeETrocar(
+    context: Context,
+    db: AppDatabase,
+    hojeEm: Uri?,
+    abrirCopia: () -> InputStream,
+    /** De onde veio a cópia escolhida. */
+    copiaEm: Uri? = null,
+    guardar: suspend (Uri) -> LocalDataTransfer.ExportSummary = { destino -> exportBackupToUri(context = context, db = db, uri = destino) },
+): RestoreCompletion = restoreBackupFromCopia(
+    context = context,
+    db = db,
+    uri = Uri.EMPTY,
+    openInputStream = { _, _ -> abrirCopia() },
+    antesDeTrocar = {
+        if (hojeEm == null) {
+            check(casaVazia(context, db)) { "o celular deixou de estar vazio" }
+        } else {
+            // Guardar por cima da cópia escolhida a destruiria, e se a troca falhasse depois ela não existiria mais.
+            // O endereço vale mesmo quando o destino não se deixa ler; o conteúdo pega o mesmo arquivo com outro endereço.
+            val eACopia = hojeEm == copiaEm || withContext(Dispatchers.IO) { mesmoConteudo(context, hojeEm, abrirCopia) }
+            if (eACopia) throw FeedbackNotice(DESTINO_E_A_COPIA)
+            val guardada = try {
+                guardar(hojeEm)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: OutOfMemoryError) {
+                // Ainda não se tocou no banco: como aviso, o robô volta. Como erro da máquina virtual, ele ficaria parado.
+                throw FeedbackNotice(HOJE_SEM_MEMORIA)
+            } catch (_: Exception) {
+                throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            }
+            // Casa muito grande: a cópia deixa de fora os pedidos mais velhos, e a troca os apagaria sem estarem em arquivo nenhum.
+            if (guardada.ordersFromEpochMs != null) throw FeedbackNotice(PEDIDOS_ANTIGOS_NAO_CABEM)
+            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_GRANDE_DEMAIS)
+        }
+    },
+)
+
+/** O mesmo arquivo pode chegar com dois endereços. Arquivo novo, vazio ou ilegível não é a cópia. */
+private fun mesmoConteudo(context: Context, destino: Uri, abrirCopia: () -> InputStream): Boolean {
+    try {
+        val entrada = context.contentResolver.openInputStream(destino) ?: return false
+        entrada.buffered().use { a ->
+            abrirCopia().buffered().use { b ->
+                while (true) {
+                    val lido = a.read()
+                    if (lido != b.read()) return false
+                    if (lido < 0) return true
+                }
+            }
+        }
+    } catch (_: OutOfMemoryError) {
+        throw FeedbackNotice(HOJE_SEM_MEMORIA)
+    } catch (_: Exception) {
+        return false
+    }
+}
+
+internal const val TROCA_INTERROMPIDA =
+    "O aplicativo fechou antes de terminar, e os dados continuam como estavam. O robô está desligado: ligue de novo em “Ligar o robô”."
+
+/**
+ * O app morreu com o robô já parado para trocar ou apagar os dados, antes de gravar: a casa ficou inteira, mas o robô continuaria desligado
+ * sem ninguém saber. Conta uma vez. Ligar de novo é da dona. Depois da troca gravada quem cuida é a limpeza pendente, que roda antes.
+ */
+internal suspend fun avisarTrocaInterrompida(context: Context, db: AppDatabase) {
+    // Dentro da trava: uma troca em andamento agora tem a mesma marca.
+    DataMaintenanceLock.withProcessingIfIdle {
+        val messaging = com.barberflow.app.messaging.MessagingSettings(context)
+        val chaves = db.dao().chavesDeEventos(CopiaLimpezaPendente.PREFIXO_SENTINELA, CopiaLimpezaPendente.limitePrefixo())
+        if (messaging.hasMaintenancePauseMarker && !CopiaLimpezaPendente.hasKnownSentinel(chaves)) {
+            // Continua pausado; só a marca sai, para o aviso não se repetir.
+            messaging.paused = true
+            if (!casaVazia(context, db)) AvisoLimpezaPosDano.guardar(context, TROCA_INTERROMPIDA)
+        }
+    }
 }
 
 internal suspend fun eraseAllLocalDataFromCopia(

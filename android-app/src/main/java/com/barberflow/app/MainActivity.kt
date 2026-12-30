@@ -15,7 +15,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.lojapronta.LojaProntaActivity
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.CartoesAVista
 import com.barberflow.app.messaging.PedidoVisto
@@ -24,6 +26,7 @@ import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.UUID
 import javax.inject.Inject
@@ -94,6 +97,10 @@ class MainActivity : ComponentActivity() {
                 recordConsumedNotificationKey(incoming.key)
                 applyNotificationRequest(incoming)
             }
+        }
+        // Aberto pelo ícone em celular vazio, pergunta do arquivo com a loja pronta; com a conferência pela metade, volta a ela.
+        if (savedInstanceState == null && request == null && abertoPeloIcone(intent)) {
+            lifecycleScope.launch { LojaProntaActivity.aoAbrirOApp(applicationContext, database)?.let(::startActivity) }
         }
         // Android 15 já desenha sob as barras do sistema. O app só tem tema claro: ícones escuros nas duas barras.
         enableEdgeToEdge(
@@ -350,6 +357,9 @@ class MainActivity : ComponentActivity() {
                 Log.w(TAG, "extra de intent não pôde ser removido")
             }
         }
+
+        private fun abertoPeloIcone(intent: Intent?): Boolean =
+            intent?.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_LAUNCHER)
 
         const val EXTRA_OPEN_UPDATES: String = "com.robopedidos.app.EXTRA_OPEN_UPDATES"
         const val EXTRA_OPEN_ACTIVATION: String = "com.robopedidos.app.EXTRA_OPEN_ACTIVATION"

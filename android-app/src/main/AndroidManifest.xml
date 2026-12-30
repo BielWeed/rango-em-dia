@@ -22,6 +22,8 @@
     <uses-permission android:name="android.permission.READ_CONTACTS"/>
     <queries>
         <package android:name="com.whatsapp.w4b"/>
+        <!-- Só para abrir a conversa de quem mandou o arquivo da loja pronta. -->
+        <package android:name="com.whatsapp"/>
     </queries>
     <application android:name=".BarberFlowApplication" android:allowBackup="false" android:enableOnBackInvokedCallback="false" tools:targetApi="33" android:icon="@drawable/ic_rango_em_dia" android:label="@string/app_name" android:theme="@style/Theme.BarberFlow" android:supportsRtl="true">
         <activity android:name=".MainActivity" android:exported="true">
@@ -29,6 +31,29 @@
                 <action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
         </activity>
+        <!-- Arquivo com a loja pronta: o toque no arquivo dentro do WhatsApp (abrir) ou o "compartilhar" chegam aqui. Cada WhatsApp e cada
+             Android dão um tipo diferente ao mesmo .json. Nada é gravado sem a confirmação na tela, e só em celular vazio. -->
+        <activity android:name=".lojapronta.LojaProntaActivity" android:exported="true" android:launchMode="singleTask">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:scheme="content"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="text/json"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND"/>
+                <category android:name="android.intent.category.DEFAULT"/>
+                <data android:mimeType="application/json"/>
+                <data android:mimeType="text/json"/>
+                <data android:mimeType="application/octet-stream"/>
+            </intent-filter>
+        </activity>
+        <!-- Entrega ao app escolhido só o arquivo da loja pronta, e só para leitura. -->
+        <provider android:name="androidx.core.content.FileProvider" android:authorities="${applicationId}.arquivos" android:exported="false" android:grantUriPermissions="true">
+            <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/arquivos_para_mandar"/>
+        </provider>
         <service android:name=".messaging.WhatsAppNotificationService" android:label="@string/notification_listener_label" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true">
             <intent-filter><action android:name="android.service.notification.NotificationListenerService"/></intent-filter>
         </service>

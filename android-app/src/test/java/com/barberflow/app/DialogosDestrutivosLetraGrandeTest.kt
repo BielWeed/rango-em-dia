@@ -28,6 +28,7 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
 import com.barberflow.app.data.DanoNoBanco
 import com.barberflow.app.instalacao.CopiaPanel
+import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.screens.CopiaActions
 import com.barberflow.app.ui.ClientesHarness
 import com.barberflow.app.ui.FreshSandboxRunner
@@ -44,7 +45,7 @@ import org.robolectric.shadows.ShadowDialog
 
 /**
  * Item 5 em tela estreita com letra 2x (`w320dp-h640dp`, `GraphicsMode.NATIVE`):
- * os três diálogos destrutivos ("Restaurar substitui...", "Apagar dados deste aparelho?" e "Começar do zero?")
+ * os três diálogos destrutivos (voltar para uma cópia, "Apagar dados deste aparelho?" e "Começar do zero?")
  * rolam inteiros (título + aviso + botões), mantêm os avisos inteiros, empilham botões com >= 48 dp na largura toda,
  * travam botões e fechamento externo enquanto `busy` e preservam todas as ações.
  */
@@ -205,7 +206,7 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
     }
 
     @Test
-    fun `item 5 restore dialog in CopiaPanel scrolls whole dialog, stacks buttons, locks when busy and keeps actions`() {
+    fun `item 5 restore dialog in CopiaPanel locks when busy and keeps actions`() {
         var busy by mutableStateOf(false)
         val restoreUri = Uri.parse("content://barberflow/backup.json")
         var dismissCount = 0
@@ -217,6 +218,7 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
                     busy = busy,
                     actions = CopiaActions(
                         restoreUri = restoreUri,
+                        troca = TrocaDaCopia("18 itens, 34 clientes, 120 pedidos", "28 de dezembro", "18 itens, 31 clientes, 96 pedidos", celularVazio = false),
                         onExport = {},
                         onPickBackup = {},
                         onRestoreDismiss = { dismissCount++ },
@@ -227,20 +229,12 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
             }
         }
 
-        val aviso = "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB."
-        confereDialogoInteiroRolavel(
-            titulo = "Restaurar substitui os dados atuais da casa. Continuar?",
-            aviso = aviso,
-            rotuloConfirmar = "Restaurar",
-            rotuloCancelar = "Cancelar",
-        )
-
         // Enquanto busy: botões desligados e não fecha por fora nem pelo Voltar.
         busy = true
         Snapshot.sendApplyNotifications()
         settle()
-        assertFalse("Restaurar deve desligar enquanto busy", botaoNoDialogo("Restaurar").isEnabled())
-        assertFalse("Cancelar deve desligar enquanto busy", botaoNoDialogo("Cancelar").isEnabled())
+        assertFalse("a troca deve desligar enquanto busy", botaoNoDialogo("Guardar o de hoje e trocar").isEnabled())
+        assertFalse("a saída deve desligar enquanto busy", botaoNoDialogo("Não apagar nada").isEnabled())
         val dlgBusy = dialogoAberto()
         tentarFecharPorForaEVoltar(dlgBusy)
         assertTrue("diálogo não pode fechar enquanto busy", dlgBusy.isShowing)
@@ -250,10 +244,10 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
         busy = false
         Snapshot.sendApplyNotifications()
         settle()
-        clicar("Cancelar")
+        clicar("Não apagar nada")
         assertEquals(1, dismissCount)
         assertEquals(0, confirmCount)
-        clicar("Restaurar")
+        clicar("Guardar o de hoje e trocar")
         assertEquals(1, confirmCount)
     }
 

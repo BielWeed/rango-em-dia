@@ -58,7 +58,7 @@ class AdegaShellTest : ShellHarness() {
     @Test fun `installation lists only what the adega uses`() {
         val activity = launch(null)
         activity.click("Instalação")
-        activity.shows("Funcionamento", "Cópia de segurança", "Atualizações", "Ajuda")
+        activity.shows("Funcionamento", "Guardar ou mandar a loja", "Atualizações", "Ajuda")
         // As conversas saíram da Instalação: ficou só o cartão que leva a Clientes.
         activity.shows("Conversas agora ficam em Clientes.", "Abrir Clientes")
         activity.doesNotShow("Mensagens do robô", "Histórico e lembretes")

@@ -118,7 +118,7 @@ class InstalacaoSemConversasTest : ShellHarness() {
         activity.shows(
             "Para o robô funcionar", "ROBÔ DO WHATSAPP",
             "Conversas agora ficam em Clientes.", "Abrir Clientes",
-            "ESTE APARELHO", "Funcionamento", "Cópia de segurança",
+            "ESTE APARELHO", "Funcionamento", "Guardar ou mandar a loja",
         )
         // A linha "Conversas" e o resumo dela ("Nenhuma conversa ainda") saíram; ficou só o cartão que aponta para Clientes.
         val todos = texts(activity)

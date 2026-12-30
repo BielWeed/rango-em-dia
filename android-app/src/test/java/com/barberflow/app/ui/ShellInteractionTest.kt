@@ -65,9 +65,9 @@ class ShellInteractionTest : ShellHarness() {
     @Test fun `the pill opens Instalacao and a row opens its item`() {
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
         activity.click("Instalação")
-        activity.shows("Para o robô funcionar", "Cópia de segurança")
-        activity.click("Cópia de segurança")
-        activity.shows("Fazer cópia agora")
+        activity.shows("Para o robô funcionar", "Guardar ou mandar a loja")
+        activity.click("Guardar ou mandar a loja")
+        activity.shows("Guardar uma cópia")
         activity.doesNotShow("Dados de exemplo", "Adicionar dados de demonstração")
         assertTrue(
             "Cópia de segurança não deve citar demonstração; tem: ${texts(activity)}",
@@ -77,11 +77,11 @@ class ShellInteractionTest : ShellHarness() {
 
     @Test fun `Restaurar copia document picker accepts json plain text and octet-stream backups`() {
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)))
-        activity.shows("Restaurar cópia")
-        activity.click("Restaurar cópia")
+        activity.shows("Voltar para uma cópia")
+        activity.click("Voltar para uma cópia")
 
         val started = shadowOf(activity).nextStartedActivity
-        assertNotNull("Tocar em Restaurar cópia deve abrir o seletor de documentos", started)
+        assertNotNull("Tocar em Voltar para uma cópia deve abrir o seletor de documentos", started)
         assertEquals(Intent.ACTION_OPEN_DOCUMENT, started.action)
         val mimeTypes = started.getStringArrayExtra(Intent.EXTRA_MIME_TYPES)?.toList().orEmpty()
         assertTrue("seletor deve aceitar application/json; veio: $mimeTypes", "application/json" in mimeTypes)
@@ -218,10 +218,10 @@ class ShellInteractionTest : ShellHarness() {
 
     @Test fun `back walks item to Instalacao to the origin tab to Pedidos and then leaves the app`() {
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CARDAPIO)).navigate(Destination.InstalacaoItem(InstallItem.COPIA)))
-        activity.shows("Fazer cópia agora")
+        activity.shows("Guardar uma cópia")
 
         activity.onBackPressedDispatcher.onBackPressed(); settle()
-        activity.shows("Robô do WhatsApp".uppercase(), "Cópia de segurança")
+        activity.shows("Robô do WhatsApp".uppercase(), "Guardar ou mandar a loja")
         assertFalse(activity.isFinishing)
 
         activity.onBackPressedDispatcher.onBackPressed(); settle()
@@ -761,14 +761,14 @@ class ShellInteractionTest : ShellHarness() {
         started.setup(); settle()
         val first = started.get()
         first.click("Instalação")
-        first.click("Cópia de segurança")
-        first.shows("Fazer cópia agora")
+        first.click("Guardar ou mandar a loja")
+        first.shows("Guardar uma cópia")
 
         // a nova instância nasce com o estado inicial do teste (Pedidos); só o estado salvo pode levá-la à Cópia de segurança
         ShellTestActivity.initial = null
         started.recreate(); settle()
         val second = started.get()
-        second.shows("Fazer cópia agora")
+        second.shows("Guardar uma cópia")
         second.onBackPressedDispatcher.onBackPressed(); settle()
         second.onBackPressedDispatcher.onBackPressed(); settle()
         second.shows("Nenhum cliente ainda", "Cadastrar à mão")
