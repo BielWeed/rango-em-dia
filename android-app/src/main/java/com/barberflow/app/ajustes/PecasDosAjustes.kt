@@ -4,6 +4,7 @@ import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -205,6 +206,7 @@ internal fun BotaoVermelho(texto: String, habilitado: Boolean, aoTocar: () -> Un
 }
 
 /** Campo branco com o nome em cima. O texto de baixo é o erro, se houver, ou a ajuda. */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun Campo(
     rotulo: String,
