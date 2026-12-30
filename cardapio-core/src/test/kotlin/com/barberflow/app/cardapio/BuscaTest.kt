@@ -506,8 +506,33 @@ class BuscaTest {
         assertEquals(setOf("item:coca", "item:guar"), acha("tem refri de 2 litros ai? manda um").toSet())
     }
 
+    @Test fun achaONomeNoMeioDaFraseComprida() {
+        for ((frase, id) in listOf(
+            "Cheguei agora do serviço varado de fome. Bota pra descer logo uma parmegiana" to "parm",
+            "a turma aqui decidiu faz tempo, hoje vai ser o xis bacon mesmo" to "xbacon",
+            "tamo vendo o jogo e bateu a fominha, solta umas batatas fritas pra turma" to "fritas",
+            "Aqui no escritório resolveram almoçar junto, pra mim pode ser a feijo" to "feij",
+            "o calor ta demais hoje, vou precisar de um suquinho" to "suco",
+        )) assertEquals(frase, listOf("item:$id"), acha(frase))
+    }
+
+    @Test fun pratoQueAcabouNaFraseCompridaEAvisado() {
+        val c = casaCheia().let { it.copy(itens = it.itens.map { i -> if (i.id == "parm") i.copy(acabou = Acabou(null)) else i }) }
+        val conversa = Conversa(c).comeca().busca("Cheguei agora do serviço varado de fome. Bota pra descer logo uma parmegiana")
+        assertTrue(conversa.fala.avisos.any { "acabou por hoje" in it })
+        assertFalse("item:parm" in conversa.m.achados)
+    }
+
+    @Test fun fraseCompridaComRestricaoNaoViraBusca() {
+        for (frase in listOf(
+            "Cheguei agora do serviço varado de fome, quero a parmegiana mas sem queijo por favor",
+            "Queria muito a feijoada de vocês só que eu tenho alergia a porco, como faz nesse caso?",
+            "não quero mais a parmegiana que eu falei antes, deixa pra outro dia então ta bom",
+        )) assertEquals(frase, emptyList<String>(), acha(frase))
+    }
+
     @Test fun oQueACasaNaoTemNaoViraOutroPrato() {
-        for (frase in listOf("manda uma fanta uva", "vcs vendem cachorro quente?", "quero um sushi bem caprichado", "separa uma lasanha chefe"))
+        for (frase in listOf("opa, hoje eu queria mesmo era uma fanta laranja geladinha pra acompanhar", "queria uma pizza de frango pra hoje a noite, vcs fazem?", "manda uma esfirra de carne com batata", "manda uma fanta uva", "vcs vendem cachorro quente?", "quero um sushi bem caprichado", "separa uma lasanha chefe"))
             assertEquals(frase, emptyList<String>(), acha(frase))
     }
 

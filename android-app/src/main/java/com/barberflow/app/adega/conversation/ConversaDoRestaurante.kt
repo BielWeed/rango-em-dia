@@ -929,26 +929,27 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (m.achados.isEmpty() || m.tipoDeAchado == TipoDeAchado.TALVEZ || (m.tipoDeAchado == TipoDeAchado.QUIS_DIZER && procurado.length < 6)) return null
         // "Maria" numa casa que vende "Dona Maria" é o nome dela, e não o prato.
         val nome = parseOrderClientName(escrito)
+        if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
         return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty(), quantas = comecaComQuantas(escrito))) }
     }
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
-        if (!podeProcurar(escrito, loja)) return null
+        // "A feijoada veio fria" fala do que já chegou, e não do que ele quer.
+        if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
         val achou = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu)
         // Em "É esse?" só vale outro prato achado: o resto segue como resposta não entendida.
         if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
         val tipo = (achou as? Andamento.Falar)?.pedido?.montagem?.tipoDeAchado
         // "Arroz bem soltinho" é recado, e não um prato que falta: só o que casou de verdade passa na frente dele.
-        val pediu = achou != null && pedeEscrito(escrito)
-        if (!pediu && (achou == null || tipo == TipoDeAchado.TALVEZ) && ' ' in procurado && !procuraCaracteristica(escrito) && !ehPergunta(escrito) &&
+        if ((achou == null || tipo == TipoDeAchado.TALVEZ) && ' ' in procurado && !procuraCaracteristica(escrito) && !ehPergunta(escrito) &&
             recadoDoMenu(s.pedido, escrito, loja)?.let { it.first != s.pedido } == true) return null
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
-            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || (pediu && dizMaisQueOPrato(escrito, loja)) }
+            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
             return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
