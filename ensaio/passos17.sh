@@ -11,6 +11,6 @@ d "vou buscar aí"; tem "Avisei a casa para ler sua mensagem sobre o pedido" "vo
 echo "=== C: retirada pedida"; quem 78 "Caio Teste"; coca "Caio"; e "Fechar pedido" Retirar "Dinheiro, sem troco"; tem "Confirmar" "resumo da retirada"; ANTES=$(npd); e Confirmar; igual "$(npd)" "$((ANTES+1))" "gravou a retirada"; echo "  GRAVADO: $(ultimo)"
 d "já posso ir buscar?"; tem "#$(q 'select max(orderNumber) from orders')" "ja posso buscar mostra o pedido"; nao "Avisei a casa" "sem chamar a casa a toa"
 d "não tem como ir buscar"; tem "Avisei a casa para ler sua mensagem sobre o pedido" "nao tem como ir buscar chama a casa"
-echo "=== D: pedido inteiro numa frase"; quem 79 "Davi Frase"; d "oi"; d "Davi"; d "quero 2 marmitas pra pagar no pix"; tem "O que vai ser hoje" "abre o cardapio em vez de falar de pix"
+echo "=== D: pedido inteiro numa frase"; quem 79 "Davi Frase"; d "oi"; d "Davi"; d "quero 2 marmitas pra pagar no pix"; tem "É um desses" "procura a marmita em vez de falar de pix"; tem "Ainda não anotei" "e diz que nao anotou"; nao "Seu pedido até agora" "nada entra no carrinho sozinho"
 d "aceita pix?"; tem "pix" "pergunta de pagamento continua respondida"
 falhas
