@@ -71,6 +71,7 @@ class ExemploDaConversaTest {
         fun cena(t: String, f: () -> Unit) { println("@@T $t"); try { f() } catch (e: Throwable) { println("@@E $e") } }
         fun Papo.diz1(vararg f: String): Papo { for (x in f) { diz(x); println("@@R " + (d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6")) }; return this }
         cena("Escreveu errado") { Papo().diz1("oi", "quero uma parmejiana", "ok") }
+        cena("Pediu duas") { Papo().diz1("oi", "quero 2 parmegianas", "1") }
         cena("Pediu um tipo") { Papo().diz1("oi", "tem bebida?", "1") }
         cena("Em falta") { Papo(cardapio("parm")).diz1("oi", "parmegiana") }
         cena("A casa não tem") { Papo().diz1("oi", "quero uma feijoada") }

@@ -24,7 +24,7 @@ jobs:
       - name: Codigo da versao medida
         run: rm -rf android-app cardapio-core; git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
       - name: So o teste da medicao
-        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDoOkTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDaConversaTest.kt
+        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDoOkTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDaConversaTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploCegaTest.kt android-app/src/test/resources/cega.txt
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

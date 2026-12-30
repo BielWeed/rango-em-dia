@@ -14,7 +14,7 @@ class ExemploDoOkTest : RestauranteWhatsAppHarness() {
 
     @Test
     fun mostra() = runBlocking<Unit> {
-        for (falas in listOf(listOf("troca o endereço", "sim"), listOf("troca o endereço", "sim", "4"), listOf("não quero mais", "sim"), listOf("sem cebola", "sim"))) {
+        for (falas in listOf(listOf("troca o endereço", "sim"), listOf("troca o endereço", "sim", "4"), listOf("não quero mais", "sim"), listOf("sem cebola", "sim"), listOf("troca o endereço", "ok", "ok"), listOf("não quero mais", "ok", "ok"), listOf("ok", "oi", "quero uma feijoada"))) {
             seedCasaDaPraca(); reachSummary()
             println("@@T No resumo: " + falas.joinToString(" / "))
             println("@@X " + fake.sent.last().second.replace("\n", "\u00b6"))
