@@ -1263,8 +1263,7 @@ class ConversaDoRestauranteTest {
         val cancela = antes().diz("cancelar"); assertEquals(cancela.fala, emptyList<String>(), cancela.s.frasesAntesDoNome); assertEquals(nada.fala, cancela.diz("Ana Paula").fala)
         val errou = antes().diz("123", "Ana Paula"); assertTrue("errar o nome não perde a frase: ${errou.fala}", "Marmita" in errou.fala!! && errou.fala != nada.fala)
         val p = antes().diz("Ana Paula"); assertEquals(emptyList<String>(), p.s.frasesAntesDoNome)
-        val recado = p.s.pedido.observacao
-        p.diz("0", "1").ateOResumo(); assertEquals(recado, p.confirma().observacao)
+        assertEquals("daqui em diante é o pedido de quem escreveu no menu", Papo("12:00").diz("oi", f).s.pedido, p.s.pedido)
         val depois = Papo("12:00").apply { s = p.s.copy(step = OrderStep.COMPLETE) }.diz("oi"); assertEquals(depois.fala, "", depois.s.pedido.observacao); assertEquals(emptyList<String>(), depois.s.frasesAntesDoNome)
     }
 

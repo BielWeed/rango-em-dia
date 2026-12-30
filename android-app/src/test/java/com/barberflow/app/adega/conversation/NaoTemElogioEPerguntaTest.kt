@@ -250,7 +250,7 @@ class NaoTemElogioEPerguntaTest {
             "quero um brownie zero amendoim", "pudim diet", "quero pudim diet", "tem suco de uva e pudim diet?", "tem suco de uva e brownie zero amendoim?", "suco de uva e pudim diet", "feijoada light sem farofa", "x-bacon low carb sem maionese",
             "pudim s/ açúcar", "quero um brownie s/ amendoim", "pudim açúcar zero", "pudim ligth", "parmegiana hallal", "parmegiana fitness", "bolo livre de açúcar", "bolo zero adição de açúcar", "pato confit fit", "pato confit diet",
         )
-        for (f in frases) { for (antes in onde) confere(Papo(c).diz(*antes, f), f); confere(Papo(c, nome = null).diz("oi", f, "Bia"), "sem nome: $f") }
+        for (f in frases) { for (antes in onde) confere(Papo(c).diz(*antes, f), f); confere(antesDoNome(c, f), "sem nome: $f") }
         for (f in listOf("pudim diet", "feijoada light sem farofa", "tem suco de uva e pudim diet?")) Papo(c).diz("oi", f).let { assertTrue("$f: ${it.fala}", ressalva(it) && it.m.achados.isNotEmpty()) }
         // O que a casa escreveu vale, e o endereço "s/n" fica como está.
         Papo(c).diz("oi", "bolo zero lactose").let { assertTrue(it.fala, "Não achei" !in it.fala) }
@@ -259,13 +259,16 @@ class NaoTemElogioEPerguntaTest {
         Papo().diz("oi", "x-salada sem tomate e batata frita").let { assertTrue(it.fala, "X-Salada" in it.fala && "Batata frita" in it.fala) }
     }
 
+    /** A frase no lugar do nome e, se a casa não foi chamada, o nome depois. */
+    private fun antesDoNome(c: CardapioDaCasa, f: String) = Papo(c, nome = null).diz("oi", f).also { if (it.s.step == OrderStep.ASK_NAME) it.diz("Bia") }
+
     private fun avisouDaRestricao(p: Papo) = "Não achei assim" in p.fala || "do jeito que você pediu" in p.fala || "Se for alergia" in p.fala || "restrição alimentar" in p.fala
 
     @Test fun ressalvaValeParaTodoAlimentoTambemAntesDoNome() {
         val c = com(Item("brow", "sob", "Brownie", precoCents = 900, ordem = 50))
         val erros = ArrayList<String>()
         for (como in listOf("zero nozes", "zero queijo", "zero peixe", "livre de nozes", "livre de porco", "livre de gergelim", "zero corante", "zero glutem", "zero amendoim", "s/ açúcar")) for (f in listOf("quero um brownie $como", "brownie $como")) {
-            for (p in listOf(Papo(c, nome = null).diz("oi", f, "Bia"), Papo(c).diz("oi", f), Papo(c).diz("oi", "1", f))) {
+            for (p in listOf(antesDoNome(c, f), Papo(c).diz("oi", f), Papo(c).diz("oi", "1", f))) {
                 val mostrou = "já mostro" in p.fala.lowercase() || (p.m.tela == Tela.BUSCA && p.m.achados.isNotEmpty())
                 if (mostrou && !avisouDaRestricao(p)) erros += "$f => ${p.fala.take(200)}"
                 assertTrue(f, p.m.carrinho.isEmpty())

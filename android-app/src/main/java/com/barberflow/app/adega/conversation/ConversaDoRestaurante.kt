@@ -1050,14 +1050,19 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val dito = normalizeCommand(escrito)
         // Voto ("Feliz ano novo!") repete a pergunta sem contar erro, mas nunca vira nome.
         if (soVotos(dito)) return if (s.softErrorCount < MAX_DUVIDAS) s.diz(TextosDaCasa.QUAL_NOME).contandoDuvida(s) else naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
+        val atende = loja.recebendo && limite(ctx) == null
+        // "Ta aberto? Manda um strogonoff": quem pede o prato espera inteiro, e o menu responde as duas coisas.
+        val pedePrato = atende && s.invalidCount == 0 && pedeEscrito(escrito) && citaPratoDaCasa(escrito, loja.casa.cardapio)
         // Antes do nome: "onde fica" sem interrogação passaria por nome de gente.
-        duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
-        horaSemNome(s, escrito, dito, ctx, loja, boasVindas = false)?.let { return it }
+        if (!pedePrato) duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
+        if (!pedePrato) horaSemNome(s, escrito, dito, ctx, loja, boasVindas = false)?.let { return it }
         if (s.frasesAntesDoNome.isNotEmpty() && desiste(dito)) return s.copy(frasesAntesDoNome = emptyList()).diz(TextosDaCasa.QUAL_NOME)
         // "Parmegiana" antes do nome só adianta as telas: guarda a frase, pede o nome e responde como se ele a escrevesse no menu.
-        val atende = loja.recebendo && limite(ctx) == null
         val guardada = if (atende) comAFraseGuardada(s, escrito) else s
         if (guardada != s && s.invalidCount == 0) procuradoNoLugarDoNome(s, escrito, ctx, loja)?.let { fala -> return naoEntendeu(guardada, ctx) { it.diz(fala) } }
+        // "Bora de parmegiana" não é nome: o prato vem no meio da frase. Quem se chama assim repete, e é aceito.
+        if (guardada != s && s.invalidCount == 0 && ' ' in escrito.trim() && parseOrderClientName(escrito)?.let { !ehNomeDoCardapio(it, loja) } == true && citaPratoDaCasa(escrito.trim().substringAfter(' '), loja.casa.cardapio))
+            return naoEntendeu(guardada, ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = true)) }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
         val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
             ?: return if (!atende || !falaDaComidaOuDaSaude(escrito, dito, loja)) naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }

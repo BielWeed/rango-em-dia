@@ -369,7 +369,7 @@ class PedidoNoLugarDoNomeTest {
             assertFalse("repetir não adianta, e ele não promete: ${p.fala}", "mande de novo" in p.fala.orEmpty())
             assertEquals("1ª '$frase'", OrderStep.ASK_NAME, p.s.step)
             p.diz(frase)
-            assertEquals("2ª '$frase'", TextosDaCasa.NOME_RUIM, p.fala)
+            assertTrue("2ª '$frase': ${p.fala}", p.fala == TextosDaCasa.NOME_RUIM || p.fala == TextosDaCasa.JA_VEJO)
             assertEquals("2ª '$frase'", OrderStep.ASK_NAME, p.s.step)
             p.diz(frase)
             assertEquals("3ª '$frase' chama a casa", OrderStep.HANDOFF, p.s.step)

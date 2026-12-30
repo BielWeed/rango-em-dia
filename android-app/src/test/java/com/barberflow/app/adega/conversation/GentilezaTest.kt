@@ -265,7 +265,8 @@ class GentilezaTest {
     @Test fun oQueEscreveAntesDoNomeValeComoNoMenu() {
         val saude = requireNotNull(javaClass.getResourceAsStream("/saude-de-fora.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
         val comuns = listOf("quero uma parmegiana", "quero duas parmegianas", "Água sem gás", "feijoada pra viagem", "feijoada sem couve", "feijoada, bem gelada", "uma batata frita por favor", "Boa noite, se puder mandar um Bife acebolado eu agradeço",
-            "quero uma pizza de calabresa", "quero uma parmegiana zero queijo", "me vê uma parmegiana, meu marido é renal crônico", "feijoada suco", "strogonoff de carne", "opa, desce uma coca")
+            "quero uma pizza de calabresa", "quero uma parmegiana zero queijo", "me vê uma parmegiana, meu marido é renal crônico", "feijoada suco", "strogonoff de carne", "opa, desce uma coca", "bora de parmegiana", "nossa q pudim gostoso", "melhor parmegiana da cidade",
+            "Ta aberto? Manda um Strogonoff de frango e uma Água sem gás", "Por favor, anota uma Feijoada completa pra entrega")
         val fotos = passos(); val erros = ArrayList<String>(); var guardou = 0
         for (f in saude + comuns) {
             val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(f)
@@ -295,8 +296,9 @@ class GentilezaTest {
         // Texto sem fim não é guardado, e ele lê isso.
         val enorme = "quero uma parmegiana " + "bem quente ".repeat(500)
         nome.copia().diz(enorme).let { assertEquals(emptyList<String>(), it.s.frasesAntesDoNome); assertTrue(it.fala.take(200), TextosDaCasa.NAO_ANOTEI_CURTO in it.fala) }
-        // "Parmegiana" repetida é o nome dela: grava o nome e abre a lista, sem procurar o prato.
-        nome.copia().diz("parmegiana", "Parmegiana").let { assertTrue(it.cliente.nameConfirmed); assertTrue(it.fala, it.m.achados.isEmpty()) }
+        // "Parmejiana" repetida é o nome dela: grava o nome e abre a lista, sem procurar o prato.
+        nome.copia().diz("parmejiana", "Parmejiana").let { assertTrue(it.cliente.nameConfirmed); assertTrue(it.fala, it.m.achados.isEmpty()) }
+        nome.copia().diz("Bia Pudim", "Bia Pudim").let { assertEquals("Bia Pudim", it.cliente.name); assertTrue(it.fala, it.m.achados.isEmpty()) }
         nome.copia().diz("Ana Paula").let { assertEquals("Ana Paula", it.cliente.name); assertTrue(it.m.achados.isEmpty()) }
     }
 
