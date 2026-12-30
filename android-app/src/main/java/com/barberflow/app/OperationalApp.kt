@@ -35,7 +35,10 @@ import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.activation.ActivationUiAttemptState
 import com.barberflow.app.activation.ActivationView
 import com.barberflow.app.activation.licenseEnded
-import com.barberflow.app.adega.ui.AdegaScreen
+import com.barberflow.app.ajustes.AjustePagina
+import com.barberflow.app.ajustes.AjustesScreen
+import com.barberflow.app.ajustes.LocalTemRascunho
+import com.barberflow.app.ajustes.rememberSaidaDosAjustes
 import com.barberflow.app.adega.ui.PedidosScreen
 import com.barberflow.app.adega.ui.lembrarOQueFaltaNaCasa
 import com.barberflow.app.data.*
@@ -72,10 +75,10 @@ import com.barberflow.app.ui.parseFeedbackKind
 import com.barberflow.app.ui.rememberFilePickerGuard
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.AppShell
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
-import com.barberflow.app.ui.shell.ScreenColumn
 import com.barberflow.app.ui.shell.contarPedidosNovosApos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
@@ -114,7 +117,7 @@ internal const val EXPORT_OUT_OF_MEMORY_MESSAGE =
 internal const val RESTORE_COMPLETE_MESSAGE =
     "Dados restaurados. O robô está desligado: ligue de novo em “Ligar o robô”. Respostas antigas não serão reenviadas."
 internal const val RESTORE_PREFERENCES_CLEANUP_NOTICE =
-    "Dados restaurados. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
+    "Dados restaurados. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Ajustes › Não está respondendo? antes de reativar."
 /** A ativação não vai na cópia: num aparelho que não está ativo, a mensagem já diz o que falta antes de ligar o robô. */
 internal fun restoreFeedback(message: String, view: ActivationView?): String =
     if (view == null || view.automationAllowed) {
@@ -125,12 +128,12 @@ internal fun restoreFeedback(message: String, view: ActivationView?): String =
 
 /** A cópia traz a chave do dia em que foi feita: se a casa trocou de conta depois, o próximo cliente pagaria na antiga. */
 internal fun avisoDaChaveRestaurada(pixKey: String?): String? =
-    pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let { "A chave Pix voltou a ser ${chavePixParaLer(it)}. Confira em Casa se ainda é a sua." }
+    pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let { "A chave Pix voltou a ser ${chavePixParaLer(it)}. Confira em Ajustes, Formas de pagamento, se ainda é a sua." }
 
 internal const val ERASE_COMPLETE_MESSAGE =
     "Dados excluídos. Automação pausada e consentimento removido."
 internal const val ERASE_PREFERENCES_CLEANUP_NOTICE =
-    "Dados excluídos. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Instalação › Ligar o robô antes de reativar."
+    "Dados excluídos. A automação permanece pausada, mas não foi possível limpar suas preferências. Confira o consentimento em Ajustes › Não está respondendo? antes de reativar."
 internal const val CONVERSATIONS_RETRY_MIN_MS = 600L
 
 @Volatile
@@ -776,6 +779,7 @@ private fun OperationalAppContent(
             abrirPeloAviso(target)
         }
     }
+    val saidaDosAjustes = rememberSaidaDosAjustes()
     val destination = nav.destination
     val roboGuiaActionState = rememberRoboGuiaActionState()
     val activationBusy = destination == Destination.InstalacaoItem(InstallItem.ATIVACAO) &&
@@ -830,7 +834,8 @@ private fun OperationalAppContent(
         if (openBateriaRequest > handledOpenBateriaRequest) handledOpenBateriaRequest = openBateriaRequest
         if (openTabRequest > handledOpenTabRequest) handledOpenTabRequest = openTabRequest
         if (target != null) {
-            applyNotificationNavigation(nav.navigate(target))
+            val para = nav.navigate(target)
+            if (saidaDosAjustes.pergunta(nav.destination, para)) deferredNotificationFeedbackSeq = -1 else applyNotificationNavigation(para)
         } else if (!hasPendingOpenRequest()) {
             deferredNotificationFeedbackSeq = -1
         }
@@ -1009,10 +1014,12 @@ private fun OperationalAppContent(
         LocalStoreZoneLoaded provides storeZoneLoaded,
         LocalFeedbackBottomReserve provides feedbackBottomReserve,
         LocalPeCoberto provides peCoberto,
+        LocalTemRascunho provides saidaDosAjustes.temRascunho,
     ) {
+        saidaDosAjustes.Pergunta { applyNotificationNavigation(it) }
         AppShell(
             state = nav,
-            onStateChange = go,
+            onStateChange = { para -> if (!saidaDosAjustes.pergunta(nav.destination, para)) go(para) },
             backBlocked = backBlocked,
             pedidosNovos = pedidosNovos,
             pedidosChegaram = pedidosChegaram,
@@ -1050,8 +1057,17 @@ private fun OperationalAppContent(
                             abrirHorarios = nav.horarios,
                             onHorariosAtendido = { nav = nav.consumeHorarios() },
                         )
-                        MainTab.ADEGA -> AdegaScreen(db, data, host)
+                        MainTab.ADEGA -> AjustesScreen(db, data, host)
                     } }
+                    is Destination.Ajuste -> key(destination.item) {
+                        AjustePagina(
+                            item = destination.item, db = db, data = data, host = host,
+                            aoVoltar = { backFrom(destination) },
+                            // Direto em `nav` (não por `go`): o aviso da gravação ainda vai aparecer.
+                            aoFechar = { backTargetFrom(nav, destination)?.let { nav = it } },
+                            aoApagar = copia.onEraseConfirmed,
+                        )
+                    }
                     Destination.Bateria -> {
                         val etapasPendentes = rememberEtapasPendentes(db)
                         BateriaScreen(
@@ -1065,7 +1081,7 @@ private fun OperationalAppContent(
                         RoboGuiaScreen(
                             db = db,
                             onBack = { backFrom(Destination.RoboGuia) },
-                            onCadastrarLoja = { navigate(Destination.Tab(MainTab.ADEGA)) },
+                            onCadastrarLoja = { navigate(Destination.Ajuste(AjusteItem.NOME)) },
                             etapasPendentes = etapasPendentes,
                             onProximo = openEtapaInstalacao,
                             faltaNaCasa = lembrarOQueFaltaNaCasa(db),
@@ -1155,9 +1171,9 @@ private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
 private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
 internal const val HOJE_NAO_GUARDADO = "Não deu para guardar o que está hoje no celular, então nada foi apagado. Tente de novo."
 internal const val PEDIDOS_ANTIGOS_NAO_CABEM =
-    "Nada foi apagado. O de hoje foi guardado no arquivo, mas os pedidos mais antigos não couberam nele. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. Os pedidos que não couberam serão perdidos."
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas os pedidos mais antigos não couberam nele. Para trocar mesmo assim, abra Aplicativo e ajuda, toque em “Apagar dados do aplicativo” e depois em “Voltar para uma cópia”. Os pedidos que não couberam serão perdidos."
 internal const val HOJE_GRANDE_DEMAIS =
-    "Nada foi apagado. O de hoje foi guardado no arquivo, mas ficou grande demais para abrir de novo no aplicativo. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. O de hoje não volta mais para o aplicativo."
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas ficou grande demais para abrir de novo no aplicativo. Para trocar mesmo assim, abra Aplicativo e ajuda, toque em “Apagar dados do aplicativo” e depois em “Voltar para uma cópia”. O de hoje não volta mais para o aplicativo."
 internal const val HOJE_SEM_MEMORIA = "Faltou memória no celular, então nada foi apagado. Feche outros aplicativos e tente de novo."
 internal const val DESTINO_E_A_COPIA = "Esse arquivo é a própria cópia. Guarde o de hoje com outro nome. Nada foi apagado."
 private const val NOME_DA_COPIA_DE_HOJE = "rango-em-dia-antes-da-troca.json"
@@ -1667,6 +1683,8 @@ internal fun isBackBlocked(
             destination == Destination.Instalacao ||
                 destination == Destination.InstalacaoItem(InstallItem.COPIA) ||
                 destination == Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO) ||
+                destination == Destination.InstalacaoItem(InstallItem.HORA) ||
+                destination is Destination.Ajuste ||
                 destination == Destination.Tab(MainTab.CLIENTES)
             )
         )

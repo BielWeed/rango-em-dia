@@ -590,7 +590,7 @@ class DadosDanificadosTelaTest {
     @Test(timeout = 30_000) fun `copia restaurada depois do dano mostra a chave Pix que voltou, uma vez`() {
         val (_, tela) = appInteiroComDano()
         tela.escolherArquivo(copiaBoa(pix = "+5534999990000"))
-        tela.mostra("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.")
+        tela.mostra("A chave Pix voltou a ser 34 99999-0000. Confira em Ajustes, Formas de pagamento, se ainda é a sua.")
         destruirTela()
         montar { OperationalApp(abrir()) }.mostra("Pedidos")
         assertFalse("${textos()}", textos().any { "A chave Pix voltou" in it })
@@ -600,7 +600,7 @@ class DadosDanificadosTelaTest {
     @Test(timeout = 30_000) fun `aviso da chave restaurada espera o app reabrir e nao aparece para quem comeca do zero`() {
         ChaveRestaurada.lembrar(context); semear()
         val db = abrir(); runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "casa@exemplo.com")) }
-        montar { OperationalApp(db) }.mostra("A chave Pix voltou a ser casa@exemplo.com. Confira em Casa se ainda é a sua.")
+        montar { OperationalApp(db) }.mostra("A chave Pix voltou a ser casa@exemplo.com. Confira em Ajustes, Formas de pagamento, se ainda é a sua.")
         runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "")) }
         ChaveRestaurada.lembrar(context); assertNull(runBlocking { ChaveRestaurada.aviso(context, db) })
         runBlocking { db.store().upsertSettings(requireNotNull(db.store().settings()).copy(pixKey = "casa@exemplo.com")) }

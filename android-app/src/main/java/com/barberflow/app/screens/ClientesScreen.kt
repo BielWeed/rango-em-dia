@@ -142,8 +142,6 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.StoreRequestAlerts
-import com.barberflow.app.messaging.desligarRobo
-import com.barberflow.app.messaging.ligarRobo
 import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.safeDatabaseFlow
@@ -505,15 +503,6 @@ private fun ClientesTelaContent(
     // O mesmo estado do cartão do topo manda no texto da ficha e da aba vazia: os três nunca se contradizem.
     val roboAgora = roboEstado.agora()
 
-    fun alternarRobo(ligar: Boolean) {
-        // A mesma porta da Instalação (messaging/RobotToggle.kt); o estado novo chega sozinho pelo rememberRobotStatus.
-        host.execute {
-            val resultado = finishDespiteRotation { if (ligar) ligarRobo(appContext, db) else desligarRobo(appContext) }
-            if (resultado.aviso) throw FeedbackNotice(resultado.mensagem)
-            resultado.mensagem
-        }
-    }
-
     // A linha da pessoa do detalhe. Se ela saiu do filtro atual (bloqueou em Com você), acha nos outros dois.
     val linhaDoDetalhe = remember(detalheChave, modelo, baseClientes) {
         detalheChave?.let { chave ->
@@ -645,18 +634,14 @@ private fun ClientesTelaContent(
                     TabHeader(
                         overline = if (carregando) "" else modelo.cadastradosTexto,
                         title = "Clientes",
-                        onOpenInstalacao = { if (!isBusyNow()) host.openInstalacao() },
                     )
                 }
             }
             item(key = "robo-geral", contentType = "robo") {
                 RoboGeralCard(
                     estado = roboEstado,
-                    onLigar = { if (!isBusyNow()) alternarRobo(true) },
-                    onDesligar = { if (!isBusyNow()) alternarRobo(false) },
-                    onResolver = { destination -> if (!isBusyNow()) host.navigate(destination) },
+                    onAbrir = { destination -> if (!isBusyNow()) host.navigate(destination) },
                     busy = hostOrExecBusy,
-                    fecharConfirmacaoSeq = dismissOverlaysSeq,
                     modifier = lateral.padding(top = 4.dp),
                 )
             }

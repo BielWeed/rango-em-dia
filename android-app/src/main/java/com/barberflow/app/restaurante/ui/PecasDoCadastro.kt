@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -57,6 +58,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -67,6 +69,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.messaging.safeTake
 import com.barberflow.app.ui.AoLadoOuEmbaixo
+import com.barberflow.app.ui.estiloSemPartirPalavra
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.safeBottomBarPadding
 
@@ -417,19 +420,29 @@ internal fun Contador(
                 habilitado = habilitado && valor > minimo,
                 onClick = { onMudar((valor - 1).coerceIn(minimo, teto)) },
             )
-            Text(
-                text = rotuloCentro,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum",
-                ),
-                color = cores.onSurface,
-                textAlign = TextAlign.Center,
+            BoxWithConstraints(
+                contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .weight(1f, fill = false)
                     .widthIn(min = 28.dp)
                     .padding(horizontal = 4.dp),
-            )
+            ) {
+                // "acompanhamentos" não cabe inteiro em celular estreito com letra grande: diminui em vez de partir.
+                Text(
+                    text = rotuloCentro,
+                    style = estiloSemPartirPalavra(
+                        texto = rotuloCentro,
+                        estilo = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            fontFeatureSettings = "tnum",
+                        ),
+                        larguraPx = constraints.maxWidth,
+                        medidor = rememberTextMeasurer(),
+                    ),
+                    color = cores.onSurface,
+                    textAlign = TextAlign.Center,
+                )
+            }
             BotaoDoContador(
                 simbolo = "+",
                 descricao = descricaoMais,

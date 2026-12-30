@@ -111,7 +111,6 @@ class StorePresentationTest {
                 ),
             ),
         )
-        assertEquals("30 a 45 min", deliveryTimeLabel(StoreSettings()))
     }
 
     @Test

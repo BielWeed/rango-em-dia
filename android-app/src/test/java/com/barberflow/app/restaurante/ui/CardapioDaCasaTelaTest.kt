@@ -54,7 +54,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
     private var ocupadoAtual by mutableStateOf(false)
     private var mostrarCardapioIdAtual by mutableStateOf<String?>(null)
 
-    private var toquesInstalacao = 0
     private var toquesHorarios = 0
     private var toquesAdicionarCardapio = 0
     private var toquesMostrado = 0
@@ -87,7 +86,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         agoraAtual = agora
         ocupadoAtual = ocupado
         mostrarCardapioIdAtual = mostrarCardapioId
-        toquesInstalacao = 0
         toquesHorarios = 0
         toquesAdicionarCardapio = 0
         toquesMostrado = 0
@@ -110,7 +108,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
                 agora = agoraAtual,
                 fuso = fuso,
                 ocupado = ocupadoAtual,
-                onInstalacao = { toquesInstalacao++ },
                 onHorarios = { toquesHorarios++ },
                 onEditar = { itensEditados += it },
                 onMudarPreco = { precosAbertos += it },
@@ -158,7 +155,6 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         mostra(
             "3 CARDÁPIOS",
             "Cardápio",
-            "Instalação",
             "Marmitas",
             "Pizzas",
             "Bebidas",
@@ -193,10 +189,8 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         // Com uma só categoria, o nome dela não aparece como título extra (só o chip).
         assertEquals(1, texts().count { it == "Marmitas" })
 
-        clicar("Instalação")
         clicar("Mudar horário")
         clicar("+ Novo cardápio")
-        assertEquals(1, toquesInstalacao)
         assertEquals(1, toquesHorarios)
         assertEquals(1, toquesAdicionarCardapio)
     }
@@ -612,13 +606,11 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
             nodeWithText("Mudar o nome de Marmitas"),
             nodeWithText("Vender Marmitas junto com os outros"),
             nodeWithText("Apagar Marmitas"),
-            clickableWithText("Instalação"),
         )) {
             no.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
         }
         settle()
 
-        assertEquals(0, toquesInstalacao)
         assertEquals(0, toquesHorarios)
         assertEquals(0, toquesAdicionarCardapio)
         assertTrue(itensEditados.isEmpty())

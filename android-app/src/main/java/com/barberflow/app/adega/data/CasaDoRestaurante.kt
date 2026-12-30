@@ -213,6 +213,17 @@ class RoomCasaRepository(private val db: AppDatabase) {
     /** [ate] `null` = até eu voltar. */
     suspend fun pausar(ate: Instant?) = estado { it.copy(pausadaAte = ate?.toEpochMilli() ?: RestauranteEntity.ATE_EU_VOLTAR) }
 
+    /** Pausa até [ate] sem encurtar a pausa que já vai mais longe, como "Até eu voltar". Devolve `false` quando já havia uma dessas e nada mudou. */
+    suspend fun pausarSemEncurtar(ate: Instant): Boolean {
+        var mudou = false
+        estado { casa ->
+            val hoje = casa.pausadaAte
+            mudou = hoje == null || (hoje != RestauranteEntity.ATE_EU_VOLTAR && hoje < ate.toEpochMilli())
+            if (mudou) casa.copy(pausadaAte = ate.toEpochMilli()) else casa
+        }
+        return mudou
+    }
+
     /**
      * Soma [minutos] ao prazo de entrega e de retirada até o fim do turno que está valendo, com a tolerância de quem ainda está confirmando. Devolve o atraso que ficou; `null` = nada mudou,
      * porque nenhum cardápio está valendo agora. Quem já confirmou continua com a previsão que recebeu.

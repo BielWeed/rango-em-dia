@@ -2,6 +2,7 @@ package com.barberflow.app.restaurante.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -13,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.cardapio.Cents
 import com.barberflow.app.ui.ClientesHarness
@@ -257,6 +259,29 @@ class PecasDoCadastroTest : ClientesHarness() {
         tocar(nodeWithDescription("Diminuir Grande"), "−")
         assertEquals(1, valor)
         assertFalse("no mínimo o − desliga", nodeWithDescription("Diminuir Grande").isEnabled())
+    }
+
+    @Test
+    fun `contador nao parte palavra comprida em celular estreito com letra grande`() {
+        mostrar(fontScale = 1.3f) {
+            Column(Modifier.width(230.dp)) {
+                Contador(
+                    nome = "300 ml",
+                    valor = 3,
+                    texto = "3 acompanhamentos",
+                    minimo = 1,
+                    maximo = 5,
+                    habilitado = true,
+                    onMudar = {},
+                )
+            }
+        }
+        val no = textoSolto("3 acompanhamentos")
+        val medidas = mutableListOf<TextLayoutResult>()
+        no.config[SemanticsActions.GetTextLayoutResult].action!!.invoke(medidas)
+        val texto = medidas.single()
+        val palavra = "3 ".length until "3 acompanhamentos".length
+        assertEquals("a palavra fica numa linha só", texto.getLineForOffset(palavra.first), texto.getLineForOffset(palavra.last))
     }
 
     @Test

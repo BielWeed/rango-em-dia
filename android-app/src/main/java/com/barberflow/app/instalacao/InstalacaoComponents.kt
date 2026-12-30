@@ -17,11 +17,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.PowerSettingsNew
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.QuestionMark
 import androidx.compose.material.icons.rounded.Check
@@ -29,10 +27,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +43,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -75,9 +69,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
-private val INSTALACAO_LOCALE: Locale = Locale.forLanguageTag("pt-BR")
 
 /** Leitura local do diagnóstico (outbox + bateria) feita fora da thread principal. */
 internal data class InstallationHealth(
@@ -178,18 +170,6 @@ internal fun rememberEtapasPendentes(db: AppDatabase): List<EtapaInstalacao>? {
         }
     }
     return pendentes
-}
-
-@Composable
-internal fun InstalacaoSectionHeader(title: String, modifier: Modifier = Modifier) {
-    Text(
-        text = title.uppercase(INSTALACAO_LOCALE),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .padding(top = 12.dp)
-            .semantics { heading() },
-    )
 }
 
 /** Cartão branco do desenho 07: fundo #FFFFFF, borda 1dp `outlineVariant` (#E9E4DC), cantos 16dp, sem sombra. */
@@ -428,150 +408,6 @@ internal fun ChecklistItemRow(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-        }
-    }
-}
-
-/**
- * Linha "Robô ligado" com Switch.
- * Quando ligar está bloqueado, o Switch fica desabilitado e tocar na linha leva ao item que resolve.
- * Quando `!paused` mas outro sinal caiu (`canForcePause`), oferece botão explícito para pausar.
- */
-@Composable
-internal fun RobotToggleRow(
-    state: RobotSwitchState,
-    busy: Boolean,
-    onToggle: (Boolean) -> Unit,
-    onFix: (Destination) -> Unit,
-    onForcePause: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val fixDestination = state.fixDestination
-    val toggleEnabled = !busy && state.switchEnabled
-    val lockedWithFix = !state.switchEnabled && fixDestination != null
-    val rowModifier = if (lockedWithFix) {
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-    } else {
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .toggleable(
-                value = state.checked,
-                enabled = toggleEnabled,
-                role = Role.Switch,
-                onValueChange = onToggle,
-            )
-    }
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Row(
-            modifier = rowModifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val labelSectionModifier = if (!state.switchEnabled && fixDestination != null) {
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clickable(enabled = !busy, role = Role.Button) { onFix(fixDestination) }
-            } else {
-                Modifier.weight(1f)
-            }
-            Row(
-                modifier = labelSectionModifier,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    modifier = Modifier.size(24.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.PowerSettingsNew,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = if (state.checked) BarberColors.Ok else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
-                ) {
-                    Text(
-                        text = if (state.checked) "Robô ligado" else "Robô",
-                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    if (state.switchEnabled && fixDestination != null) {
-                        Box(
-                            modifier = Modifier
-                                .heightIn(min = 48.dp)
-                                .clickable(enabled = !busy, role = Role.Button) { onFix(fixDestination) },
-                            contentAlignment = Alignment.CenterStart,
-                        ) {
-                            Text(
-                                text = state.subtitle,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                                color = BarberColors.WaitingTitle,
-                            )
-                        }
-                    } else {
-                        Text(
-                            text = state.subtitle,
-                            style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
-                            color = if (fixDestination != null) {
-                                BarberColors.WaitingTitle
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                        )
-                    }
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            val switchBoxModifier = if (lockedWithFix) {
-                Modifier
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = state.checked,
-                        enabled = false,
-                        role = Role.Switch,
-                        onValueChange = {},
-                    )
-                    .semantics { contentDescription = "Robô" }
-            } else {
-                Modifier
-            }
-            Box(
-                modifier = switchBoxModifier,
-                contentAlignment = Alignment.Center,
-            ) {
-                Switch(
-                    checked = state.checked,
-                    onCheckedChange = null,
-                    enabled = toggleEnabled,
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                        checkedTrackColor = MaterialTheme.colorScheme.primary,
-                        checkedBorderColor = MaterialTheme.colorScheme.primary,
-                        uncheckedThumbColor = MaterialTheme.colorScheme.surface,
-                        uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant,
-                        uncheckedBorderColor = MaterialTheme.colorScheme.outline,
-                    ),
-                )
-            }
-        }
-        if (state.canForcePause) {
-            TextButton(
-                onClick = onForcePause,
-                enabled = !busy,
-                modifier = Modifier
-                    .padding(start = 40.dp, end = 16.dp, bottom = 4.dp)
-                    .heightIn(min = 48.dp),
-            ) {
-                Text("Pausar robô agora")
-            }
         }
     }
 }

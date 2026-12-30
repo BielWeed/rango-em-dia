@@ -39,7 +39,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.FormaDoQuadro
@@ -349,29 +348,16 @@ internal fun CadastroSimples(
                     )
                 }
 
-                OutlinedButton(
+                BotaoAdicionar(
+                    texto = "+ Outra coisa",
+                    habilitado = !ocupado,
                     onClick = {
-                        if (ocupado) return@OutlinedButton
-                        val id = proximoIdLinha++
-                        linhasCombo = linhasCombo + LinhaCombo(id, "")
+                        if (!ocupado) {
+                            val id = proximoIdLinha++
+                            linhasCombo = linhasCombo + LinhaCombo(id, "")
+                        }
                     },
-                    enabled = !ocupado,
-                    shape = FormaCartaoSimples,
-                    border = BorderStroke(1.dp, if (!ocupado) cores.outline else cores.outlineVariant),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = cores.onSurface,
-                        disabledContentColor = cores.onSurfaceVariant,
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp),
-                ) {
-                    Text(
-                        text = "+ Outra coisa",
-                        style = MaterialTheme.typography.labelLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                }
+                )
             }
         }
     }

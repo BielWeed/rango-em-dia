@@ -1,5 +1,7 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ajustes.ApagarDados
+import com.barberflow.app.instalacao.HoraDaCidadePanel
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
@@ -137,73 +139,8 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         settle()
     }
 
-    private fun chaveDoRobo(): SemanticsNode =
-        allNodes().firstOrNull { it.config.contains(SemanticsProperties.ToggleableState) }
-            ?: error("chave do robô não encontrada; textos=${texts()}")
-
     @Test(timeout = 30_000)
-    fun `RoboGeralCard ConfirmarDesligarDialogo blocks inFlight and closes on exec busy`() {
-        val exec = OperationalExecutionState()
-        var desligou = 0
-
-        mostrar {
-            CompositionLocalProvider(LocalOperationalExecutionState provides exec) {
-                RoboGeralCard(
-                    estado = RoboGeralEstado.Ligado(atendendoAgora = 2),
-                    busy = false,
-                    onLigar = {},
-                    onDesligar = { desligou++ },
-                    onResolver = {},
-                    modifier = Modifier.padding(horizontal = 24.dp),
-                )
-            }
-        }
-
-        tocar(chaveDoRobo(), "chave")
-        awaitCondition("esperava diálogo ConfirmarDesligarDialogo") {
-            roots().size >= 2 && textsIn(dialogRoot()).contains(ClientesTextos.DESLIGAR_TITULO)
-        }
-
-        exec.inFlight.set(true)
-        val confirmInFlight = findButtonIn(dialogRoot(), ClientesTextos.DESLIGAR_CONFIRMAR)
-        val cancelInFlight = findButtonIn(dialogRoot(), ClientesTextos.CANCELAR)
-        assertTrue("inFlight não deve desabilitar Desligar", confirmInFlight.isEnabled())
-        assertTrue("inFlight não deve desabilitar Cancelar", cancelInFlight.isEnabled())
-
-        invokeOnClickDirectly(confirmInFlight)
-        invokeOnClickDirectly(cancelInFlight)
-        pressTopDialogBack()
-        assertTrue("diálogo deve seguir aberto com inFlight=true", roots().size >= 2)
-        assertEquals("não pode desligar com inFlight=true", 0, desligou)
-
-        exec.inFlight.set(false)
-        exec.onBusyChange(true)
-        Snapshot.sendApplyNotifications()
-        settle()
-
-        assertEquals("exec.busy deve fechar ConfirmarDesligarDialogo", 1, roots().size)
-        naoMostra(ClientesTextos.DESLIGAR_TITULO)
-        assertFalse("chave deve desabilitar com exec.busy=true", chaveDoRobo().isEnabled())
-        invokeOnClickDirectly(chaveDoRobo())
-        assertEquals(1, roots().size)
-        assertEquals(0, desligou)
-
-        exec.onBusyChange(false)
-        Snapshot.sendApplyNotifications()
-        settle()
-
-        assertTrue("chave deve reabilitar ao liberar exec.busy", chaveDoRobo().isEnabled())
-        tocar(chaveDoRobo(), "chave")
-        awaitCondition("esperava diálogo reaberto") {
-            roots().size >= 2 && textsIn(dialogRoot()).contains(ClientesTextos.DESLIGAR_TITULO)
-        }
-        tocar(findButtonIn(dialogRoot(), ClientesTextos.DESLIGAR_CONFIRMAR), "Desligar")
-        assertEquals(1, desligou)
-        assertEquals(1, roots().size)
-    }
-
-    @Test(timeout = 30_000)
-    fun `RoboGeralCard FaltaPasso guards inFlight and disables actions on exec busy`() {
+    fun `RoboGeralCard FaltaPasso guards inFlight and disables Resolver on exec busy`() {
         val exec = OperationalExecutionState()
         val resolveu = mutableListOf<Destination>()
 
@@ -213,12 +150,9 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                     estado = RoboGeralEstado.FaltaPasso(
                         motivo = "Falta liberar as notificações no passo a passo.",
                         resolver = Destination.RoboGuia,
-                        podeDesligar = true,
                     ),
                     busy = false,
-                    onLigar = {},
-                    onDesligar = {},
-                    onResolver = { resolveu += it },
+                    onAbrir = { resolveu += it },
                     modifier = Modifier.padding(horizontal = 24.dp),
                 )
             }
@@ -226,11 +160,8 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
 
         exec.inFlight.set(true)
         assertTrue(clickableWithText(ClientesTextos.BOTAO_RESOLVER).isEnabled())
-        assertTrue(clickableWithText(ClientesTextos.LINK_DESLIGAR_ROBO).isEnabled())
         invokeOnClickDirectly(clickableWithText(ClientesTextos.BOTAO_RESOLVER))
-        invokeOnClickDirectly(clickableWithText(ClientesTextos.LINK_DESLIGAR_ROBO))
         assertTrue("Resolver deve ignorar toque com inFlight=true", resolveu.isEmpty())
-        assertEquals("Desligar não deve abrir diálogo com inFlight=true", 1, roots().size)
 
         exec.inFlight.set(false)
         exec.onBusyChange(true)
@@ -238,7 +169,6 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         settle()
 
         assertFalse(clickableWithText(ClientesTextos.BOTAO_RESOLVER).isEnabled())
-        assertFalse(clickableWithText(ClientesTextos.LINK_DESLIGAR_ROBO).isEnabled())
 
         exec.onBusyChange(false)
         Snapshot.sendApplyNotifications()
@@ -261,6 +191,15 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                 LocalStoreZoneLoaded provides true,
             ) {
                 ScreenColumn {
+                    HoraDaCidadePanel(
+                        db = database,
+                        zone = zone,
+                        busy = false,
+                        execute = { block ->
+                            executeCalls++
+                            scope.launch { block() }
+                        },
+                    )
                     FuncionamentoPanel(
                         db = database,
                         zone = zone,
@@ -328,9 +267,10 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                             onPickBackup = { pickCalls++ },
                             onRestoreDismiss = {},
                             onRestoreConfirm = {},
-                            onEraseConfirmed = { eraseCalls++ },
+                            onEraseConfirmed = {},
                         ),
                     )
+                    ApagarDados(ocupado = false) { eraseCalls++ }
                 }
             }
         }
@@ -342,7 +282,7 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         assertEquals(0, pickCalls)
 
         exec.inFlight.set(false)
-        tocar(scrollMainToButton("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(scrollMainToButton("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         awaitCondition("esperava diálogo Apagar dados deste aparelho?") {
             roots().size >= 2 && textsIn(dialogRoot()).contains("Apagar dados deste aparelho?")
         }

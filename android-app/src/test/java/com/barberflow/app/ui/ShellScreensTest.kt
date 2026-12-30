@@ -1,13 +1,9 @@
 package com.barberflow.app.ui
 
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
-import android.content.Context
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,6 +28,7 @@ class ShellScreensTest : ShellHarness() {
             InstallItem.ATUALIZACOES to "Versão do app",
             InstallItem.COPIA to "Guardar uma cópia",
             InstallItem.AJUDA to "Primeiros passos da casa",
+            InstallItem.HORA to "Salvar horário",
         )
         assertEquals("todo item precisa de um teste", InstallItem.entries.toSet(), marker.keys)
         for ((item, text) in marker) {
@@ -44,8 +41,8 @@ class ShellScreensTest : ShellHarness() {
 
     @Test fun `Copia keeps the three data actions and hides demo data`() {
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)))
-        activity.shows("Guardar uma cópia", "Voltar para uma cópia", "Mandar a loja para outra pessoa", "Apagar dados do aparelho")
-        activity.doesNotShow("Dados de exemplo", "Adicionar dados de demonstração")
+        activity.shows("Guardar uma cópia", "Voltar para uma cópia", "Mandar a loja para outra pessoa")
+        activity.doesNotShow("Apagar dados do aparelho", "Dados de exemplo", "Adicionar dados de demonstração")
         val allTexts = texts(activity)
         assertTrue(
             "Cópia de segurança não deve citar demonstração; tem: $allTexts",
@@ -68,8 +65,8 @@ class ShellScreensTest : ShellHarness() {
             "Ativar o aparelho",
             "Ligar o robô",
             "Cadastrar o cardápio",
-            "Bairros e taxas",
-            "Pagamento e Pix",
+            "Entrega e taxas",
+            "Formas de pagamento",
         )
         val allTexts = texts(activity)
         assertTrue(
@@ -78,28 +75,26 @@ class ShellScreensTest : ShellHarness() {
         )
     }
 
-    @Test fun `each tab opens its own screen with the bottom bar and the Instalacao pill`() {
+    @Test fun `each tab opens its own screen with the bottom bar and none has the Instalacao pill`() {
         val expected = mapOf(
             MainTab.PEDIDOS to "Pedidos",
             MainTab.CARDAPIO to "O que sua casa vende?",
             MainTab.CLIENTES to "NENHUM CADASTRADO",
-            MainTab.ADEGA to "Sua casa",
+            MainTab.ADEGA to "Robô responde os clientes",
         )
         assertEquals("toda aba precisa de um teste", MainTab.entries.toSet(), expected.keys)
         for ((tab, marker) in expected) {
             controller?.let { runCatching { it.pause().stop().destroy() } }
             val activity = launch(AppNavigationState().navigate(Destination.Tab(tab)))
             activity.shows(marker, *barLabels.toTypedArray())
-            // Casa sem cardápio: a primeira tela só pergunta o que ela vende; o atalho aparece depois de montado.
-            if (tab != MainTab.CARDAPIO) activity.shows("Instalação")
+            activity.doesNotShow("Instalação")
             assertFalse("a aba ${tab.name} não pode estar vazia", activity.isFinishing)
         }
     }
 
-    @Test fun `Instalacao lists every item and Ajuda`() {
+    @Test fun `Nao esta respondendo lists the robot steps, the diagnosis and Ajuda`() {
         val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-        activity.shows(*InstallItem.entries.filter { it != InstallItem.ATIVACAO }.map { it.label }.toTypedArray())
-        activity.shows("Diagnóstico e fuso horário")
+        activity.shows("Não está respondendo?", InstallItem.FUNCIONAMENTO.label, InstallItem.AJUDA.label, "Diagnóstico deste celular")
         activity.doesNotShow(
             "Testar o robô (sem WhatsApp)",
             "Simule um atendimento sem enviar mensagens reais",

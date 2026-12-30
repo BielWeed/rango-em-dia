@@ -229,7 +229,6 @@ internal fun CardapioDaCasaTela(
     agora: Instant,
     fuso: ZoneId,
     ocupado: Boolean,
-    onInstalacao: () -> Unit,
     onHorarios: () -> Unit,
     onEditar: (itemId: String) -> Unit,
     onMudarPreco: (itemId: String) -> Unit,
@@ -317,11 +316,7 @@ internal fun CardapioDaCasaTela(
         ) {
             item(key = "cabecalho", contentType = "cabecalho") {
                 Box(Modifier.padding(horizontal = MARGEM_LATERAL)) {
-                    TabHeader(
-                        overline = overline,
-                        title = "Cardápio",
-                        onOpenInstalacao = { if (!ocupado) onInstalacao() },
-                    )
+                    TabHeader(overline = overline, title = "Cardápio")
                 }
             }
 

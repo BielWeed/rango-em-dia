@@ -18,25 +18,19 @@ import com.barberflow.app.data.ClientEntity
 internal object ClientesTextos {
     const val CANCELAR = "Cancelar"
 
-    // ---- Topo: cabeçalho e robô geral (telas 01 a 01d, 05b)
+    // ---- Topo: cabeçalho e robô geral (só o estado: a chave é a de Ajustes)
     fun cadastrados(total: Int): String = when (total) {
         0 -> "NENHUM CADASTRADO"
         1 -> "1 CADASTRADO"
         else -> "$total CADASTRADOS"
     }
-    /** O que o leitor de tela fala na chave do robô geral. */
-    const val DESCRICAO_CHAVE = "Robô para todos"
     const val ROBO_LIGADO = "Robô ligado"
     fun roboLigadoAtendendo(agora: Int): String = if (agora <= 0) ROBO_LIGADO else "Robô ligado · atendendo $agora agora"
     const val ROBO_DESLIGADO = "Robô desligado para todos"
     fun roboPausaDaHora(hora: String): String = "Em pausa por muitas mensagens. Volta sozinho às $hora."
     const val ROBO_CONFERINDO = "Conferindo…"
     const val BOTAO_RESOLVER = "Resolver"
-    const val LINK_DESLIGAR_ROBO = "Desligar o robô"
-    const val DESLIGAR_TITULO = "Desligar o robô para todos?"
-    const val DESLIGAR_MENSAGEM =
-        "Ninguém recebe resposta do robô até você ligar de novo. Para parar só uma pessoa, toque nela na lista."
-    const val DESLIGAR_CONFIRMAR = "Desligar"
+    const val BOTAO_ABRIR_AJUSTES = "Abrir Ajustes"
 
     // ---- Busca, filtros e atalhos
     const val BUSCA_TODOS = "Buscar por nome ou telefone"

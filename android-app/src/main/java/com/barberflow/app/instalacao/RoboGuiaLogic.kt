@@ -63,7 +63,7 @@ enum class EstadoFinalRoboGuia {
     PRECISA_ATIVACAO,
     /** Os 3 passos e a ativação estão prontos, mas falta instalar o WhatsApp Business. */
     PRECISA_WHATSAPP_BUSINESS,
-    /** Falta o nome da casa (aba Casa): sem ele o robô fica calado para todos. */
+    /** Falta o nome da casa (em Ajustes): sem ele o robô fica calado para todos. */
     PRECISA_CADASTRAR_LOJA,
     /** Os 3 passos, a ativação e o WhatsApp Business estão prontos, mas o robô segue pausado (`paused == true`). */
     PRONTO_PARA_LIGAR,

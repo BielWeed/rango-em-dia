@@ -90,7 +90,7 @@ internal fun pagamentoEmTexto(s: StoreSettingsEntity): String = emLista(
     listOfNotNull("dinheiro".takeIf { s.acceptCash }, "cartão".takeIf { s.acceptCardOnDelivery }, "Pix".takeIf { s.acceptPix }),
 ).ifEmpty { "Nenhuma forma ligada" }.replaceFirstChar { it.uppercase() }
 
-private fun emLista(partes: List<String>): String =
+internal fun emLista(partes: List<String>): String =
     if (partes.size < 2) partes.joinToString() else partes.dropLast(1).joinToString() + " e " + partes.last()
 
 private fun contar(quantos: Int, um: String, varios: String) = if (quantos == 1) "1 $um" else "$quantos $varios"

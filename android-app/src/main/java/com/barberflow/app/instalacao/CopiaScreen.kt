@@ -9,27 +9,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.lojapronta.Acao
@@ -40,13 +33,12 @@ import com.barberflow.app.lojapronta.Secao
 import com.barberflow.app.lojapronta.TelaDaLojaPronta
 import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.screens.CopiaActions
-import com.barberflow.app.ui.DialogoConfirmarApagar
 import com.barberflow.app.ui.TelaCheiaDialog
 import com.barberflow.app.ui.theme.BarberColors
 
 /**
- * "Guardar ou mandar a loja": a cópia da própria casa (com clientes e pedidos), a volta para ela, a loja pronta para outra pessoa e
- * apagar os dados deste celular.
+ * "Guardar ou mandar a loja": a cópia da própria casa (com clientes e pedidos), a volta para ela e a loja pronta para outra
+ * pessoa.
  */
 @Composable
 internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
@@ -58,12 +50,8 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
         currentExecutionState?.busy == true ||
         currentExecutionState?.inFlight?.get() == true
     val restoreUri = actions.restoreUri
-    var eraseDialog by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(restoreUri) {
-        if (restoreUri != null) eraseDialog = false
-    }
     var mandando by rememberSaveable { mutableStateOf(false) }
-    fun livre(): Boolean = !isBusyNow() && restoreUri == null && !eraseDialog && !mandando
+    fun livre(): Boolean = !isBusyNow() && restoreUri == null && !mandando
     Cartao(
         {
             Linha("Guardar uma cópia", "Para você, com clientes e pedidos. Escolha um lugar seguro", !busyEffective) { if (livre()) actions.onExport() }
@@ -100,59 +88,6 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
             ocupado = busyEffective,
             aoVoltar = { if (!isBusyNow()) actions.onRestoreDismiss() },
             aoTrocar = { if (!isBusyNow()) actions.onRestoreConfirm(restoreUri) },
-        )
-    }
-
-    InstalacaoCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = "Apagar dados deste celular",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = "Apaga clientes, cardápio, bairros, pedidos e configurações da casa deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            TextButton(
-                enabled = !busyEffective,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp),
-                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                onClick = {
-                    if (!isBusyNow() && restoreUri == null && !actions.isFilePickerInFlight()) {
-                        eraseDialog = true
-                    }
-                },
-            ) {
-                Text(
-                    text = "Apagar dados do aparelho",
-                    style = MaterialTheme.typography.labelLarge,
-                )
-            }
-        }
-    }
-
-    if (eraseDialog && restoreUri == null) {
-        DialogoConfirmarApagar(
-            titulo = "Apagar dados deste aparelho?",
-            texto = "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
-            botao = "Apagar dados",
-            habilitado = !busyEffective,
-            onCancelar = { if (!isBusyNow()) eraseDialog = false },
-            onConfirmar = {
-                if (!eraseDialog || isBusyNow()) return@DialogoConfirmarApagar
-                eraseDialog = false
-                actions.onEraseConfirmed()
-            },
         )
     }
 

@@ -82,7 +82,7 @@ class ClientesScreenTest : ClientesTelaHarness() {
         semearElenco()
         abrirTela()
         mostra(
-            "4 CADASTRADOS", "Clientes", "Instalação", "Robô ligado · atendendo 2 agora", "Buscar por nome ou telefone",
+            "4 CADASTRADOS", "Clientes", "Robô ligado · atendendo 2 agora", "Buscar por nome ou telefone",
             "Trazer dos contatos", "Ver todos que escreveram (3)", "Novo cliente",
         )
         mostraUnmerged(
@@ -298,18 +298,17 @@ class ClientesScreenTest : ClientesTelaHarness() {
         runBlocking { assertNull("a sessão de espera foi apagada", db.dao().conversation(conversaFelipe.conversationId)) }
     }
 
-    // ---- Robô geral e Instalação -------------------------------------------------------------------------------------------
+    // ---- Robô geral -------------------------------------------------------------------------------------------
 
     @Test
-    fun `resolver and the installation pill go where the card and the header say`() {
+    fun `resolver goes where the card says`() {
         semearElenco()
         robo = robotLigado().copy(licensed = false)
         abrirTela()
-        mostra("Falta ativar este aparelho na Instalação.", "Resolver")
+        mostra("Falta ativar este aparelho.", "Resolver")
         clicar("Resolver")
         assertEquals(listOf<Destination>(Destination.InstalacaoItem(InstallItem.ATIVACAO)), destinos.toList())
-        clicar("Instalação")
-        assertEquals(Destination.Instalacao, destinos.last())
+        naoMostra("Instalação")
     }
 
     @Test
@@ -755,7 +754,7 @@ class ClientesScreenTest : ClientesTelaHarness() {
         semear(listOf(andre), listOf(conversa("a1", "André Souza", andre)))
         robo = robotLigado().copy(licensed = false)
         abrirTela()
-        mostra("Falta ativar este aparelho na Instalação.")
+        mostra("Falta ativar este aparelho.")
         clicarLinha("André Souza")
         mostra(ClientesTextos.STATUS_PARADO_TITULO, ClientesTextos.STATUS_PARADO_TEXTO)
         naoMostra(ClientesTextos.STATUS_RESPONDE_TITULO, ClientesTextos.STATUS_RESPONDE_TEXTO)

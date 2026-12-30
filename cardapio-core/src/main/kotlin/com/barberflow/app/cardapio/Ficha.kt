@@ -255,8 +255,10 @@ fun textoDoPasso(c: CardapioDaCasa, passo: PassoDaFicha): TextoDoPasso {
             TextoDoPasso("Quantas carnes o cliente escolhe?", null, "", "", "Quantas carnes")
         } else {
             val baixo = etapa?.nome?.let(::limpo)?.let(::minuscula).orEmpty()
-            val linha = if (baixo.isEmpty()) "Quantas" else "Quantas ($baixo)"
-            TextoDoPasso("Quantas o cliente escolhe?", null, "", "", linha)
+            // Só "os" é masculino certo ("acompanhamentos"); no resto fica "Quantas" opções.
+            val quantas = if (baixo.endsWith("os", ignoreCase = true)) "Quantos" else "Quantas"
+            val linha = if (baixo.isEmpty()) quantas else "$quantas ($baixo)"
+            TextoDoPasso("$quantas o cliente escolhe?", null, "", "", linha)
         }
     }
 }
@@ -731,9 +733,11 @@ fun precoCurto(c: CardapioDaCasa, itemId: String): String {
             if (tamanhos.isEmpty() || tamanhos.all { (it.first.precoCents ?: 0L) <= 0L }) {
                 "Coloque o preço"
             } else {
+                // "300 ml 25" confunde; tamanho com número no nome leva "R$" antes do preço.
+                val moeda = if (tamanhos.any { (_, casa) -> casa.nome.any(Char::isDigit) }) "R$ " else ""
                 tamanhos.joinToString(" · ") { (op, casa) ->
                     val nome = limpo(casa.nome)
-                    op.precoCents?.takeIf { it > 0L }?.let { "$nome ${valorCurto(it)}" } ?: "$nome sem preço"
+                    op.precoCents?.takeIf { it > 0L }?.let { "$nome $moeda${valorCurto(it)}" } ?: "$nome sem preço"
                 }
             }
         }

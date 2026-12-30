@@ -112,26 +112,19 @@ class InstalacaoSemConversasTest : ShellHarness() {
     // ---- Instalação ---------------------------------------------------------------------------------------------------
 
     @Test
-    fun `instalacao has no conversas row and shows abrir clientes card`() {
+    fun `nao esta respondendo only shows what helps the robot answer`() {
         runBlocking { db.dao().saveClient(ClientEntity("c1", "André Souza", "(34) 99811-2020")) }
         val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
         activity.shows(
-            "Para o robô funcionar", "ROBÔ DO WHATSAPP",
-            "Conversas agora ficam em Clientes.", "Abrir Clientes",
-            "ESTE APARELHO", "Funcionamento", "Guardar ou mandar a loja",
+            "Não está respondendo?", "Para o robô funcionar", "Funcionamento", "Ajuda",
         )
-        // A linha "Conversas" e o resumo dela ("Nenhuma conversa ainda") saíram; ficou só o cartão que aponta para Clientes.
+        // A linha "Conversas" e o resumo dela ("Nenhuma conversa ainda") saíram.
         val todos = texts(activity)
         assertTrue("não devia sobrar a linha Conversas; tem: $todos", todos.none { it == "Conversas" })
         assertTrue("o resumo da linha saiu junto; tem: $todos", todos.none { it.contains("Nenhuma conversa ainda") })
-        assertTrue("nenhum texto da tela cita Instalação › Conversas; tem: $todos", todos.none { it.contains("Instalação › Conversas") })
-        // O cartão é um botão só (a seta e os dois textos juntos) e leva a Clientes, no filtro de sempre.
-        activity.click("Abrir Clientes")
-        activity.showsUnmerged("André Souza", "Novo cliente")
-        activity.shows(*barLabels.toTypedArray())
-        activity.doesNotShow("Para o robô funcionar")
-        assertEquals("Clientes", activity.abaEscolhida())
-        assertEquals("o toque no cartão abre Clientes comum, não Com você", true, activity.filtroEscolhido("Todos"))
+        // O que não é "por que o robô parou" mora em Ajustes.
+        activity.doesNotShow("Conversas agora ficam em Clientes.", "Guardar ou mandar a loja", "Atualizações", "Política de privacidade")
+        assertTrue("a chave do robô é só a de Ajustes", roots(activity).flatMap { it.walk().toList() }.none { it.config.contains(SemanticsProperties.ToggleableState) })
     }
 
     // ---- Com você: o pedido de abrir Clientes já no filtro ----------------------------------------------------------------
@@ -182,10 +175,10 @@ class InstalacaoSemConversasTest : ShellHarness() {
             settings.setListenerConnected(true)
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.shows("Falta ativar este aparelho na Instalação.", "Resolver")
+            activity.shows("Falta ativar este aparelho.", "Resolver")
             activity.click("Resolver")
             activity.shows("Ativação", "Código deste aparelho")
-            activity.doesNotShow("Falta ativar este aparelho na Instalação.")
+            activity.doesNotShow("Falta ativar este aparelho.")
             activity.doesNotShow(*barLabels.toTypedArray())
         } finally {
             settings.setListenerConnected(false)
@@ -244,17 +237,11 @@ class InstalacaoSemConversasTest : ShellHarness() {
 
             // Enquanto a 1ª leitura não termina: estado neutro, sem piscar "falta ativar" nem "Robô ligado".
             activity.shows("Conferindo…")
-            activity.doesNotShow("Falta ativar este aparelho na Instalação.", "Resolver", "Robô ligado", "Desligar o robô")
-            val chaveEnquantoConfere = roots(activity).flatMap { it.walk().toList() }.first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.Off, chaveEnquantoConfere.config[SemanticsProperties.ToggleableState])
-            assertTrue(chaveEnquantoConfere.config.contains(SemanticsProperties.Disabled))
+            activity.doesNotShow("Falta ativar este aparelho.", "Resolver", "Robô ligado", "Desligar o robô")
 
             podeTerminar.countDown()
             activity.shows("Robô ligado")
-            activity.doesNotShow("Conferindo…", "Falta ativar este aparelho na Instalação.")
-            val chaveLigada = roots(activity).flatMap { it.walk().toList() }.first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.On, chaveLigada.config[SemanticsProperties.ToggleableState])
-            assertFalse(chaveLigada.config.contains(SemanticsProperties.Disabled))
+            activity.doesNotShow("Conferindo…", "Falta ativar este aparelho.")
 
             // Ao voltar do segundo plano (RESUMED) relê na hora, sem esperar o ciclo de 1,5 s.
             controller!!.pause(); settle()

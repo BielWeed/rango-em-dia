@@ -84,7 +84,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         naoMostra("Buscar por nome ou telefone")
         confereToque("tela 2x")
         clicarFiltro("Com você")
-        mostra("Instalação")
+        mostraUnmerged("4 CADASTRADOS")
         confereToque("com você 2x")
     }
 
@@ -96,6 +96,15 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         semearElenco()
         abrirTela()
         capturar("t7-01-clientes")
+    }
+
+    @Test
+    fun `foto 01b robo desligado`() {
+        comFoto()
+        semearElenco()
+        robo = robotLigado().copy(paused = true)
+        abrirTela()
+        capturar("t7-01b-desligado")
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.barberflow.app.ui
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.room.withTransaction
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.OutboxEntity
@@ -38,7 +37,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
@@ -62,10 +60,14 @@ class ShellInteractionTest : ShellHarness() {
         shadowOf(context.packageManager).installPackage(info)
     }
 
-    @Test fun `the pill opens Instalacao and a row opens its item`() {
-        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-        activity.click("Instalação")
-        activity.shows("Para o robô funcionar", "Guardar ou mandar a loja")
+    @Test fun `the settings tab leads to the robot checklist and to the copy`() {
+        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+        activity.click("Não está respondendo?")
+        activity.shows("Para o robô funcionar", "Funcionamento")
+        activity.onBackPressedDispatcher.onBackPressed(); settle()
+        activity.shows("Mais ajustes")
+        activity.click("Mais ajustes")
+        activity.shows("Guardar ou mandar a loja")
         activity.click("Guardar ou mandar a loja")
         activity.shows("Guardar uma cópia")
         activity.doesNotShow("Dados de exemplo", "Adicionar dados de demonstração")
@@ -73,6 +75,41 @@ class ShellInteractionTest : ShellHarness() {
             "Cópia de segurança não deve citar demonstração; tem: ${texts(activity)}",
             texts(activity).none { it.contains("demonstração", ignoreCase = true) },
         )
+    }
+
+    /** O botão "Instalação" saiu das três: quem ainda não ativou, ou está com o robô desligado, chega pela aba Ajustes, sempre à vista. */
+    @Test fun `without activation every tab still leads to the code and to turning the robot on`() {
+        val marmitas = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
+        kotlinx.coroutines.runBlocking { com.barberflow.app.adega.data.RoomCasaRepository(db).mudar { _, _ -> marmitas to emptyList() } }
+        for ((aba, sinal) in listOf(MainTab.PEDIDOS to "Pedidos", MainTab.CARDAPIO to "+ Adicionar", MainTab.CLIENTES to "Nenhum cliente ainda")) {
+            val activity = relaunch(AppNavigationState().navigate(Destination.Tab(aba)))
+            activity.shows(sinal, "Ajustes")
+            activity.doesNotShow("Instalação")
+            activity.click("Ajustes")
+            activity.click("Não está respondendo?")
+            activity.shows("Ativar o aparelho", "Ligar o robô")
+            activity.click("Ativar o aparelho")
+            activity.shows(InstallItem.ATIVACAO.label)
+            activity.doesNotShow("Para o robô funcionar")
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.click("Ligar o robô")
+            activity.shows("Ligar o robô do WhatsApp")
+            activity.doesNotShow("Para o robô funcionar")
+        }
+    }
+
+    /** E sem passar por Ajustes: as duas telas que falam do robô têm o próprio botão. */
+    @Test fun `without activation Pedidos leads to the code and Clientes to turning the robot on`() {
+        for ((aba, botao, chegada) in listOf(
+            Triple(MainTab.PEDIDOS, "Ativar", InstallItem.ATIVACAO.label),
+            Triple(MainTab.CLIENTES, "Resolver", "Ligar o robô do WhatsApp"),
+        )) {
+            val activity = relaunch(AppNavigationState().navigate(Destination.Tab(aba)))
+            activity.shows(botao)
+            activity.click(botao)
+            activity.shows(chegada)
+            activity.doesNotShow("Pedidos hoje", "Cadastrar à mão")
+        }
     }
 
     @Test fun `Restaurar copia document picker accepts json plain text and octet-stream backups`() {
@@ -89,14 +126,12 @@ class ShellInteractionTest : ShellHarness() {
         assertTrue("seletor deve aceitar application/octet-stream; veio: $mimeTypes", "application/octet-stream" in mimeTypes)
     }
 
-    @Test fun `Funcionamento shows simple status, saves chosen timezone, and keeps support tools collapsed`() {
+    @Test fun `Hora da cidade saves the chosen timezone`() {
         // A barra "Em andamento" anima sem fim e o `idleFor` adiantava o relógio mais que os 4 s do aviso: ele sumia antes da primeira leitura.
         preparaTrava(ApplicationProvider.getApplicationContext(), semAnimacao = true)
-        val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
+        val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.HORA)))
         // "Atual:" só mostra o fuso depois de o banco responder; antes disso o botão está desligado.
-        activity.shows("Como está o robô", "Horário da casa", "Atual: Horário de Brasília", "Salvar horário", "Ferramentas de suporte")
-        assertFalse("as ferramentas de suporte começam recolhidas", texts(activity).any { it == "Saúde do sistema" })
-        assertFalse("o teste de mensagens não pode estar aberto sem o dono pedir", texts(activity).any { it == "Teste de mensagens" })
+        activity.shows("Hora da cidade", "Atual: Horário de Brasília", "Salvar horário")
 
         activity.click("Acre")
         activity.click("Salvar horário")
@@ -140,6 +175,14 @@ class ShellInteractionTest : ShellHarness() {
         }
         val saved = awaitDb({ db.dao().settingsValue() }, { it?.timezone == "America/Rio_Branco" })
         assertEquals("America/Rio_Branco", saved?.timezone)
+    }
+
+    @Test fun `Funcionamento shows simple status and keeps support tools collapsed`() {
+        val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
+        activity.shows("Como está o robô", "Ferramentas de suporte")
+        activity.doesNotShow("Salvar horário")
+        assertFalse("as ferramentas de suporte começam recolhidas", texts(activity).any { it == "Saúde do sistema" })
+        assertFalse("o teste de mensagens não pode estar aberto sem o dono pedir", texts(activity).any { it == "Teste de mensagens" })
 
         activity.click("Ferramentas de suporte")
         activity.shows("Saúde do sistema")
@@ -221,7 +264,7 @@ class ShellInteractionTest : ShellHarness() {
         activity.shows("Guardar uma cópia")
 
         activity.onBackPressedDispatcher.onBackPressed(); settle()
-        activity.shows("Robô do WhatsApp".uppercase(), "Guardar ou mandar a loja")
+        activity.shows("Não está respondendo?", "Para o robô funcionar")
         assertFalse(activity.isFinishing)
 
         activity.onBackPressedDispatcher.onBackPressed(); settle()
@@ -273,25 +316,30 @@ class ShellInteractionTest : ShellHarness() {
     @Test fun `on a fresh device Instalacao asks for attention, never says all good, and the robot switch is off and locked`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val before = com.barberflow.app.messaging.MessagingSettings(context).let { it.paused to it.operationalEnabled }
-        val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-        activity.shows("Atenção", "Ativar o aparelho", "Informe o código de ativação", "Robô", "Ative o aparelho para poder ligar")
-        activity.doesNotShow("Robô ligado", "Tudo certo", "Ative este aparelho para o robô poder responder.")
+        val instalacao = launch(AppNavigationState().navigate(Destination.Instalacao))
+        instalacao.shows("Atenção", "Ativar o aparelho", "Informe o código de ativação")
+        instalacao.doesNotShow("Robô ligado", "Tudo certo", "Ative este aparelho para o robô poder responder.")
+        val activity = relaunch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+        activity.shows("Robô responde os clientes", "Ative o aparelho para poder ligar")
+        activity.doesNotShow("Ligado")
         val switches = roots(activity).flatMap { it.walk().toList() }.filter { it.config.contains(SemanticsProperties.ToggleableState) }
-        assertEquals("a chave Robô ligado precisa existir (uma só)", 1, switches.size)
+        assertEquals("a chave do robô precisa existir (uma só)", 1, switches.size)
         assertEquals(androidx.compose.ui.state.ToggleableState.Off, switches.single().config[SemanticsProperties.ToggleableState])
         assertTrue("sem licença a chave fica travada", switches.single().config.contains(SemanticsProperties.Disabled))
         // olhar a tela não pode gravar nada nas preferências do robô: consentimento e pausa ficam como estavam
         val after = com.barberflow.app.messaging.MessagingSettings(context).let { it.paused to it.operationalEnabled }
         assertEquals(before, after)
         assertTrue("sem consentimento o robô segue pausado", after.first && !after.second)
-        // o item do checklist continua visível e leva à tela de ativação
-        activity.click("Ativar o aparelho")
+        // a linha travada leva à tela de ativação
+        activity.click("Ative o aparelho para poder ligar")
         activity.shows("Ativação")
         activity.doesNotShow(*barLabels.toTypedArray())
     }
 
     @Test fun `turning on robot in Instalacao while listener is disconnected shows warning notice instead of Robo ligado`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
+        // A rodinha de "Conferindo a conexão…" do guia gira sem fim e prenderia o relógio do Robolectric.
+        preparaTrava(context, semAnimacao = true)
         val settings = com.barberflow.app.messaging.MessagingSettings(context)
         var keysDir: File? = null
         try {
@@ -317,21 +365,30 @@ class ShellInteractionTest : ShellHarness() {
             settings.setListenerConnected(false)
             cadastrarLoja()
 
-            val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-            activity.shows("Robô", "Desligado · serviço desconectado · toque para ver o passo a passo")
-            activity.doesNotShow("Robô ligado")
+            val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+            activity.shows("Robô responde os clientes", "Desligado · serviço desconectado · toque para ver o passo a passo")
+            activity.doesNotShow("Ligado")
 
             val switchBefore = roots(activity).flatMap { it.walk().toList() }
                 .single { it.config.contains(SemanticsProperties.ToggleableState) }
             assertEquals(androidx.compose.ui.state.ToggleableState.Off, switchBefore.config[SemanticsProperties.ToggleableState])
             assertFalse(switchBefore.config.contains(SemanticsProperties.Disabled))
 
-            switchBefore.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+            // O texto promete o passo a passo: tocar nele abre o guia e não liga o robô. Só a chave liga.
+            activity.click("Desligado · serviço desconectado · toque para ver o passo a passo")
+            activity.shows("Ligar o robô do WhatsApp")
+            assertTrue("abrir o guia não liga o robô", settings.paused)
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.shows("Desligado · serviço desconectado · toque para ver o passo a passo")
+
+            roots(activity).flatMap { it.walk().toList() }.single { it.config.contains(SemanticsProperties.ToggleableState) }
+                .config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
             settle()
 
             activity.shows(
                 "Serviço de notificações desconectado. O robô não responde até reconectar no passo a passo “Ligar o robô”.",
-                "Pausar robô agora",
+                "Desligar o robô",
             )
             activity.doesNotShow("Robô ligado.")
 
@@ -347,7 +404,7 @@ class ShellInteractionTest : ShellHarness() {
     }
 
     @Test fun `the locked robot row takes the owner to the item that fixes it`() {
-        val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
+        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
         activity.shows("Ative o aparelho para poder ligar")
         activity.click("Ative o aparelho para poder ligar")
         activity.shows("Ativação")
@@ -364,7 +421,7 @@ class ShellInteractionTest : ShellHarness() {
         // no Robolectric o Android não libera a bateria: o passo 1 segue atual, os passos 2 e 3 não têm botão e nada vira "Feito"
         activity.doesNotShow("Abrir ajuste", "Já fiz", "Feito", "Tudo certo.")
         activity.onBackPressedDispatcher.onBackPressed(); settle()
-        activity.shows("Robô do WhatsApp".uppercase(), "Liberar a bateria")
+        activity.shows("Para o robô funcionar", "Liberar a bateria")
         assertFalse(activity.isFinishing)
     }
 
@@ -539,8 +596,8 @@ class ShellInteractionTest : ShellHarness() {
             )
 
             val doneBattery = relaunch(AppNavigationState().navigate(Destination.Bateria))
-            doneBattery.shows("Tudo certo.", "Voltar para a Instalação")
-            doneBattery.click("Voltar para a Instalação")
+            doneBattery.shows("Tudo certo.", "Voltar")
+            doneBattery.click("Voltar")
             doneBattery.shows("Para o robô funcionar")
         } finally {
             ActivationRuntime.resetForTest()
@@ -583,7 +640,7 @@ class ShellInteractionTest : ShellHarness() {
             activity.shows(aviso)
             activity.click(aviso)
             activity.shows("Deixar o robô", "Passo 1 de 3", "Liberar a bateria")
-            activity.doesNotShow("Como está o robô", "Horário da casa")
+            activity.doesNotShow("Como está o robô")
         } finally {
             ActivationRuntime.resetForTest()
             settings.setListenerConnected(false)
@@ -633,25 +690,27 @@ class ShellInteractionTest : ShellHarness() {
             val withNameNeverOn = relaunch(AppNavigationState().navigate(Destination.Instalacao))
             withNameNeverOn.shows("Continuar configuração · falta 1")
 
-            // Liga na chave da Instalação: botão some.
-            val switchOn = roots(withNameNeverOn).flatMap { it.walk().toList() }
-                .single { it.config.contains(SemanticsProperties.ToggleableState) }
-            switchOn.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
-            settle()
-            withNameNeverOn.shows("Robô ligado")
-            withNameNeverOn.doesNotShow("Continuar configuração · falta 1", "Configurar tudo")
+            // Liga na chave de Ajustes: botão some.
+            val ajustes = relaunch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+            ajustes.shows("Robô responde os clientes", "Desligado")
+            ajustes.click("Robô responde os clientes")
+            ajustes.shows("Robô ligado", "Ligado")
+            val ligado = relaunch(AppNavigationState().navigate(Destination.Instalacao))
+            ligado.shows("Robô ligado")
+            ligado.doesNotShow("Continuar configuração · falta 1", "Configurar tudo")
 
             // Desliga de propósito na chave: botão NÃO volta.
-            val switchOff = roots(withNameNeverOn).flatMap { it.walk().toList() }
-                .single { it.config.contains(SemanticsProperties.ToggleableState) }
-            switchOff.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
-            settle()
-            withNameNeverOn.shows("Desligado · toque para ligar o robô")
+            val desligar = relaunch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+            desligar.shows("Ligado")
+            desligar.click("Robô responde os clientes")
+            desligar.shows("Desligar o robô?", "Nenhum cliente será respondido.", "Deixar ligado", "Só pausar pedidos por 1 hora")
+            assertFalse("perguntar não desliga", settings.paused)
+            desligar.click("Desligar o robô")
             var tentativas = 0
             while (!settings.paused && tentativas++ < 80) { Thread.sleep(25); settle() }
             assertTrue(settings.paused)
             val afterTurnOff = relaunch(AppNavigationState().navigate(Destination.Instalacao))
-            afterTurnOff.shows("Desligado · toque para ligar o robô")
+            afterTurnOff.shows("Para o robô funcionar", "Robô pronto para ligar")
             afterTurnOff.doesNotShow("Continuar configuração · falta 1", "Configurar tudo")
         } finally {
             ActivationRuntime.resetForTest()
@@ -760,7 +819,9 @@ class ShellInteractionTest : ShellHarness() {
         ShellTestActivity.initial = AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES))
         started.setup(); settle()
         val first = started.get()
-        first.click("Instalação")
+        first.click("Ajustes")
+        first.click("Mais ajustes")
+        first.shows("Guardar ou mandar a loja")
         first.click("Guardar ou mandar a loja")
         first.shows("Guardar uma cópia")
 
@@ -770,8 +831,9 @@ class ShellInteractionTest : ShellHarness() {
         val second = started.get()
         second.shows("Guardar uma cópia")
         second.onBackPressedDispatcher.onBackPressed(); settle()
+        second.shows("Mais ajustes", "Nome do restaurante")
         second.onBackPressedDispatcher.onBackPressed(); settle()
-        second.shows("Nenhum cliente ainda", "Cadastrar à mão")
+        second.shows("Robô responde os clientes", *barLabels.toTypedArray())
     }
 
     @Test fun `activation screen title does not claim the device is activated`() {
@@ -780,8 +842,8 @@ class ShellInteractionTest : ShellHarness() {
         activity.doesNotShow("Aparelho ativado")
     }
 
-    @Test fun `Instalacao shows Politica de privacidade link that opens ACTION_VIEW and handles missing browser`() {
-        val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
+    @Test fun `Aplicativo e ajuda shows Politica de privacidade link that opens ACTION_VIEW and handles missing browser`() {
+        val activity = launch(AppNavigationState().navigate(Destination.Ajuste(com.barberflow.app.ui.shell.AjusteItem.APLICATIVO)))
         activity.shows("Política de privacidade")
         activity.click("Política de privacidade")
 

@@ -246,7 +246,8 @@ class ScreenDefectsTest : ShellHarness() {
         context.getSharedPreferences("conversas_ui", Context.MODE_PRIVATE).edit().clear().commit()
 
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows("Salvar horário")
+        activity.click("Ferramentas de suporte")
+        activity.shows("Saúde do sistema")
 
         activity.scrollVerticallyBy(600f)
         val scrollInFuncionamento = activity.awaitVerticalScroll { it > 0f }
@@ -256,9 +257,9 @@ class ScreenDefectsTest : ShellHarness() {
         )
 
         activity.clickByContentDescription("Voltar")
-        // O item seguinte da Instalação (Cópia de segurança) também tem de abrir no topo.
-        activity.click("Guardar ou mandar a loja")
-        activity.shows("Guardar uma cópia")
+        // O item seguinte (Ajuda) também tem de abrir no topo.
+        activity.click("Ajuda")
+        activity.shows("Primeiros passos da casa")
         assertEquals(
             "novo item da Instalação deve abrir no topo sem herdar rolagem do item anterior",
             0f,
@@ -268,12 +269,12 @@ class ScreenDefectsTest : ShellHarness() {
     }
 
     @Test
-    fun `rotation preserves unsaved timezone selection in Funcionamento when saved zone is not Brasilia`() {
+    fun `rotation preserves unsaved timezone selection in Hora da cidade when saved zone is not Brasilia`() {
         runBlocking {
             db.dao().saveSettings(BotSettingsEntity(timezone = "America/Manaus"))
         }
 
-        val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
+        val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.HORA)))
         activity.shows("Atual: Amazonas, Rondônia e Roraima", "Acre", "Salvar horário")
         settle()
         assertTrue(

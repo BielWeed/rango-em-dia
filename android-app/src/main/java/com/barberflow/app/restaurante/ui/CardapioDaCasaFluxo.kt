@@ -735,7 +735,6 @@ internal fun CardapioDaCasaFluxo(
                 agora = instanteAgora,
                 fuso = fuso,
                 ocupado = ocupado,
-                onInstalacao = host::openInstalacao,
                 onHorarios = {
                     if (!ocupado) {
                         limparAviso()

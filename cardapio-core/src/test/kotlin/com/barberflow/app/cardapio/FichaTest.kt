@@ -209,6 +209,9 @@ class FichaTest {
         val passoAcompAcai = passosDoItem(acai, acaiId).first { p -> p is PassoDaFicha.Opcoes && acai.etapas.first { it.id == p.etapaId }.nome == "acompanhamentos" }
         val passoAdicAcai = passosDoItem(acai, acaiId).first { p -> p is PassoDaFicha.Opcoes && acai.etapas.first { it.id == p.etapaId }.nome == "adicionais" }
         assertEquals("Quais acompanhamentos você tem?", textoDoPasso(acai, passoAcompAcai).pergunta)
+        val quantosAcai = passosDoItem(acai, acaiId).first { p -> p is PassoDaFicha.Quantas && p.etapaId == passoAcompAcai.etapaId }
+        assertEquals("Quantos o cliente escolhe?", textoDoPasso(acai, quantosAcai).pergunta)
+        assertEquals("Quantos (acompanhamentos)", textoDoPasso(acai, quantosAcai).linhaNoEditar)
         assertEquals("Quais adicionais você tem?", textoDoPasso(acai, passoAdicAcai).pergunta)
 
         val inventada = hamburguer().comEtapa("xis", TipoEtapa.ESCOLHA, "Recheio especial", Limite(1, 2), ids("iv"))
@@ -574,6 +577,12 @@ class FichaTest {
         assertEquals("P 18 · M 22 · G 26", precoCurto(m, "marmita"))
         assertEquals("P 18,50 · M 22 · G 26", precoCurto(m.comPreco("marmita", "tam.p", null, 1_850L), "marmita"))
         assertEquals("P sem preço · M 22 · G 26", precoCurto(m.comPreco("marmita", "tam.p", null, null), "marmita"))
+        // Tamanho com número no nome: o preço leva "R$", para não virar "300 ml 25".
+        val acai = montar(setOf("acai"), ids("ac"))
+        val acaiId = acai.itens.single().id
+        val comPreco = passosDoItem(acai, acaiId).filterIsInstance<PassoDaFicha.Tamanhos>().single()
+            .let { p -> linhasDaFicha(acai, p).fold(acai) { c, l -> c.comPreco(acaiId, l.opcaoId!!, null, 2_500L) } }
+        assertTrue(precoCurto(comPreco, acaiId), precoCurto(comPreco, acaiId).startsWith("300 ml R$ 25 · "))
 
         val prato = esfirras().comPreco("carne", null, null, 3_200L)
         assertEquals("R$ 32,00", precoCurto(prato, "carne"))
