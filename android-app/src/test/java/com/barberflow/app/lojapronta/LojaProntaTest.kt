@@ -731,7 +731,7 @@ class LojaProntaTest {
 
     @Test fun `o endereco e o telefone da cozinha que vao no arquivo aparecem antes do sim`() = runBlocking {
         montarCasa()
-        val copia = LocalDataTransfer(db).validateBackup(gerarLojaPronta(db, comPix = false))
+        val copia = LocalDataTransfer(db).validateBackupStream(gerarLojaPronta(db, comPix = false).byteInputStream())
         val resumo = resumoDaLoja(copia)!!
         assertEquals("Rua das Flores, 10", resumo.endereco)
         assertEquals("(34) 90000-0000", resumo.cozinha)
