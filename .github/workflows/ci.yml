@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-saudacao]
+    branches: [medir-ok-falha]
 permissions:
   contents: read
 concurrency:
-  group: medir-saudacao
+  group: medir-ok-falha
   cancel-in-progress: true
 jobs:
   conversas:
@@ -15,8 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: a3c618484e3881408f0ea8b63221ce008ca0107c, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploSaudacaoTest' }
-          - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploSaudacaoTest' }
+          - { nome: v105, sha: efb218e34d2563316f4ada627263999a8c324ae3, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
+          - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
