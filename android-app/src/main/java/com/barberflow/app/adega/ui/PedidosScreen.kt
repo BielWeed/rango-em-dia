@@ -60,7 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -1676,40 +1675,43 @@ internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
 }
 
 @Composable
-private fun NumeroDoCaixa(rotulo: String, valor: String, estilo: TextStyle, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+private fun NumeroDoCaixa(rotulo: String, valor: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier.semantics(mergeDescendants = true) {}, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(text = rotulo, style = MaterialTheme.typography.labelSmall, color = BarberColors.DarkCardLabel)
-        Text(text = valor, style = estilo, color = Color.White)
+        Text(text = valor, style = estiloDoNumeroDoCaixa(), color = Color.White)
+    }
+}
+
+/** Com letra grande, cada número numa linha só: lado a lado, os últimos dígitos do que a casa vendeu saíam cortados. */
+@Composable
+private fun LinhaDoCaixa(rotulo: String, valor: String) {
+    Row(modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        Text(text = rotulo, style = MaterialTheme.typography.labelSmall, color = BarberColors.DarkCardLabel, modifier = Modifier.weight(1f))
+        Spacer(Modifier.width(12.dp))
+        Text(text = valor, style = estiloDoNumeroDoCaixa(), color = Color.White)
     }
 }
 
 @Composable
-private fun CashierDarkCard(model: CashierCardModel) {
-    val totalStyle = if (model.totalText.length >= 10) {
-        MaterialTheme.typography.headlineSmall
-    } else {
-        MaterialTheme.typography.displayMedium
-    }
-    val estiloDosPedidos = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp, lineHeight = 42.sp)
+private fun estiloDoNumeroDoCaixa() = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 26.sp)
 
+/** Baixo de propósito: ele mora acima dos pedidos e não pode empurrar o pedido novo para fora do celular pequeno. */
+@Composable
+private fun CashierDarkCard(model: CashierCardModel) {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = BarberColors.DarkCard,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            // Lado a lado, letra grande cortava os últimos dígitos do que a casa vendeu.
             if (LocalDensity.current.fontScale > 1.15f) {
-                NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos)
-                NumeroDoCaixa("VENDIDO", model.totalText, totalStyle)
+                LinhaDoCaixa("PEDIDOS HOJE", model.orderCount.toString())
+                LinhaDoCaixa("VENDIDO", model.totalText)
             } else {
                 // A linha do meio é desenhada, e não uma caixa com a altura mínima da fileira: em tela estreita o rótulo quebra em duas
                 // linhas, a altura mínima não contava a segunda e o número saía cortado.
@@ -1723,18 +1725,11 @@ private fun CashierDarkCard(model: CashierCardModel) {
                         },
                     verticalAlignment = Alignment.Top,
                 ) {
-                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos, Modifier.weight(PESO_DOS_PEDIDOS))
+                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), Modifier.weight(PESO_DOS_PEDIDOS))
                     Spacer(modifier = Modifier.width(29.dp))
-                    NumeroDoCaixa("VENDIDO", model.totalText, totalStyle, Modifier.weight(PESO_DO_VENDIDO))
+                    NumeroDoCaixa("VENDIDO", model.totalText, Modifier.weight(PESO_DO_VENDIDO))
                 }
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(DarkCardDivider),
-            )
 
             Text(
                 text = model.breakdown,
