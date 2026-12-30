@@ -503,6 +503,7 @@ internal fun HoraDaCidadePanel(
     execute: Execute,
     zoneLoaded: Boolean = true,
 ) {
+    val storeZoneLoaded = LocalStoreZoneLoaded.current && zoneLoaded
     val executionState = LocalOperationalExecutionState.current
     val currentExecutionState by rememberUpdatedState(executionState)
     val busyNow by rememberUpdatedState(busy)
@@ -513,14 +514,14 @@ internal fun HoraDaCidadePanel(
     BackHandler(enabled = busyEffective) {}
 
     var timezoneTouched by rememberSaveable { mutableStateOf(false) }
-    var selectedZoneId by rememberSaveable { mutableStateOf(if (zoneLoaded) zone.id else "") }
-    LaunchedEffect(zone.id, zoneLoaded) {
-        if (zoneLoaded && !timezoneTouched) {
+    var selectedZoneId by rememberSaveable { mutableStateOf(if (storeZoneLoaded) zone.id else "") }
+    LaunchedEffect(zone.id, storeZoneLoaded) {
+        if (storeZoneLoaded && !timezoneTouched) {
             selectedZoneId = zone.id
         }
     }
-    val timezoneOptions = remember(zone.id, selectedZoneId, zoneLoaded) {
-        val base = if (zoneLoaded) timezoneOptionsFor(zone.id) else BRAZIL_TIMEZONE_OPTIONS
+    val timezoneOptions = remember(zone.id, selectedZoneId, storeZoneLoaded) {
+        val base = if (storeZoneLoaded) timezoneOptionsFor(zone.id) else BRAZIL_TIMEZONE_OPTIONS
         val clean = selectedZoneId.trim()
         if (clean.isEmpty() || base.any { it.id == clean }) {
             base
@@ -536,19 +537,11 @@ internal fun HoraDaCidadePanel(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Hora da cidade",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = if (zoneLoaded) "Atual: ${timezoneLabel(zone.id)}" else "Atual: carregando…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            Text(
+                text = if (storeZoneLoaded) "Atual: ${timezoneLabel(zone.id)}" else "Atual: carregando…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
 
             Column(
                 modifier = Modifier
@@ -559,7 +552,7 @@ internal fun HoraDaCidadePanel(
                 timezoneOptions.forEach { option ->
                     TimezoneOptionCard(
                         option = option,
-                        selected = (zoneLoaded || timezoneTouched) && selectedZoneId == option.id,
+                        selected = (storeZoneLoaded || timezoneTouched) && selectedZoneId == option.id,
                         enabled = !busyEffective,
                         onSelect = {
                             if (isBusyNow()) return@TimezoneOptionCard
@@ -573,7 +566,7 @@ internal fun HoraDaCidadePanel(
             GuiaPrimaryStepButton(
                 label = "Salvar horário",
                 // Antes de ler o banco, a tela mostra o fuso padrão: salvar aqui trocaria Manaus por São Paulo.
-                enabled = !busyEffective && zoneLoaded && selectedZoneId.isNotBlank(),
+                enabled = !busyEffective && storeZoneLoaded && selectedZoneId.isNotBlank(),
                 onClick = {
                     if (isBusyNow()) return@GuiaPrimaryStepButton
                     val chosenZoneId = selectedZoneId.trim()

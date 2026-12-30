@@ -65,9 +65,9 @@ import com.barberflow.app.conversas.robotHeaderStatus
 import com.barberflow.app.instalacao.evaluateRobotSwitch
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.ui.estiloSemPartirPalavra
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
-import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.app.ui.theme.BarberColors
 import java.time.Instant
 import java.time.ZoneId
@@ -148,8 +148,8 @@ internal fun RoboGeralEstado.agora(): RoboAgora = when (this) {
 private fun destinoDoMotivo(robot: RobotStatus): Destination = when {
     !robot.operationalConsent || !robot.notificationPermission -> Destination.RoboGuia
     !robot.licensed -> Destination.InstalacaoItem(InstallItem.ATIVACAO)
-    // O nome da casa se escreve na aba Casa.
-    robot.whatsappBusinessInstalled && !robot.storeRegistered -> Destination.Tab(MainTab.ADEGA)
+    // O nome da casa se escreve em Ajustes.
+    robot.whatsappBusinessInstalled && !robot.storeRegistered -> Destination.Ajuste(AjusteItem.NOME)
     else -> Destination.RoboGuia
 }
 

@@ -73,6 +73,7 @@ import com.barberflow.app.ui.parseFeedbackKind
 import com.barberflow.app.ui.rememberFilePickerGuard
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.AppShell
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -1074,7 +1075,7 @@ private fun OperationalAppContent(
                         RoboGuiaScreen(
                             db = db,
                             onBack = { backFrom(Destination.RoboGuia) },
-                            onCadastrarLoja = { navigate(Destination.Tab(MainTab.ADEGA)) },
+                            onCadastrarLoja = { navigate(Destination.Ajuste(AjusteItem.NOME)) },
                             etapasPendentes = etapasPendentes,
                             onProximo = openEtapaInstalacao,
                             faltaNaCasa = lembrarOQueFaltaNaCasa(db),

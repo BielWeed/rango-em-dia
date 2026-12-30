@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ajustes.ApagarDados
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -432,20 +433,10 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
     fun `CopiaPanel dialogo apagar dados em 320dp 1_0x garante botoes de no minimo 48dp`() {
         mostrar(fontScale = 1.0f) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                CopiaPanel(
-                    busy = false,
-                    actions = CopiaActions(
-                        restoreUri = null,
-                        onExport = {},
-                        onPickBackup = {},
-                        onRestoreDismiss = {},
-                        onRestoreConfirm = {},
-                        onEraseConfirmed = {},
-                    ),
-                )
+                ApagarDados(false, {})
             }
         }
-        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         esperar("diálogo Apagar dados abriu") { texts().any { it == APAGAR_TITULO } }
         val janela = janelaDoDialogo(APAGAR_TITULO)
         assertNotNull(rolavelVertical(janela.root))
@@ -457,20 +448,10 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
     fun `CopiaPanel dialogo apagar dados em 320dp 2_0x nao corta titulo texto nem botoes`() {
         mostrar(fontScale = ESCALA_MAXIMA) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                CopiaPanel(
-                    busy = false,
-                    actions = CopiaActions(
-                        restoreUri = null,
-                        onExport = {},
-                        onPickBackup = {},
-                        onRestoreDismiss = {},
-                        onRestoreConfirm = {},
-                        onEraseConfirmed = {},
-                    ),
-                )
+                ApagarDados(false, {})
             }
         }
-        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         esperar("diálogo Apagar dados abriu") { texts().any { it == APAGAR_TITULO } }
         confereDialogoCompleto2x(
             titulo = APAGAR_TITULO,

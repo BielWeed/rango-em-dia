@@ -20,7 +20,7 @@ import com.barberflow.app.OperationalExecutionState
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.adega.ui.AdegaNeighborhoodsSheet
 import com.barberflow.app.adega.ui.AdegaStoreHoursSheet
-import com.barberflow.app.adega.ui.AdegaStoreNameSheet
+import com.barberflow.app.adega.ui.AdegaMinOrderSheet
 import com.barberflow.app.adega.ui.OrderDetailSheet
 import com.barberflow.app.clientesconversas.ClienteDetalheSheet
 import com.barberflow.app.clientesconversas.ClienteEditarSheet
@@ -185,14 +185,14 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
     @Test
     fun `store settings sheet stays put on back while saving`() {
         mostrar {
-            AdegaStoreNameSheet(
+            AdegaMinOrderSheet(
                 settings = StoreSettings(storeName = "Casa Teste"),
                 busy = ocupado,
                 onSaveSettings = { _, _, _, _ -> },
                 onDismiss = { fechadas++ },
             )
         }
-        confereVoltarDaFolha("Nome da casa")
+        confereVoltarDaFolha("Valor mínimo")
     }
 
     @Test
@@ -386,7 +386,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
     private fun erroNosAjustes(fechar: () -> Unit) {
         var aoFalhar: ((String) -> Unit)? = null
         mostrar {
-            AdegaStoreNameSheet(
+            AdegaMinOrderSheet(
                 settings = StoreSettings(storeName = "Casa Teste"),
                 busy = ocupado,
                 onSaveSettings = { _, onError, _, _ ->
@@ -397,7 +397,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
             )
         }
         confereErroNaDescida(
-            ancora = "Nome da casa",
+            ancora = "Valor mínimo",
             salvar = "Salvar",
             erro = "Não deu para salvar a casa.",
             falhar = {
@@ -518,7 +518,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
         var qual by mutableStateOf(0)
         mostrar {
             when (qual) {
-                0 -> AdegaStoreNameSheet(
+                0 -> AdegaMinOrderSheet(
                     settings = StoreSettings(storeName = "Casa Teste"),
                     busy = false,
                     onSaveSettings = { _, _, _, _ -> },
@@ -571,7 +571,7 @@ class FolhasDaAdegaVoltarTest : ClientesSheetHarness() {
         var currentState by mutableStateOf(firstState)
         mostrar {
             CompositionLocalProvider(LocalOperationalExecutionState provides currentState) {
-                AdegaStoreNameSheet(
+                AdegaMinOrderSheet(
                     settings = StoreSettings(storeName = "Casa Teste"),
                     busy = false,
                     onSaveSettings = { _, _, _, _ -> },

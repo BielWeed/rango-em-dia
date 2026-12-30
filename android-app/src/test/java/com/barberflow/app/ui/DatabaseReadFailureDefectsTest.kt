@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ui.shell.AjusteItem
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -297,7 +298,7 @@ class DatabaseReadFailureDefectsTest {
         }
 
         assertFalse("falha em db.dao().conversations() na Instalação não pode derrubar o app", activity.isFinishing)
-        activity.shows("Instalação", "Para o robô funcionar", "Conversas agora ficam em Clientes.")
+        activity.shows("Não está respondendo?", "Para o robô funcionar")
         activity.doesNotShow("Não foi possível conferir as conversas", "Nenhuma conversa ainda")
 
         // Em Clientes, a falha só das conversas vira o cartão 02d, anunciado com calma (Polite), e a lista continua inteira.
@@ -665,7 +666,7 @@ class DatabaseReadFailureDefectsTest {
                     dataFlows = pedidosFlows,
                 )
             }
-            pedidosActivity.shows("Instalação")
+            pedidosActivity.shows("Ajustes")
             pedidosActivity.doesNotShow("Fora do horário", "Loja fechada", "Loja aberta", "PEDIDOS HOJE", "Nenhum pedido em andamento")
             assertTrue(
                 "antes do fuso carregar, Pedidos não pode mostrar hora de SP (22:15) nem cartão; tem: ${texts(pedidosActivity)}",
@@ -797,11 +798,11 @@ class DatabaseReadFailureDefectsTest {
             val copiaActivity = launch {
                 OperationalApp(
                     db = db,
-                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)),
+                    initialState = AppNavigationState().navigate(Destination.Ajuste(AjusteItem.APLICATIVO)),
                 )
             }
-            copiaActivity.shows("Apagar dados do aparelho")
-            copiaActivity.click("Apagar dados do aparelho")
+            copiaActivity.shows("Apagar dados do aplicativo")
+            copiaActivity.click("Apagar dados do aplicativo")
             copiaActivity.shows("Apagar dados deste aparelho?", "Apagar dados")
             copiaActivity.click("Apagar dados")
             copiaActivity.shows("Dados excluídos.")

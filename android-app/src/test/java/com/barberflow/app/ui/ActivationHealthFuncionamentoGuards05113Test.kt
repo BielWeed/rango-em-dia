@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.instalacao.HoraDaCidadePanel
 import android.content.Context
 import android.os.Looper
 import android.provider.Settings
@@ -344,7 +345,13 @@ class ActivationHealthFuncionamentoGuards05113Test : ClientesHarness() {
             mostrar {
                 ScreenColumn {
                     CompositionLocalProvider(LocalStoreZoneLoaded provides storeZoneLoadedState) {
-                        FuncionamentoPanel(
+                        HoraDaCidadePanel(
+                        db = database,
+                        zone = zoneState,
+                        busy = false,
+                        execute = {},
+                    )
+                    FuncionamentoPanel(
                             db = database,
                             zone = zoneState,
                             busy = false,
@@ -354,7 +361,7 @@ class ActivationHealthFuncionamentoGuards05113Test : ClientesHarness() {
                 }
             }
 
-            mostra("Horário da casa", "Atual: carregando…", "Último aviso do robô", "Conferindo avisos…")
+            mostra("Atual: carregando…", "Último aviso do robô", "Conferindo avisos…")
             naoMostra("Atual: Horário de Brasília", "Nenhum aviso até agora.")
             assertFalse("nenhum rádio pode começar pré-selecionado antes de storeZoneLoaded", anyRadioSelected())
             assertFalse("Salvar horário deve ficar desabilitado enquanto !storeZoneLoaded", clickableWithText("Salvar horário").isEnabled())
@@ -405,6 +412,12 @@ class ActivationHealthFuncionamentoGuards05113Test : ClientesHarness() {
         mostrar {
             ScreenColumn {
                 CompositionLocalProvider(LocalStoreZoneLoaded provides storeZoneLoadedState) {
+                    HoraDaCidadePanel(
+                        db = database,
+                        zone = zoneState,
+                        busy = false,
+                        execute = {},
+                    )
                     FuncionamentoPanel(
                         db = database,
                         zone = zoneState,

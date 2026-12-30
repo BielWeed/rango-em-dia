@@ -12,9 +12,9 @@ import com.barberflow.app.messaging.RobotAlertsState
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.UNSUPPORTED_ANDROID_ROBOT_MESSAGE
 import com.barberflow.app.messaging.conversationAttention
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
-import com.barberflow.app.ui.shell.MainTab
 import java.time.ZoneId
 
 /** Estado geral exibido no cartão-resumo do topo da Instalação e na linha Funcionamento. */
@@ -154,7 +154,7 @@ fun summarizeInstallation(
             status = InstallStatus.ATTENTION,
             title = "Atenção",
             detail = UNREGISTERED_STORE_WARNING,
-            actionDestination = Destination.Tab(MainTab.ADEGA),
+            actionDestination = Destination.Ajuste(AjusteItem.NOME),
         )
     }
 
@@ -381,7 +381,7 @@ private fun buildRobotChecklistItem(robot: RobotStatus?): ChecklistItem {
             title = "Colocar o nome da casa",
             subtitle = "Sem ele o robô não responde.",
             state = CheckState.PENDING,
-            target = Destination.Tab(MainTab.ADEGA),
+            target = Destination.Ajuste(AjusteItem.NOME),
         )
     }
     if (allOk) {
@@ -500,7 +500,7 @@ fun evaluateRobotSwitch(robot: RobotStatus?): RobotSwitchState {
                 switchEnabled = false,
                 canForcePause = true,
                 subtitle = UNREGISTERED_STORE_WARNING,
-                fixDestination = Destination.Tab(MainTab.ADEGA),
+                fixDestination = Destination.Ajuste(AjusteItem.NOME),
             )
             else -> RobotSwitchState(
                 checked = false,
@@ -573,7 +573,7 @@ fun evaluateRobotSwitch(robot: RobotStatus?): RobotSwitchState {
             switchEnabled = false,
             canForcePause = false,
             subtitle = UNREGISTERED_STORE_WARNING,
-            fixDestination = Destination.Tab(MainTab.ADEGA),
+            fixDestination = Destination.Ajuste(AjusteItem.NOME),
         )
     }
 }

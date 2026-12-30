@@ -69,9 +69,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import java.util.Locale
 
-private val INSTALACAO_LOCALE: Locale = Locale.forLanguageTag("pt-BR")
 
 /** Leitura local do diagnóstico (outbox + bateria) feita fora da thread principal. */
 internal data class InstallationHealth(

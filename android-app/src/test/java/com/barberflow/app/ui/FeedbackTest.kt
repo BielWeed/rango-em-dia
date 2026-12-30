@@ -181,7 +181,7 @@ class FeedbackTest {
     }
 
     @Test(timeout = 30_000) fun `restore preferences cleanup notice points to Ligar o robo without obsolete copy`() {
-        assertTrue(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("Instalação › Ligar o robô"))
+        assertTrue(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("Ajustes › Não está respondendo?"))
         assertFalse(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("teste de mensagens", ignoreCase = true))
         assertFalse(RESTORE_PREFERENCES_CLEANUP_NOTICE.contains("Instalação › Funcionamento", ignoreCase = true))
     }
@@ -554,7 +554,7 @@ class FeedbackTest {
 
     @Test(timeout = 30_000)
     fun `restored pix key is named so the owner can check it`() {
-        assertEquals("A chave Pix voltou a ser 34 99999-0000. Confira em Casa se ainda é a sua.", com.barberflow.app.avisoDaChaveRestaurada("+5534999990000"))
+        assertEquals("A chave Pix voltou a ser 34 99999-0000. Confira em Ajustes, Formas de pagamento, se ainda é a sua.", com.barberflow.app.avisoDaChaveRestaurada("+5534999990000"))
         for (semChave in listOf(null, "", " ")) assertEquals(null, com.barberflow.app.avisoDaChaveRestaurada(semChave))
     }
 }

@@ -1,5 +1,6 @@
 package com.barberflow.app
 
+import com.barberflow.app.ajustes.ApagarDados
 import android.content.Context
 import android.net.Uri
 import android.provider.Settings
@@ -258,22 +259,12 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
 
         mostrar(fontScale = 2f) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                CopiaPanel(
-                    busy = busy,
-                    actions = CopiaActions(
-                        restoreUri = null,
-                        onExport = {},
-                        onPickBackup = {},
-                        onRestoreDismiss = {},
-                        onRestoreConfirm = {},
-                        onEraseConfirmed = { eraseCount++ },
-                    ),
-                )
+                ApagarDados(busy, { eraseCount++ })
             }
         }
 
-        rolarTelaAteBotao("Apagar dados do aparelho")
-        clicar("Apagar dados do aparelho")
+        rolarTelaAteBotao("Apagar dados do aplicativo")
+        clicar("Apagar dados do aplicativo")
 
         val aviso = "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar."
         confereDialogoInteiroRolavel(
@@ -302,7 +293,7 @@ class DialogosDestrutivosLetraGrandeTest : ClientesHarness() {
         assertEquals("Cancelar fecha o diálogo", 1, roots().size)
         assertEquals(0, eraseCount)
 
-        clicar("Apagar dados do aparelho")
+        clicar("Apagar dados do aplicativo")
         rolarDialogo(paraBaixo = true)
         clicar("Apagar dados")
         assertEquals("Apagar dados fecha o diálogo", 1, roots().size)

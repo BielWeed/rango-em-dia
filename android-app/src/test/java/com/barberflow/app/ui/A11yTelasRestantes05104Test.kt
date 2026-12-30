@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ajustes.ApagarDados
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -163,9 +164,12 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
         assertTrue(unmergedExact("Mandar a loja pronta").config.contains(SemanticsProperties.Heading))
         assertTrue(unmergedExact("NÃO VAI").config.contains(SemanticsProperties.Heading))
         clicar("Escolher para quem mandar")
-        assertTrue(unmergedExact("Apagar dados deste celular").config.contains(SemanticsProperties.Heading))
+    }
 
-        clicar("Apagar dados do aparelho")
+    @Test(timeout = 30_000)
+    fun `apagar dados dialog title expoe heading`() {
+        mostrar { ApagarDados(ocupado = false) {} }
+        clicar("Apagar dados do aplicativo")
         val eraseTitle = unmergedExact("Apagar dados deste aparelho?")
         assertTrue("DialogoConfirmarApagar deve expor heading()", eraseTitle.config.contains(SemanticsProperties.Heading))
         clicar("Cancelar")
@@ -199,7 +203,6 @@ class A11yTelasRestantes05104Test : ClientesTelaHarness() {
         }
         assertTrue(unmergedExact("Como está o robô").config.contains(SemanticsProperties.Heading))
         assertTrue(unmergedExact("Último aviso do robô").config.contains(SemanticsProperties.Heading))
-        assertTrue(unmergedExact("Horário da casa").config.contains(SemanticsProperties.Heading))
         assertTrue(unmergedExact("Ferramentas de suporte").config.contains(SemanticsProperties.Heading))
     }
 

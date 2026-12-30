@@ -251,16 +251,15 @@ class CopiaScreenTest {
         assertTrue(screenCombined.contains("Para você, com clientes e pedidos. Escolha um lugar seguro"))
         assertTrue(screenCombined.contains("Apaga o de hoje e põe o da cópia"))
         assertTrue(screenCombined.contains("Sem clientes e sem pedidos"))
-        assertTrue(
-            screenCombined.contains(
-                "Apaga clientes, cardápio, bairros, pedidos e configurações da casa deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
-            ),
-        )
         assertFalse(screenCombined.contains("Apagar todos os dados", ignoreCase = true))
         assertFalse(screenCombined.contains("agend", ignoreCase = true))
 
-        click(activity, "Apagar dados do aparelho")
-        val dialogCombined = allTexts(activity).joinToString("\n")
+        CopiaPanelTestActivity.contentProvider = { com.barberflow.app.ajustes.ApagarDados(ocupado = false) {} }
+        controller?.recreate()
+        settle()
+        val apagar = controller!!.get()
+        click(apagar, "Apagar dados do aplicativo")
+        val dialogCombined = allTexts(apagar).joinToString("\n")
         assertTrue(dialogCombined.contains("Apagar dados deste aparelho?"))
         assertTrue(
             dialogCombined.contains(
@@ -287,15 +286,15 @@ class CopiaScreenTest {
         assertTrue("Cancelar restaurar deve ficar desabilitado enquanto busy", isDisabled(activity, "Não apagar nada"))
         assertTrue("Guardar uma cópia deve ficar desabilitado enquanto busy", isDisabled(activity, "Guardar uma cópia"))
         assertTrue("Voltar para uma cópia deve ficar desabilitado enquanto busy", isDisabled(activity, "Voltar para uma cópia"))
-        assertTrue("Botão Apagar dados do aparelho deve ficar desabilitado enquanto busy", isDisabled(activity, "Apagar dados do aparelho"))
     }
 
     @Test(timeout = 30_000)
     fun `erase confirmation dialog disables confirm and dismiss buttons while busy`() {
         CopiaPanelTestActivity.reset()
+        CopiaPanelTestActivity.contentProvider = { com.barberflow.app.ajustes.ApagarDados(CopiaPanelTestActivity.busyState.value) {} }
         val activity = launch()
 
-        click(activity, "Apagar dados do aparelho")
+        click(activity, "Apagar dados do aplicativo")
         assertFalse("Confirmar apagar deve começar habilitado", isDisabled(activity, "Apagar dados"))
         assertFalse("Cancelar apagar deve começar habilitado", isDisabled(activity, "Cancelar"))
 

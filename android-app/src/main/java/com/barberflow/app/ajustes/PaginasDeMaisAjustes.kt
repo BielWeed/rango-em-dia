@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -37,6 +38,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.room.withTransaction
 import com.barberflow.app.BuildConfig
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialog
 import com.barberflow.app.adega.data.CasaParaTestar
 import com.barberflow.app.adega.data.RoomCasaRepository
@@ -285,7 +287,6 @@ internal fun PaginaAplicativo(p: NaPagina, aoApagar: () -> Unit) {
     val contexto = LocalContext.current
     val robo by rememberRobotStatus(p.db)
     val toque = remember { AtomicLong(-1L) }
-    var apagando by rememberSaveable { mutableStateOf(false) }
     PaginaDeAjuste("Aplicativo e ajuda", p.ocupado, p.voltar) {
         Cartao(
             { Linha("Atualizar o aplicativo", "Versão ${BuildConfig.VERSION_NAME}", !p.ocupado) { p.host.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)) } },
@@ -315,18 +316,30 @@ internal fun PaginaAplicativo(p: NaPagina, aoApagar: () -> Unit) {
                 }
             },
         )
-        Cartao({ Linha("Apagar dados do aplicativo", habilitada = !p.ocupado, cor = MaterialTheme.colorScheme.error) { apagando = true } })
+        ApagarDados(p.ocupado, aoApagar)
     }
-    if (apagando) {
+}
+
+/** Apagar tudo deste celular, com a pergunta antes. Enquanto algo grava, nada aqui responde, nem o segundo toque de um toque duplo. */
+@Composable
+internal fun ApagarDados(ocupado: Boolean, aoApagar: () -> Unit) {
+    val execucao = LocalOperationalExecutionState.current
+    val execucaoAgora by rememberUpdatedState(execucao)
+    val ocupadoAgora by rememberUpdatedState(ocupado)
+    val travado = ocupado || execucao?.busy == true
+    fun gravando(): Boolean = ocupadoAgora || execucaoAgora?.busy == true || execucaoAgora?.inFlight?.get() == true
+    var perguntando by rememberSaveable { mutableStateOf(false) }
+    Cartao({ Linha("Apagar dados do aplicativo", habilitada = !travado, cor = MaterialTheme.colorScheme.error) { if (!gravando()) perguntando = true } })
+    if (perguntando) {
         DialogoConfirmarApagar(
             titulo = "Apagar dados deste aparelho?",
             texto = "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
             botao = "Apagar dados",
-            habilitado = !p.ocupado,
-            onCancelar = { apagando = false },
+            habilitado = !travado,
+            onCancelar = { if (!gravando()) perguntando = false },
             onConfirmar = {
-                if (apagando && !p.ocupado) {
-                    apagando = false
+                if (perguntando && !gravando()) {
+                    perguntando = false
                     aoApagar()
                 }
             },

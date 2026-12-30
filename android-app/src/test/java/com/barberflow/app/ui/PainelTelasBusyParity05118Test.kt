@@ -1,5 +1,7 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ajustes.ApagarDados
+import com.barberflow.app.instalacao.HoraDaCidadePanel
 import android.content.Context
 import android.net.Uri
 import android.os.Looper
@@ -261,6 +263,15 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                 LocalStoreZoneLoaded provides true,
             ) {
                 ScreenColumn {
+                    HoraDaCidadePanel(
+                        db = database,
+                        zone = zone,
+                        busy = false,
+                        execute = { block ->
+                            executeCalls++
+                            scope.launch { block() }
+                        },
+                    )
                     FuncionamentoPanel(
                         db = database,
                         zone = zone,
@@ -328,9 +339,10 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                             onPickBackup = { pickCalls++ },
                             onRestoreDismiss = {},
                             onRestoreConfirm = {},
-                            onEraseConfirmed = { eraseCalls++ },
+                            onEraseConfirmed = {},
                         ),
                     )
+                    ApagarDados(ocupado = false) { eraseCalls++ }
                 }
             }
         }
@@ -342,7 +354,7 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         assertEquals(0, pickCalls)
 
         exec.inFlight.set(false)
-        tocar(scrollMainToButton("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(scrollMainToButton("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         awaitCondition("esperava diálogo Apagar dados deste aparelho?") {
             roots().size >= 2 && textsIn(dialogRoot()).contains("Apagar dados deste aparelho?")
         }

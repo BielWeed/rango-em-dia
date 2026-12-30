@@ -8,7 +8,7 @@ import androidx.compose.runtime.saveable.Saver
  * morte do processo ([Saver], só tipos simples) e o que o teste exercita sem precisar de tela.
  *
  * Regra do voltar ([onBack], a única fonte dela): item da Instalação, Bateria ou RoboGuia -> a página dos Ajustes que o abriu, ou a
- * Instalação; Instalação -> aba de origem; página dos Ajustes -> a de cima dela ([AjusteItem.pai]) ou a aba; aba que não é a [MainTab.HOME] -> [MainTab.HOME]; [MainTab.HOME] -> `null` (o Android fecha o app).
+ * Instalação; Instalação -> aba de origem; página dos Ajustes -> a página que a abriu, ou a aba de origem; aba que não é a [MainTab.HOME] -> [MainTab.HOME]; [MainTab.HOME] -> `null` (o Android fecha o app).
  * Diálogo ou folha aberta fecha antes, por conta do próprio componente.
  */
 data class AppNavigationState(
@@ -20,9 +20,9 @@ data class AppNavigationState(
      * aplicativo o apaga ([consumeClientesComVoce]), senão girar a tela devolveria o filtro que a dona já tinha trocado.
      */
     val clientesComVoce: Boolean = false,
-    /** Pedido da aba Casa: abrir o Cardápio já nos horários. Não vai para o estado salvo: se o Android matar o app no meio, é só tocar de novo. */
+    /** Pedido de Ajustes: abrir o Cardápio já nos horários. Não vai para o estado salvo: se o Android matar o app no meio, é só tocar de novo. */
     val horarios: Boolean = false,
-    /** A página dos Ajustes que abriu a tela técnica: é para ela que o voltar leva. */
+    /** A página dos Ajustes que abriu esta tela: é para ela que o voltar leva. */
     val ajuste: AjusteItem? = null,
 ) {
     /** Ir para [target]; a aba de origem passa a ser a aba onde o usuário estava. */
@@ -30,7 +30,7 @@ data class AppNavigationState(
         val from = (destination as? Destination.Tab)?.tab ?: origin
         return when (target) {
             is Destination.Tab -> AppNavigationState(target, target.tab)
-            is Destination.Ajuste -> AppNavigationState(target, MainTab.ADEGA)
+            is Destination.Ajuste -> AppNavigationState(target, from, ajuste = (destination as? Destination.Ajuste)?.item)
             // Dali em diante o voltar é para ela, não para a página que abriu a tela anterior.
             Destination.Instalacao -> AppNavigationState(target, from)
             else -> AppNavigationState(target, from, ajuste = (destination as? Destination.Ajuste)?.item ?: ajuste)
@@ -52,13 +52,15 @@ data class AppNavigationState(
     /** O estado depois de apertar voltar, ou `null` quando não há para onde voltar dentro do app. */
     fun onBack(): AppNavigationState? = when (val current = destination) {
         is Destination.InstalacaoItem, Destination.Bateria, Destination.RoboGuia ->
-            AppNavigationState(ajuste?.let { Destination.Ajuste(it) } ?: Destination.Instalacao, origin)
-        is Destination.Ajuste -> AppNavigationState(current.item.pai?.let { Destination.Ajuste(it) } ?: Destination.Tab(MainTab.ADEGA), MainTab.ADEGA)
+            if (ajuste == null) AppNavigationState(Destination.Instalacao, origin) else deVoltaA(ajuste)
+        is Destination.Ajuste -> if (ajuste == null) AppNavigationState(Destination.Tab(origin), origin) else deVoltaA(ajuste)
         Destination.Instalacao -> AppNavigationState(Destination.Tab(origin), origin)
         is Destination.Tab -> if (current.tab == MainTab.HOME) null else AppNavigationState(Destination.Tab(MainTab.HOME), MainTab.HOME)
     }
 
     /** Só tipos simples (texto): cabem no Bundle sem Parcelable. */
+    private fun deVoltaA(pagina: AjusteItem) = AppNavigationState(Destination.Ajuste(pagina), origin, ajuste = pagina.pai)
+
     fun encode(): ArrayList<Any> = arrayListOf(
         when (val current = destination) {
             is Destination.Tab -> "tab:${current.tab.name}"

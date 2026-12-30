@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
@@ -16,7 +17,7 @@ class AppNavigationStateTest {
     private fun state() = AppNavigationState()
 
     @Test fun `the shell has the four adega tabs and starts on Pedidos`() {
-        assertEquals(listOf("Pedidos", "Cardápio", "Clientes", "Casa"), MainTab.entries.map { it.label })
+        assertEquals(listOf("Pedidos", "Cardápio", "Clientes", "Ajustes"), MainTab.entries.map { it.label })
         assertEquals(MainTab.PEDIDOS, MainTab.HOME)
         assertEquals(tab(MainTab.PEDIDOS), state().destination)
     }
@@ -76,6 +77,26 @@ class AppNavigationStateTest {
         assertEquals(open, AppNavigationState.decode(open.encode()))
     }
 
+    @Test fun `back from a settings page returns to the page that opened it and then to the tab`() {
+        val ajustes = state().navigate(tab(MainTab.ADEGA))
+        val copia = ajustes.navigate(Destination.Ajuste(AjusteItem.MAIS)).navigate(Destination.InstalacaoItem(InstallItem.COPIA))
+        val mais = copia.onBack()!!
+        assertEquals(Destination.Ajuste(AjusteItem.MAIS), mais.destination)
+        assertEquals(ajustes, mais.onBack())
+
+        val fuso = ajustes.navigate(Destination.Ajuste(AjusteItem.MAIS)).navigate(Destination.Ajuste(AjusteItem.APLICATIVO)).navigate(Destination.InstalacaoItem(InstallItem.HORA))
+        val seen = generateSequence(fuso) { it.onBack() }.map { it.destination }.toList()
+        assertEquals(
+            listOf(Destination.InstalacaoItem(InstallItem.HORA), Destination.Ajuste(AjusteItem.APLICATIVO), Destination.Ajuste(AjusteItem.MAIS), tab(MainTab.ADEGA), tab(MainTab.PEDIDOS)),
+            seen,
+        )
+        // O nome também se abre direto da frente e de outra aba: volta para lá, e não para Mais ajustes.
+        assertEquals(ajustes, ajustes.navigate(Destination.Ajuste(AjusteItem.NOME)).onBack())
+        assertEquals(state().navigate(tab(MainTab.CLIENTES)), state().navigate(tab(MainTab.CLIENTES)).navigate(Destination.Ajuste(AjusteItem.NOME)).onBack())
+        // Por "Não está respondendo?" o voltar da tela técnica é para lá.
+        assertEquals(Destination.Instalacao, mais.navigate(Destination.Instalacao).navigate(Destination.RoboGuia).onBack()!!.destination)
+    }
+
     @Test fun `going back all the way ends at Pedidos and then leaves the app`() {
         var current: AppNavigationState? = state().navigate(tab(MainTab.ADEGA)).navigate(Destination.Instalacao).navigate(Destination.InstalacaoItem(InstallItem.COPIA))
         val seen = mutableListOf<Destination>()
@@ -92,6 +113,10 @@ class AppNavigationStateTest {
             all += base.navigate(Destination.Instalacao).navigate(Destination.Bateria)
             all += base.navigate(Destination.Instalacao).navigate(Destination.RoboGuia)
             InstallItem.entries.forEach { all += base.navigate(Destination.InstalacaoItem(it)) }
+            for (pagina in AjusteItem.entries) {
+                all += base.navigate(Destination.Ajuste(pagina))
+                all += base.navigate(Destination.Ajuste(pagina)).navigate(Destination.InstalacaoItem(InstallItem.COPIA))
+            }
         }
         all += state().openClientesComVoce()
         for (current in all) assertEquals(current, AppNavigationState.decode(current.encode()))
@@ -106,11 +131,11 @@ class AppNavigationStateTest {
 
     @Test fun `unknown or damaged saved data falls back to the start instead of crashing`() {
         val good = AppNavigationState().encode()
-        assertEquals(3, good.size)
+        assertEquals(4, good.size)
         val bad = listOf<List<Any?>?>(
             null, emptyList(), listOf("x"), good + "extra",
             good.toMutableList<Any?>().also { it[0] = "tab:NADA" }, good.toMutableList<Any?>().also { it[0] = "item:ANTIGA" },
-            good.toMutableList<Any?>().also { it[0] = "item:SIMULADOR" },
+            good.toMutableList<Any?>().also { it[0] = "item:SIMULADOR" }, good.toMutableList<Any?>().also { it[0] = "ajuste:NADA" },
             good.toMutableList<Any?>().also { it[0] = 3 }, good.toMutableList<Any?>().also { it[1] = "NADA" },
             good.toMutableList<Any?>().also { it[1] = null },
             good.toMutableList<Any?>().also { it[2] = "sim" }, good.toMutableList<Any?>().also { it[2] = null },
@@ -120,16 +145,17 @@ class AppNavigationStateTest {
         for (raw in bad) assertEquals("para $raw", AppNavigationState.Initial, AppNavigationState.decode(raw))
     }
 
-    @Test fun `a two item state saved before the Clientes update decodes to the start and the next one has three items`() {
+    @Test fun `a two item state saved before the Clientes update decodes to the start and the next one has four items`() {
         // Antes desta versão o estado salvo tinha 2 itens (destino e aba de origem). Depois de atualizar ele não quebra o app:
-        // volta ao início uma vez, e o Compose já grava o de 3 itens na primeira troca de tela.
+        // volta ao início uma vez, e o Compose já grava o de 4 itens na primeira troca de tela.
         val legacy = listOf<Any>("tab:CLIENTES", "CLIENTES")
         assertEquals(AppNavigationState.Initial, AppNavigationState.decode(legacy))
         assertEquals(AppNavigationState.Initial, AppNavigationState.decode(listOf<Any>("item:COPIA", "CLIENTES")))
-        assertEquals(3, state().navigate(tab(MainTab.CLIENTES)).encode().size)
+        assertEquals(AppNavigationState.Initial, AppNavigationState.decode(listOf<Any>("tab:CLIENTES", "CLIENTES", false)))
+        assertEquals(4, state().navigate(tab(MainTab.CLIENTES)).encode().size)
     }
 
-    @Test fun `the Com voce request is the last saved item and survives rotation`() {
+    @Test fun `the Com voce request is saved and survives rotation`() {
         val plain = state().navigate(tab(MainTab.CLIENTES))
         assertEquals(false, plain.encode()[2])
         val comVoce = state().openClientesComVoce()

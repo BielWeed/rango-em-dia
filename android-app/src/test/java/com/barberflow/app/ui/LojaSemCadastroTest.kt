@@ -140,7 +140,7 @@ class LojaSemCadastroTest : ShellHarness() {
 
     // ---------- Clientes ----------
 
-    @Test fun `Clientes sem cadastro mostra o passo que falta com Resolver para a aba Casa e deixa desligar`() {
+    @Test fun `Clientes sem cadastro mostra o passo que falta com Resolver para o nome e deixa desligar`() {
         aparelhoPronto()
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
         activity.shows(UNREGISTERED_STORE_WARNING, "Resolver", "Desligar o robô")
@@ -158,7 +158,7 @@ class LojaSemCadastroTest : ShellHarness() {
         activity.doesNotShow("Desligar o robô")
 
         activity.click("Resolver")
-        activity.shows("Bairros e taxas", UNREGISTERED_STORE_WARNING)
+        activity.shows("Nome do restaurante", "Salvar")
     }
 
     @Test fun `Clientes com cadastro mostra Robo ligado e o nome preenchido tira o aviso sozinho`() {
@@ -190,13 +190,25 @@ class LojaSemCadastroTest : ShellHarness() {
     @Test fun `Instalacao sem cadastro pede o cadastro com a chave apagada e deixa pausar`() {
         aparelhoPronto()
         val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
-        activity.shows("Atenção", UNREGISTERED_STORE_WARNING, "Colocar o nome da casa", "Pausar robô agora")
+        activity.shows("Atenção", UNREGISTERED_STORE_WARNING, "Colocar o nome da casa")
+        activity.naoAfirmaQueResponde()
+        assertTrue("a chave do robô mora em Ajustes", activity.chaves().isEmpty())
+        activity.click("Colocar o nome da casa")
+        activity.shows("Nome do restaurante", "Salvar")
+    }
+
+    @Test fun `Ajustes sem cadastro pede o nome com a chave apagada e deixa desligar`() {
+        aparelhoPronto()
+        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+        activity.shows("Falta o nome do restaurante. Sem ele o robô não responde.", "Colocar o nome", "Desligar o robô")
         activity.naoAfirmaQueResponde()
         val chave = activity.chaves().single()
         assertEquals(ToggleableState.Off, chave.config[SemanticsProperties.ToggleableState])
         assertTrue("sem cadastro a chave não liga", chave.config.contains(SemanticsProperties.Disabled))
 
-        activity.click("Pausar robô agora")
+        activity.click("Desligar o robô")
+        activity.shows("Desligar o robô?", "Deixar ligado", "Só pausar pedidos por 1 hora")
+        activity.click("Desligar o robô")
         var tentativas = 0
         while (!MessagingSettings(context).paused && tentativas++ < 80) { Thread.sleep(25); settle() }
         assertTrue(MessagingSettings(context).paused)
@@ -205,8 +217,8 @@ class LojaSemCadastroTest : ShellHarness() {
         assertEquals(ToggleableState.Off, depois.config[SemanticsProperties.ToggleableState])
         assertTrue("pausado e sem cadastro, a chave continua sem ligar", depois.config.contains(SemanticsProperties.Disabled))
 
-        activity.click("Colocar o nome da casa")
-        activity.shows("Bairros e taxas")
+        activity.click("Colocar o nome")
+        activity.shows("Nome do restaurante", "Salvar")
     }
 
     @Test fun `Instalacao com cadastro mostra Tudo certo e a chave ligada`() {
@@ -214,8 +226,11 @@ class LojaSemCadastroTest : ShellHarness() {
         cadastrarCasaInteira()
         val activity = launch(AppNavigationState().navigate(Destination.Instalacao))
         activity.shows("Tudo certo")
-        activity.doesNotShow(UNREGISTERED_STORE_WARNING, "Colocar o nome da casa", "Pausar robô agora")
-        val chave = activity.chaves().single()
+        activity.doesNotShow(UNREGISTERED_STORE_WARNING, "Colocar o nome da casa")
+        val ajustes = relaunch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
+        ajustes.mostraNaReleitura("Ligado")
+        ajustes.doesNotShow("Colocar o nome", "Desligar o robô")
+        val chave = ajustes.chaves().single()
         assertEquals(ToggleableState.On, chave.config[SemanticsProperties.ToggleableState])
         assertFalse(chave.config.contains(SemanticsProperties.Disabled))
     }
@@ -225,7 +240,7 @@ class LojaSemCadastroTest : ShellHarness() {
     @Test fun `Funcionamento sem cadastro nao diz ligado nem recebendo`() {
         aparelhoPronto()
         val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-        activity.shows(UNREGISTERED_STORE_WARNING, "Não está respondendo — coloque o nome da casa na aba Casa")
+        activity.shows(UNREGISTERED_STORE_WARNING, "Não está respondendo — coloque o nome do restaurante em Ajustes")
         activity.naoAfirmaQueResponde()
         activity.doesNotShow("Robô ligado", "Robô pausado")
     }
@@ -246,7 +261,7 @@ class LojaSemCadastroTest : ShellHarness() {
         activity.shows("Primeiros passos da casa", UNREGISTERED_STORE_WARNING)
         activity.naoAfirmaQueResponde()
         activity.click(UNREGISTERED_STORE_WARNING)
-        activity.shows("Bairros e taxas")
+        activity.shows("Nome do restaurante", "Salvar")
         activity.doesNotShow("Primeiros passos da casa")
     }
 
@@ -260,7 +275,7 @@ class LojaSemCadastroTest : ShellHarness() {
 
     // ---------- guia "Ligar o robô" ----------
 
-    @Test fun `guia sem cadastro pede o cadastro no lugar do Pronto e leva a aba Casa`() {
+    @Test fun `guia sem cadastro pede o cadastro no lugar do Pronto e leva ao nome`() {
         aparelhoPronto()
         val activity = launch(AppNavigationState().navigate(Destination.RoboGuia))
         activity.shows(UNREGISTERED_STORE_WARNING, "Colocar o nome da casa")
@@ -268,7 +283,7 @@ class LojaSemCadastroTest : ShellHarness() {
         activity.doesNotShow("Ligar o robô agora", "Falta só ligar o robô.", "Próximo passo: liberar a bateria")
 
         activity.click("Colocar o nome da casa")
-        activity.shows("Bairros e taxas", UNREGISTERED_STORE_WARNING)
+        activity.shows("Nome do restaurante", "Salvar")
     }
 
     @Test fun `guia sem cadastro e com o robo pausado nao oferece ligar`() {

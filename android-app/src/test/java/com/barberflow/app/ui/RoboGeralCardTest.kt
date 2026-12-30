@@ -169,7 +169,7 @@ class RoboGeralCardTest : ClientesHarness() {
 
     @Test
     fun `the desligar link asks the same question and only then turns off`() {
-        carta(RoboGeralEstado.FaltaPasso("Falta ativar este aparelho na Instalação.", null, podeDesligar = true))
+        carta(RoboGeralEstado.FaltaPasso("Falta ativar este aparelho.", null, podeDesligar = true))
         clicar("Desligar o robô")
         mostra("Desligar o robô para todos?")
         assertEquals(0, desligou)
@@ -179,7 +179,7 @@ class RoboGeralCardTest : ClientesHarness() {
 
     @Test
     fun `switch and resolver and link keep 48dp touch`() {
-        carta(RoboGeralEstado.FaltaPasso("Falta ativar este aparelho na Instalação.", Destination.InstalacaoItem(InstallItem.ATIVACAO), podeDesligar = true))
+        carta(RoboGeralEstado.FaltaPasso("Falta ativar este aparelho.", Destination.InstalacaoItem(InstallItem.ATIVACAO), podeDesligar = true))
         val resolver = clickableWithText("Resolver")
         val link = clickableWithText("Desligar o robô")
         for ((nome, no) in listOf("Resolver" to resolver, "Desligar o robô" to link)) {
@@ -305,7 +305,7 @@ class RoboGeralCardTest : ClientesHarness() {
     fun `state for paused without activation leads to the activation item and has no desligar`() {
         val estado = roboGeralEstado(robo(licensed = false, paused = true), 0)
         assertEquals(
-            RoboGeralEstado.FaltaPasso("Falta ativar este aparelho na Instalação.", Destination.InstalacaoItem(InstallItem.ATIVACAO), podeDesligar = false),
+            RoboGeralEstado.FaltaPasso("Falta ativar este aparelho.", Destination.InstalacaoItem(InstallItem.ATIVACAO), podeDesligar = false),
             estado,
         )
     }

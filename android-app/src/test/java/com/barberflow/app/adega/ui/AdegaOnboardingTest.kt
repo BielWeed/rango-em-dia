@@ -34,7 +34,6 @@ import com.barberflow.app.ui.ShellTestActivity
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
-import com.barberflow.app.ui.shell.MainTab
 import com.barberflow.licensing.DeviceCode
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -241,7 +240,7 @@ class AdegaOnboardingTest : ShellHarness() {
         val entregaERetiradaSemEndereco = RestauranteEntity(entregaAtiva = true, retiradaAtiva = true, enderecoDaCasa = " ")
         val faltaRetirada = oQueFaltaNaCasa(pronto, entregaERetiradaSemEndereco, bairro, ajustes)
         assertEquals(
-            FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Tab(MainTab.ADEGA), vende = true),
+            FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Ajuste(com.barberflow.app.ui.shell.AjusteItem.RETIRADA), vende = true),
             faltaRetirada,
         )
         assertTrue(
@@ -454,7 +453,7 @@ class AdegaOnboardingTest : ShellHarness() {
             val backToAjuda1 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             backToAjuda1.shows("Bairros e taxas")
             backToAjuda1.click("Bairros e taxas")
-            backToAjuda1.shows("Sua casa", "ADEGA DA PRAÇA")
+            backToAjuda1.shows("Entrega e taxas", "Centro", "R$ 6,00")
 
             val backToAjuda2 = relaunch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.AJUDA)))
             backToAjuda2.shows("Ativar o aparelho")

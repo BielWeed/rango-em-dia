@@ -68,7 +68,7 @@ enum class InstallItem(val label: String) {
     HORA("Hora da cidade"),
 }
 
-/** As páginas da aba Ajustes. [pai]: para onde a seta volta; nula é a própria aba. */
+/** As páginas da aba Ajustes. [pai]: a página de onde ela se abre; nula é a própria aba. */
 enum class AjusteItem(val label: String, val pai: AjusteItem? = null) {
     HORARIO("Horário de venda"),
     BEBIDA("Bebida alcoólica", HORARIO),
