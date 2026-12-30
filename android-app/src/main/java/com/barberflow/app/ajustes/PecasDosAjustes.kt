@@ -10,10 +10,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,14 +34,20 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -46,6 +56,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.barberflow.app.data.AppDatabase
@@ -134,7 +145,8 @@ private fun TecladoNaoEmpurraATela() {
         val antes = janela.attributes.softInputMode
         @Suppress("DEPRECATION")
         janela.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        onDispose { janela.setSoftInputMode(antes) }
+        // setSoftInputMode ignora o "não definido", que é o modo das outras telas.
+        onDispose { janela.attributes = janela.attributes.apply { softInputMode = antes } }
     }
 }
 
@@ -207,6 +219,19 @@ internal fun Campo(
     teclado: KeyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
 ) {
     val embaixo = erro ?: ajuda
+    val densidade = LocalDensity.current
+    val naTela = remember { BringIntoViewRequester() }
+    var escrevendo by remember { mutableStateOf(false) }
+    var tamanho by remember { mutableStateOf(IntSize.Zero) }
+    // O teclado sobe depois do toque e encolhe a página: sem isto, em tela baixa o campo fica atrás do botão Salvar.
+    val teclas = WindowInsets.ime.getBottom(densidade)
+    LaunchedEffect(escrevendo, teclas) {
+        if (!escrevendo) return@LaunchedEffect
+        withFrameNanos { }
+        // Só a parte escrita: com letra grande, campo e explicação juntos não cabem acima do teclado.
+        val escrita = with(densidade) { (60.dp * fontScale.coerceAtLeast(1f)).toPx() }
+        naTela.bringIntoView(Rect(0f, 0f, tamanho.width.toFloat(), minOf(escrita, tamanho.height.toFloat())))
+    }
     OutlinedTextField(
         value = valor,
         onValueChange = aoMudar,
@@ -229,7 +254,10 @@ internal fun Campo(
             errorContainerColor = MaterialTheme.colorScheme.surface,
         ),
         // Com a letra grande o rótulo quebra em duas linhas e sobe para fora do campo.
-        modifier = Modifier.fillMaxWidth().padding(top = if (LocalDensity.current.fontScale >= 1.3f) 12.dp else 0.dp),
+        modifier = Modifier.fillMaxWidth().padding(top = if (densidade.fontScale >= 1.3f) 12.dp else 0.dp)
+            .bringIntoViewRequester(naTela)
+            .onSizeChanged { tamanho = it }
+            .onFocusChanged { escrevendo = it.isFocused },
     )
 }
 
