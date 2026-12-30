@@ -560,6 +560,8 @@ internal fun CompletarProduto(
     }
 
     var alergiaAberta by rememberSaveable(itemId) { mutableStateOf(item.contem.isNotEmpty()) }
+    // "Não" já marcado pareceria resposta da dona, e ela ainda não respondeu.
+    var disseQueNaoTem by rememberSaveable(itemId) { mutableStateOf(false) }
     var contemEditado by rememberSaveable(itemId, stateSaver = ContemCompletarSaver) {
         mutableStateOf(item.contem)
     }
@@ -810,12 +812,13 @@ internal fun CompletarProduto(
                     DoisBotoes(
                         primeiro = "Não",
                         segundo = "Sim",
-                        escolhido = if (alergiaAberta) 1 else 0,
+                        escolhido = if (alergiaAberta) 1 else if (disseQueNaoTem) 0 else null,
                         habilitado = !ocupado,
                         onEscolher = { idx ->
                             if (ocupado) return@DoisBotoes
                             if (idx == 0) {
                                 alergiaAberta = false
+                                disseQueNaoTem = true
                                 contemEditado = emptySet()
                             } else {
                                 alergiaAberta = true

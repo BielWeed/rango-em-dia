@@ -347,6 +347,16 @@ class EditarProdutoTest : ClientesHarness() {
 
     // ---- CompletarProduto
 
+    /** Ninguém respondeu ainda: "Não" marcado diria que a comida não tem nada que dá alergia. */
+    @Test
+    fun `alergia nao vem respondida`() {
+        abrirCompletar()
+        fun marcado(texto: String) = clickableWithText(texto).config.getOrNull(androidx.compose.ui.semantics.SemanticsProperties.Selected)
+        assertEquals(false, marcado("Não")); assertEquals(false, marcado("Sim"))
+        clicar("Não")
+        assertEquals(true, marcado("Não")); assertEquals(false, marcado("Sim"))
+    }
+
     @Test
     fun `completar produto abre alergia com todos os Contem e grava os marcados`() {
         abrirCompletar()
