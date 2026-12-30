@@ -873,7 +873,7 @@ private fun OperationalAppContent(
             finishDespiteRotation {
                 // A cópia é lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
                 val completion = copiaEscolhida.usar(escolhida) { abrirCopia ->
-                    guardarHojeETrocar(appContext, db, hojeEm, abrirCopia)
+                    guardarHojeETrocar(appContext, db, hojeEm, abrirCopia, copiaEm = escolhida)
                 }
                 executionState.markCommitted()
                 // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
@@ -1154,8 +1154,10 @@ private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
 
 private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
 internal const val HOJE_NAO_GUARDADO = "Não deu para guardar o que está hoje no celular, então nada foi apagado. Tente de novo."
-internal const val PEDIDOS_ANTIGOS_NAO_CABEM = "Os pedidos mais antigos não cabem na cópia, então nada foi apagado."
-internal const val HOJE_GRANDE_DEMAIS = "O que está hoje no celular não cabe numa cópia que dê para usar depois, então nada foi apagado."
+internal const val PEDIDOS_ANTIGOS_NAO_CABEM =
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas os pedidos mais antigos não couberam nele. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. Os pedidos que não couberam serão perdidos."
+internal const val HOJE_GRANDE_DEMAIS =
+    "Nada foi apagado. O de hoje foi guardado no arquivo, mas ficou grande demais para abrir de novo no aplicativo. Para trocar mesmo assim, toque em “Apagar dados do aparelho” e depois em “Voltar para uma cópia”. O de hoje não volta mais para o aplicativo."
 internal const val HOJE_SEM_MEMORIA = "Faltou memória no celular, então nada foi apagado. Feche outros aplicativos e tente de novo."
 internal const val DESTINO_E_A_COPIA = "Esse arquivo é a própria cópia. Guarde o de hoje com outro nome. Nada foi apagado."
 private const val NOME_DA_COPIA_DE_HOJE = "rango-em-dia-antes-da-troca.json"
@@ -1390,6 +1392,8 @@ internal suspend fun guardarHojeETrocar(
     db: AppDatabase,
     hojeEm: Uri?,
     abrirCopia: () -> InputStream,
+    /** De onde veio a cópia escolhida. */
+    copiaEm: Uri? = null,
     guardar: suspend (Uri) -> LocalDataTransfer.ExportSummary = { destino -> exportBackupToUri(context = context, db = db, uri = destino) },
 ): RestoreCompletion = restoreBackupFromCopia(
     context = context,
@@ -1401,7 +1405,9 @@ internal suspend fun guardarHojeETrocar(
             check(casaVazia(context, db)) { "o celular deixou de estar vazio" }
         } else {
             // Guardar por cima da cópia escolhida a destruiria, e se a troca falhasse depois ela não existiria mais.
-            if (withContext(Dispatchers.IO) { mesmoConteudo(context, hojeEm, abrirCopia) }) throw FeedbackNotice(DESTINO_E_A_COPIA)
+            // O endereço vale mesmo quando o destino não se deixa ler; o conteúdo pega o mesmo arquivo com outro endereço.
+            val eACopia = hojeEm == copiaEm || withContext(Dispatchers.IO) { mesmoConteudo(context, hojeEm, abrirCopia) }
+            if (eACopia) throw FeedbackNotice(DESTINO_E_A_COPIA)
             val guardada = try {
                 guardar(hojeEm)
             } catch (cancelled: CancellationException) {
@@ -1412,14 +1418,14 @@ internal suspend fun guardarHojeETrocar(
             } catch (_: Exception) {
                 throw FeedbackNotice(HOJE_NAO_GUARDADO)
             }
-            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_GRANDE_DEMAIS)
             // Casa muito grande: a cópia deixa de fora os pedidos mais velhos, e a troca os apagaria sem estarem em arquivo nenhum.
             if (guardada.ordersFromEpochMs != null) throw FeedbackNotice(PEDIDOS_ANTIGOS_NAO_CABEM)
+            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_GRANDE_DEMAIS)
         }
     },
 )
 
-/** Pelo conteúdo e não pelo endereço: o mesmo arquivo pode chegar com dois endereços. Arquivo novo, vazio ou ilegível não é a cópia. */
+/** O mesmo arquivo pode chegar com dois endereços. Arquivo novo, vazio ou ilegível não é a cópia. */
 private fun mesmoConteudo(context: Context, destino: Uri, abrirCopia: () -> InputStream): Boolean {
     try {
         val entrada = context.contentResolver.openInputStream(destino) ?: return false

@@ -480,7 +480,8 @@ class LojaProntaTest {
         fluxo.eOMeu()
         fluxo.assentar()
         assertTrue(ConferenciaDaLoja(context).pendente())
-        prontoParaLigar(pausar = false)
+        // Sem `prontoParaLigar` antes de olhar: marcar o robô como configurado já o pausa e apaga a marca do limite.
+        assertTrue("a retomada automática ligou o robô", MessagingSettings(context).paused)
         RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("a retomada automática ligou o robô", MessagingSettings(context).paused)
@@ -686,6 +687,31 @@ class LojaProntaTest {
         assertFalse(escreveu)
         assertEquals(antes, retrato(db))
         assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `destino com o endereco da copia e recusado mesmo sem se deixar ler e destino novo vazio funciona`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val antes = retrato(db)
+        shadowOf(context.contentResolver).registerInputStreamSupplier(destinoDeHoje) { throw SecurityException("sem leitura") }
+        var escreveu = false
+        val falhou = runCatching {
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }, copiaEm = destinoDeHoje) {
+                escreveu = true
+                guardarEm(java.io.ByteArrayOutputStream())
+            }
+        }
+        assertEquals(DESTINO_E_A_COPIA, falhou.exceptionOrNull()?.message)
+        assertFalse(escreveu)
+        assertEquals(antes, retrato(db))
+        assertFalse(MessagingSettings(context).paused)
+
+        val novo = Uri.parse("content://teste.arquivos/novo")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(novo) { ByteArray(0).inputStream() }
+        val saida = java.io.ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(novo) { saida }
+        guardarHojeETrocar(context, db, novo, { copia.byteInputStream() }, copiaEm = destinoDeHoje)
+        assertTrue("Marina Prado" in saida.toString("UTF-8"))
+        assertNull(db.dao().client("cli-9"))
     }
 
     @Test fun `app morto antes de a loja entrar volta para o comeco e nao para uma conferencia em branco`() = runBlocking {
