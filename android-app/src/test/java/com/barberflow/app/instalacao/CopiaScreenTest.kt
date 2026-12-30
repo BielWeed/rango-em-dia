@@ -80,7 +80,7 @@ class CopiaPanelTestActivity : ComponentActivity() {
         var contentProvider: (@Composable () -> Unit)? = null
         val busyState = mutableStateOf(false)
         val restoreUriState = mutableStateOf<Uri?>(null)
-        val trocaState = mutableStateOf<TrocaDaCopia?>(TROCA)
+        internal val trocaState = mutableStateOf<TrocaDaCopia?>(TROCA)
         val mandou = mutableListOf<Boolean>()
         var chavePix: String? = null
         var exportCount = 0
