@@ -1042,7 +1042,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
         val quantas = comecaComQuantas(escrito)
-        val anotou = alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l } ?: TextosDaCasa.NAO_ANOTEI.takeIf { !quantas && !pergunta && dizMaisQueOPrato(escrito, loja) }
+        // "Feijoada suco" pede dois pratos, e só um entra por vez: a lista também avisa.
+        val varios = ' ' in procurado && m.tipoDeAchado == TipoDeAchado.VARIOS && pedeComida(normalizeCommand(escrito), loja)
+        val anotou = alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l } ?: TextosDaCasa.NAO_ANOTEI.takeIf { !quantas && !pergunta && (varios || dizMaisQueOPrato(escrito, loja)) }
         return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(anotou).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = quantas)) }
     }
 
