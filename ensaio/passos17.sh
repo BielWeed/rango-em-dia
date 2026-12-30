@@ -11,6 +11,9 @@ d "vou buscar aí"; tem "Avisei a casa para ler sua mensagem sobre o pedido" "vo
 echo "=== C: retirada pedida"; quem 78 "Caio Teste"; coca "Caio"; e "Fechar pedido" Retirar "Dinheiro, sem troco"; tem "Confirmar" "resumo da retirada"; ANTES=$(npd); e Confirmar; igual "$(npd)" "$((ANTES+1))" "gravou a retirada"; echo "  GRAVADO: $(ultimo)"
 d "já posso ir buscar?"; tem "#$(q 'select max(orderNumber) from orders')" "ja posso buscar mostra o pedido"; nao "Avisei a casa" "sem chamar a casa a toa"
 d "não tem como ir buscar"; tem "Avisei a casa para ler sua mensagem sobre o pedido" "nao tem como ir buscar chama a casa"
+echo "=== D0: nome errado, ok, troca o endereco, ok e ok"; quem 191 "Elisa Busca"; d "oi"; d "Elisa"; ANTES=$(npd); d "quero uma coca colla"; tem "Você quis dizer" "acha a coca escrita errado"; tem "Coca-Cola" "mostra o nome certo"; nao "Seu pedido até agora" "nada no carrinho antes de escolher"
+d "ok"; if ult | grep -q "quantas"; then d "1"; fi; tem "Seu pedido até agora" "o ok escolhe a coca"; e "Fechar pedido" Entregar Centro; d "Rua da Busca, 5"; e "Está certo" "Dinheiro, sem troco"; tem "Confirmar" "resumo da busca"
+d "troca o endereço"; tem "mande 4" "diz como trocar"; d "ok"; igual "$(npd)" "$ANTES" "o ok depois da troca nao grava"; tem "ainda não foi enviado" "e avisa que nao foi enviado"; d "ok"; igual "$(npd)" "$((ANTES+1))" "o segundo ok grava"
 echo "=== D: pedido inteiro numa frase"; quem 79 "Davi Frase"; d "oi"; d "Davi"; d "quero 2 marmitas pra pagar no pix"; tem "É um desses" "procura a marmita em vez de falar de pix"; tem "Ainda não anotei" "e diz que nao anotou"; nao "Seu pedido até agora" "nada entra no carrinho sozinho"
 d "aceita pix?"; tem "pix" "pergunta de pagamento continua respondida"
 falhas
