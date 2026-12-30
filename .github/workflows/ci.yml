@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: b6119a5d55bdb7089a57dd22949dc13d322583cd, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
+          - { nome: v105, sha: ba9ba47962ea17914eb85582ce38b79a93216d9b, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
           - { nome: v103, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
     name: ${{ matrix.nome }}
     steps:
