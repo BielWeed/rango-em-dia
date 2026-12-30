@@ -124,7 +124,7 @@ class RobotSimulatorTest {
     }
 
     @Test fun tresVezesSemEntenderChamaACasa() {
-        val p = papo().diz("oi", "Ana", "blá blá", "hum hum"); assertTrue(p.fala, p.fala.startsWith("Isso não está nesta lista."))
+        val p = papo().diz("oi", "Ana", "alô?", "alô?"); assertTrue(p.fala, p.fala.startsWith("Isso não está nesta lista."))
         val quantas = p.robo.bubbles.value.count { !it.fromClient }; p.diz("alô?")
         assertTrue(p.robo.bubbles.value.filter { !it.fromClient }[quantas].text.startsWith("Não consegui entender. Já avisei a casa"))
     }
