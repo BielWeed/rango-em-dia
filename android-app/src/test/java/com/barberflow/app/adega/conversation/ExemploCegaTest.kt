@@ -103,7 +103,7 @@ class ExemploCegaTest {
             "vcs tem %?", "tem % aí?", "% urgente", "% pra 2", "% bem caprichada", "faz um % aí mano", "bora de %", "hoje vai ser %", "faltou %", "só %", "% pra viagem", "ô meu bom, desce %", "parabéns pelo atendimento, quero %", "% a jato", "% daquele jeito")
         val casas = listOf("treze" to cardapio(), "opcoes" to casaComOpcoes(), "marmita" to SampleRestaurante.cardapio("marmita"), "pizza" to SampleRestaurante.cardapio("pizza"))
         for ((casa, c) in casas) {
-            val pratos = (c.itens.filter { it.ativo }.map { it.nome } + c.etapas.flatMap { e -> val item = c.itens.first { it.id == e.itemId }.nome.substringBefore(' '); c.opcoes.filter { it.etapaId == e.id }.map { o -> "$item " + c.lista.first { it.id == o.opcaoId }.nome } }).distinct().take(34)
+            val pratos = (c.itens.filter { it.ativo }.map { it.nome } + c.etapas.flatMap { e -> val item = c.itens.first { it.id == e.itemId }.nome.substringBefore(' '); c.opcoes.filter { it.etapaId == e.id }.map { o -> "$item " + c.lista.first { it.id == o.opcaoDaCasaId }.nome } }).distinct().take(34)
             for ((n, prato) in pratos.withIndex()) for (j in jeitos) for ((tela, antes) in listOf("menu" to listOf("oi"), "lista" to listOf("oi", "1"), "busca" to listOf("oi", pratos[0]))) {
                 val f = j.replace("%", prato.lowercase()).replace("#", pratos[(n + 1) % pratos.size].lowercase())
                 val r = try { val p = Papo(c); for (a in antes) p.diz(a); p.diz(f); (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6") + " @carrinho=" + p.m.carrinho.size } catch (e: Throwable) { "ERRO $e" }
