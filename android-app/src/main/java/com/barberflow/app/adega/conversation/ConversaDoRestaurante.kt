@@ -305,11 +305,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * "Tive pancreatite, consegue mandar o bife sem óleo?" no menu só abria a lista, e antes do nome só pedia o nome: ele achava que tinha avisado.
-     * Fala da comida, conta mais alguma coisa e nada foi anotado nem dito: ele lê que não foi, e como avisar a casa.
+     * Fala da comida, conta mais alguma coisa e nada foi anotado nem dito: ele lê que não foi, e como avisar a casa. "Manter sempre a mesma
+     * quantidade" soa como repetir, e ouvir que não há pedido para repetir não diz que o resto ficou de fora. "Pizza grande" e "vi no insta, tem
+     * marmita?" são curtas demais para contar algo: quem decide é o tamanho, e não uma lista de palavras.
      */
     private fun semSilencio(antes: OrderConversationState, recebido: OrderInput, com: OrderDecision.Reply, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
-        if (recebido.mediaKind != MediaKind.TEXT || antes.step !in ANTES_DA_LISTA || com.aviso != null || com.next.pedido.observacao != antes.pedido.observacao) return com
-        val segue = if (antes.step == OrderStep.MAIN_MENU) com.next.step == OrderStep.MAIN_MENU || com.next.step == OrderStep.PEDIDO else com.next.step in ANTES_DA_LISTA
+        if (recebido.mediaKind != MediaKind.TEXT || antes.step !in ANTES_DA_LISTA || (com.aviso != null && com.aviso != TextosDaCasa.SEM_ULTIMO) || com.next.pedido.observacao != antes.pedido.observacao) return com
+        val segue = com.next.step in ANTES_DA_LISTA || (com.next.step == OrderStep.PEDIDO && antes.step != OrderStep.ASK_NAME)
+        val palavras = recebido.text.split(ESPACOS_DO_TEXTO).count { p -> p.any(Char::isLetter) }
+        if (palavras < (if (ehPergunta(recebido.text)) 7 else 4)) return com
         val texto = com.reply as? OrderReply.Texto ?: return com
         if (!segue || !loja.recebendo || !semOutroPedido(antes, ctx) || "mande *falar com a casa*" in texto.corpo || com.effects.any { it is OrderEffect.MarkAttention }) return com
         if (!citaComida(normalizeCommand(recebido.text), loja) || !contaAlemDoPrato(recebido.text, loja)) return com
@@ -1916,6 +1920,8 @@ internal fun ouveAChave(s: OrderConversationState): Boolean =
  */
 internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() &&
     (s.pedido.pagamento == Pagamento.PIX || (s.pedido.pagamento == null && (s.step != OrderStep.PEDIDO || s.pedido.parte == Parte.PAGAMENTO)))
+
+private val ESPACOS_DO_TEXTO = Regex("\\s+")
 
 /** Onde a comida ainda não está na tela. */
 private val ANTES_DA_LISTA = setOf(OrderStep.START, OrderStep.ASK_NAME, OrderStep.MAIN_MENU)

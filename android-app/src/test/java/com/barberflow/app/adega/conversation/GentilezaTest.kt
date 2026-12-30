@@ -243,8 +243,9 @@ class GentilezaTest {
     @Test fun saudeNuncaFicaEmSilencio() {
         val frases = requireNotNull(javaClass.getResourceAsStream("/saude-de-fora.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
         assertEquals(150, frases.size)
-        val fotos = passos(); val erros = ArrayList<String>(); val conta = sortedMapOf<String, Int>()
-        for (onde in listOf("MENU", "LISTA", "NOME")) for (f in frases) {
+        val curtas = listOf("me vê uma parmegiana, meu marido é renal crônico", "quero uma parmegiana, uso dentadura", "quero uma parmegiana, sigo halal", "uma pizza, sou renal crônico")
+        val fotos = passos() + mapOf("INICIO" to Papo(), "INICIO_NOVO" to Papo(nome = null)); val erros = ArrayList<String>(); val conta = sortedMapOf<String, Int>()
+        for (onde in listOf("INICIO", "INICIO_NOVO", "MENU", "LISTA", "NOME")) for (f in frases + curtas) {
             val p = fotos.getValue(onde).copia().diz(f)
             val fez = when {
                 p.s.step == OrderStep.HANDOFF -> "chamou"
