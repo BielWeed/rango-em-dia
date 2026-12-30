@@ -277,11 +277,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * recado ou o chamado que só a de sempre faria vale. Um ponto só, para nenhuma regra da procura calar uma doença (30/12/2026).
      */
     private fun turno(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        val achou = turnoInteiro(antes, recebido, ctx)
+        var buscou = false
+        val com = turnoInteiro(antes, recebido, ctx.copy(aoBuscar = { buscou = true }))
         val loja = ctx.loja
         // Só quando a procura respondeu: ler duas vezes um texto enorme prenderia o robô.
-        if (loja == null || achou !is OrderDecision.Reply || !achou.pelaBusca) return achou
-        val com = achou.copy(pelaBusca = false)
+        if (loja == null || !buscou || com !is OrderDecision.Reply) return com
         if (soDizOPrato(recebido.text, loja)) return com
         val sem = turnoInteiro(antes, recebido, ctx.copy(semBusca = true)) as? OrderDecision.Reply ?: return com
         val chamou = sem.next.step == OrderStep.HANDOFF || sem.effects.any { it is OrderEffect.MarkAttention }
@@ -1006,7 +1006,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         duvida(s, escrito, dito, loja)?.let { return duvidaSemNome(s, it, ctx, loja, boasVindas = false) }
         horaSemNome(s, escrito, dito, ctx, loja, boasVindas = false)?.let { return it }
         // "Parmegiana" antes do nome: guarda o que ele procura, pede o nome uma vez e responde depois.
-        if (!ctx.semBusca && s.invalidCount == 0 && loja.recebendo && limite(ctx) == null) procuraAntesDoNome(s, escrito, ctx, loja)?.let { return it.copy(pelaBusca = true) }
+        if (!ctx.semBusca && s.invalidCount == 0 && loja.recebendo && limite(ctx) == null) procuraAntesDoNome(s, escrito, ctx, loja)?.let { ctx.aoBuscar(); return it }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
         val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
             ?: return naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
@@ -1060,7 +1060,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? =
-        if (ctx.semBusca) null else procuraOPrato(s, escrito, dito, ctx, loja, noMenu)?.copy(pelaBusca = true)
+        if (ctx.semBusca) null else procuraOPrato(s, escrito, dito, ctx, loja, noMenu)?.also { ctx.aoBuscar() }
 
     private fun procuraOPrato(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
         // "Opa véio, feijoada" chama a casa de véio, e "feijoada e mais nada" fecha a lista: nenhum dos dois é queixa nem recusa.
