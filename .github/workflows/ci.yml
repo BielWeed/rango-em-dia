@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-recados3]
+    branches: [medir-recados4]
 permissions:
   contents: read
 concurrency:
-  group: medir-recados3
+  group: medir-recados4
   cancel-in-progress: true
 jobs:
   conversas:
