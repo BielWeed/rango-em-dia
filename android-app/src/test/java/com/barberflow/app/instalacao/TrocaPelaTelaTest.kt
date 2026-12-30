@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.DESTINO_E_A_COPIA
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.ui.FreshSandboxRunner
 import com.barberflow.app.ui.ShellHarness
 import com.barberflow.app.ui.ShellTestActivity
 import com.barberflow.app.ui.shell.AppNavigationState
@@ -20,13 +21,12 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
 
 /** "Voltar para uma cópia" no app inteiro: dos dois seletores de arquivo até o banco. */
-@RunWith(RobolectricTestRunner::class)
+@RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
 class TrocaPelaTelaTest : ShellHarness() {
     override val semAnimacao = true
