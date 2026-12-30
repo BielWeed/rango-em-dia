@@ -627,7 +627,7 @@ private fun citaDoisPratos(escrito: String, c: CardapioDaCasa): Boolean {
 /** "0% lactose", "sem glúten", "diet", "vegano": quem escreve isso pode ter alergia ou estar de dieta. "Sem cebola" é modo de preparo, e não entra. */
 private val RESTRICAO = Regex(
     "\\b(?:(?:sem|zero|0|livre de|nao (?:tem|tenha|leva|vai)) (?:adicao de )?(gluten|lactose|leite|acucar(?:es)?|ovos?|carnes?|amendoim|soja|trigo|alcool|sodio|sal|castanhas?|camarao|frutos do mar|gorduras?)" +
-        "|(diet|light|fit|low carb|lowcarb|cetogenic[oa]|keto|halal|kosher|vegan[oa]s?|vegetarian[oa]s?|integra(?:l|is)|gluten free|lac free))\\b",
+        "|(diet|light|(?<!to )(?<!tou )(?<!estou )(?<!sou )fit|low carb|lowcarb|cetogenic[oa]|keto|halal|kosher|vegan[oa]s?|vegetarian[oa]s?|integra(?:l|is)|gluten free|lac free))\\b",
 )
 
 /** Ele pediu uma restrição, e algum dos itens [mostrados] não traz isso escrito pela casa: mostrar sem dizer nada daria a entender que atende. */
@@ -653,6 +653,12 @@ private val MODO_DE_PREPARO = Regex(",?\\s*\\bsem (?:a |o |as |os )?$SEM_ISTO(?:
 /** "X-salada sem tomate" é pedido de x-salada: devolve a frase sem o modo de preparo. `null`: não há um, ou não sobrou prato da casa. */
 fun semModoDePreparo(escrito: String, c: CardapioDaCasa): String? =
     MODO_DE_PREPARO.replace(escrito, " ").trim().takeIf { it != escrito.trim() && pratosCitados(it.split(ESPACOS).map(::semHifenNoNome), c.itens.filter { i -> i.ativo }).any { p -> p.pelaCabeca } }
+
+/** "Pudim diet" que a casa só tem comum: o pudim aparece como parecido ("Temos também"), e nunca como o que ele pediu. */
+internal fun semRegistroVemComoParecido(r: ResultadoDaBusca?, escrito: String, c: CardapioDaCasa): ResultadoDaBusca? =
+    if (r is ResultadoDaBusca.Lista && r.tipo != TipoDeAchado.NO_LUGAR && r.tipo != TipoDeAchado.TALVEZ && ('?' !in escrito || PERGUNTA_SE_TEM.containsMatchIn(normalizar(escrito))) && restricaoSemRegistro(escrito, r.tokens, c))
+        r.copy(tipo = TipoDeAchado.NO_LUGAR) else r
+private val PERGUNTA_SE_TEM = Regex("\\b(?:tem|teria|vende|vendem|fazem|faz)\\b")
 
 /** O prato de que a pergunta fala, pelo nome da casa, quando é um só: "dá pra tirar o tomate do x-salada?". */
 fun pratoDaPergunta(escrito: String, c: CardapioDaCasa): String? =

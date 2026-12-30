@@ -602,7 +602,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     fun buscar(m: Montagem, escrito: String): Passo? {
         if (m.conferencia != null) return null
-        return when (val r = procurar(m, escrito, casa, listas)) {
+        return when (val r = semRegistroVemComoParecido(procurar(m, escrito, casa, listas), escrito, casa.cardapio)) {
             null -> null
             is ResultadoDaBusca.EmFalta -> abrir(m, r.avisos, refeita = true)
             is ResultadoDaBusca.Lista -> mostrar(

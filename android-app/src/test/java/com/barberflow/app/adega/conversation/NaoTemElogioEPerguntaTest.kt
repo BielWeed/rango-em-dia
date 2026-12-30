@@ -188,6 +188,15 @@ class NaoTemElogioEPerguntaTest {
         }
     }
 
+    @Test fun restricaoSemRegistroMostraOPratoSoComoParecido() {
+        for (antes in onde) for (f in listOf("pudim diet", "feijoada light", "parmegiana halal")) {
+            val p = Papo().diz(*antes, f)
+            assertTrue("$f: ${p.fala}", p.fala.indexOf("Não achei") in 0 until p.fala.indexOf("Temos também")); assertEquals(TipoDeAchado.NO_LUGAR, p.m.tipoDeAchado)
+        }
+        // "Hoje eu tô fit" fala dele, e não do prato.
+        val p = Papo().diz("oi", "bota uma lasanha de berinjela que hoje eu to fit"); assertTrue(p.fala, "Lasanha de berinjela" in p.fala && "Não achei" !in p.fala)
+    }
+
     @Test fun modoDePreparoContinuaSendoPedido() {
         for (antes in onde) for ((f, prato) in listOf("x-salada sem tomate" to "X-Salada", "feijoada sem couve" to "Feijoada completa", "quero um x-bacon sem cebola e tomate" to "X-Bacon", "parmegiana sem molho" to "Parmegiana de frango")) {
             val p = Papo().diz(*antes, f)
