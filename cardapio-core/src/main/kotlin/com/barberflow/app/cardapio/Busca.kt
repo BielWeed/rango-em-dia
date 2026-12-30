@@ -86,6 +86,18 @@ private val FALA_DE_ALGUEM = Regex("\\b(?:sou|somos|virei|estou|to|tou|e|eh|minh
 /** O que ele procura, sem "quero" e "tem". Vazio: não sobrou nada para procurar. */
 fun oQueProcura(escrito: String): String = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
 
+/** [oQueProcura] com as letras dele: "Arroz e feijão", e não "arroz feijao". */
+fun comoEscreveu(escrito: String): String {
+    val procurado = oQueProcura(escrito).split(' ').toSet()
+    val ditas = escrito.trim().split(Regex("\\s+"))
+    val dele = ditas.indices.filter { i -> normalizar(ditas[i]).split(NAO_PALAVRA).any { it.isNotEmpty() && it in procurado } }
+    if (dele.isEmpty()) return oQueProcura(escrito)
+    return ditas.subList(dele.first(), dele.last() + 1).joinToString(" ").trim { !it.isLetterOrDigit() }
+}
+
+/** Há algo para achar agora? Sem nada à venda, convidar a escrever seria promessa falsa. */
+fun temOQueProcurar(loja: LojaNoTurno): Boolean = Listas(loja.casa).itensAVenda(Montagem()).isNotEmpty()
+
 /** "Tem opção vegetariana?" procura; "sou vegetariana" conta da pessoa. "Sem glúten" fica no caminho sério. */
 fun procuraCaracteristica(escrito: String): Boolean = oQueProcura(escrito).let {
     ALIMENTAR_PALAVRA.containsMatchIn(it) && it.split(' ').size <= MAX_PALAVRAS_TALVEZ && !FALA_DE_ALGUEM.containsMatchIn(normalizar(escrito)) && !temRecusa(escrito)

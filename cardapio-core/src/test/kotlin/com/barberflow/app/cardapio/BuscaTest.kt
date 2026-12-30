@@ -152,7 +152,7 @@ class BuscaTest {
         // Descrição pura e quem tem no nome vem primeiro (mesmo com ordem maior no cardápio).
         val lanches = hamburguer().let { h ->
             h.item("xis") { it.copy(descricao = "Pão artesanal com bacon crocante", ordem = 0) }
-                .copy(itens = h.itens + Item("xbacon", "cat", "X-bacon", precoCents = 2_900, ordem = 1))
+                .let { it.copy(itens = it.itens + Item("xbacon", "cat", "X-bacon", precoCents = 2_900, ordem = 1)) }
         }
         val artesanal = Conversa(lanches).comeca().busca("artesanal")
         assertEquals(listOf("item:xis"), artesanal.m.achados)
