@@ -239,6 +239,22 @@ class GentilezaTest {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */
+    @Test fun saudeEscritaNoMenuNaListaEAntesDoNomeChegaACasaEOPedidoSegue() {
+        val erros = ArrayList<String>()
+        for (onde in listOf("MENU", "LISTA", "NOME")) for (f in listOf(
+            "me vê uma parmegiana, meu marido é renal crônico", "me vê uma parmegiana, meu marido é cardíaco", "quero uma parmegiana, estou em pós-operatório", "quero uma parmegiana, tirei o siso ontem",
+            "quero uma parmegiana, uso dentadura", "quero uma parmegiana, estou de aparelho", "quero uma parmegiana, sigo halal", "quero uma parmegiana zero queijo",
+        )) {
+            val p = passos().getValue(onde).copia().diz(f)
+            if (p.s.pedido.observacao != f || p.fala.split("Vai como recado").size != 2 || f !in p.fala || p.m.carrinho.isNotEmpty()) { erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(200)}"; continue }
+            if (onde == "NOME") p.diz("Ana Paula")
+            for (i in 1..4) if (p.m.carrinho.isEmpty()) p.diz("1")
+            if (p.m.carrinho.size != 1 || p.s.pedido.observacao != f) erros += "$onde, até o carrinho: $f => ${p.m.carrinho.size} item, [${p.s.pedido.observacao}] ${p.fala.take(200)}"
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
     /** "Sem couve" junto da doença não pode calar a doença: o recado de saúde tem de chegar à cozinha. */
     @Test fun semCouveNaoCalaORecadoDeSaude() {
         val erros = ArrayList<String>()
