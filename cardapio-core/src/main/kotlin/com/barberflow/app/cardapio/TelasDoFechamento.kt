@@ -120,7 +120,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
         val numeroDoRecado = opcoes.indexOfFirst { it.token == "observacao" } + 1
         fun com(linhas: List<String>) = Desenho(
             opcoes = opcoes,
-            titulo = "Confira seu pedido",
+            titulo = CONFIRA_SEU_PEDIDO,
             topo = observacaoVeioJunto(p.comoVeio, numeroDoRecado).takeIf { p.observacao.isNotEmpty() && p.observacao == p.observacaoTrazida },
             lembrete = lembreteDaFrase(p, numeroDoRecado),
             corpo = linhas + "" + listOf(Estilo.comEmoji(Estilo.LUGAR, onde), Estilo.comEmoji(emojiDe(p.pagamento!!.takeUnless { divideAConta(p) }), como), Estilo.comEmoji(Estilo.HORA, "Previsão: ${previsaoEmTexto(p)}")) +
@@ -260,6 +260,7 @@ internal class TelasDoFechamento(private val loja: LojaNoTurno) {
     }
 }
 
+internal const val CONFIRA_SEU_PEDIDO = "Confira seu pedido"
 private const val FOLGA_DA_PRIMEIRA_ENTREGA = 30
 
 /** "entre 11h e 11h30"; sem o começo, "até 11h30". A mesma frase no resumo, na confirmação, em "Meu pedido" e na casa. */

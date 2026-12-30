@@ -19,6 +19,7 @@ import com.barberflow.app.cardapio.podeProcurar
 import com.barberflow.app.cardapio.comecaComQuantas
 import com.barberflow.app.cardapio.dizQuantas
 import com.barberflow.app.cardapio.isVagueYes
+import com.barberflow.app.cardapio.simQueTambemEEntendi
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.temOQueProcurar
@@ -1102,6 +1103,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
             val tela = reexibir(s.pedido, ctx.habitual, loja)
             val aviso = TextosDaCasa.AINDA_NAO_ENVIADO.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
+            return aplicar(s, tela.avisando(aviso), ctx, loja, chegou = true).copy(aviso = aviso)
+        }
+        if (a is Andamento.Confirmado && ctx.mudancaPorFazer && simQueTambemEEntendi(escrito)) {
+            // "Troca o endereço", "para mudar, mande 4", "ok": ele entendeu, e o pedido sairia para o endereço velho.
+            val tela = reexibir(s.pedido, ctx.habitual, loja)
+            val aviso = TextosDaCasa.VALE_O_RESUMO.takeIf { tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
             return aplicar(s, tela.avisando(aviso), ctx, loja, chegou = true).copy(aviso = aviso)
         }
         if (a is Andamento.Confirmado) return OrderDecision.GravarPedido(s.copy(pedido = a.pedido).semErros())

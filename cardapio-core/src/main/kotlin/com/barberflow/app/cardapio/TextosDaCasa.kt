@@ -74,6 +74,18 @@ object TextosDaCasa {
             (if (quantas) " A quantidade ainda não anotei: você escolhe depois." else "") + " Antes, qual é o seu nome?" +
         if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
+    /** Vale também com o recado já salvo: não diz o que mudou, só que vale o que está escrito. */
+    const val VALE_O_RESUMO = "Seu pedido ainda não foi enviado. Ele vai como está escrito aqui embaixo: para confirmar, mande 1."
+    /** Número entre asteriscos ("se mudou, mande *2*") é só sugestão, e não resposta a um pedido dele. */
+    private val PEDE_OUTRA_COISA = Regex(
+        "Não entendi|mande [2-9]\\b|mande \\*?cancelar|mande o número|só com o número|outra hora ou outro dia|Sobre vale-refeição|Sobre pagar depois|" +
+            "Não anotei esse recado|O recado está cheio|não consigo ouvir áudio",
+    )
+    private val FRASE_DELE = Regex("\".*\"")
+
+    /** O que veio em cima do resumo pede outro passo ("para mudar o endereço, mande 4")? O que ele pediu ainda não está no pedido. */
+    fun deixouPorFazer(mensagem: String): Boolean = PEDE_OUTRA_COISA.containsMatchIn(FRASE_DELE.replace(mensagem.substringBefore(CONFIRA_SEU_PEDIDO, ""), ""))
+
     private const val GUARDADOS = "Os itens que você escolheu estão guardados: mande 1 para continuar."
     fun menu(nome: String, avisos: List<String> = emptyList(), guardado: Boolean = false, procura: Boolean = false): String {
         // "Pedido" aqui se confundiria com o que já foi para a casa, ou com "Você não tem pedido em andamento", logo acima.
