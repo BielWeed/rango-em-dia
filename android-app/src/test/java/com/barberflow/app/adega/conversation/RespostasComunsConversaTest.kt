@@ -282,16 +282,20 @@ class RespostasComunsConversaTest {
         }
     }
 
-    @Test fun oiVocesEstaoAiSegundaVezSeguidaChamaACasa() {
+    @Test fun oiVocesEstaoAiRespondeEChamadoDeNovoChamaACasa() {
         val conhecido = Papo().diz("Oi, vocês estão aí?")
         assertEquals(OrderStep.MAIN_MENU, conhecido.s.step)
         conhecido.diz("Oi, vocês estão aí?")
-        chamouACasa("conhecido 2a vez", conhecido)
+        assertEquals(OrderStep.MAIN_MENU, conhecido.s.step); assertTrue(conhecido.fala!!, "Estou aqui" in conhecido.fala!!)
+        conhecido.diz("Oi, vocês estão aí?")
+        chamouACasa("conhecido, chamando de novo", conhecido)
 
         val novo = Papo(cliente = AdegaTestFixture.newCustomer()).diz("oi, tem alguém aí?")
         assertEquals(OrderStep.ASK_NAME, novo.s.step)
         novo.diz("oi, tem alguém aí?")
-        chamouACasa("novo 2a vez", novo)
+        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala!!, "Estou aqui" in novo.fala!!)
+        novo.diz("oi, tem alguém aí?")
+        chamouACasa("novo, chamando de novo", novo)
     }
 
     @Test fun oiVocesEstaoAiForaDoComecoLimpoOuComCasaFechadaContinuaChamando() {
@@ -305,8 +309,9 @@ class RespostasComunsConversaTest {
             cancelado = AdegaTestFixture.sampleOrder(orderNumber = 12, status = OrderStatus.CANCELLED, createdAt = MEIO_DIA - 3_600_000L).copy(cancelledAt = MEIO_DIA - 1_800_000L)
         }.diz("Oi, vocês estão aí?"))
         chamouACasa("com carrinho", Papo().apply { s = s.copy(pedido = noCarrinho().s.pedido) }.diz("Oi, vocês estão aí?"))
-        chamouACasa("no menu", Papo().diz("oi", "Oi, vocês estão aí?"))
-        chamouACasa("no resumo", noResumo().diz("Oi, vocês estão aí?"))
+        // No meio da conversa o robô responde uma vez (pedido do dono, 30/12/2026); chamando de novo, vai a casa.
+        chamouACasa("no menu", Papo().diz("oi", "Oi, vocês estão aí?", "vocês estão aí?"))
+        chamouACasa("no resumo", noResumo().diz("Oi, vocês estão aí?", "vocês estão aí?"))
     }
 
     @Test fun pedirAtendimentoOuQueixaNaPrimeiraMensagemContinuaChamando() {

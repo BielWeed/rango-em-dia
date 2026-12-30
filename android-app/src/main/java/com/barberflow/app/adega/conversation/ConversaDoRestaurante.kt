@@ -361,8 +361,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val tipo = conversaCurta(escrito) ?: return null
         if (s.softErrorCount >= MAX_DUVIDAS || soNomeDoCardapio(dito, loja)) return null
-        // Com um pedido na casa, quem chama quer saber dele: aí é gente que responde.
-        if (tipo == ConversaCurta.PRESENCA && emAndamento(ctx).isNotEmpty()) return null
+        // Com um pedido na casa, quem chama quer saber dele, e quem chama de novo não quer o robô: aí é gente que responde.
+        if (tipo == ConversaCurta.PRESENCA && (emAndamento(ctx).isNotEmpty() || s.softErrorCount > 0)) return null
+        // O menu já abre com "Olá, Ana!", conta o cancelamento e lê os balões juntos: quem cuida é [noMenu].
+        if (tipo != ConversaCurta.PRESENCA && s.step == OrderStep.MAIN_MENU) return null
+        if (s.step == OrderStep.MAIN_MENU && !atende(s, loja)) return null
         if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && (soAgradece(dito) || soObrigado(dito))) return null
         val oi = when (tipo) {
             ConversaCurta.CUMPRIMENTO -> "Oi! 👋"
@@ -993,7 +996,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (!atende(s, loja) && soPodeSerAResposta(s, escrito, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
         if (!atende(s, loja)) return duvida(s, escrito, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: fechada(s, ctx, loja)
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
-        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito)) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
+        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito) || (conversaCurta(escrito).let { it != null && it != ConversaCurta.PRESENCA } && !soNomeDoCardapio(dito, loja))) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         // "Quero fazer mais um pedido" com o menu na tela é a opção 1, e não recado.
         val continua = s.pedido.montagem.carrinho.isNotEmpty() && CONTINUAR.matches(dito)

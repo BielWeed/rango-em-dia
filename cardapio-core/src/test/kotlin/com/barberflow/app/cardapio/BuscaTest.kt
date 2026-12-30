@@ -362,10 +362,10 @@ class BuscaTest {
             assertEquals(frase, listOf("sabor:pizza:sab.calabresa"), m.achados); assertTrue(m.carrinho.isEmpty())
         }
 
-        // Maybe com até 3 palavras reconhecidas mostra "É um desses?".
+        // Um só achado, com uma palavra que ele não conhece: mostra e pergunta.
         val talvez = Conversa(base).comeca().busca("calabresa xxx")
         assertEquals(Tela.BUSCA, talvez.m.tela)
-        assertEquals("É um desses?", talvez.fala.titulo)
+        assertEquals("Você quis dizer?", talvez.fala.titulo)
         assertEquals(listOf("sabor:pizza:sab.calabresa"), talvez.m.achados)
 
         // Com conferência em andamento, devolve null.
