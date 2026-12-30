@@ -1432,6 +1432,8 @@ private fun mesmoConteudo(context: Context, destino: Uri, abrirCopia: () -> Inpu
                 }
             }
         }
+    } catch (_: OutOfMemoryError) {
+        throw FeedbackNotice(HOJE_SEM_MEMORIA)
     } catch (_: Exception) {
         return false
     }

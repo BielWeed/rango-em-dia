@@ -5,7 +5,9 @@ import android.app.Person
 import android.os.PowerManager
 import android.os.Process
 import android.service.notification.StatusBarNotification
+import com.barberflow.app.MaintenancePause
 import com.barberflow.app.data.DataMaintenanceLock
+import com.barberflow.app.undoPauseIfItFailed
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -604,7 +606,18 @@ class ListenerReconnectTest {
             assertEquals("robô desligado não relê", before, reads.get())
 
             settings.paused = false
-            runBlocking { runCatching { DataMaintenanceLock.withMaintenance { DataMaintenanceLock.markDatabaseUntouched(); error("falhou") } } }
+            runBlocking { runCatching { DataMaintenanceLock.withMaintenance { error("falhou sem dizer que o banco ficou igual") } } }
+            Thread.sleep(300)
+            assertEquals("com o banco mexido não relê", before, reads.get())
+
+            // Como a troca de verdade: pausa, falha e devolve o robô. A releitura só pode vir depois de ele voltar.
+            val pause = MaintenancePause(settings)
+            runBlocking {
+                runCatching {
+                    DataMaintenanceLock.withMaintenance { undoPauseIfItFailed(pause::undo) { pause.pause(); error("falhou") } }
+                }
+            }
+            assertFalse(settings.paused)
             assertTrue("a mensagem que chegou na troca não foi relida", again.await(5, TimeUnit.SECONDS))
             assertEquals("quero 2 fardos", handled.first())
         } finally {

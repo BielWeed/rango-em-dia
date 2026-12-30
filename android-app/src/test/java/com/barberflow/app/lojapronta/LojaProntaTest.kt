@@ -634,12 +634,15 @@ class LojaProntaTest {
     @Test fun `faltar memoria ao guardar o de hoje nao deixa o robo parado`() = runBlocking {
         val copia = casaComRoboLigado()
         val antes = retrato(db)
-        val falhou = runCatching {
-            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) { throw OutOfMemoryError("teste") }
+        suspend fun confere(trocar: suspend () -> Unit) {
+            assertEquals(HOJE_SEM_MEMORIA, runCatching { trocar() }.exceptionOrNull()?.message)
+            assertEquals(antes, retrato(db))
+            assertFalse(MessagingSettings(context).paused)
         }
-        assertEquals(HOJE_SEM_MEMORIA, falhou.exceptionOrNull()?.message)
-        assertEquals(antes, retrato(db))
-        assertFalse(MessagingSettings(context).paused)
+        confere { guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) { throw OutOfMemoryError("teste") } }
+        // E ao comparar o destino com a cópia, antes de guardar.
+        shadowOf(context.contentResolver).registerInputStreamSupplier(destinoDeHoje) { throw OutOfMemoryError("teste") }
+        confere { guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) }
     }
 
     @Test fun `com a gravacao de verdade o de hoje fica no arquivo escolhido e a copia entra`() = runBlocking {
@@ -698,6 +701,12 @@ class LojaProntaTest {
         assertEquals(TelaDaLoja.Comeco, fluxo.assentar())
         assertFalse(ConferenciaDaLoja(context).pendente())
 
+        // Quem já disse que vai cadastrar à mão também não é levado para a conferência ao abrir o app.
+        ConferenciaDaLoja(context).gravar(PassoDaConferencia.entries)
+        ConferenciaDaLoja(context).vaiCadastrar = true
+        assertNull(LojaProntaActivity.aoAbrirOApp(context, db))
+        assertFalse(ConferenciaDaLoja(context).pendente())
+
         // Com a loja gravada, a conferência continua valendo.
         montarCasa()
         ConferenciaDaLoja(context).gravar(PassoDaConferencia.entries)
@@ -714,16 +723,16 @@ class LojaProntaTest {
         assertFalse(antiga.exists())
 
         val outra = sobra()
-        shadowOf(context.contentResolver).registerOutputStreamSupplier(destinoDeHoje) { java.io.ByteArrayOutputStream() }
         exportBackupToUri(
             context,
             db,
             destinoDeHoje,
-            exportToStream = { para ->
+            // Aqui o temporário está pronto e fechado: no Windows, um arquivo aberto não se apagaria nem sem a proteção.
+            openOutputStream = { _, _ ->
                 apagarArquivosDaLoja(context)
                 assertFalse(outra.exists())
                 assertEquals("a cópia em andamento foi apagada", 1, context.cacheDir.listFiles().orEmpty().count { it.name.endsWith(".json.tmp") })
-                LocalDataTransfer(db).exportToStream(para)
+                java.io.ByteArrayOutputStream()
             },
         )
         assertEquals(0, context.cacheDir.listFiles().orEmpty().count { it.name.endsWith(".json.tmp") })
