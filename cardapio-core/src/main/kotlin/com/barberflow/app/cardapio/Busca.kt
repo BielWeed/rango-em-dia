@@ -172,9 +172,9 @@ private fun semAQuantidade(procurado: String, c: CardapioDaCasa): String {
     val depois = palavras.getOrNull(1) ?: return procurado
     val numero = POR_EXTENSO[palavras[0]] ?: palavras[0].takeIf(VEZES::matches) ?: return procurado
     if (depois in MEDIDAS || depois[0].isDigit()) return procurado
-    val nomes = (c.itens.map { it.nome } + c.lista.map { it.nome }).map { NAO_PALAVRA.replace(normalizar(it), " ") }
+    val nomes = (c.itens.map { it.nome } + c.lista.map { it.nome }).map { " " + NAO_PALAVRA.replace(normalizar(it), " ").trim() }
     val formas = listOf(palavras[0], numero) + POR_EXTENSO.filterValues { it == numero }.keys
-    val daCasa = formas.firstOrNull { f -> Regex("\\b$f ${Regex.escape(depois.removeSuffix("s"))}").let { dupla -> nomes.any(dupla::containsMatchIn) } }
+    val daCasa = formas.firstOrNull { f -> nomes.any { " $f ${depois.removeSuffix("s")}" in it } }
     return (listOfNotNull(daCasa) + palavras.drop(1)).joinToString(" ")
 }
 
