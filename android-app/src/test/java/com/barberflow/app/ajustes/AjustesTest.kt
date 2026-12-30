@@ -244,7 +244,7 @@ class AjustesTest : ShellHarness() {
         val removido = espera({ loja.neighborhoods().first { it.id == "b-1" } }) { !it.active }
         assertFalse(removido.active)
         assertEquals("o que não foi salvo não entra junto", 500L, removido.deliveryFeeCents)
-        assertTrue(runBlocking { RoomLojaRepository(db).loja("c", agora) }.entrega!!.bairros.none { it.nome == "Centro" })
+        assertTrue(runBlocking { RoomLojaRepository(db).loja("c", agora) }.bairros.none { it.nome == "Centro" })
         tela.shows("Não entrego")
         tela.toca("Centro")
         tela.toca("Voltar a entregar aqui")
