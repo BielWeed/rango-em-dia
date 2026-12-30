@@ -60,6 +60,7 @@ import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.LocalFeedbackBottomReserve
 import com.barberflow.app.ui.LocalPeCoberto
 import com.barberflow.app.ui.feedbackAutoDismissMs
+import com.barberflow.app.ui.feedbackErrorMessage
 import com.barberflow.app.ui.finishDespiteRotation
 import com.barberflow.app.ui.operationalExecute
 import com.barberflow.app.ui.parseFeedbackKind
@@ -647,6 +648,27 @@ private fun OperationalAppContent(
         }
     }
     val filePickerGuard = rememberFilePickerGuard()
+    val copiaEscolhida = remember(appContext, db) { CopiaEscolhida(appContext, db) }
+    var troca by remember { mutableStateOf<TrocaDaCopia?>(null) }
+    // Só depois de escolher onde guardar o de hoje; em texto para sobreviver ao app morto com o seletor aberto.
+    var guardarHojeEmText by rememberSaveable { mutableStateOf<String?>(null) }
+    var trocandoPelaCopia by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(restoreUriText) {
+        troca = null
+        val escolhida = restoreUriText
+        if (escolhida == null) {
+            trocandoPelaCopia = false
+            return@LaunchedEffect
+        }
+        try {
+            troca = copiaEscolhida.preparar(Uri.parse(escolhida), zone)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            restoreUriText = null
+            showFeedback(feedbackErrorMessage(error), FeedbackKind.ERROR)
+        }
+    }
     val pickBackup = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         try {
             val isBusy = executionState.busy || executionState.inFlight.get()
@@ -657,7 +679,11 @@ private fun OperationalAppContent(
     }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         try {
-            if (uri != null && isOnCopiaScreen(currentNav)) {
+            if (trocandoPelaCopia) {
+                // Desistiu de guardar o de hoje: nada se apaga e a tela da troca continua aberta.
+                trocandoPelaCopia = false
+                if (uri != null && restoreUriText != null) guardarHojeEmText = uri.toString()
+            } else if (uri != null && isOnCopiaScreen(currentNav)) {
                 if (executionState.busy) {
                     showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
                 } else {
@@ -820,6 +846,60 @@ private fun OperationalAppContent(
         openClientesComVoce = { go(nav.openClientesComVoce()) },
         openHorarios = { go(nav.openHorarios()) },
     )
+    /** [hojeEm]: onde guardar o que está no celular ANTES da troca; `null` só em celular vazio. Falhou a guarda, nada se apaga. */
+    fun trocarPelaCopia(hojeEm: Uri?) {
+        val escolhida = restoreUriText?.let { Uri.parse(it) } ?: return
+        restoreUriText = null
+        execute {
+            // Lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
+            val abrirCopia = copiaEscolhida.pronta(escolhida)
+            if (hojeEm != null) {
+                val guardada = try {
+                    exportBackupToUri(context = appContext, db = db, uri = hojeEm)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    throw FeedbackNotice(HOJE_NAO_GUARDADO)
+                }
+                if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            }
+            val completion = restoreBackupFromCopia(
+                context = appContext,
+                db = db,
+                uri = Uri.EMPTY,
+                openInputStream = { _, _ -> abrirCopia() },
+                antesDeTrocar = { if (hojeEm == null) check(casaVazia(appContext, db)) { "o celular deixou de estar vazio" } },
+            )
+            copiaEscolhida.apagar()
+            executionState.markCommitted()
+            // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
+            val ativacao = try {
+                ActivationRuntime.get(appContext).also { it.initialize() }.view()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            val chave = try {
+                avisoDaChaveRestaurada(db.store().settings()?.pixKey)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+            fun texto(message: String) = listOfNotNull(restoreFeedback(message, ativacao), chave).joinToString(" ")
+            when (completion) {
+                // Com chave para conferir, o aviso não some sozinho.
+                RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
+                RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
+            }
+        }
+    }
+    LaunchedEffect(guardarHojeEmText) {
+        val destino = guardarHojeEmText ?: return@LaunchedEffect
+        guardarHojeEmText = null
+        trocarPelaCopia(Uri.parse(destino))
+    }
     val copia = CopiaActions(
         restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
         onExport = {
@@ -840,36 +920,40 @@ private fun OperationalAppContent(
                 }
             }
         },
-        onRestoreDismiss = { restoreUriText = null },
-        isFilePickerInFlight = filePickerGuard::isInFlight,
-        onRestoreConfirm = { uri ->
+        onRestoreDismiss = {
             restoreUriText = null
-            execute {
-                val completion = restoreBackupFromCopia(appContext, db, uri)
-                executionState.markCommitted()
-                // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
-                val ativacao = try {
-                    ActivationRuntime.get(appContext).also { it.initialize() }.view()
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-                val chave = try {
-                    avisoDaChaveRestaurada(db.store().settings()?.pixKey)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (_: Exception) {
-                    null
-                }
-                fun texto(message: String) = listOfNotNull(restoreFeedback(message, ativacao), chave).joinToString(" ")
-                when (completion) {
-                    // Com chave para conferir, o aviso não some sozinho.
-                    RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
-                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
+            copiaEscolhida.apagar()
+        },
+        isFilePickerInFlight = filePickerGuard::isInFlight,
+        onRestoreConfirm = {
+            if (!busy) {
+                if (troca?.celularVazio == true) {
+                    trocarPelaCopia(null)
+                } else {
+                    trocandoPelaCopia = true
+                    filePickerGuard.launch(
+                        onFailure = {
+                            trocandoPelaCopia = false
+                            showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
+                        },
+                    ) {
+                        export.launch(NOME_DA_COPIA_DE_HOJE)
+                    }
                 }
             }
         },
+        troca = troca,
+        onMandarLoja = { comPix ->
+            execute {
+                try {
+                    mandarLojaPronta(appContext, db, comPix)
+                } catch (recusa: LojaProntaException) {
+                    throw FeedbackNotice(recusa.message.orEmpty())
+                }
+                ""
+            }
+        },
+        chavePix = { db.store().settings()?.pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let(::chavePixParaLer) },
         onEraseConfirmed = {
             execute {
                 val completion = eraseAllLocalDataFromCopia(appContext, db)
@@ -1055,6 +1139,8 @@ private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
 }
 
 private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
+internal const val HOJE_NAO_GUARDADO = "Não deu para guardar o que está hoje no celular, então nada foi apagado. Tente de novo."
+private const val NOME_DA_COPIA_DE_HOJE = "rango-em-dia-antes-da-troca.json"
 private const val EXPORT_TEMP_PREFIX = "barber-flow-export-"
 private const val EXPORT_TEMP_SUFFIX = ".json.tmp"
 internal const val EXPORT_TEMP_MAX_AGE_MS = 60L * 60L * 1_000L
@@ -1215,6 +1301,11 @@ internal suspend fun restoreBackupFromCopia(
     context: Context,
     db: AppDatabase,
     uri: Uri,
+    openInputStream: (ContentResolver, Uri) -> InputStream? = { resolver, target -> resolver.openInputStream(target) },
+    /** A loja veio de outra pessoa: o robô só liga depois de conferir horário, taxas e Pix. A loja pronta exige sempre. */
+    exigirConferencia: Boolean = false,
+    /** Última checagem, com o robô já pausado e antes de tocar no banco: lançar aqui não muda nada. */
+    antesDeTrocar: suspend () -> Unit = {},
 ): RestoreCompletion {
     val appContext = context.applicationContext ?: context
     val messaging = com.barberflow.app.messaging.MessagingSettings(appContext)
@@ -1226,11 +1317,14 @@ internal suspend fun restoreBackupFromCopia(
         context = appContext,
         db = db,
         uri = uri,
+        openInputStream = openInputStream,
         validateStream = { transfer.validateBackupStream(it) },
         maintenancePause = MaintenancePause(messaging),
         restoreValidated = { validated ->
+            antesDeTrocar()
             transfer.restoreValidated(
                 validated = validated,
+                exigirConferencia = exigirConferencia || validated.lojaPronta,
                 beforeTransactionCommit = {
                     CopiaLimpezaPendente.gravarSentinela(
                         db = db,

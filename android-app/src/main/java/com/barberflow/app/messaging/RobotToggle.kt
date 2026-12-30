@@ -11,6 +11,9 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.MotivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.motivoNaoPodeLigarRobo
 import com.barberflow.app.instalacao.podeLigarRobo
+import com.barberflow.app.lojapronta.CONFIRA_A_LOJA_ANTES
+import com.barberflow.app.lojapronta.ConferenciaDaLoja
+import com.barberflow.app.lojapronta.LojaProntaActivity
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -114,6 +117,20 @@ internal suspend fun ligarRoboDetalhado(
     if (db != null && !storeRegistered(db)) {
         return@withLock LigarRoboExecucao(
             resultado = ResultadoRobo(UNREGISTERED_STORE_WARNING, aviso = true),
+            ligou = false,
+            termo = termo,
+            notificacoes = permission,
+            servico = settings.listenerConnected,
+            pausado = settings.paused,
+            licencaAtiva = licencaAtiva,
+            whatsappBusinessInstalado = whatsappBusinessInstalado,
+        )
+    }
+    // Loja que veio pronta de outra pessoa: sem conferir, o robô cobraria taxa errada e mandaria a chave Pix de outro.
+    if (ConferenciaDaLoja(app).pendente()) {
+        runCatching { app.startActivity(LojaProntaActivity.conferirIntent(app)) }
+        return@withLock LigarRoboExecucao(
+            resultado = ResultadoRobo(CONFIRA_A_LOJA_ANTES, aviso = true),
             ligou = false,
             termo = termo,
             notificacoes = permission,

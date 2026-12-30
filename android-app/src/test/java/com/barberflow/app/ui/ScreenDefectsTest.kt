@@ -257,8 +257,8 @@ class ScreenDefectsTest : ShellHarness() {
 
         activity.clickByContentDescription("Voltar")
         // O item seguinte da Instalação (Cópia de segurança) também tem de abrir no topo.
-        activity.click("Cópia de segurança")
-        activity.shows("Fazer cópia agora")
+        activity.click("Guardar ou mandar a loja")
+        activity.shows("Guardar uma cópia")
         assertEquals(
             "novo item da Instalação deve abrir no topo sem herdar rolagem do item anterior",
             0f,

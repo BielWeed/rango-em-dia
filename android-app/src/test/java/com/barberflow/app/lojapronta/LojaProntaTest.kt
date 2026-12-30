@@ -1,0 +1,444 @@
+package com.barberflow.app.lojapronta
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.net.Uri
+import android.os.Looper
+import android.provider.Settings
+import androidx.room.Room
+import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.activation.ActivationController
+import com.barberflow.app.activation.ActivationResult
+import com.barberflow.app.activation.ActivationRuntime
+import com.barberflow.app.activation.MemoryActivationStore
+import com.barberflow.app.activation.MemoryClockStore
+import com.barberflow.app.activation.TestKeys
+import com.barberflow.app.adega.data.Guardado
+import com.barberflow.app.adega.data.NeighborhoodEntity
+import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.data.StoreSettingsEntity
+import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.TipoCardapio
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.montar
+import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.data.BotSettingsEntity
+import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.InboundEventEntity
+import com.barberflow.app.messaging.KeepAlive
+import com.barberflow.app.messaging.MessagingSettings
+import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
+import com.barberflow.app.messaging.ligarRoboDetalhado
+import com.barberflow.licensing.DeviceCode
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+/** O arquivo com a loja pronta: não leva ninguém junto, abre inteiro no outro celular e nunca entra por cima de uma casa em uso. */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class LojaProntaTest {
+    @get:Rule val temporary = TemporaryFolder()
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val keepAliveStarter = KeepAlive.starter
+    private val bancos = mutableListOf<AppDatabase>()
+    private lateinit var db: AppDatabase
+    private lateinit var token: String
+
+    @Before fun preparar() {
+        context.getSharedPreferences("loja_pronta", Context.MODE_PRIVATE).edit().clear().commit()
+        context.getSharedPreferences("messaging_safety", Context.MODE_PRIVATE).edit().clear().commit()
+        KeepAlive.starter = { _, _ -> }
+        Settings.Secure.putString(context.contentResolver, Settings.Secure.ANDROID_ID, "0123456789abcdef")
+        val aparelho: UUID = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
+        val chaves = TestKeys(temporary.newFolder("vault"))
+        val hora = Instant.parse("2026-03-18T15:00:00Z")
+        val ativacao = ActivationController(MemoryActivationStore(), chaves.verifier, { aparelho }, MemoryClockStore()) { hora }
+        token = chaves.issuer(issuedAt = hora).issuePaid(aparelho, 1, null).token
+        runBlocking {
+            ativacao.initialize()
+            assertEquals(ActivationResult.ACTIVATED, ativacao.activate(token))
+        }
+        ActivationRuntime.setForTest(ativacao)
+        db = banco()
+    }
+
+    @After fun fechar() {
+        ActivationRuntime.resetForTest()
+        KeepAlive.starter = keepAliveStarter
+        MessagingSettings(context).setListenerConnected(false)
+        bancos.forEach { it.close() }
+    }
+
+    private fun banco(): AppDatabase =
+        Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java).allowMainThreadQueries().build().also { bancos += it }
+
+    /** Uma casa completa, com tudo que é "de hoje" ligado. */
+    private suspend fun montarCasa(em: AppDatabase = db) {
+        var n = 0
+        val gravou = RoomCasaRepository(em).mudar { _, _ ->
+            val c = montar(setOf("marmita", "bebidas")) { "i${n++}" }
+            val turnos = c.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+                .flatMap { dele -> (1..6).map { Turno("${dele.id}-$it", dele.id, it, 600, 660, 870) } }
+            c.copy(
+                cardapios = c.cardapios.map { it.copy(fechado = Acabou(null)) },
+                itens = c.itens.map { it.copy(acabou = Acabou(LocalDate.of(2026, 12, 30))) },
+                lista = c.lista.map { it.copy(acabou = Acabou(null)) },
+            ) to turnos
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, gravou)
+        em.restaurante().salvar(
+            em.restaurante().casa()!!.copy(
+                retiradaAtiva = true,
+                enderecoDaCasa = "Rua das Flores, 10",
+                fechadaPelaCasa = RestauranteEntity.SEMPRE,
+                pausadaAte = RestauranteEntity.ATE_EU_VOLTAR,
+                atrasoMinutes = 30,
+                atrasoAte = 1_900_000_000_000L,
+                telefoneDaCozinha = "(34) 90000-0000",
+            ),
+        )
+        em.store().upsertNeighborhood(NeighborhoodEntity("b1", "Centro", 600L, 0, true))
+        em.store().upsertNeighborhood(NeighborhoodEntity("b2", "Jardim América", 800L, 1, true))
+        em.store().upsertSettings(
+            StoreSettingsEntity(
+                storeName = "Cantina da Vila",
+                minOrderCents = 2_000L,
+                pixKey = PIX,
+                pixHolderName = "José da Silva",
+                newNumberPixFirst = true,
+                nextOrderNumber = 121,
+                cityDeliveryFeeCents = 1_200L,
+            ),
+        )
+        em.dao().saveSettings(BotSettingsEntity(paused = false, timezone = "America/Manaus"))
+    }
+
+    /**
+     * Uma linha marcada em TODA tabela que não é da loja, inclusive as que ainda vão ser criadas: cada coluna de texto leva um valor que
+     * não existe em mais lugar nenhum. Assim o teste não depende de eu lembrar o nome do campo que vaza.
+     */
+    private fun marcarTudoQueNaoEDaLoja(): List<String> {
+        val banco = db.openHelper.writableDatabase
+        val tabelas = nomes("SELECT name FROM sqlite_master WHERE type='table'")
+            .filterNot { it in DA_LOJA || it.startsWith("sqlite_") || it in setOf("room_master_table", "android_metadata") }
+        for (minima in listOf("clients", "erased_clients", "orders", "order_items", "order_events", "messaging_bindings", "inbound_events", "conversation_sessions")) {
+            assertTrue("a tabela $minima mudou de nome: reveja o que é da loja", minima in tabelas)
+        }
+        banco.execSQL("PRAGMA foreign_keys=OFF")
+        val marcas = mutableListOf<String>()
+        for (tabela in tabelas) {
+            val colunas = mutableListOf<Pair<String, String>>()
+            banco.query("PRAGMA table_info(`$tabela`)").use { c -> while (c.moveToNext()) colunas += c.getString(1) to c.getString(2) }
+            val valores = colunas.map { (nome, tipo) ->
+                if (tipo.equals("TEXT", ignoreCase = true)) "VAZOU-$tabela-$nome".also { marcas += it } else NUMERO_MARCADO
+            }
+            banco.execSQL(
+                "INSERT INTO `$tabela` (${colunas.joinToString { "`${it.first}`" }}) VALUES (${colunas.joinToString { "?" }})",
+                valores.toTypedArray(),
+            )
+        }
+        return marcas
+    }
+
+    private fun nomes(sql: String): List<String> =
+        db.openHelper.writableDatabase.query(sql).use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
+
+    @Test fun `nada de cliente conversa pedido marca do dono nem ativacao aparece no arquivo`() = runBlocking {
+        montarCasa()
+        val marcas = marcarTudoQueNaoEDaLoja()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444", savedAddress = "Rua do Cliente, 77"))
+        // Uma marca do dono de verdade, no formato que a cópia completa leva em `ownerMarks`.
+        db.dao().insertEvents(listOf(InboundEventEntity("solta:wa:${"a".repeat(64)}", 1_800_000_000_000L)))
+        val completa = LocalDataTransfer(db)
+        // O controle: na cópia comum tudo isso existe. Sem ele, um teste que não gravou nada passaria.
+        val comum = java.io.ByteArrayOutputStream().also { completa.exportToStream(it) }.toString("UTF-8")
+        for (gente in listOf("Marina Prado", "(34) 99333-4444", "Rua do Cliente, 77", "a".repeat(64), "VAZOU-orders-customerNameSnapshot", "VAZOU-messaging_bindings-displayLabel")) {
+            assertTrue("o controle não tem $gente", comum.contains(gente))
+        }
+
+        for (comPix in listOf(false, true)) {
+            val arquivo = gerarLojaPronta(db, comPix)
+            for (proibido in marcas + listOf("Marina Prado", "99333-4444", "Rua do Cliente", "a".repeat(64), "solta:", "ownerMarks", token, NUMERO_MARCADO.toString(), "VAZOU")) {
+                assertFalse("vazou $proibido (comPix=$comPix)", arquivo.contains(proibido))
+            }
+        }
+    }
+
+    @Test fun `a loja entra inteira no outro celular sem o que era de hoje e o robo espera a conferencia`() = runBlocking {
+        montarCasa()
+        val outro = banco()
+        LocalDataTransfer(outro, context = context).restoreJson(gerarLojaPronta(db, comPix = false))
+
+        val antes = RoomCasaRepository(db).cardapio() as Guardado.Pronto
+        val depois = RoomCasaRepository(outro).cardapio() as Guardado.Pronto
+        assertEquals(semEstadoDoMomento(antes.cardapio), depois.cardapio)
+        assertTrue(depois.cardapio.itens.none { it.acabou != null })
+        assertTrue(depois.cardapio.lista.none { it.acabou != null })
+        assertTrue(depois.cardapio.cardapios.none { it.fechado != null })
+        assertEquals(antes.turnos, depois.turnos)
+        val casa = outro.restaurante().casa()!!
+        assertEquals(
+            db.restaurante().casa()!!.copy(cardapioJson = casa.cardapioJson, fechadaPelaCasa = null, pausadaAte = null, atrasoMinutes = 0, atrasoAte = null),
+            casa,
+        )
+        assertEquals(db.store().neighborhoods(), outro.store().neighborhoods())
+        assertEquals(
+            db.store().settings()!!.copy(pixKey = "", pixHolderName = "", newNumberPixFirst = false, nextOrderNumber = 1),
+            outro.store().settings(),
+        )
+        assertEquals(BotSettingsEntity(paused = true, timezone = "America/Manaus"), outro.dao().settingsValue())
+        assertEquals(PassoDaConferencia.entries, ConferenciaDaLoja(context).faltam())
+
+        // Tudo o mais pronto: só a conferência segura o robô.
+        prontoParaLigar()
+        val barrado = ligarRoboDetalhado(context, outro)
+        assertFalse(barrado.ligou)
+        assertEquals(CONFIRA_A_LOJA_ANTES, barrado.resultado.mensagem)
+        assertTrue(MessagingSettings(context).paused)
+        assertEquals(
+            LojaProntaActivity::class.java.name,
+            shadowOf(RuntimeEnvironment.getApplication()).nextStartedActivity.component!!.className,
+        )
+        ConferenciaDaLoja(context).confirmar(PassoDaConferencia.HORARIO)
+        ConferenciaDaLoja(context).confirmar(PassoDaConferencia.TAXAS)
+        assertFalse(ligarRoboDetalhado(context, outro).ligou)
+        ConferenciaDaLoja(context).confirmar(PassoDaConferencia.PIX)
+        assertTrue(ligarRoboDetalhado(context, outro).ligou)
+    }
+
+    @Test fun `a chave Pix so vai com a opcao ligada`() = runBlocking {
+        montarCasa()
+        val sem = gerarLojaPronta(db, comPix = false)
+        assertFalse(sem.contains(PIX))
+        assertFalse(sem.contains("José da Silva"))
+        val outro = banco()
+        LocalDataTransfer(outro, context = context).restoreJson(gerarLojaPronta(db, comPix = true))
+        assertEquals(db.store().settings()!!.copy(nextOrderNumber = 1), outro.store().settings())
+    }
+
+    @Test fun `sem cardapio ou com ele estragado nao sai arquivo`() = runBlocking {
+        fun recusa() = runCatching { runBlocking { gerarLojaPronta(db, comPix = false) } }.exceptionOrNull()?.message
+        assertEquals(LOJA_PRONTA_SEM_CARDAPIO, recusa())
+        db.restaurante().salvar(RestauranteEntity())
+        assertEquals(LOJA_PRONTA_SEM_CARDAPIO, recusa())
+        db.restaurante().salvar(RestauranteEntity(cardapioJson = "{estragado"))
+        assertEquals(LOJA_PRONTA_CARDAPIO_ESTRAGADO, recusa())
+    }
+
+    @Test fun `a copia completa continua restaurando igual e nao pede conferencia`() = runBlocking {
+        montarCasa()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444"))
+        val copia = LocalDataTransfer(db).exportJson()
+        assertFalse(copia.contains(LocalDataTransfer.CAMPO_LOJA_PRONTA))
+        val outro = banco()
+        LocalDataTransfer(outro, context = context).restoreJson(copia)
+        assertEquals(db.restaurante().casa(), outro.restaurante().casa())
+        assertEquals(db.store().settings(), outro.store().settings())
+        assertEquals(db.store().neighborhoods(), outro.store().neighborhoods())
+        assertEquals(db.dao().client("cli-9"), outro.dao().client("cli-9"))
+        assertFalse(ConferenciaDaLoja(context).pendente())
+
+        // E a conferência que tinha ficado de outra loja sai junto com ela.
+        ConferenciaDaLoja(context).gravar(listOf(PassoDaConferencia.PIX))
+        LocalDataTransfer(outro, context = context).restoreJson(copia)
+        assertFalse(ConferenciaDaLoja(context).pendente())
+    }
+
+    @Test fun `se a troca falha no meio a conferencia volta a ser a de antes`() = runBlocking {
+        montarCasa()
+        val validado = LocalDataTransfer(db).validateBackupStream(gerarLojaPronta(db, comPix = false).byteInputStream())
+        assertTrue(validado.lojaPronta)
+        val falhou = runCatching {
+            LocalDataTransfer(db, context = context).restoreValidated(validado, beforeTransactionCommit = { error("disco") })
+        }
+        assertTrue(falhou.isFailure)
+        assertFalse(ConferenciaDaLoja(context).pendente())
+        assertEquals(PIX, db.store().settings()!!.pixKey)
+    }
+
+    @Test fun `o resumo sai do arquivo com os textos do desenho`() = runBlocking {
+        montarCasa()
+        val validado = LocalDataTransfer(db).validateBackupStream(gerarLojaPronta(db, comPix = false).byteInputStream())
+        val resumo = resumoDaLoja(validado, LocalDate.of(2026, 12, 30))!!
+        assertEquals("Cantina da Vila", resumo.nome)
+        assertTrue(resumo.horario, resumo.horario.contains("Segunda a sábado, 10:00 às 14:30"))
+        assertEquals("Centro, Jardim América e resto da cidade", resumo.entrega)
+        assertEquals("Dinheiro, cartão e Pix", resumo.pagamento)
+        assertEquals("(34) 90000-0000", resumo.cozinha)
+        assertEquals(resumo.precos.size, resumo.itens)
+        assertTrue(resumo.itens > 0)
+        assertNull(resumo.pessoas)
+
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", ""))
+        val completa = LocalDataTransfer(db).validateBackupStream(LocalDataTransfer(db).exportJson().byteInputStream())
+        assertFalse(completa.lojaPronta)
+        assertEquals("1 cliente, 0 pedidos", resumoDaLoja(completa)!!.pessoas)
+    }
+
+    @Test fun `o nome do arquivo sai so com letras e numeros`() {
+        assertEquals("Loja pronta - Cantina da Vila.json", nomeDoArquivo("Cantina da Vila"))
+        assertEquals("Loja pronta - a b.json", nomeDoArquivo("../a/b"))
+        assertEquals("Loja pronta.json", nomeDoArquivo(" / "))
+    }
+
+    // ---- Receber
+
+    private fun chega(conteudo: String): Intent {
+        val uri = Uri.parse("content://com.whatsapp.teste/item/${UUID.randomUUID()}")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { conteudo.byteInputStream() }
+        return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/octet-stream")
+    }
+
+    private fun LojaProntaFluxo.assentar(): TelaDaLoja {
+        val ate = System.nanoTime() + Duration.ofSeconds(20).toNanos()
+        do {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        } while (ocupado && System.nanoTime() < ate)
+        assertFalse("não terminou", ocupado)
+        return tela
+    }
+
+    @Test fun `em celular vazio mostra o resumo sem gravar e so grava no sim`() = runBlocking {
+        montarCasa()
+        val arquivo = gerarLojaPronta(db, comPix = false)
+        val vazio = banco()
+        val fluxo = LojaProntaFluxo(context, vazio)
+        fluxo.iniciar(chega(arquivo), recriada = false)
+        val resumo = fluxo.assentar()
+        assertTrue("$resumo", resumo is TelaDaLoja.Resumo)
+        assertTrue(casaVazia(context, vazio))
+        assertFalse(ConferenciaDaLoja(context).pendente())
+
+        fluxo.eOMeu()
+        assertEquals(TelaDaLoja.Conferir(PassoDaConferencia.HORARIO), fluxo.assentar())
+        assertEquals("Cantina da Vila", vazio.store().settings()!!.storeName)
+        assertEquals(PassoDaConferencia.entries, ConferenciaDaLoja(context).faltam())
+        assertFalse("o arquivo ficou no celular", ArquivoRecebido(context, "recebida.json").arquivo.exists())
+
+        // O app morreu no meio: a mesma tela refeita volta à conferência, e não ao arquivo.
+        val refeita = LojaProntaFluxo(context, vazio)
+        refeita.iniciar(chega(arquivo), recriada = true)
+        assertEquals(TelaDaLoja.Conferir(PassoDaConferencia.HORARIO), refeita.assentar())
+    }
+
+    @Test fun `casa em uso nao passa pela entrada nova nem com copia completa`() = runBlocking {
+        montarCasa()
+        val pronta = gerarLojaPronta(db, comPix = true)
+        val completa = LocalDataTransfer(db).exportJson()
+        val emUso = banco()
+        emUso.dao().saveClient(ClientEntity("cli-1", "Bruno Lima", "(34) 99111-2222"))
+        for (arquivo in listOf(pronta, completa)) {
+            val fluxo = LojaProntaFluxo(context, emUso)
+            fluxo.iniciar(chega(arquivo), recriada = false)
+            assertEquals(TelaDaLoja.JaTemLoja, fluxo.assentar())
+            assertFalse(ArquivoRecebido(context, "recebida.json").arquivo.exists())
+        }
+        assertNull(emUso.restaurante().casa())
+        assertNull(emUso.store().settings())
+        assertNotNull(emUso.dao().client("cli-1"))
+    }
+
+    @Test fun `cliente que chega entre o resumo e o sim barra a troca`() = runBlocking {
+        montarCasa()
+        val vazio = banco()
+        val fluxo = LojaProntaFluxo(context, vazio)
+        fluxo.iniciar(chega(gerarLojaPronta(db, comPix = false)), recriada = false)
+        assertTrue(fluxo.assentar() is TelaDaLoja.Resumo)
+        vazio.dao().saveClient(ClientEntity("cli-1", "Bruno Lima", "(34) 99111-2222"))
+        fluxo.eOMeu()
+        assertEquals(TelaDaLoja.JaTemLoja, fluxo.assentar())
+        assertNotNull(vazio.dao().client("cli-1"))
+        assertNull(vazio.restaurante().casa())
+        assertFalse(ConferenciaDaLoja(context).pendente())
+    }
+
+    @Test fun `arquivo que nao e do Rango ou aponta para dentro do app nao abre`() = runBlocking {
+        val vazio = banco()
+        val deDentro = Intent(Intent.ACTION_VIEW).setData(Uri.fromFile(context.getDatabasePath(AppDatabase.DATABASE_NAME)))
+        val proprio = Intent(Intent.ACTION_VIEW).setData(Uri.parse("content://${context.packageName}.arquivos/loja/x.json"))
+        for (intent in listOf(chega("oi"), chega("{}"), chega(""), chega("""{"application":"Outro"}"""), deDentro, proprio, Intent(Intent.ACTION_SEND))) {
+            val fluxo = LojaProntaFluxo(context, vazio)
+            fluxo.iniciar(intent, recriada = false)
+            assertEquals("$intent", TelaDaLoja.NaoAbriu(ARQUIVO_NAO_ABRIU), fluxo.assentar())
+        }
+        assertTrue(casaVazia(context, vazio))
+    }
+
+    @Test fun `o toque no arquivo dentro do WhatsApp acha o Rango`() {
+        for (tipo in listOf("application/json", "application/octet-stream", "text/json")) {
+            val ver = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://com.whatsapp.provider.media/item/1"), tipo)
+            val mandar = Intent(Intent.ACTION_SEND).setType(tipo)
+            for (intent in listOf(ver, mandar)) {
+                val quem = context.packageManager.queryIntentActivities(intent.setPackage(context.packageName), 0).map { it.activityInfo.name }
+                assertEquals("$intent", listOf(LojaProntaActivity::class.java.name), quem)
+            }
+        }
+        val foto = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://x/1"), "image/jpeg").setPackage(context.packageName)
+        assertTrue(context.packageManager.queryIntentActivities(foto, 0).isEmpty())
+    }
+
+    @Test fun `a primeira abertura pergunta do arquivo so em celular vazio e so ate a pessoa escolher`() = runBlocking {
+        val vazio = banco()
+        assertNotNull(LojaProntaActivity.aoAbrirOApp(context, vazio))
+        ConferenciaDaLoja(context).vaiCadastrar = true
+        assertNull(LojaProntaActivity.aoAbrirOApp(context, vazio))
+        montarCasa()
+        ConferenciaDaLoja(context).vaiCadastrar = false
+        assertNull(LojaProntaActivity.aoAbrirOApp(context, db))
+        ConferenciaDaLoja(context).gravar(listOf(PassoDaConferencia.PIX))
+        assertNotNull(LojaProntaActivity.aoAbrirOApp(context, db))
+    }
+
+    private fun prontoParaLigar() {
+        shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        Settings.Secure.putString(
+            context.contentResolver,
+            "enabled_notification_listeners",
+            "${context.packageName}/com.barberflow.app.messaging.WhatsAppNotificationService",
+        )
+        shadowOf(context.packageManager).installPackage(
+            PackageInfo().apply {
+                packageName = WHATSAPP_BUSINESS_PACKAGE
+                applicationInfo = ApplicationInfo().apply { packageName = WHATSAPP_BUSINESS_PACKAGE }
+            },
+        )
+        MessagingSettings(context).apply {
+            operationalEnabled = true
+            setListenerConnected(true)
+            paused = true
+        }
+    }
+
+    private companion object {
+        const val PIX = "+5534900000000"
+        const val NUMERO_MARCADO = 7_345_128L
+        /** As tabelas que podem ir. Tabela nova cai no teste de vazamento até alguém decidir que é da loja. */
+        val DA_LOJA = setOf(
+            "neighborhoods", "store_settings", "store_hours", "restaurante", "bot_settings", "conversation_preferences",
+        )
+    }
+}

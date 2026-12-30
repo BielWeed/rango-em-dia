@@ -63,7 +63,7 @@ enum class InstallItem(val label: String) {
     ATIVACAO("Ativação"),
     FUNCIONAMENTO("Funcionamento"),
     ATUALIZACOES("Atualizações"),
-    COPIA("Cópia de segurança"),
+    COPIA("Guardar ou mandar a loja"),
     AJUDA("Ajuda"),
 }
 

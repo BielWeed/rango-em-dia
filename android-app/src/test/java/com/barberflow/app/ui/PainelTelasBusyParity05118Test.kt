@@ -26,6 +26,7 @@ import com.barberflow.app.clientesconversas.RoboGeralEstado
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.instalacao.CopiaPanel
 import com.barberflow.app.instalacao.FuncionamentoPanel
+import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.screens.CopiaActions
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.ScreenColumn
@@ -335,8 +336,8 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         }
 
         exec.inFlight.set(true)
-        invokeOnClickDirectly(scrollMainToButton("Fazer cópia agora"))
-        invokeOnClickDirectly(scrollMainToButton("Restaurar cópia"))
+        invokeOnClickDirectly(scrollMainToButton("Guardar uma cópia"))
+        invokeOnClickDirectly(scrollMainToButton("Voltar para uma cópia"))
         assertEquals(0, exportCalls)
         assertEquals(0, pickCalls)
 
@@ -380,7 +381,7 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         assertTrue(findButtonIn(dialogRoot(), "Apagar dados").isEnabled())
         tocar(findButtonIn(dialogRoot(), "Cancelar"), "Cancelar")
         awaitCondition("esperava diálogo fechado") { roots().size == 1 }
-        assertTrue(scrollMainToButton("Fazer cópia agora").isEnabled())
+        assertTrue(scrollMainToButton("Guardar uma cópia").isEnabled())
     }
 
     @Test(timeout = 30_000)
@@ -397,6 +398,7 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
                         busy = false,
                         actions = CopiaActions(
                             restoreUri = uri,
+                            troca = TrocaDaCopia("18 itens, 34 clientes, 120 pedidos", "28 de dezembro", "18 itens, 31 clientes, 96 pedidos", celularVazio = false),
                             onExport = {},
                             onPickBackup = {},
                             onRestoreDismiss = { dismissCalls++ },
@@ -408,16 +410,16 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
             }
         }
 
-        val titulo = "Restaurar substitui os dados atuais da casa. Continuar?"
+        val titulo = "Isto apaga o que está hoje no Rango em Dia"
         awaitCondition("esperava diálogo Restaurar") {
             roots().size >= 2 && textsIn(dialogRoot()).contains(titulo)
         }
 
         exec.inFlight.set(true)
-        assertTrue(findButtonIn(dialogRoot(), "Restaurar").isEnabled())
-        assertTrue(findButtonIn(dialogRoot(), "Cancelar").isEnabled())
-        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Restaurar"))
-        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Cancelar"))
+        assertTrue(findButtonIn(dialogRoot(), "Guardar o de hoje e trocar").isEnabled())
+        assertTrue(findButtonIn(dialogRoot(), "Não apagar nada").isEnabled())
+        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Guardar o de hoje e trocar"))
+        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Não apagar nada"))
         pressTopDialogBack()
         assertEquals(0, confirmCalls)
         assertEquals(0, dismissCalls)
@@ -427,10 +429,10 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         Snapshot.sendApplyNotifications()
         settle()
 
-        assertFalse(findButtonIn(dialogRoot(), "Restaurar").isEnabled())
-        assertFalse(findButtonIn(dialogRoot(), "Cancelar").isEnabled())
-        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Restaurar"))
-        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Cancelar"))
+        assertFalse(findButtonIn(dialogRoot(), "Guardar o de hoje e trocar").isEnabled())
+        assertFalse(findButtonIn(dialogRoot(), "Não apagar nada").isEnabled())
+        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Guardar o de hoje e trocar"))
+        invokeOnClickDirectly(findButtonIn(dialogRoot(), "Não apagar nada"))
         pressTopDialogBack()
         assertEquals(0, confirmCalls)
         assertEquals(0, dismissCalls)
@@ -439,7 +441,7 @@ class PainelTelasBusyParity05118Test : ClientesHarness() {
         Snapshot.sendApplyNotifications()
         settle()
 
-        tocar(findButtonIn(dialogRoot(), "Cancelar"), "Cancelar")
+        tocar(findButtonIn(dialogRoot(), "Não apagar nada"), "Não apagar nada")
         assertEquals(1, dismissCalls)
     }
 }

@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.data.AppDatabase
+import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.screens.AppData
 import com.barberflow.app.screens.CopiaActions
 import com.barberflow.app.screens.InstalacaoItemScreen
@@ -42,6 +43,9 @@ import org.robolectric.shadows.ShadowDialog
 import java.time.Duration
 import java.time.ZoneId
 
+private val TROCA =
+    TrocaDaCopia("18 itens, 34 clientes, 120 pedidos", "28 de dezembro", "18 itens, 31 clientes, 96 pedidos", celularVazio = false)
+
 class CopiaPanelTestActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +65,9 @@ class CopiaPanelTestActivity : ComponentActivity() {
                                 onRestoreDismiss = { restoreDismissCount++ },
                                 onRestoreConfirm = { restoreConfirmCount++ },
                                 onEraseConfirmed = { eraseConfirmCount++ },
+                                troca = trocaState.value,
+                                onMandarLoja = { mandou += it },
+                                chavePix = { chavePix },
                             ),
                         )
                     }
@@ -73,6 +80,9 @@ class CopiaPanelTestActivity : ComponentActivity() {
         var contentProvider: (@Composable () -> Unit)? = null
         val busyState = mutableStateOf(false)
         val restoreUriState = mutableStateOf<Uri?>(null)
+        val trocaState = mutableStateOf<TrocaDaCopia?>(TROCA)
+        val mandou = mutableListOf<Boolean>()
+        var chavePix: String? = null
         var exportCount = 0
         var pickCount = 0
         var restoreDismissCount = 0
@@ -83,6 +93,9 @@ class CopiaPanelTestActivity : ComponentActivity() {
             contentProvider = null
             busyState.value = false
             restoreUriState.value = null
+            trocaState.value = TROCA
+            mandou.clear()
+            chavePix = null
             exportCount = 0
             pickCount = 0
             restoreDismissCount = 0
@@ -174,31 +187,59 @@ class CopiaScreenTest {
     }
 
     @Test(timeout = 30_000)
-    fun `restore confirmation dialog accurately states that robot style and payment come from backup`() {
+    fun `voltar para uma copia mostra o que sai e o que entra e o botao cheio nao apaga nada`() {
         CopiaPanelTestActivity.reset()
         CopiaPanelTestActivity.restoreUriState.value = Uri.parse("content://barberflow/backup.json")
+        CopiaPanelTestActivity.trocaState.value = null
         val activity = launch()
+        assertTrue("Lendo a cópia" in allTexts(activity))
+        assertFalse("sem ler a cópia não há o que trocar", "Guardar o de hoje e trocar" in allTexts(activity))
 
-        val texts = allTexts(activity)
-        val combined = texts.joinToString("\n")
-        assertTrue(
-            "Diálogo deve informar os dados da casa, exclusão preservada, jeito de falar e pagamento; tinha: $texts",
-            combined.contains(
-                "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB.",
-            ),
-        )
-        assertTrue(
-            "Título do diálogo deve falar de dados da adega; tinha: $texts",
-            combined.contains("Restaurar substitui os dados atuais da casa. Continuar?"),
-        )
-        assertFalse(
-            "Diálogo não pode mais dizer que as mensagens voltam ao padrão; tinha: $texts",
-            combined.contains("voltam ao padrão", ignoreCase = true),
-        )
-        assertFalse(
-            "Tela de cópia não pode citar agenda ou agendamento; tinha: $texts",
-            combined.contains("agend", ignoreCase = true),
-        )
+        CopiaPanelTestActivity.trocaState.value = TROCA
+        settle()
+        val textos = allTexts(activity)
+        for (texto in listOf("Isto apaga o que está hoje no Rango em Dia", "Hoje", TROCA.hoje, "Cópia de 28 de dezembro", TROCA.copia)) {
+            assertTrue("faltou '$texto'; tinha: $textos", texto in textos)
+        }
+        click(activity, "Não apagar nada")
+        assertEquals(1, CopiaPanelTestActivity.restoreDismissCount)
+        assertEquals(0, CopiaPanelTestActivity.restoreConfirmCount)
+        click(activity, "Guardar o de hoje e trocar")
+        assertEquals(1, CopiaPanelTestActivity.restoreConfirmCount)
+
+        CopiaPanelTestActivity.trocaState.value = TROCA.copy(celularVazio = true)
+        settle()
+        assertFalse("celular vazio não tem o que apagar", "Isto apaga o que está hoje no Rango em Dia" in allTexts(activity))
+        click(activity, "Usar esta cópia")
+        assertEquals(2, CopiaPanelTestActivity.restoreConfirmCount)
+    }
+
+    @Test(timeout = 30_000)
+    fun `mandar a loja diz o que vai e a chave Pix nasce desligada`() {
+        CopiaPanelTestActivity.reset()
+        CopiaPanelTestActivity.chavePix = "Telefone (34) 90000-0000"
+        val activity = launch()
+        click(activity, "Mandar a loja para outra pessoa")
+        val textos = allTexts(activity)
+        for (texto in listOf("Cardápio e preços", "Horário, entrega e pagamento", "Clientes, conversas e pedidos", "Código de ativação")) {
+            assertTrue("faltou '$texto'; tinha: $textos", texto in textos)
+        }
+        assertTrue("Não vai. Ligue só se for a chave certa da loja" in textos)
+        click(activity, "Escolher para quem mandar")
+        assertEquals(listOf(false), CopiaPanelTestActivity.mandou)
+
+        click(activity, "Mandar a loja para outra pessoa")
+        click(activity, "Mandar a minha chave Pix")
+        assertTrue("a chave que vai aparece antes", "Vai junto: Telefone (34) 90000-0000" in allTexts(activity))
+        click(activity, "Escolher para quem mandar")
+        assertEquals(listOf(false, true), CopiaPanelTestActivity.mandou)
+
+        // Sem chave cadastrada, a opção nem aparece.
+        CopiaPanelTestActivity.chavePix = null
+        click(activity, "Mandar a loja para outra pessoa")
+        assertFalse("Mandar a minha chave Pix" in allTexts(activity))
+        click(activity, "Escolher para quem mandar")
+        assertEquals(listOf(false, true, false), CopiaPanelTestActivity.mandou)
     }
 
     @Test(timeout = 30_000)
@@ -207,16 +248,9 @@ class CopiaScreenTest {
         val activity = launch()
 
         val screenCombined = allTexts(activity).joinToString("\n")
-        assertTrue(
-            screenCombined.contains(
-                "Guarde uma cópia dos pedidos, do cardápio, dos clientes e das configurações da casa fora do celular. Se trocar de aparelho, restaure a cópia e peça um novo código de ativação.",
-            ),
-        )
-        assertTrue(
-            screenCombined.contains(
-                "Restaurar substitui os pedidos, o cardápio, os clientes e os dados atuais da casa deste celular. Faça uma cópia antes se precisar guardar o que já existe.",
-            ),
-        )
+        assertTrue(screenCombined.contains("Para você, com clientes e pedidos"))
+        assertTrue(screenCombined.contains("Apaga o de hoje e põe o da cópia"))
+        assertTrue(screenCombined.contains("Sem clientes e sem pedidos"))
         assertTrue(
             screenCombined.contains(
                 "Apaga clientes, cardápio, bairros, pedidos e configurações da casa deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar.",
@@ -243,16 +277,16 @@ class CopiaScreenTest {
         CopiaPanelTestActivity.restoreUriState.value = Uri.parse("content://barberflow/backup.json")
         val activity = launch()
 
-        assertFalse("Confirmar restaurar deve começar habilitado", isDisabled(activity, "Restaurar"))
-        assertFalse("Cancelar restaurar deve começar habilitado", isDisabled(activity, "Cancelar"))
+        assertFalse("Confirmar restaurar deve começar habilitado", isDisabled(activity, "Guardar o de hoje e trocar"))
+        assertFalse("Cancelar restaurar deve começar habilitado", isDisabled(activity, "Não apagar nada"))
 
         CopiaPanelTestActivity.busyState.value = true
         settle()
 
-        assertTrue("Confirmar restaurar deve ficar desabilitado enquanto busy", isDisabled(activity, "Restaurar"))
-        assertTrue("Cancelar restaurar deve ficar desabilitado enquanto busy", isDisabled(activity, "Cancelar"))
-        assertTrue("Botão Fazer cópia agora deve ficar desabilitado enquanto busy", isDisabled(activity, "Fazer cópia agora"))
-        assertTrue("Botão Restaurar cópia deve ficar desabilitado enquanto busy", isDisabled(activity, "Restaurar cópia"))
+        assertTrue("Confirmar restaurar deve ficar desabilitado enquanto busy", isDisabled(activity, "Guardar o de hoje e trocar"))
+        assertTrue("Cancelar restaurar deve ficar desabilitado enquanto busy", isDisabled(activity, "Não apagar nada"))
+        assertTrue("Guardar uma cópia deve ficar desabilitado enquanto busy", isDisabled(activity, "Guardar uma cópia"))
+        assertTrue("Voltar para uma cópia deve ficar desabilitado enquanto busy", isDisabled(activity, "Voltar para uma cópia"))
         assertTrue("Botão Apagar dados do aparelho deve ficar desabilitado enquanto busy", isDisabled(activity, "Apagar dados do aparelho"))
     }
 

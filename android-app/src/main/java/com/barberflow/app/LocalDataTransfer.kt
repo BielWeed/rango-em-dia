@@ -60,6 +60,8 @@ import com.barberflow.app.data.ConversationSessionEntity
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.MessagingBindingEntity
+import com.barberflow.app.lojapronta.ConferenciaDaLoja
+import com.barberflow.app.lojapronta.PassoDaConferencia
 import kotlinx.coroutines.CancellationException
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
@@ -129,7 +131,9 @@ class LocalDataTransfer internal constructor(
         /** Pedidos recentes que a cópia leva sempre. A janela só encolhe na casa que vende tanto que nem 90 dias cabem. */
         internal val RECENT_ORDERS_WINDOWS_MS = listOf(90L, 30L, 7L).map { it * 24L * 60L * 60L * 1_000L }
         private const val PRUNE_TARGET_PERCENT = 90L
-        private const val APPLICATION_NAME = "Rango em Dia"
+        internal const val APPLICATION_NAME = "Rango em Dia"
+        /** Marca, na raiz, o arquivo feito para instalar a loja em outro celular (`lojapronta/`). Versão antiga ignora o campo. */
+        internal const val CAMPO_LOJA_PRONTA = "lojaPronta"
         private const val MIN_SUPPORTED_SCHEMA_VERSION = BACKUP_FORMAT_VERSION.toLong()
         private const val MAX_SUPPORTED_SCHEMA_VERSION = BACKUP_FORMAT_VERSION.toLong()
         // Banco das versões de teste (Fases 0–4, herdado do Barber Flow): número maior, cópia MAIS ANTIGA que o v1.
@@ -284,6 +288,8 @@ class LocalDataTransfer internal constructor(
         internal val ownerMarkEvents: List<InboundEventEntity>,
         internal val restoredPreferences: ConversationPreferencesEntity?,
         internal val botSettings: BotSettingsEntity,
+        internal val lojaPronta: Boolean,
+        internal val exportedAtMs: Long,
     )
 
     private enum class OwnerMarkKind { SOLTA, MARCADO, VARIOS, JUNTO, OUTRA, SEPARADA, DEVOLVIDA }
@@ -819,9 +825,15 @@ class LocalDataTransfer internal constructor(
         context: Context? = null,
         beforeTransactionCommit: () -> Unit = {},
         onCleanupOutcome: (cutoffOk: Boolean) -> Unit = {},
+        /** Cópia comum que chegou pela porta do arquivo recebido também passa pela conferência. */
+        exigirConferencia: Boolean = validated.lojaPronta,
     ): RestoreCompletion = withContextExactVm(Dispatchers.IO) {
         DataMaintenanceLock.withMaintenance {
             val targetContext = resolveContext(context)
+            // Antes da troca: o app que morre logo depois do commit não pode voltar com a loja nova e sem a conferência.
+            val conferencia = targetContext?.let(::ConferenciaDaLoja)
+            val conferenciaDeAntes = conferencia?.faltam().orEmpty()
+            if (exigirConferencia) conferencia?.gravar(PassoDaConferencia.entries)
             try {
                 db.withTransaction {
                     val writable = db.openHelper.writableDatabase
@@ -886,9 +898,14 @@ class LocalDataTransfer internal constructor(
 
                     beforeTransactionCommit()
                 }
-            } catch (oom: OutOfMemoryError) {
-                throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = oom)
+            } catch (falha: Throwable) {
+                // A loja de antes ficou: a conferência dela também.
+                if (exigirConferencia) runCatching { conferencia?.gravar(conferenciaDeAntes) }
+                if (falha is OutOfMemoryError) throw BackupValidationException(BackupValidationError.OUT_OF_MEMORY, cause = falha)
+                throw falha
             }
+            // A cópia da própria casa não pede conferência; a que ficou pendente era da loja que acabou de sair.
+            if (!exigirConferencia) runCatching { conferencia?.gravar(emptyList()) }
             if (targetContext != null) {
                 // Esvaziou `outbox`: registra o corte em "robot_watch" para ecos velhos do robô não pausarem conversas novas.
                 // O banco já foi trocado: qualquer erro aqui não desfaz nem finge falha antes de gravar.
@@ -974,6 +991,7 @@ class LocalDataTransfer internal constructor(
             var seenTables = false
             var tablesData: ParsedTables? = null
             var deferredTablesError: BackupValidationException? = null
+            var lojaPronta = false
             var ownerMarks: List<RawOwnerMark> = emptyList()
             var deferredOwnerMarksError: BackupValidationException? = null
             var restorableCount = 0
@@ -1084,6 +1102,7 @@ class LocalDataTransfer internal constructor(
                             }
                         }
                     }
+                    CAMPO_LOJA_PRONTA -> if (stream.peek() == JsonToken.BOOLEAN) lojaPronta = stream.nextBoolean() else stream.skipValue()
                     "ownerMarks" -> {
                         if (headerKnownInvalid()) {
                             stream.skipValue()
@@ -1174,7 +1193,7 @@ class LocalDataTransfer internal constructor(
 
             deferredOwnerMarksError?.let { throw it }
 
-            return buildValidatedBackup(parsedTables, ownerMarks, nowMs, exportedAtMs)
+            return buildValidatedBackup(parsedTables, ownerMarks, nowMs, exportedAtMs, lojaPronta)
         } catch (e: BackupValidationException) {
             throw e
         } catch (e: CharacterCodingException) {
@@ -1429,6 +1448,7 @@ class LocalDataTransfer internal constructor(
         ownerMarks: List<RawOwnerMark>,
         nowMs: Long,
         exportedAtMs: Long,
+        lojaPronta: Boolean,
     ): ValidatedBackup {
         val categoryIds = parsed.categoryIds
         val productIds = parsed.productIds
@@ -1632,6 +1652,8 @@ class LocalDataTransfer internal constructor(
             ownerMarkEvents = ownerMarkEvents,
             restoredPreferences = parsed.restoredPreferences,
             botSettings = parsed.botSettings ?: BotSettingsEntity(paused = true),
+            lojaPronta = lojaPronta,
+            exportedAtMs = exportedAtMs,
         )
     }
 
@@ -2730,6 +2752,7 @@ class LocalDataTransfer internal constructor(
                 }
                 beforeTransactionCommit()
             }
+            alvo?.let { runCatching { ConferenciaDaLoja(it).gravar(emptyList()) } }
             // Rebuild the file and then fold the write-ahead log into it, so deleted client data does not
             // linger in old pages. The rows are already gone at this point: a failure here (database busy)
             // must not surface as "your data was preserved", so it is best effort.
