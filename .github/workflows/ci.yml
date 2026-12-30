@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-segunda]
+    branches: [medir-segunda2]
 permissions:
   contents: read
 concurrency:
-  group: medir-segunda
+  group: medir-segunda2
   cancel-in-progress: true
 jobs:
   conversas:
@@ -16,6 +16,7 @@ jobs:
       matrix:
         include:
           - { nome: segunda, alvo: ':android-app:testDebugUnitTest', teste: 'com.barberflow.app.adega.conversation.*' }
+          - { nome: mensagens, alvo: ':android-app:testDebugUnitTest', teste: 'com.barberflow.app.messaging.*' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
