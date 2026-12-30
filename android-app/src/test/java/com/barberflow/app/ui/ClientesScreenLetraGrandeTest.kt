@@ -99,6 +99,15 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
     }
 
     @Test
+    fun `foto 01b robo desligado`() {
+        comFoto()
+        semearElenco()
+        robo = robotLigado().copy(paused = true)
+        abrirTela()
+        capturar("t7-01b-desligado")
+    }
+
+    @Test
     fun `foto 02 com voce`() {
         comFoto()
         semearElenco()

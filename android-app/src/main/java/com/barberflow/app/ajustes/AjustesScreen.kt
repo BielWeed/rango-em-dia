@@ -186,6 +186,19 @@ internal fun pagamentoEmTexto(loja: StoreSettings): String = emLista(
 
 @Composable
 internal fun PaginaHorario(p: NaPagina) {
+    var aberto by rememberSaveable { mutableStateOf<String?>(null) }
+    val guardado = p.dados.cardapio as? Guardado.Pronto
+    val cardapio = guardado?.cardapio?.cardapios?.firstOrNull { it.id == aberto && it.ativo && it.tipo == TipoCardapio.PRINCIPAL }
+    if (guardado != null && cardapio != null) {
+        val hoje = momento(guardado.cardapio.cardapios, guardado.turnos, p.dados.casa.casaAgora(), horaDeAgora(), p.data.zone).dia
+        PaginaHorarioDoCardapio(p, cardapio, guardado.turnos, hoje) { aberto = null }
+    } else {
+        ListaDeHorarios(p) { aberto = it }
+    }
+}
+
+@Composable
+private fun ListaDeHorarios(p: NaPagina, abrir: (String) -> Unit) {
     PaginaDeAjuste("Horário de venda", p.ocupado, p.voltar) {
         when (val guardado = p.dados.cardapio) {
             Guardado.Nenhum -> Explicacao("Monte o cardápio primeiro.")
@@ -200,7 +213,7 @@ internal fun PaginaHorario(p: NaPagina) {
                             cardapio.fechado?.valeEm(hoje) == true -> "Fechado por você"
                             else -> horarios(soEle, guardado.turnos).joinToString("\n") { "${it.titulo}, ${it.texto}" }.ifEmpty { "Falta colocar" }
                         }
-                        @Composable { Linha(cardapio.nome, texto, !p.ocupado, aoTocar = p.host.openHorarios) }
+                        @Composable { Linha(cardapio.nome, texto, !p.ocupado) { abrir(cardapio.id) } }
                     }.toTypedArray(),
                 )
             }

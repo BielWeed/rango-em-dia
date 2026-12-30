@@ -8,12 +8,15 @@ import androidx.compose.ui.text.AnnotatedString
 import com.barberflow.app.adega.conversation.sample.SampleRestaurante
 import com.barberflow.app.adega.data.Guardado
 import com.barberflow.app.adega.data.RestauranteEntity
+import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.RoomLojaRepository
 import com.barberflow.app.adega.data.RoomStoreRepository
 import com.barberflow.app.adega.domain.Neighborhood
 import com.barberflow.app.adega.domain.StoreSettings
 import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.GrupoDeDias
+import com.barberflow.app.cardapio.HorarioDaTela
 import com.barberflow.app.cardapio.Prazo
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
@@ -467,6 +470,142 @@ class AjustesTest : ShellHarness() {
         val salvo = espera({ loja.settings() }) { !it.alcoholCutoffEnabled }
         assertEquals("desligar não perde o horário", 540 to 1_320, salvo.alcoholStartMinute to salvo.alcoholEndMinute)
         tela.shows("Horário de venda", "Vende até você fechar")
+    }
+
+    private val principais get() = marmitas.cardapios.filter { it.tipo == TipoCardapio.PRINCIPAL }
+
+    /** Dois cardápios, cada um com o seu horário; o segundo tem almoço e janta e um domingo diferente. */
+    private fun doisCardapios(): Pair<String, String> {
+        val base = principais.first()
+        val casaCheia = marmitas.copy(cardapios = marmitas.cardapios + base.copy(id = "pizzas", nome = "Pizzas", ordem = base.ordem + 1))
+        val daPizza = (1..6).flatMap { listOf(Turno("p-$it-a", "pizzas", it, 660, 700, 840), Turno("p-$it-j", "pizzas", it, 1_080, 1_100, 1_470)) } +
+            Turno("p-7", "pizzas", 7, 1_020, 1_050, 1_380)
+        preencher()
+        runBlocking { assertEquals(ResultadoDaMudanca.Gravada, casa.mudar { _, _ -> casaCheia to turnos + daPizza }) }
+        return base.id to "pizzas"
+    }
+
+    private fun guardado() = runBlocking { casa.cardapio() } as Guardado.Pronto
+
+    @Test
+    fun `saving the hours of one menu leaves the other menus exactly as they were`() {
+        val (marmita, pizza) = doisCardapios()
+        val antes = guardado()
+        val foto = fotoDoBanco()
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca(principais.first().nome)
+        tela.shows("Horário de ${principais.first().nome}", "Dias", "Segunda a sexta", "Aceita pedido a partir das", "10:15", "Entrega a partir das", "11:00", "Aceita pedido até as", "14:05")
+        tela.doesNotShow("18:00", "Pizzas")
+        tela.toca("Aceita pedido até as")
+        tela.toca("15")
+        tela.toca(":30")
+        tela.toca("Pronto")
+        tela.shows("15:30")
+        assertEquals("só grava no Salvar", antes, guardado())
+        tela.toca("Salvar")
+        val depois = espera({ guardado() }) { it != antes }
+        assertEquals((1..5).map { Triple(it, 615 to 660, 930) }, depois.turnos.filter { it.cardapioId == marmita }.map { Triple(it.diaIso, it.aceitaDe to it.entregaDe, it.aceitaAte) })
+        assertEquals("a pizza nem muda de id", antes.turnos.filter { it.cardapioId == pizza }, depois.turnos.filter { it.cardapioId == pizza })
+        assertEquals("nem itens, nem preços", antes.cardapio, depois.cardapio)
+        assertEquals(foto["loja"], fotoDoBanco()["loja"])
+        assertEquals(foto["bairros"], fotoDoBanco()["bairros"])
+        tela.shows("Horário de venda", "10:15 às 15:30")
+    }
+
+    @Test
+    fun `what another screen saved meanwhile is kept, for this menu's items and for the other menu`() {
+        val (marmita, pizza) = doisCardapios()
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca(principais.first().nome)
+        tela.toca("+ Outro horário (almoço e janta)")
+        tela.shows("PRIMEIRO HORÁRIO", "SEGUNDO HORÁRIO", "18:00", "23:00")
+        runBlocking { casa.mudar { c, t -> c to t.map { if (it.id == "p-7") it.copy(aceitaAte = 1_400) else it } } }
+        settle()
+        tela.toca("Salvar")
+        val depois = espera({ guardado() }) { g -> g.turnos.count { it.cardapioId == marmita } == 10 }
+        assertEquals(1_400, depois.turnos.single { it.id == "p-7" }.aceitaAte)
+        assertEquals(13, depois.turnos.count { it.cardapioId == pizza })
+    }
+
+    @Test
+    fun `opening and saving without touching keeps every hour, even two shifts and different days`() {
+        doisCardapios()
+        val antes = fotoDoBanco()
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca("Pizzas")
+        tela.shows("Segunda a sábado", "Domingo", "00:30", "Tirar o segundo horário")
+        tela.toca("Salvar")
+        tela.shows("Bebida alcoólica")
+        assertEquals(antes, fotoDoBanco())
+    }
+
+    @Test
+    fun `wrong hours are not saved, leaving asks first and the draft survives rotation`() {
+        doisCardapios()
+        val antes = guardado()
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca(principais.first().nome)
+        tela.toca("Aceita pedido até as")
+        tela.toca("09")
+        tela.toca("Pronto")
+        tela.shows("O fim precisa ser depois do começo.")
+        tela.toca("Salvar")
+        tela.shows("Confira o horário marcado em vermelho.")
+        assertEquals(antes, guardado())
+        ShellTestActivity.initial = null
+        requireNotNull(controller).recreate()
+        settle()
+        val girada = requireNotNull(controller).get()
+        girada.shows("Horário de ${principais.first().nome}", "09:05", "O fim precisa ser depois do começo.")
+        girada.volta()
+        girada.toca("Sair sem salvar")
+        girada.shows("Bebida alcoólica")
+        assertEquals(antes, guardado())
+    }
+
+    @Test
+    fun `days are picked for this menu, other days get their own hours and a day never repeats`() {
+        val (marmita, _) = doisCardapios()
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca(principais.first().nome)
+        tela.toca("+ Outros dias, com outro horário")
+        tela.toca("Domingo")
+        tela.toca("Sexta")
+        tela.toca("Pronto")
+        tela.shows("Segunda a quinta", "Sexta e sábado", "+ Outros dias, com outro horário")
+        tela.toca("Salvar")
+        val dele = espera({ guardado().turnos.filter { it.cardapioId == marmita } }) { t -> t.any { it.diaIso == 6 } }
+        assertEquals(listOf(1, 2, 3, 4, 5, 6), dele.map { it.diaIso }.sorted())
+        assertEquals("os dias que não mudaram ficam como estavam", (1..4).map { 615 }, dele.filter { it.diaIso < 5 }.map { it.aceitaDe })
+    }
+
+    @Test
+    fun `not selling one menu today closes only it, only today, and can be undone`() {
+        val (marmita, pizza) = doisCardapios()
+        val antes = guardado()
+        val nome = principais.first().nome
+        val tela = pagina(AjusteItem.HORARIO)
+        tela.toca(nome)
+        tela.toca("Hoje não vou vender $nome")
+        fun fechado(id: String) = guardado().cardapio.cardapios.single { it.id == id }.fechado
+        val valor = espera({ fechado(marmita) }) { it != null }
+        assertTrue("só hoje", valor?.soNoDia != null)
+        assertNull(fechado(pizza))
+        assertEquals("o horário não muda", antes.turnos, guardado().turnos)
+        tela.shows("Você fechou só por hoje.")
+        tela.toca("Voltar a vender $nome")
+        assertNull(espera({ fechado(marmita) }) { it == null })
+        assertEquals(antes, guardado())
+    }
+
+    @Test
+    fun `the draft of the hours goes to text and back`() {
+        val grupos = listOf(
+            GrupoDeDias(setOf(1, 2, 6), listOf(HorarioDaTela(600, 660, 870), HorarioDaTela(1_080, 1_110, 1_800))),
+            GrupoDeDias(setOf(7), listOf(HorarioDaTela(360, 360, 1_470))),
+        )
+        assertEquals(grupos, gruposDoTexto(gruposEmTexto(grupos)))
+        assertEquals(emptyList<GrupoDeDias>(), gruposDoTexto(gruposEmTexto(emptyList())))
     }
 
     @Test
