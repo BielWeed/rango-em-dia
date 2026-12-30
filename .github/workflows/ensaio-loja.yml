@@ -1,0 +1,70 @@
+name: Ensaio da loja pronta
+on:
+  push:
+    branches: [ensaio-loja]
+permissions:
+  contents: read
+concurrency:
+  group: ensaio-loja
+  cancel-in-progress: true
+jobs:
+  # O aplicativo e montado e usado na mesma maquina: o repositorio e publico, e o APK nao sai daqui.
+  loja:
+    name: ${{ matrix.tela.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    strategy:
+      fail-fast: false
+      matrix:
+        tela:
+          - {nome: comum, w: 1080, h: 2220, dpi: 440, letra: '1.0'}
+          - {nome: pequeno-letra-13, w: 720, h: 1280, dpi: 320, letra: '1.3'}
+          - {nome: estreito-letra-15, w: 720, h: 1280, dpi: 360, letra: '1.5'}
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat loja.txt >> "$GITHUB_ENV"
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova
+          git -C /tmp/nova checkout -q --detach "$LOJA"; git -C /tmp/nova log --oneline -1
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: true
+      - name: Montar
+        run: |
+          mkdir -p /tmp/ens/saida
+          sqlite3 /tmp/ens/casa.db < ensaio/banco9.sql
+          sqlite3 /tmp/ens/casa.db "insert into clients(id,name,phone,nameConfirmed,savedAddress,createdAt) values('cli-9','Marina Prado','(34) 99333-4444',1,'Rua do Cliente, 77',1794603215553);"
+          cd /tmp/nova; bash ./gradlew --no-daemon -q :android-app:assembleDebug
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/loja.apk
+      - name: Conversas de mentira
+        env:
+          FALSO_SRC: ${{ secrets.FALSO_SRC }}
+        run: bash ensaio/falso.sh
+      - run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: ReactiveCircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_3a
+          cores: 4
+          ram-size: 3072M
+          emulator-port: 5580
+          disable-animations: true
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
+          script: bash ensaio/loja.sh ${{ matrix.tela.w }} ${{ matrix.tela.h }} ${{ matrix.tela.dpi }} ${{ matrix.tela.letra }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: loja-${{ matrix.tela.nome }}
+          retention-days: 5
+          path: |
+            /tmp/ens/saida/*.png
+            /tmp/ens/passeio.log
