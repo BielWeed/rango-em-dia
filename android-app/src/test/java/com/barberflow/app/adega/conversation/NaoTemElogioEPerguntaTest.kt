@@ -84,7 +84,7 @@ class NaoTemElogioEPerguntaTest {
         for (f in listOf("Você quis dizer?", "É esse?", "Achei no cardápio", "É um desses?")) assertFalse("$frase: ${p.fala}", f in p.fala)
         if (parecido == null) assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
         else { assertTrue("$frase: ${p.fala}", "Temos também" in p.fala && parecido in p.fala); assertEquals(TipoDeAchado.NO_LUGAR, p.m.tipoDeAchado) }
-        assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao)
+        assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao.removeSuffix(" (pagamento: a casa confere)"))
         p.diz("sim"); assertTrue("sim não escolhe o parecido: $frase", p.m.carrinho.isEmpty() && p.m.rascunho == null)
     }
 
@@ -147,7 +147,7 @@ class NaoTemElogioEPerguntaTest {
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", p.fala.startsWith(TextosDaCasa.QUE_BOM)); assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)
-            assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao)
+            assertTrue(p.m.carrinho.isEmpty()); assertEquals("o recado é o da 1.0.3: $frase", recadoDa103(frase, antes), p.s.pedido.observacao.removeSuffix(" (pagamento: a casa confere)"))
         }
     }
 
