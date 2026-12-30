@@ -45,6 +45,11 @@ import com.barberflow.app.instalacao.GuiaPrimaryStepButton
 import com.barberflow.app.instalacao.RoboGuiaScreen
 import com.barberflow.app.instalacao.rememberEtapasPendentes
 import com.barberflow.app.instalacao.rememberRoboGuiaActionState
+import com.barberflow.app.lojapronta.CopiaEscolhida
+import com.barberflow.app.lojapronta.LojaProntaException
+import com.barberflow.app.lojapronta.TrocaDaCopia
+import com.barberflow.app.lojapronta.casaVazia
+import com.barberflow.app.lojapronta.mandarLojaPronta
 import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.messaging.OrderAlerts
 import com.barberflow.app.messaging.PedidoEsperando
