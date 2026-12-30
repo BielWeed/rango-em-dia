@@ -25,6 +25,8 @@ rola 2; ve a04-vende-rolada; sobe; t "Marmita"; t "Bebidas"; ve a05-marcados; t 
 t "Pedidos"; ve a08-pedidos; t "Clientes"; ve a09-clientes; t "Casa"; ve a10-casa; rola 1; ve a11-casa; rola 1; ve a12-casa; rola 2; ve a13-casa; sobe; t "Instalação"; ve a14-instalacao; rola 2; ve a15-instalacao
 fi
 echo "######## CASA COM CARDAPIO"
+# O app cria a pasta do banco na primeira abertura: sem isso a pasta nasce do root e ele nao abre os dados.
+if [ -n "$SO_PEDIDO" ]; then abre; sleep 10; fi
 sh am force-stop $P; sleep 2; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm; a push $S/banco.db $BANCO | tail -1; sh chown $U:$U $BANCO; sh restorecon $BANCO 2>/dev/null
 if [ -z "$SO_PEDIDO" ]; then
 abre; ve b01-inicio; t "Cardápio"; ve b02-cardapio; for n in 3 4 5 6; do rola 1; ve b0$n-cardapio; done
@@ -37,6 +39,6 @@ sobe; t "[+] Outra pergunta"; ve d-outra-pergunta
 abre; t "Cardápio"; t "Água 500 ml"; ve e01-agua; t "Onde fica o preço"; ve e02-agua-preco
 abre; t "Cardápio"; d "[^\"]*, tem hoje"; ve f01-acabou
 fi
-abre; ve g01-pedidos; t "Cliente Exemplo Um"; ve g03-pedido; rola 1; ve g04-pedido; rola 2; ve g05-pedido
+abre; ve g01-pedidos; if grep -q "abrir seus dados" $S/u.xml; then echo "[PAREI] banco nao abriu"; exit 1; fi; t "Cliente Exemplo Um"; ve g03-pedido; rola 1; ve g04-pedido; rola 2; ve g05-pedido
 abre; t "Aceitar"; ve g02-aceitar; t "Cliente Exemplo Um"; ve g06-preparo; rola 1; ve g07-preparo; rola 2; ve g08-preparo
 echo "######## FIM falhas=$FALHAS"
