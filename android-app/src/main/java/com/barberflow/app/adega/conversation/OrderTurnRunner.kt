@@ -31,6 +31,12 @@ import com.barberflow.app.cardapio.ordemNoEndereco
 import com.barberflow.app.cardapio.passouMal
 import com.barberflow.app.cardapio.passouMalNaEspera
 import com.barberflow.app.cardapio.Estilo
+import com.barberflow.app.cardapio.Andamento
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.Tela
+import com.barberflow.app.cardapio.TipoDeAchado
+import com.barberflow.app.cardapio.podeProcurar
+import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.respostaDaCasa
 
 /** Sessão de conversa persistida por conversa para retomar o estado entre turnos. */
@@ -338,6 +344,21 @@ class OrderTurnRunner(
     /** O texto responde à tela de agora do pedido? Com letras, precisa do cardápio: "feijão" só escolhe se está na lista. */
     internal suspend fun entendeNoPedido(clientId: String, pedido: Pedido, texto: String, now: Long): Boolean =
         entende(pedido, texto, if (texto.any { it.isLetter() }) restaurante?.loja(clientId, now) else null)
+
+    /**
+     * "Oi" e logo "feijoada", ou "1" e logo "tem parmegiana?": a frase diz um prato do cardápio, ou pergunta de comida, e não pode sumir atrás da
+     * tela que ainda não saiu. Só onde se escolhe prato e no carrinho: na mistura e na quantidade, "frango" responde a uma pergunta que ele não leu.
+     */
+    internal suspend fun falaDeUmPrato(clientId: String, state: OrderConversationState, texto: String, now: Long): Boolean {
+        if (state.step == OrderStep.PEDIDO && !(state.pedido.parte == Parte.MONTANDO && (state.pedido.montagem.tela in TELAS_SEM_ITEM || state.pedido.montagem.tela == Tela.CARRINHO))) return false
+        if (parseMenuNumber(texto) != null || conversaCurta(texto) != null) return false
+        val loja = restaurante?.loja(clientId, now) ?: return false
+        if (!podeProcurar(texto, loja)) return false
+        if (state.step == OrderStep.PEDIDO && ehPergunta(texto)) return true
+        // Num pedido vazio, para o que já está no carrinho não mudar o que se acha. "É um desses?" é palpite: não vale interromper a tela por ele.
+        val montagem = (procurarNoCardapio(Pedido(), texto, null, loja, noMenu = true) as? Andamento.Falar)?.pedido?.montagem ?: return false
+        return montagem.achados.isNotEmpty() && montagem.tipoDeAchado != TipoDeAchado.TALVEZ
+    }
 
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
     internal suspend fun perguntaDaCasa(clientId: String, texto: String, now: Long): Boolean {

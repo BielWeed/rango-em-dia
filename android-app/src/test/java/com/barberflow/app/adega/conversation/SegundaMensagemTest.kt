@@ -44,6 +44,7 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
         "tem fejoada?" to "Feijoada completa",
         "quero uma feijoada completa" to "Feijoada completa",
         "tem parmegiana?" to "Parmegiana de carne",
+        // Sozinha, a pergunta pelo que a casa não tem abre a lista do que tem. Na pressa, também.
         "tem lasanha?" to "Não achei",
     )
 
@@ -85,11 +86,11 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
         casa(); val perdidas = mutableListOf<String>()
         for ((onde, caminho) in antes) for ((frase, le) in frases) {
             val (ida, abre) = caminho; val normal = sozinha(ida, abre, frase)
-            if (le !in normal) { println("@@CONTROLE $onde | $frase | ${normal.replace("\n", " / ").take(260)}"); continue }
-            // Na tela que já mostra o prato, só o nome não prova nada: vale a primeira linha da resposta que ele leria.
+            if (onde == "menu" && le != "Não achei") assertTrue("$frase: $normal", le in normal)
+            // Na tela que já mostra o prato, só o nome não prova nada: vale a primeira linha da resposta que ele leria sozinha.
             val titulo = normal.lines().first { it.isNotBlank() }
             for ((jeito, veio) in mapOf("mesmo lote" to mesmoLote(ida, abre, frase), "na fila" to respostaNaFila(ida, abre, frase))) {
-                val chegou = le in veio && titulo in veio
+                val chegou = titulo in veio && veio.isNotBlank()
                 println("@@${if (chegou) "OK" else "PERDEU"} $onde | $jeito | $frase | quer: $titulo | veio: ${veio.replace("\n", " / ").take(260)}")
                 if (!chegou) perdidas += "$onde, $jeito: $frase"
             }
@@ -110,10 +111,36 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             }
             processor().process(batch(primeira, event(frase.key, time = now), conversationId = chatNovo, label = "Ana"))
             say("Ana Paula", conversationId = chatNovo, label = "Ana")
-            val veio = leu(chatNovo, desde); val chegou = frase.value in veio
+            val veio = leu(chatNovo, desde); val chegou = (if (frase.value == "Não achei") "O que vai ser hoje" else frase.value) in veio
             println("@@${if (chegou) "OK" else "PERDEU"} nome | ${if (fila) "na fila" else "mesmo lote"} | ${frase.key} | veio: ${veio.replace("\n", " / ").take(420)}")
             if (!chegou) perdidas += "nome, fila=$fila: ${frase.key}"
         }
         assertTrue("${perdidas.size} sem resposta:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
+
+    /** O que não fala de comida continua recebendo uma resposta só: a tela que já ia sair. */
+    @Test
+    fun oRestoDaRajadaRecebeUmaTelaSo() = runBlocking<Unit> {
+        casa()
+        for ((onde, caminho) in antes) for (frase in listOf("tudo bem?", "boa noite", "xyzabc", "obrigado")) {
+            val (ida, abre) = caminho; val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
+            val desde = fake.sent.size; now += 10_000L
+            manda(quem, event(abre, time = now - 900L), event(frase, time = now - 300L))
+            val saiu = fake.sent.drop(desde).filter { it.first == quem }.map { it.second }
+            println("@@RESTO $onde | $frase | ${saiu.size} | ${saiu.joinToString(" --- ").replace("\n", " / ").take(160)}")
+            assertEquals("$onde: $frase: $saiu", 1, saiu.size)
+            assertTrue("$onde: $frase: $saiu", mapOf("menu" to "Fazer pedido", "lista" to "O que vai ser hoje", "carrinho" to "Seu pedido até agora").getValue(onde) in saiu.single())
+        }
+    }
+
+    /** O nome do prato na pressa nunca vira pedido sozinho: o carrinho só muda com a escolha feita na lista. */
+    @Test
+    fun doMenuNadaVaiAoCarrinhoSozinho() = runBlocking<Unit> {
+        casa()
+        for (frase in frases.keys) {
+            val quem = outroCliente(); now += 10_000L
+            manda(quem, event("Oi", time = now - 900L), event(frase, time = now - 300L))
+            assertEquals(frase, emptyList<Any>(), RoomOrderSessionStore(db).load(quem)?.state?.pedido?.montagem?.carrinho.orEmpty())
+        }
     }
 }
