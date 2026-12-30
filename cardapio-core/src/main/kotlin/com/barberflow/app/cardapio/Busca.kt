@@ -189,8 +189,12 @@ private fun sobraDoPrato(palavras: List<String>, loja: LojaNoTurno): Int {
 /** Além do prato, a frase conta alguma coisa ("pra minha mãe que faz hemodiálise", "zero queijo"): a casa precisa ler, e o robô não precisa saber o que é. */
 fun contaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
     val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
-    return sobraDoPrato(dito.split(' '), loja) >= 1 || TIRA_SEM_DIZER_SEM.findAll(dito).any { it.groupValues[1] !in PALAVRAS_DE_DETALHE }
+    return sobraDoPrato(dito.split(' '), loja) >= 1 || tiraSemDizerSem(escrito)
 }
+
+/** "Zero nozes", "livre de porco", "pouco sal". */
+fun tiraSemDizerSem(escrito: String): Boolean =
+    TIRA_SEM_DIZER_SEM.findAll(NAO_PALAVRA.replace(normalizar(escrito), " ")).any { it.groupValues[1] !in PALAVRAS_DE_DETALHE }
 
 /**
  * A frase inteira é o prato (que a casa tem ou não) e o jeito de pedir, ou é só elogio: não há recado a perder. Qualquer palavra que o robô não

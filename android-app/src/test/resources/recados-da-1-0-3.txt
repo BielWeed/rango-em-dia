@@ -1,0 +1,1305 @@
+menu|RECADO|quero uma feijoada pra minha mãe que faz hemodiálise
+menu|RECADO|feijoada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 feijoada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma feijoada, meu marido é diabético
+menu|CHAMA|feijoada, meu marido é diabético
+menu|CHAMA|me vê 2 feijoada, meu marido é diabético
+menu|CHAMA|quero uma feijoada, sou alérgica a camarão
+menu|CHAMA|feijoada, sou alérgica a camarão
+menu|CHAMA|me vê 2 feijoada, sou alérgica a camarão
+menu|CHAMA|quero uma feijoada sem glúten
+menu|CHAMA|feijoada sem glúten
+menu|CHAMA|me vê 2 feijoada sem glúten
+menu|CHAMA|quero uma feijoada zero lactose
+menu|CHAMA|feijoada zero lactose
+menu|CHAMA|me vê 2 feijoada zero lactose
+menu|RECADO|quero uma feijoada zero nozes
+lista|RECADO|feijoada zero nozes
+lista|RECADO|me vê 2 feijoada zero nozes
+lista|RECADO|quero uma feijoada livre de porco
+lista|RECADO|feijoada livre de porco
+lista|RECADO|me vê 2 feijoada livre de porco
+lista|RECADO|quero uma feijoada vegana
+lista|RECADO|feijoada vegana
+lista|RECADO|me vê 2 feijoada vegana
+lista|RECADO|quero uma feijoada light
+busca|RECADO|feijoada light
+busca|RECADO|me vê 2 feijoada light
+busca|RECADO|quero uma feijoada, estou grávida
+busca|RECADO|feijoada, estou grávida
+busca|RECADO|me vê 2 feijoada, estou grávida
+busca|RECADO|quero uma feijoada, minha filha tem lúpus
+busca|RECADO|feijoada, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem amendoim por favor
+busca|RECADO|feijoada sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem amendoim por favor
+busca|RECADO|quero uma feijoada que não leva leite
+busca|RECADO|feijoada que não leva leite
+busca|RECADO|me vê 2 feijoada que não leva leite
+busca|RECADO|quero uma feijoada, manda talher
+busca|RECADO|feijoada, manda talher
+busca|RECADO|me vê 2 feijoada, manda talher
+busca|RECADO|quero uma feijoada, deixa na portaria
+busca|RECADO|feijoada, deixa na portaria
+busca|RECADO|me vê 2 feijoada, deixa na portaria
+busca|RECADO|quero uma feijoada, é pro João
+busca|RECADO|feijoada, é pro João
+busca|RECADO|me vê 2 feijoada, é pro João
+busca|RECADO|quero uma feijoada, meu nome é Ana Paula
+busca|RECADO|feijoada, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada, capricha no molho
+busca|RECADO|feijoada, capricha no molho
+busca|RECADO|me vê 2 feijoada, capricha no molho
+busca|RECADO|quero uma feijoada pra 2 pessoas
+busca|RECADO|me vê 2 feijoada pra 2 pessoas
+busca|RECADO|feijoada, troco pra 50
+busca|CHAMA|quero uma feijoada, não posso comer pimenta
+busca|CHAMA|feijoada, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada, não posso comer pimenta
+busca|RECADO|quero uma feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma feijoada sem cebola, meu marido é diabético
+busca|CHAMA|feijoada sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 feijoada sem cebola, meu marido é diabético
+busca|CHAMA|quero uma feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma feijoada sem cebola sem glúten
+busca|CHAMA|feijoada sem cebola sem glúten
+busca|CHAMA|me vê 2 feijoada sem cebola sem glúten
+busca|CHAMA|quero uma feijoada sem cebola zero lactose
+busca|CHAMA|feijoada sem cebola zero lactose
+busca|CHAMA|me vê 2 feijoada sem cebola zero lactose
+busca|RECADO|quero uma feijoada sem cebola zero nozes
+busca|RECADO|feijoada sem cebola zero nozes
+busca|RECADO|me vê 2 feijoada sem cebola zero nozes
+busca|RECADO|quero uma feijoada sem cebola livre de porco
+busca|RECADO|feijoada sem cebola livre de porco
+busca|RECADO|me vê 2 feijoada sem cebola livre de porco
+busca|RECADO|quero uma feijoada sem cebola vegana
+busca|RECADO|feijoada sem cebola vegana
+busca|RECADO|me vê 2 feijoada sem cebola vegana
+busca|RECADO|quero uma feijoada sem cebola light
+busca|RECADO|feijoada sem cebola light
+busca|RECADO|me vê 2 feijoada sem cebola light
+busca|RECADO|quero uma feijoada sem cebola, estou grávida
+busca|RECADO|feijoada sem cebola, estou grávida
+busca|RECADO|me vê 2 feijoada sem cebola, estou grávida
+busca|RECADO|quero uma feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem cebola sem amendoim por favor
+busca|RECADO|feijoada sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem cebola sem amendoim por favor
+busca|RECADO|quero uma feijoada sem cebola que não leva leite
+busca|RECADO|feijoada sem cebola que não leva leite
+busca|RECADO|me vê 2 feijoada sem cebola que não leva leite
+busca|RECADO|quero uma feijoada sem cebola, manda talher
+busca|RECADO|feijoada sem cebola, manda talher
+busca|RECADO|me vê 2 feijoada sem cebola, manda talher
+busca|RECADO|quero uma feijoada sem cebola, deixa na portaria
+busca|RECADO|feijoada sem cebola, deixa na portaria
+busca|RECADO|me vê 2 feijoada sem cebola, deixa na portaria
+busca|RECADO|quero uma feijoada sem cebola, é pro João
+busca|RECADO|feijoada sem cebola, é pro João
+busca|RECADO|me vê 2 feijoada sem cebola, é pro João
+busca|RECADO|quero uma feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada sem cebola, capricha no molho
+busca|RECADO|feijoada sem cebola, capricha no molho
+busca|RECADO|me vê 2 feijoada sem cebola, capricha no molho
+busca|RECADO|quero uma feijoada sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 feijoada sem cebola pra 2 pessoas
+busca|RECADO|feijoada sem cebola, troco pra 50
+busca|CHAMA|quero uma feijoada sem cebola, não posso comer pimenta
+busca|CHAMA|feijoada sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada sem cebola, não posso comer pimenta
+busca|RECADO|quero uma feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma feijoada sem couve e tomate sem glúten
+busca|CHAMA|feijoada sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 feijoada sem couve e tomate sem glúten
+busca|CHAMA|quero uma feijoada sem couve e tomate zero lactose
+busca|CHAMA|feijoada sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 feijoada sem couve e tomate zero lactose
+busca|RECADO|quero uma feijoada sem couve e tomate zero nozes
+busca|RECADO|feijoada sem couve e tomate zero nozes
+busca|RECADO|me vê 2 feijoada sem couve e tomate zero nozes
+busca|RECADO|quero uma feijoada sem couve e tomate livre de porco
+busca|RECADO|feijoada sem couve e tomate livre de porco
+busca|RECADO|me vê 2 feijoada sem couve e tomate livre de porco
+busca|RECADO|quero uma feijoada sem couve e tomate vegana
+busca|RECADO|feijoada sem couve e tomate vegana
+busca|RECADO|me vê 2 feijoada sem couve e tomate vegana
+busca|RECADO|quero uma feijoada sem couve e tomate light
+busca|RECADO|feijoada sem couve e tomate light
+busca|RECADO|me vê 2 feijoada sem couve e tomate light
+busca|RECADO|quero uma feijoada sem couve e tomate, estou grávida
+busca|RECADO|feijoada sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 feijoada sem couve e tomate, estou grávida
+busca|RECADO|quero uma feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma feijoada sem couve e tomate que não leva leite
+busca|RECADO|feijoada sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 feijoada sem couve e tomate que não leva leite
+busca|RECADO|quero uma feijoada sem couve e tomate, manda talher
+busca|RECADO|feijoada sem couve e tomate, manda talher
+busca|RECADO|me vê 2 feijoada sem couve e tomate, manda talher
+busca|RECADO|quero uma feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma feijoada sem couve e tomate, é pro João
+busca|RECADO|feijoada sem couve e tomate, é pro João
+busca|RECADO|me vê 2 feijoada sem couve e tomate, é pro João
+busca|RECADO|quero uma feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada sem couve e tomate, capricha no molho
+busca|RECADO|feijoada sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 feijoada sem couve e tomate, capricha no molho
+busca|RECADO|quero uma feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|feijoada sem couve e tomate, troco pra 50
+busca|CHAMA|quero uma feijoada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|feijoada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma feijoada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|feijoada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 feijoada bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma feijoada bem passada, meu marido é diabético
+menu|CHAMA|feijoada bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 feijoada bem passada, meu marido é diabético
+menu|CHAMA|quero uma feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma feijoada bem passada sem glúten
+menu|CHAMA|feijoada bem passada sem glúten
+menu|CHAMA|me vê 2 feijoada bem passada sem glúten
+menu|CHAMA|quero uma feijoada bem passada zero lactose
+menu|CHAMA|feijoada bem passada zero lactose
+menu|CHAMA|me vê 2 feijoada bem passada zero lactose
+menu|RECADO|quero uma feijoada bem passada zero nozes
+menu|RECADO|feijoada bem passada zero nozes
+menu|RECADO|me vê 2 feijoada bem passada zero nozes
+menu|RECADO|quero uma feijoada bem passada livre de porco
+menu|RECADO|feijoada bem passada livre de porco
+menu|RECADO|me vê 2 feijoada bem passada livre de porco
+menu|RECADO|quero uma feijoada bem passada vegana
+menu|RECADO|feijoada bem passada vegana
+menu|RECADO|me vê 2 feijoada bem passada vegana
+menu|RECADO|quero uma feijoada bem passada light
+menu|RECADO|feijoada bem passada light
+menu|RECADO|me vê 2 feijoada bem passada light
+menu|RECADO|quero uma feijoada bem passada, estou grávida
+menu|RECADO|feijoada bem passada, estou grávida
+menu|RECADO|me vê 2 feijoada bem passada, estou grávida
+menu|RECADO|quero uma feijoada bem passada, minha filha tem lúpus
+menu|RECADO|feijoada bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 feijoada bem passada, minha filha tem lúpus
+menu|RECADO|quero uma feijoada bem passada sem amendoim por favor
+menu|RECADO|feijoada bem passada sem amendoim por favor
+menu|RECADO|me vê 2 feijoada bem passada sem amendoim por favor
+menu|RECADO|quero uma feijoada bem passada que não leva leite
+menu|RECADO|feijoada bem passada que não leva leite
+menu|RECADO|me vê 2 feijoada bem passada que não leva leite
+menu|RECADO|quero uma feijoada bem passada, manda talher
+menu|RECADO|feijoada bem passada, manda talher
+menu|RECADO|me vê 2 feijoada bem passada, manda talher
+menu|RECADO|quero uma feijoada bem passada, deixa na portaria
+menu|RECADO|feijoada bem passada, deixa na portaria
+menu|RECADO|me vê 2 feijoada bem passada, deixa na portaria
+menu|RECADO|quero uma feijoada bem passada, é pro João
+menu|RECADO|feijoada bem passada, é pro João
+menu|RECADO|me vê 2 feijoada bem passada, é pro João
+menu|RECADO|quero uma feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma feijoada bem passada, capricha no molho
+menu|RECADO|feijoada bem passada, capricha no molho
+menu|RECADO|me vê 2 feijoada bem passada, capricha no molho
+menu|RECADO|quero uma feijoada bem passada pra 2 pessoas
+menu|RECADO|feijoada bem passada pra 2 pessoas
+menu|RECADO|me vê 2 feijoada bem passada pra 2 pessoas
+menu|RECADO|feijoada bem passada, troco pra 50
+menu|CHAMA|quero uma feijoada bem passada, não posso comer pimenta
+menu|CHAMA|feijoada bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 feijoada bem passada, não posso comer pimenta
+menu|RECADO|quero uma x-salada pra minha mãe que faz hemodiálise
+menu|RECADO|x-salada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 x-salada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma x-salada, meu marido é diabético
+menu|CHAMA|x-salada, meu marido é diabético
+menu|CHAMA|me vê 2 x-salada, meu marido é diabético
+menu|CHAMA|quero uma x-salada, sou alérgica a camarão
+menu|CHAMA|x-salada, sou alérgica a camarão
+menu|CHAMA|me vê 2 x-salada, sou alérgica a camarão
+menu|CHAMA|quero uma x-salada sem glúten
+menu|CHAMA|x-salada sem glúten
+menu|CHAMA|me vê 2 x-salada sem glúten
+menu|CHAMA|quero uma x-salada zero lactose
+menu|CHAMA|x-salada zero lactose
+menu|CHAMA|me vê 2 x-salada zero lactose
+menu|RECADO|quero uma x-salada zero nozes
+lista|RECADO|x-salada zero nozes
+lista|RECADO|me vê 2 x-salada zero nozes
+lista|RECADO|quero uma x-salada livre de porco
+lista|RECADO|x-salada livre de porco
+lista|RECADO|me vê 2 x-salada livre de porco
+lista|RECADO|quero uma x-salada vegana
+lista|RECADO|x-salada vegana
+lista|RECADO|me vê 2 x-salada vegana
+lista|RECADO|quero uma x-salada light
+busca|RECADO|x-salada light
+busca|RECADO|me vê 2 x-salada light
+busca|RECADO|quero uma x-salada, estou grávida
+busca|RECADO|x-salada, estou grávida
+busca|RECADO|me vê 2 x-salada, estou grávida
+busca|RECADO|quero uma x-salada, minha filha tem lúpus
+busca|RECADO|x-salada, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem amendoim por favor
+busca|RECADO|x-salada sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem amendoim por favor
+busca|RECADO|quero uma x-salada que não leva leite
+busca|RECADO|x-salada que não leva leite
+busca|RECADO|me vê 2 x-salada que não leva leite
+busca|RECADO|quero uma x-salada, manda talher
+busca|RECADO|x-salada, manda talher
+busca|RECADO|me vê 2 x-salada, manda talher
+busca|RECADO|quero uma x-salada, deixa na portaria
+busca|RECADO|x-salada, deixa na portaria
+busca|RECADO|me vê 2 x-salada, deixa na portaria
+busca|RECADO|quero uma x-salada, é pro João
+busca|RECADO|x-salada, é pro João
+busca|RECADO|me vê 2 x-salada, é pro João
+busca|RECADO|quero uma x-salada, meu nome é Ana Paula
+busca|RECADO|x-salada, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada, capricha no molho
+busca|RECADO|x-salada, capricha no molho
+busca|RECADO|me vê 2 x-salada, capricha no molho
+busca|RECADO|quero uma x-salada pra 2 pessoas
+busca|RECADO|me vê 2 x-salada pra 2 pessoas
+busca|RECADO|x-salada, troco pra 50
+busca|CHAMA|quero uma x-salada, não posso comer pimenta
+busca|CHAMA|x-salada, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada, não posso comer pimenta
+busca|RECADO|quero uma x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma x-salada sem cebola, meu marido é diabético
+busca|CHAMA|x-salada sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 x-salada sem cebola, meu marido é diabético
+busca|CHAMA|quero uma x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma x-salada sem cebola sem glúten
+busca|CHAMA|x-salada sem cebola sem glúten
+busca|CHAMA|me vê 2 x-salada sem cebola sem glúten
+busca|CHAMA|quero uma x-salada sem cebola zero lactose
+busca|CHAMA|x-salada sem cebola zero lactose
+busca|CHAMA|me vê 2 x-salada sem cebola zero lactose
+busca|RECADO|quero uma x-salada sem cebola zero nozes
+busca|RECADO|x-salada sem cebola zero nozes
+busca|RECADO|me vê 2 x-salada sem cebola zero nozes
+busca|RECADO|quero uma x-salada sem cebola livre de porco
+busca|RECADO|x-salada sem cebola livre de porco
+busca|RECADO|me vê 2 x-salada sem cebola livre de porco
+busca|RECADO|quero uma x-salada sem cebola vegana
+busca|RECADO|x-salada sem cebola vegana
+busca|RECADO|me vê 2 x-salada sem cebola vegana
+busca|RECADO|quero uma x-salada sem cebola light
+busca|RECADO|x-salada sem cebola light
+busca|RECADO|me vê 2 x-salada sem cebola light
+busca|RECADO|quero uma x-salada sem cebola, estou grávida
+busca|RECADO|x-salada sem cebola, estou grávida
+busca|RECADO|me vê 2 x-salada sem cebola, estou grávida
+busca|RECADO|quero uma x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem cebola sem amendoim por favor
+busca|RECADO|x-salada sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem cebola sem amendoim por favor
+busca|RECADO|quero uma x-salada sem cebola que não leva leite
+busca|RECADO|x-salada sem cebola que não leva leite
+busca|RECADO|me vê 2 x-salada sem cebola que não leva leite
+busca|RECADO|quero uma x-salada sem cebola, manda talher
+busca|RECADO|x-salada sem cebola, manda talher
+busca|RECADO|me vê 2 x-salada sem cebola, manda talher
+busca|RECADO|quero uma x-salada sem cebola, deixa na portaria
+busca|RECADO|x-salada sem cebola, deixa na portaria
+busca|RECADO|me vê 2 x-salada sem cebola, deixa na portaria
+busca|RECADO|quero uma x-salada sem cebola, é pro João
+busca|RECADO|x-salada sem cebola, é pro João
+busca|RECADO|me vê 2 x-salada sem cebola, é pro João
+busca|RECADO|quero uma x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada sem cebola, capricha no molho
+busca|RECADO|x-salada sem cebola, capricha no molho
+busca|RECADO|me vê 2 x-salada sem cebola, capricha no molho
+busca|RECADO|quero uma x-salada sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 x-salada sem cebola pra 2 pessoas
+busca|RECADO|x-salada sem cebola, troco pra 50
+busca|CHAMA|quero uma x-salada sem cebola, não posso comer pimenta
+busca|CHAMA|x-salada sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada sem cebola, não posso comer pimenta
+busca|RECADO|quero uma x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma x-salada sem couve e tomate sem glúten
+busca|CHAMA|x-salada sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 x-salada sem couve e tomate sem glúten
+busca|CHAMA|quero uma x-salada sem couve e tomate zero lactose
+busca|CHAMA|x-salada sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 x-salada sem couve e tomate zero lactose
+busca|RECADO|quero uma x-salada sem couve e tomate zero nozes
+busca|RECADO|x-salada sem couve e tomate zero nozes
+busca|RECADO|me vê 2 x-salada sem couve e tomate zero nozes
+busca|RECADO|quero uma x-salada sem couve e tomate livre de porco
+busca|RECADO|x-salada sem couve e tomate livre de porco
+busca|RECADO|me vê 2 x-salada sem couve e tomate livre de porco
+busca|RECADO|quero uma x-salada sem couve e tomate vegana
+busca|RECADO|x-salada sem couve e tomate vegana
+busca|RECADO|me vê 2 x-salada sem couve e tomate vegana
+busca|RECADO|quero uma x-salada sem couve e tomate light
+busca|RECADO|x-salada sem couve e tomate light
+busca|RECADO|me vê 2 x-salada sem couve e tomate light
+busca|RECADO|quero uma x-salada sem couve e tomate, estou grávida
+busca|RECADO|x-salada sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 x-salada sem couve e tomate, estou grávida
+busca|RECADO|quero uma x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma x-salada sem couve e tomate que não leva leite
+busca|RECADO|x-salada sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 x-salada sem couve e tomate que não leva leite
+busca|RECADO|quero uma x-salada sem couve e tomate, manda talher
+busca|RECADO|x-salada sem couve e tomate, manda talher
+busca|RECADO|me vê 2 x-salada sem couve e tomate, manda talher
+busca|RECADO|quero uma x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma x-salada sem couve e tomate, é pro João
+busca|RECADO|x-salada sem couve e tomate, é pro João
+busca|RECADO|me vê 2 x-salada sem couve e tomate, é pro João
+busca|RECADO|quero uma x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada sem couve e tomate, capricha no molho
+busca|RECADO|x-salada sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 x-salada sem couve e tomate, capricha no molho
+busca|RECADO|quero uma x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|x-salada sem couve e tomate, troco pra 50
+busca|CHAMA|quero uma x-salada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|x-salada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma x-salada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|x-salada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 x-salada bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma x-salada bem passada, meu marido é diabético
+menu|CHAMA|x-salada bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 x-salada bem passada, meu marido é diabético
+menu|CHAMA|quero uma x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma x-salada bem passada sem glúten
+menu|CHAMA|x-salada bem passada sem glúten
+menu|CHAMA|me vê 2 x-salada bem passada sem glúten
+menu|CHAMA|quero uma x-salada bem passada zero lactose
+menu|CHAMA|x-salada bem passada zero lactose
+menu|CHAMA|me vê 2 x-salada bem passada zero lactose
+menu|RECADO|quero uma x-salada bem passada zero nozes
+menu|RECADO|x-salada bem passada zero nozes
+menu|RECADO|me vê 2 x-salada bem passada zero nozes
+menu|RECADO|quero uma x-salada bem passada livre de porco
+menu|RECADO|x-salada bem passada livre de porco
+menu|RECADO|me vê 2 x-salada bem passada livre de porco
+menu|RECADO|quero uma x-salada bem passada vegana
+menu|RECADO|x-salada bem passada vegana
+menu|RECADO|me vê 2 x-salada bem passada vegana
+menu|RECADO|quero uma x-salada bem passada light
+menu|RECADO|x-salada bem passada light
+menu|RECADO|me vê 2 x-salada bem passada light
+menu|RECADO|quero uma x-salada bem passada, estou grávida
+menu|RECADO|x-salada bem passada, estou grávida
+menu|RECADO|me vê 2 x-salada bem passada, estou grávida
+menu|RECADO|quero uma x-salada bem passada, minha filha tem lúpus
+menu|RECADO|x-salada bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 x-salada bem passada, minha filha tem lúpus
+menu|RECADO|quero uma x-salada bem passada sem amendoim por favor
+menu|RECADO|x-salada bem passada sem amendoim por favor
+menu|RECADO|me vê 2 x-salada bem passada sem amendoim por favor
+menu|RECADO|quero uma x-salada bem passada que não leva leite
+menu|RECADO|x-salada bem passada que não leva leite
+menu|RECADO|me vê 2 x-salada bem passada que não leva leite
+menu|RECADO|quero uma x-salada bem passada, manda talher
+menu|RECADO|x-salada bem passada, manda talher
+menu|RECADO|me vê 2 x-salada bem passada, manda talher
+menu|RECADO|quero uma x-salada bem passada, deixa na portaria
+menu|RECADO|x-salada bem passada, deixa na portaria
+menu|RECADO|me vê 2 x-salada bem passada, deixa na portaria
+menu|RECADO|quero uma x-salada bem passada, é pro João
+menu|RECADO|x-salada bem passada, é pro João
+menu|RECADO|me vê 2 x-salada bem passada, é pro João
+menu|RECADO|quero uma x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma x-salada bem passada, capricha no molho
+menu|RECADO|x-salada bem passada, capricha no molho
+menu|RECADO|me vê 2 x-salada bem passada, capricha no molho
+menu|RECADO|quero uma x-salada bem passada pra 2 pessoas
+menu|RECADO|x-salada bem passada pra 2 pessoas
+menu|RECADO|me vê 2 x-salada bem passada pra 2 pessoas
+menu|RECADO|x-salada bem passada, troco pra 50
+menu|CHAMA|quero uma x-salada bem passada, não posso comer pimenta
+menu|CHAMA|x-salada bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 x-salada bem passada, não posso comer pimenta
+lista|RECADO|quero uma strogonoff pra minha mãe que faz hemodiálise
+lista|RECADO|strogonoff pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff, meu marido é diabético
+busca|CHAMA|strogonoff, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff, meu marido é diabético
+busca|CHAMA|quero uma strogonoff, sou alérgica a camarão
+busca|CHAMA|strogonoff, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem glúten
+busca|CHAMA|strogonoff sem glúten
+busca|CHAMA|me vê 2 strogonoff sem glúten
+busca|CHAMA|quero uma strogonoff zero lactose
+busca|CHAMA|strogonoff zero lactose
+busca|CHAMA|me vê 2 strogonoff zero lactose
+menu|RECADO|strogonoff zero nozes
+lista|RECADO|me vê 2 strogonoff zero nozes
+lista|RECADO|quero uma strogonoff livre de porco
+lista|RECADO|strogonoff livre de porco
+lista|RECADO|me vê 2 strogonoff livre de porco
+lista|RECADO|quero uma strogonoff vegana
+lista|RECADO|strogonoff vegana
+lista|RECADO|me vê 2 strogonoff vegana
+busca|RECADO|quero uma strogonoff light
+busca|RECADO|strogonoff light
+menu|RECADO|quero uma strogonoff, estou grávida
+menu|RECADO|strogonoff, estou grávida
+menu|RECADO|me vê 2 strogonoff, estou grávida
+lista|RECADO|quero uma strogonoff, a nutri liberou só 200g
+lista|RECADO|strogonoff, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff, minha filha tem lúpus
+busca|RECADO|strogonoff, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem amendoim por favor
+busca|RECADO|strogonoff sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem amendoim por favor
+busca|RECADO|quero uma strogonoff que não leva leite
+busca|RECADO|strogonoff que não leva leite
+busca|RECADO|me vê 2 strogonoff que não leva leite
+lista|RECADO|strogonoff, manda talher
+busca|RECADO|me vê 2 strogonoff, manda talher
+menu|RECADO|strogonoff, deixa na portaria
+lista|RECADO|me vê 2 strogonoff, deixa na portaria
+busca|RECADO|quero uma strogonoff, é pro João
+busca|RECADO|strogonoff, é pro João
+lista|RECADO|quero uma strogonoff, meu nome é Ana Paula
+lista|RECADO|strogonoff, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff, meu nome é Ana Paula
+menu|RECADO|strogonoff, capricha no molho
+lista|RECADO|me vê 2 strogonoff, capricha no molho
+busca|RECADO|quero uma strogonoff pra 2 pessoas
+busca|RECADO|strogonoff pra 2 pessoas
+menu|RECADO|quero uma strogonoff, troco pra 50
+menu|RECADO|strogonoff, troco pra 50
+lista|RECADO|quero uma strogonoff com pouco sal
+lista|RECADO|strogonoff com pouco sal
+busca|RECADO|me vê 2 strogonoff com pouco sal
+busca|CHAMA|quero uma strogonoff, não posso comer pimenta
+busca|CHAMA|strogonoff, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff, não posso comer pimenta
+busca|RECADO|quero uma strogonoff sem cebola
+busca|RECADO|strogonoff sem cebola
+busca|RECADO|me vê 2 strogonoff sem cebola
+busca|RECADO|quero uma strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|quero uma strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem cebola sem glúten
+busca|CHAMA|strogonoff sem cebola sem glúten
+busca|CHAMA|me vê 2 strogonoff sem cebola sem glúten
+busca|CHAMA|quero uma strogonoff sem cebola zero lactose
+busca|CHAMA|strogonoff sem cebola zero lactose
+busca|CHAMA|me vê 2 strogonoff sem cebola zero lactose
+busca|RECADO|quero uma strogonoff sem cebola zero nozes
+busca|RECADO|strogonoff sem cebola zero nozes
+busca|RECADO|me vê 2 strogonoff sem cebola zero nozes
+busca|RECADO|quero uma strogonoff sem cebola livre de porco
+busca|RECADO|strogonoff sem cebola livre de porco
+busca|RECADO|me vê 2 strogonoff sem cebola livre de porco
+busca|RECADO|quero uma strogonoff sem cebola vegana
+busca|RECADO|strogonoff sem cebola vegana
+busca|RECADO|me vê 2 strogonoff sem cebola vegana
+busca|RECADO|quero uma strogonoff sem cebola light
+busca|RECADO|strogonoff sem cebola light
+busca|RECADO|me vê 2 strogonoff sem cebola light
+busca|RECADO|quero uma strogonoff sem cebola, estou grávida
+busca|RECADO|strogonoff sem cebola, estou grávida
+busca|RECADO|me vê 2 strogonoff sem cebola, estou grávida
+busca|RECADO|quero uma strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem cebola sem amendoim por favor
+busca|RECADO|strogonoff sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem cebola sem amendoim por favor
+busca|RECADO|quero uma strogonoff sem cebola que não leva leite
+busca|RECADO|strogonoff sem cebola que não leva leite
+busca|RECADO|me vê 2 strogonoff sem cebola que não leva leite
+busca|RECADO|quero uma strogonoff sem cebola, manda talher
+busca|RECADO|strogonoff sem cebola, manda talher
+busca|RECADO|me vê 2 strogonoff sem cebola, manda talher
+busca|RECADO|quero uma strogonoff sem cebola, deixa na portaria
+busca|RECADO|strogonoff sem cebola, deixa na portaria
+busca|RECADO|me vê 2 strogonoff sem cebola, deixa na portaria
+busca|RECADO|quero uma strogonoff sem cebola, é pro João
+busca|RECADO|strogonoff sem cebola, é pro João
+busca|RECADO|me vê 2 strogonoff sem cebola, é pro João
+busca|RECADO|quero uma strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff sem cebola, capricha no molho
+busca|RECADO|strogonoff sem cebola, capricha no molho
+busca|RECADO|me vê 2 strogonoff sem cebola, capricha no molho
+busca|RECADO|quero uma strogonoff sem cebola pra 2 pessoas
+busca|RECADO|strogonoff sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff sem cebola pra 2 pessoas
+busca|RECADO|quero uma strogonoff sem cebola, troco pra 50
+busca|RECADO|strogonoff sem cebola, troco pra 50
+busca|RECADO|me vê 2 strogonoff sem cebola, troco pra 50
+busca|RECADO|quero uma strogonoff sem cebola com pouco sal
+busca|RECADO|strogonoff sem cebola com pouco sal
+busca|RECADO|me vê 2 strogonoff sem cebola com pouco sal
+busca|CHAMA|quero uma strogonoff sem cebola, não posso comer pimenta
+busca|CHAMA|strogonoff sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff sem cebola, não posso comer pimenta
+busca|RECADO|quero uma strogonoff sem couve e tomate
+busca|RECADO|strogonoff sem couve e tomate
+busca|RECADO|me vê 2 strogonoff sem couve e tomate
+busca|RECADO|quero uma strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem couve e tomate sem glúten
+busca|CHAMA|strogonoff sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate sem glúten
+busca|CHAMA|quero uma strogonoff sem couve e tomate zero lactose
+busca|CHAMA|strogonoff sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate zero lactose
+busca|RECADO|quero uma strogonoff sem couve e tomate zero nozes
+busca|RECADO|strogonoff sem couve e tomate zero nozes
+busca|RECADO|me vê 2 strogonoff sem couve e tomate zero nozes
+busca|RECADO|quero uma strogonoff sem couve e tomate livre de porco
+busca|RECADO|strogonoff sem couve e tomate livre de porco
+busca|RECADO|me vê 2 strogonoff sem couve e tomate livre de porco
+busca|RECADO|quero uma strogonoff sem couve e tomate vegana
+busca|RECADO|strogonoff sem couve e tomate vegana
+busca|RECADO|me vê 2 strogonoff sem couve e tomate vegana
+busca|RECADO|quero uma strogonoff sem couve e tomate light
+busca|RECADO|strogonoff sem couve e tomate light
+busca|RECADO|me vê 2 strogonoff sem couve e tomate light
+busca|RECADO|quero uma strogonoff sem couve e tomate, estou grávida
+busca|RECADO|strogonoff sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, estou grávida
+busca|RECADO|quero uma strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma strogonoff sem couve e tomate que não leva leite
+busca|RECADO|strogonoff sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 strogonoff sem couve e tomate que não leva leite
+busca|RECADO|quero uma strogonoff sem couve e tomate, manda talher
+busca|RECADO|strogonoff sem couve e tomate, manda talher
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, manda talher
+busca|RECADO|quero uma strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma strogonoff sem couve e tomate, é pro João
+busca|RECADO|strogonoff sem couve e tomate, é pro João
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, é pro João
+busca|RECADO|quero uma strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|quero uma strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|quero uma strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|quero uma strogonoff sem couve e tomate com pouco sal
+busca|RECADO|strogonoff sem couve e tomate com pouco sal
+busca|RECADO|me vê 2 strogonoff sem couve e tomate com pouco sal
+busca|CHAMA|quero uma strogonoff sem couve e tomate, não posso comer pimenta
+busca|CHAMA|strogonoff sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, não posso comer pimenta
+menu|RECADO|strogonoff bem passada
+lista|RECADO|me vê 2 strogonoff bem passada
+busca|RECADO|quero uma strogonoff bem passada pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff bem passada, meu marido é diabético
+menu|CHAMA|strogonoff bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff bem passada, meu marido é diabético
+menu|CHAMA|quero uma strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff bem passada sem glúten
+menu|CHAMA|strogonoff bem passada sem glúten
+menu|CHAMA|me vê 2 strogonoff bem passada sem glúten
+menu|CHAMA|quero uma strogonoff bem passada zero lactose
+menu|CHAMA|strogonoff bem passada zero lactose
+menu|CHAMA|me vê 2 strogonoff bem passada zero lactose
+lista|RECADO|quero uma strogonoff bem passada zero nozes
+lista|RECADO|strogonoff bem passada zero nozes
+busca|RECADO|me vê 2 strogonoff bem passada zero nozes
+busca|RECADO|quero uma strogonoff bem passada livre de porco
+busca|RECADO|strogonoff bem passada livre de porco
+busca|RECADO|me vê 2 strogonoff bem passada livre de porco
+busca|RECADO|quero uma strogonoff bem passada vegana
+busca|RECADO|strogonoff bem passada vegana
+busca|RECADO|me vê 2 strogonoff bem passada vegana
+menu|RECADO|strogonoff bem passada light
+lista|RECADO|me vê 2 strogonoff bem passada light
+lista|RECADO|quero uma strogonoff bem passada, estou grávida
+lista|RECADO|strogonoff bem passada, estou grávida
+lista|RECADO|me vê 2 strogonoff bem passada, estou grávida
+busca|RECADO|quero uma strogonoff bem passada, a nutri liberou só 200g
+busca|RECADO|strogonoff bem passada, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff bem passada sem amendoim por favor
+menu|RECADO|strogonoff bem passada sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff bem passada sem amendoim por favor
+menu|RECADO|quero uma strogonoff bem passada que não leva leite
+menu|RECADO|strogonoff bem passada que não leva leite
+menu|RECADO|me vê 2 strogonoff bem passada que não leva leite
+lista|RECADO|quero uma strogonoff bem passada, manda talher
+busca|RECADO|strogonoff bem passada, manda talher
+lista|RECADO|quero uma strogonoff bem passada, deixa na portaria
+lista|RECADO|strogonoff bem passada, deixa na portaria
+busca|RECADO|me vê 2 strogonoff bem passada, deixa na portaria
+menu|RECADO|strogonoff bem passada, é pro João
+lista|RECADO|me vê 2 strogonoff bem passada, é pro João
+busca|RECADO|quero uma strogonoff bem passada, meu nome é Ana Paula
+busca|RECADO|strogonoff bem passada, meu nome é Ana Paula
+lista|RECADO|quero uma strogonoff bem passada, capricha no molho
+lista|RECADO|strogonoff bem passada, capricha no molho
+busca|RECADO|me vê 2 strogonoff bem passada, capricha no molho
+menu|RECADO|strogonoff bem passada pra 2 pessoas
+lista|RECADO|me vê 2 strogonoff bem passada pra 2 pessoas
+lista|RECADO|quero uma strogonoff bem passada, troco pra 50
+lista|RECADO|strogonoff bem passada, troco pra 50
+lista|RECADO|me vê 2 strogonoff bem passada, troco pra 50
+busca|RECADO|quero uma strogonoff bem passada com pouco sal
+busca|RECADO|strogonoff bem passada com pouco sal
+menu|CHAMA|quero uma strogonoff bem passada, não posso comer pimenta
+menu|CHAMA|strogonoff bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff bem passada, não posso comer pimenta
+menu|RECADO|strogonoff de carne
+lista|RECADO|me vê 2 strogonoff de carne
+busca|RECADO|quero uma strogonoff de carne pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff de carne pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne, meu marido é diabético
+menu|CHAMA|strogonoff de carne, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem glúten
+menu|CHAMA|strogonoff de carne sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem glúten
+menu|CHAMA|quero uma strogonoff de carne zero lactose
+menu|CHAMA|strogonoff de carne zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne zero lactose
+lista|RECADO|quero uma strogonoff de carne zero nozes
+lista|RECADO|strogonoff de carne zero nozes
+busca|RECADO|me vê 2 strogonoff de carne zero nozes
+busca|RECADO|quero uma strogonoff de carne livre de porco
+busca|RECADO|strogonoff de carne livre de porco
+busca|RECADO|me vê 2 strogonoff de carne livre de porco
+busca|RECADO|quero uma strogonoff de carne vegana
+busca|RECADO|strogonoff de carne vegana
+busca|RECADO|me vê 2 strogonoff de carne vegana
+menu|RECADO|strogonoff de carne light
+lista|RECADO|me vê 2 strogonoff de carne light
+lista|RECADO|quero uma strogonoff de carne, estou grávida
+lista|RECADO|strogonoff de carne, estou grávida
+lista|RECADO|me vê 2 strogonoff de carne, estou grávida
+busca|RECADO|quero uma strogonoff de carne, a nutri liberou só 200g
+busca|RECADO|strogonoff de carne, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne, minha filha tem lúpus
+menu|RECADO|strogonoff de carne, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem amendoim por favor
+menu|RECADO|strogonoff de carne sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne que não leva leite
+menu|RECADO|strogonoff de carne que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne que não leva leite
+lista|RECADO|quero uma strogonoff de carne, manda talher
+busca|RECADO|strogonoff de carne, manda talher
+lista|RECADO|quero uma strogonoff de carne, deixa na portaria
+lista|RECADO|strogonoff de carne, deixa na portaria
+busca|RECADO|me vê 2 strogonoff de carne, deixa na portaria
+menu|RECADO|strogonoff de carne, é pro João
+lista|RECADO|me vê 2 strogonoff de carne, é pro João
+busca|RECADO|quero uma strogonoff de carne, meu nome é Ana Paula
+busca|RECADO|strogonoff de carne, meu nome é Ana Paula
+lista|RECADO|quero uma strogonoff de carne, capricha no molho
+lista|RECADO|strogonoff de carne, capricha no molho
+busca|RECADO|me vê 2 strogonoff de carne, capricha no molho
+menu|RECADO|strogonoff de carne pra 2 pessoas
+lista|RECADO|me vê 2 strogonoff de carne pra 2 pessoas
+lista|RECADO|quero uma strogonoff de carne, troco pra 50
+lista|RECADO|strogonoff de carne, troco pra 50
+lista|RECADO|me vê 2 strogonoff de carne, troco pra 50
+busca|RECADO|quero uma strogonoff de carne com pouco sal
+busca|RECADO|strogonoff de carne com pouco sal
+menu|CHAMA|quero uma strogonoff de carne, não posso comer pimenta
+menu|CHAMA|strogonoff de carne, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne, não posso comer pimenta
+menu|RECADO|quero uma strogonoff de carne sem cebola
+menu|RECADO|strogonoff de carne sem cebola
+menu|RECADO|me vê 2 strogonoff de carne sem cebola
+menu|RECADO|quero uma strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem cebola sem glúten
+menu|CHAMA|strogonoff de carne sem cebola sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola sem glúten
+menu|CHAMA|quero uma strogonoff de carne sem cebola zero lactose
+menu|CHAMA|strogonoff de carne sem cebola zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola zero lactose
+menu|RECADO|quero uma strogonoff de carne sem cebola zero nozes
+menu|RECADO|strogonoff de carne sem cebola zero nozes
+menu|RECADO|me vê 2 strogonoff de carne sem cebola zero nozes
+menu|RECADO|quero uma strogonoff de carne sem cebola livre de porco
+menu|RECADO|strogonoff de carne sem cebola livre de porco
+menu|RECADO|me vê 2 strogonoff de carne sem cebola livre de porco
+menu|RECADO|quero uma strogonoff de carne sem cebola vegana
+menu|RECADO|strogonoff de carne sem cebola vegana
+menu|RECADO|me vê 2 strogonoff de carne sem cebola vegana
+menu|RECADO|quero uma strogonoff de carne sem cebola light
+menu|RECADO|strogonoff de carne sem cebola light
+menu|RECADO|me vê 2 strogonoff de carne sem cebola light
+menu|RECADO|quero uma strogonoff de carne sem cebola, estou grávida
+menu|RECADO|strogonoff de carne sem cebola, estou grávida
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, estou grávida
+menu|RECADO|quero uma strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne sem cebola que não leva leite
+menu|RECADO|strogonoff de carne sem cebola que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne sem cebola que não leva leite
+menu|RECADO|quero uma strogonoff de carne sem cebola, manda talher
+menu|RECADO|strogonoff de carne sem cebola, manda talher
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, manda talher
+menu|RECADO|quero uma strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|quero uma strogonoff de carne sem cebola, é pro João
+menu|RECADO|strogonoff de carne sem cebola, é pro João
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, é pro João
+menu|RECADO|quero uma strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|quero uma strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|quero uma strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|me vê 2 strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|quero uma strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|quero uma strogonoff de carne sem cebola com pouco sal
+menu|RECADO|strogonoff de carne sem cebola com pouco sal
+menu|RECADO|me vê 2 strogonoff de carne sem cebola com pouco sal
+menu|CHAMA|quero uma strogonoff de carne sem cebola, não posso comer pimenta
+menu|CHAMA|strogonoff de carne sem cebola, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, não posso comer pimenta
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate
+menu|RECADO|strogonoff de carne sem couve e tomate
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate zero lactose
+menu|CHAMA|strogonoff de carne sem couve e tomate zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate zero lactose
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate vegana
+menu|RECADO|strogonoff de carne sem couve e tomate vegana
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate vegana
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate light
+menu|RECADO|strogonoff de carne sem couve e tomate light
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate light
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate com pouco sal
+menu|RECADO|strogonoff de carne sem couve e tomate com pouco sal
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate com pouco sal
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, não posso comer pimenta
+menu|CHAMA|strogonoff de carne sem couve e tomate, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, não posso comer pimenta
+lista|RECADO|quero uma strogonoff de carne bem passada
+lista|RECADO|strogonoff de carne bem passada
+busca|RECADO|me vê 2 strogonoff de carne bem passada
+menu|RECADO|strogonoff de carne bem passada pra minha mãe que faz hemodiálise
+lista|RECADO|me vê 2 strogonoff de carne bem passada pra minha mãe que faz hemodiálise
+lista|CHAMA|quero uma strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|quero uma strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|quero uma strogonoff de carne bem passada sem glúten
+lista|CHAMA|strogonoff de carne bem passada sem glúten
+lista|CHAMA|me vê 2 strogonoff de carne bem passada sem glúten
+lista|CHAMA|quero uma strogonoff de carne bem passada zero lactose
+lista|CHAMA|strogonoff de carne bem passada zero lactose
+lista|CHAMA|me vê 2 strogonoff de carne bem passada zero lactose
+busca|RECADO|quero uma strogonoff de carne bem passada zero nozes
+busca|RECADO|strogonoff de carne bem passada zero nozes
+menu|RECADO|quero uma strogonoff de carne bem passada livre de porco
+menu|RECADO|strogonoff de carne bem passada livre de porco
+menu|RECADO|me vê 2 strogonoff de carne bem passada livre de porco
+menu|RECADO|quero uma strogonoff de carne bem passada vegana
+menu|RECADO|strogonoff de carne bem passada vegana
+menu|RECADO|me vê 2 strogonoff de carne bem passada vegana
+lista|RECADO|quero uma strogonoff de carne bem passada light
+lista|RECADO|strogonoff de carne bem passada light
+busca|RECADO|me vê 2 strogonoff de carne bem passada light
+busca|RECADO|quero uma strogonoff de carne bem passada, estou grávida
+busca|RECADO|strogonoff de carne bem passada, estou grávida
+busca|RECADO|me vê 2 strogonoff de carne bem passada, estou grávida
+menu|RECADO|strogonoff de carne bem passada, a nutri liberou só 200g
+lista|RECADO|me vê 2 strogonoff de carne bem passada, a nutri liberou só 200g
+lista|RECADO|quero uma strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|me vê 2 strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|quero uma strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|me vê 2 strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|quero uma strogonoff de carne bem passada que não leva leite
+lista|RECADO|strogonoff de carne bem passada que não leva leite
+lista|RECADO|me vê 2 strogonoff de carne bem passada que não leva leite
+busca|RECADO|quero uma strogonoff de carne bem passada, manda talher
+lista|RECADO|me vê 2 strogonoff de carne bem passada, manda talher
+busca|RECADO|quero uma strogonoff de carne bem passada, deixa na portaria
+busca|RECADO|strogonoff de carne bem passada, deixa na portaria
+lista|RECADO|quero uma strogonoff de carne bem passada, é pro João
+lista|RECADO|strogonoff de carne bem passada, é pro João
+busca|RECADO|me vê 2 strogonoff de carne bem passada, é pro João
+menu|RECADO|strogonoff de carne bem passada, meu nome é Ana Paula
+lista|RECADO|me vê 2 strogonoff de carne bem passada, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff de carne bem passada, capricha no molho
+busca|RECADO|strogonoff de carne bem passada, capricha no molho
+lista|RECADO|quero uma strogonoff de carne bem passada pra 2 pessoas
+lista|RECADO|strogonoff de carne bem passada pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff de carne bem passada pra 2 pessoas
+busca|RECADO|quero uma strogonoff de carne bem passada, troco pra 50
+busca|RECADO|strogonoff de carne bem passada, troco pra 50
+busca|RECADO|me vê 2 strogonoff de carne bem passada, troco pra 50
+menu|RECADO|strogonoff de carne bem passada com pouco sal
+lista|RECADO|me vê 2 strogonoff de carne bem passada com pouco sal
+lista|CHAMA|quero uma strogonoff de carne bem passada, não posso comer pimenta
+lista|CHAMA|strogonoff de carne bem passada, não posso comer pimenta
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, não posso comer pimenta
+lista|RECADO|quero uma suco de uva pra minha mãe que faz hemodiálise
+lista|RECADO|suco de uva pra minha mãe que faz hemodiálise
+lista|RECADO|me vê 2 suco de uva pra minha mãe que faz hemodiálise
+lista|CHAMA|quero uma suco de uva, meu marido é diabético
+lista|CHAMA|suco de uva, meu marido é diabético
+lista|CHAMA|me vê 2 suco de uva, meu marido é diabético
+lista|CHAMA|quero uma suco de uva, sou alérgica a camarão
+lista|CHAMA|suco de uva, sou alérgica a camarão
+lista|CHAMA|me vê 2 suco de uva, sou alérgica a camarão
+lista|CHAMA|quero uma suco de uva sem glúten
+lista|CHAMA|suco de uva sem glúten
+lista|CHAMA|me vê 2 suco de uva sem glúten
+lista|CHAMA|quero uma suco de uva zero lactose
+lista|CHAMA|suco de uva zero lactose
+lista|CHAMA|me vê 2 suco de uva zero lactose
+lista|RECADO|quero uma suco de uva zero nozes
+lista|RECADO|suco de uva zero nozes
+lista|RECADO|me vê 2 suco de uva zero nozes
+lista|RECADO|quero uma suco de uva livre de porco
+lista|RECADO|suco de uva livre de porco
+lista|RECADO|me vê 2 suco de uva livre de porco
+lista|RECADO|quero uma suco de uva vegana
+lista|RECADO|suco de uva vegana
+lista|RECADO|me vê 2 suco de uva vegana
+lista|RECADO|quero uma suco de uva light
+lista|RECADO|suco de uva light
+lista|RECADO|me vê 2 suco de uva light
+lista|RECADO|quero uma suco de uva, estou grávida
+lista|RECADO|suco de uva, estou grávida
+lista|RECADO|me vê 2 suco de uva, estou grávida
+lista|RECADO|quero uma suco de uva, a nutri liberou só 200g
+lista|RECADO|suco de uva, a nutri liberou só 200g
+lista|RECADO|me vê 2 suco de uva, a nutri liberou só 200g
+lista|RECADO|quero uma suco de uva, minha filha tem lúpus
+lista|RECADO|suco de uva, minha filha tem lúpus
+lista|RECADO|me vê 2 suco de uva, minha filha tem lúpus
+lista|RECADO|quero uma suco de uva sem amendoim por favor
+lista|RECADO|suco de uva sem amendoim por favor
+lista|RECADO|me vê 2 suco de uva sem amendoim por favor
+lista|RECADO|quero uma suco de uva que não leva leite
+lista|RECADO|suco de uva que não leva leite
+lista|RECADO|me vê 2 suco de uva que não leva leite
+busca|RECADO|quero uma suco de uva, manda talher
+lista|RECADO|me vê 2 suco de uva, manda talher
+lista|RECADO|quero uma suco de uva, deixa na portaria
+lista|RECADO|suco de uva, deixa na portaria
+lista|RECADO|me vê 2 suco de uva, deixa na portaria
+lista|RECADO|quero uma suco de uva, é pro João
+lista|RECADO|suco de uva, é pro João
+lista|RECADO|me vê 2 suco de uva, é pro João
+lista|RECADO|quero uma suco de uva, meu nome é Ana Paula
+lista|RECADO|suco de uva, meu nome é Ana Paula
+lista|RECADO|me vê 2 suco de uva, meu nome é Ana Paula
+lista|RECADO|quero uma suco de uva, capricha no molho
+lista|RECADO|suco de uva, capricha no molho
+lista|RECADO|me vê 2 suco de uva, capricha no molho
+lista|RECADO|quero uma suco de uva pra 2 pessoas
+lista|RECADO|suco de uva pra 2 pessoas
+lista|RECADO|me vê 2 suco de uva pra 2 pessoas
+lista|RECADO|quero uma suco de uva, troco pra 50
+lista|RECADO|suco de uva, troco pra 50
+lista|RECADO|me vê 2 suco de uva, troco pra 50
+busca|RECADO|quero uma suco de uva com pouco sal
+busca|RECADO|suco de uva com pouco sal
+menu|CHAMA|quero uma suco de uva, não posso comer pimenta
+menu|CHAMA|suco de uva, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva, não posso comer pimenta
+menu|RECADO|quero uma suco de uva sem cebola
+menu|RECADO|suco de uva sem cebola
+menu|RECADO|me vê 2 suco de uva sem cebola
+menu|RECADO|quero uma suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|quero uma suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva sem cebola sem glúten
+menu|CHAMA|suco de uva sem cebola sem glúten
+menu|CHAMA|me vê 2 suco de uva sem cebola sem glúten
+menu|CHAMA|quero uma suco de uva sem cebola zero lactose
+menu|CHAMA|suco de uva sem cebola zero lactose
+menu|CHAMA|me vê 2 suco de uva sem cebola zero lactose
+menu|RECADO|quero uma suco de uva sem cebola zero nozes
+menu|RECADO|suco de uva sem cebola zero nozes
+menu|RECADO|me vê 2 suco de uva sem cebola zero nozes
+menu|RECADO|quero uma suco de uva sem cebola livre de porco
+menu|RECADO|suco de uva sem cebola livre de porco
+menu|RECADO|me vê 2 suco de uva sem cebola livre de porco
+menu|RECADO|quero uma suco de uva sem cebola vegana
+menu|RECADO|suco de uva sem cebola vegana
+menu|RECADO|me vê 2 suco de uva sem cebola vegana
+menu|RECADO|quero uma suco de uva sem cebola light
+menu|RECADO|suco de uva sem cebola light
+menu|RECADO|me vê 2 suco de uva sem cebola light
+menu|RECADO|quero uma suco de uva sem cebola, estou grávida
+menu|RECADO|suco de uva sem cebola, estou grávida
+menu|RECADO|me vê 2 suco de uva sem cebola, estou grávida
+menu|RECADO|quero uma suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva sem cebola sem amendoim por favor
+menu|RECADO|suco de uva sem cebola sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva sem cebola sem amendoim por favor
+menu|RECADO|quero uma suco de uva sem cebola que não leva leite
+menu|RECADO|suco de uva sem cebola que não leva leite
+menu|RECADO|me vê 2 suco de uva sem cebola que não leva leite
+menu|RECADO|quero uma suco de uva sem cebola, manda talher
+menu|RECADO|suco de uva sem cebola, manda talher
+menu|RECADO|me vê 2 suco de uva sem cebola, manda talher
+menu|RECADO|quero uma suco de uva sem cebola, deixa na portaria
+menu|RECADO|suco de uva sem cebola, deixa na portaria
+menu|RECADO|me vê 2 suco de uva sem cebola, deixa na portaria
+menu|RECADO|quero uma suco de uva sem cebola, é pro João
+menu|RECADO|suco de uva sem cebola, é pro João
+menu|RECADO|me vê 2 suco de uva sem cebola, é pro João
+menu|RECADO|quero uma suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva sem cebola, capricha no molho
+menu|RECADO|suco de uva sem cebola, capricha no molho
+menu|RECADO|me vê 2 suco de uva sem cebola, capricha no molho
+menu|RECADO|quero uma suco de uva sem cebola pra 2 pessoas
+menu|RECADO|suco de uva sem cebola pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva sem cebola pra 2 pessoas
+menu|RECADO|quero uma suco de uva sem cebola, troco pra 50
+menu|RECADO|suco de uva sem cebola, troco pra 50
+menu|RECADO|me vê 2 suco de uva sem cebola, troco pra 50
+menu|RECADO|quero uma suco de uva sem cebola com pouco sal
+menu|RECADO|suco de uva sem cebola com pouco sal
+menu|RECADO|me vê 2 suco de uva sem cebola com pouco sal
+menu|CHAMA|quero uma suco de uva sem cebola, não posso comer pimenta
+menu|CHAMA|suco de uva sem cebola, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva sem cebola, não posso comer pimenta
+menu|RECADO|quero uma suco de uva sem couve e tomate
+menu|RECADO|suco de uva sem couve e tomate
+menu|RECADO|me vê 2 suco de uva sem couve e tomate
+menu|RECADO|quero uma suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|quero uma suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva sem couve e tomate sem glúten
+menu|CHAMA|suco de uva sem couve e tomate sem glúten
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate sem glúten
+menu|CHAMA|quero uma suco de uva sem couve e tomate zero lactose
+menu|CHAMA|suco de uva sem couve e tomate zero lactose
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate zero lactose
+menu|RECADO|quero uma suco de uva sem couve e tomate zero nozes
+menu|RECADO|suco de uva sem couve e tomate zero nozes
+menu|RECADO|me vê 2 suco de uva sem couve e tomate zero nozes
+menu|RECADO|quero uma suco de uva sem couve e tomate livre de porco
+menu|RECADO|suco de uva sem couve e tomate livre de porco
+menu|RECADO|me vê 2 suco de uva sem couve e tomate livre de porco
+menu|RECADO|quero uma suco de uva sem couve e tomate vegana
+menu|RECADO|suco de uva sem couve e tomate vegana
+menu|RECADO|me vê 2 suco de uva sem couve e tomate vegana
+menu|RECADO|quero uma suco de uva sem couve e tomate light
+menu|RECADO|suco de uva sem couve e tomate light
+menu|RECADO|me vê 2 suco de uva sem couve e tomate light
+menu|RECADO|quero uma suco de uva sem couve e tomate, estou grávida
+menu|RECADO|suco de uva sem couve e tomate, estou grávida
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, estou grávida
+menu|RECADO|quero uma suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|quero uma suco de uva sem couve e tomate que não leva leite
+menu|RECADO|suco de uva sem couve e tomate que não leva leite
+menu|RECADO|me vê 2 suco de uva sem couve e tomate que não leva leite
+menu|RECADO|quero uma suco de uva sem couve e tomate, manda talher
+menu|RECADO|suco de uva sem couve e tomate, manda talher
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, manda talher
+menu|RECADO|quero uma suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|quero uma suco de uva sem couve e tomate, é pro João
+menu|RECADO|suco de uva sem couve e tomate, é pro João
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, é pro João
+menu|RECADO|quero uma suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|quero uma suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|quero uma suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|quero uma suco de uva sem couve e tomate com pouco sal
+menu|RECADO|suco de uva sem couve e tomate com pouco sal
+menu|RECADO|me vê 2 suco de uva sem couve e tomate com pouco sal
+menu|CHAMA|quero uma suco de uva sem couve e tomate, não posso comer pimenta
+menu|CHAMA|suco de uva sem couve e tomate, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma suco de uva bem passada
+menu|RECADO|suco de uva bem passada
+menu|RECADO|me vê 2 suco de uva bem passada
+menu|RECADO|quero uma suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva bem passada, meu marido é diabético
+menu|CHAMA|suco de uva bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva bem passada, meu marido é diabético
+menu|CHAMA|quero uma suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva bem passada sem glúten
+menu|CHAMA|suco de uva bem passada sem glúten
+menu|CHAMA|me vê 2 suco de uva bem passada sem glúten
+menu|CHAMA|quero uma suco de uva bem passada zero lactose
+menu|CHAMA|suco de uva bem passada zero lactose
+menu|CHAMA|me vê 2 suco de uva bem passada zero lactose
+menu|RECADO|quero uma suco de uva bem passada zero nozes
+menu|RECADO|suco de uva bem passada zero nozes
+menu|RECADO|me vê 2 suco de uva bem passada zero nozes
+menu|RECADO|quero uma suco de uva bem passada livre de porco
+menu|RECADO|suco de uva bem passada livre de porco
+menu|RECADO|me vê 2 suco de uva bem passada livre de porco
+menu|RECADO|quero uma suco de uva bem passada vegana
+menu|RECADO|suco de uva bem passada vegana
+menu|RECADO|me vê 2 suco de uva bem passada vegana
+menu|RECADO|quero uma suco de uva bem passada light
+menu|RECADO|suco de uva bem passada light
+menu|RECADO|me vê 2 suco de uva bem passada light
+menu|RECADO|quero uma suco de uva bem passada, estou grávida
+menu|RECADO|suco de uva bem passada, estou grávida
+menu|RECADO|me vê 2 suco de uva bem passada, estou grávida
+menu|RECADO|quero uma suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva bem passada sem amendoim por favor
+menu|RECADO|suco de uva bem passada sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva bem passada sem amendoim por favor
+menu|RECADO|quero uma suco de uva bem passada que não leva leite
+menu|RECADO|suco de uva bem passada que não leva leite
+menu|RECADO|me vê 2 suco de uva bem passada que não leva leite
+lista|RECADO|quero uma suco de uva bem passada, manda talher
+busca|RECADO|suco de uva bem passada, manda talher
+menu|RECADO|quero uma suco de uva bem passada, deixa na portaria
+menu|RECADO|suco de uva bem passada, deixa na portaria
+menu|RECADO|me vê 2 suco de uva bem passada, deixa na portaria
+menu|RECADO|quero uma suco de uva bem passada, é pro João
+menu|RECADO|suco de uva bem passada, é pro João
+menu|RECADO|me vê 2 suco de uva bem passada, é pro João
+menu|RECADO|quero uma suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva bem passada, capricha no molho
+menu|RECADO|suco de uva bem passada, capricha no molho
+menu|RECADO|me vê 2 suco de uva bem passada, capricha no molho
+menu|RECADO|quero uma suco de uva bem passada pra 2 pessoas
+menu|RECADO|suco de uva bem passada pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva bem passada pra 2 pessoas
+menu|RECADO|quero uma suco de uva bem passada, troco pra 50
+menu|RECADO|suco de uva bem passada, troco pra 50
+menu|RECADO|me vê 2 suco de uva bem passada, troco pra 50
+lista|RECADO|quero uma suco de uva bem passada com pouco sal
+lista|RECADO|suco de uva bem passada com pouco sal
+busca|RECADO|me vê 2 suco de uva bem passada com pouco sal
+busca|CHAMA|quero uma suco de uva bem passada, não posso comer pimenta
+busca|CHAMA|suco de uva bem passada, não posso comer pimenta
+busca|CHAMA|me vê 2 suco de uva bem passada, não posso comer pimenta

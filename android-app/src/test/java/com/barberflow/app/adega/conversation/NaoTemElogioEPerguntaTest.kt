@@ -274,7 +274,7 @@ class NaoTemElogioEPerguntaTest {
     @Test fun opcaoCadastradaEOutroPratoNaoGanhamRessalvaAToa() {
         fun comOpcao(base: CardapioDaCasa, item: String, opcao: String) = base.copy(
             etapas = base.etapas + Etapa("et-$opcao", item, TipoEtapa.ESCOLHA, "Qual", Limite(1, 1)),
-            opcoes = base.opcoes + OpcaoDaEtapa("op-$opcao", "et-$opcao", "l-$opcao") + OpcaoDaEtapa("op-n-$opcao", "et-$opcao", "l-n-$opcao"),
+            opcoes = base.opcoes + OpcaoDaEtapa("op-$opcao", "et-$opcao", "l-$opcao", precoCents = 0) + OpcaoDaEtapa("op-n-$opcao", "et-$opcao", "l-n-$opcao", precoCents = 0),
             lista = base.lista + OpcaoDaCasa("l-$opcao", opcao) + OpcaoDaCasa("l-n-$opcao", "Normal"),
         )
         for (antes in onde) {
@@ -313,6 +313,26 @@ class NaoTemElogioEPerguntaTest {
     @Test fun zeroDeOutraCoisaNaoEhSemAcucarELivreDeVale() {
         for (nome in listOf("Brownie zero trigo", "Brownie zero ovo", "Brownie zero conservantes")) Papo(com(Item("b", "sob", nome, precoCents = 900, ordem = 50))).diz("oi", "brownie livre de açúcar").let { assertTrue("$nome: ${it.fala}", avisouDaRestricao(it)) }
         for ((nome, f) in listOf("Brownie livre de açúcar" to "brownie zero açúcar", "Brownie zero" to "brownie sem açúcar", "Coca-Cola zero 350 ml" to "coca sem açúcar"))
-            Papo(com(Item("b", "sob", nome, precoCents = 900, ordem = 50))).diz("oi", f).let { assertTrue("$nome: ${it.fala}", nome in it.fala && "Não achei" !in it.fala) }
+            Papo(com(Item("b", "sob", nome, precoCents = 900, ordem = 50))).diz("oi", f).let { assertTrue("$nome: ${it.fala}", (nome in it.fala || f in it.s.pedido.observacao) && "Não achei" !in it.fala) }
+    }
+
+    /**
+     * O que a 1.0.3 levava à cozinha com estas frases (gravado dela em 30/12/2026): recado anotado ou casa chamada. Nenhuma melhora da procura pode
+     * perder um só. A única diferença aceita é a frase que só diz um prato que a casa não tem: ela agora ouve "Não achei".
+     */
+    @Test fun nenhumRecadoDa103SePerde() {
+        val linhas = requireNotNull(javaClass.getResourceAsStream("/recados-da-1-0-3.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
+        assertTrue("${linhas.size}", linhas.size > 1000)
+        val inicio = mapOf("menu" to listOf("oi"), "lista" to listOf("oi", "1"), "busca" to listOf("oi", "feijoada")).mapValues { (_, antes) -> Papo().diz(*antes.toTypedArray()) }
+        val erros = ArrayList<String>()
+        for (l in linhas) {
+            val (tela, fez, f) = l.split("|", limit = 3)
+            val p = Papo().also { it.s = inicio.getValue(tela).s; it.cliente = inicio.getValue(tela).cliente }.diz(f)
+            val chamou = p.s.step == OrderStep.HANDOFF
+            val soOPrato = f.removePrefix("quero uma ").removePrefix("me vê 2 ") == "strogonoff de carne" && "Não achei *" in p.fala
+            if (!chamou && !soOPrato && (fez == "CHAMA" || f !in p.s.pedido.observacao || f !in p.fala)) erros += "$l => [${p.s.pedido.observacao}] ${p.fala.take(140)}"
+            if (p.m.carrinho.isNotEmpty()) erros += "NO CARRINHO: $l"
+        }
+        assertEquals("${erros.size} de ${linhas.size}", "", erros.take(30).joinToString("\n"))
     }
 }

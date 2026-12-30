@@ -33,6 +33,7 @@ import com.barberflow.app.cardapio.semModoDePreparo
 import com.barberflow.app.cardapio.soDizOPrato
 import com.barberflow.app.cardapio.soElogiaAComida
 import com.barberflow.app.cardapio.temOQueProcurar
+import com.barberflow.app.cardapio.tiraSemDizerSem
 import com.barberflow.app.cardapio.DEVOLVEU_O_QUE_COMEU
 import com.barberflow.app.cardapio.EmPalavras
 import com.barberflow.app.cardapio.PALAVRA_DE_DINHEIRO
@@ -1034,7 +1035,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val nome = parseOrderClientName(escrito)
         if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = comecaComQuantas(escrito))) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second?.lines()?.first()?.let { l -> if (tiraSemDizerSem(escrito)) "$l\n${TextosDaCasa.SE_FOR_ALERGIA}" else l }).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = comecaComQuantas(escrito))) }
     }
 
     /** O prato vai para a tela, e o que a frase conta além dele vai para a casa: "uma feijoada pra minha mãe, que faz hemodiálise". `null`: não conta nada. */
