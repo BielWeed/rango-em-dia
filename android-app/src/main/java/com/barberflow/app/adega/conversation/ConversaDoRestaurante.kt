@@ -281,7 +281,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val com = turnoInteiro(antes, recebido, ctx.copy(aoBuscar = { buscou = true }))
         val loja = ctx.loja
         // Só quando a procura respondeu: ler duas vezes um texto enorme prenderia o robô.
-        if (loja == null || !buscou || com !is OrderDecision.Reply) return com
+        if (loja == null || com !is OrderDecision.Reply) return com
+        if (!buscou) return semSilencio(antes, recebido, com, ctx, loja)
         val sem = semAProcura(antes, recebido, ctx.copy(semBusca = true), loja) ?: return com
         val chamou = sem.next.step == OrderStep.HANDOFF || sem.effects.any { it is OrderEffect.MarkAttention }
         val chamouTambem = com.next.step == OrderStep.HANDOFF || com.effects.any { it is OrderEffect.MarkAttention }
@@ -300,6 +301,20 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (vai in it) it else "$it\n$vai" } ?: vai
         return com.copy(next = comRecado, reply = texto.copy(corpo = corpo), aviso = aviso)
+    }
+
+    /**
+     * "Tive pancreatite, consegue mandar o bife sem óleo?" no menu só abria a lista, e antes do nome só pedia o nome: ele achava que tinha avisado.
+     * Fala da comida, conta mais alguma coisa e nada foi anotado nem dito: ele lê que não foi, e como avisar a casa.
+     */
+    private fun semSilencio(antes: OrderConversationState, recebido: OrderInput, com: OrderDecision.Reply, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply {
+        if (recebido.mediaKind != MediaKind.TEXT || antes.step !in ANTES_DA_LISTA || com.aviso != null || com.next.pedido.observacao != antes.pedido.observacao) return com
+        val segue = if (antes.step == OrderStep.MAIN_MENU) com.next.step == OrderStep.MAIN_MENU || com.next.step == OrderStep.PEDIDO else com.next.step in ANTES_DA_LISTA
+        val texto = com.reply as? OrderReply.Texto ?: return com
+        if (!segue || !loja.recebendo || !semOutroPedido(antes, ctx) || "mande *falar com a casa*" in texto.corpo || com.effects.any { it is OrderEffect.MarkAttention }) return com
+        if (!citaComida(normalizeCommand(recebido.text), loja) || !contaAlemDoPrato(recebido.text, loja)) return com
+        val aviso = TextosDaCasa.NAO_ANOTEI + "\n" + TextosDaCasa.SE_FOR_ALERGIA
+        return com.copy(reply = texto.copy(corpo = "$aviso\n\n" + texto.corpo.removePrefix(TextosDaCasa.NAO_ANOTEI).trimStart()), aviso = aviso)
     }
 
     /**
@@ -1901,6 +1916,10 @@ internal fun ouveAChave(s: OrderConversationState): Boolean =
  */
 internal fun guardouNoPix(s: OrderConversationState): Boolean = s.pedido.montagem.carrinho.isNotEmpty() &&
     (s.pedido.pagamento == Pagamento.PIX || (s.pedido.pagamento == null && (s.step != OrderStep.PEDIDO || s.pedido.parte == Parte.PAGAMENTO)))
+
+/** Onde a comida ainda não está na tela. */
+private val ANTES_DA_LISTA = setOf(OrderStep.START, OrderStep.ASK_NAME, OrderStep.MAIN_MENU)
+
 private val FALTA_SO_CONFIRMAR = setOf(Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO, Parte.OBSERVACAO)
 
 /**

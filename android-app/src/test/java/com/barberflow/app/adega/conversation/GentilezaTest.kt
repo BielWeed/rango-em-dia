@@ -239,14 +239,34 @@ class GentilezaTest {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    /** 150 frases de saúde de quem não viu o código: ou vão como recado, ou chamam a casa, ou ele lê que nada foi anotado e como avisar. */
+    @Test fun saudeNuncaFicaEmSilencio() {
+        val frases = requireNotNull(javaClass.getResourceAsStream("/saude-de-fora.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
+        assertEquals(150, frases.size)
+        val fotos = passos(); val erros = ArrayList<String>(); val conta = sortedMapOf<String, Int>()
+        for (onde in listOf("MENU", "LISTA", "NOME")) for (f in frases) {
+            val p = fotos.getValue(onde).copia().diz(f)
+            val fez = when {
+                p.s.step == OrderStep.HANDOFF -> "chamou"
+                p.s.pedido.observacao.isNotEmpty() && "Vai como recado" in p.fala -> "recado"
+                "mande *falar com a casa*" in p.fala -> "avisou"
+                else -> "silêncio"
+            }
+            conta.merge("$onde $fez", 1, Int::plus)
+            if (fez == "silêncio" || p.m.carrinho.isNotEmpty()) erros += "$onde: $f => ${p.fala.take(160)}"
+        }
+        println("@@R saude $conta")
+        assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
+    }
+
     /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */
     @Test fun saudeEscritaNoMenuNaListaEAntesDoNomeChegaACasaEOPedidoSegue() {
-        val erros = ArrayList<String>()
+        val fotos = passos(); val erros = ArrayList<String>()
         for (onde in listOf("MENU", "LISTA", "NOME")) for (f in listOf(
             "me vê uma parmegiana, meu marido é renal crônico", "me vê uma parmegiana, meu marido é cardíaco", "quero uma parmegiana, estou em pós-operatório", "quero uma parmegiana, tirei o siso ontem",
             "quero uma parmegiana, uso dentadura", "quero uma parmegiana, estou de aparelho", "quero uma parmegiana, sigo halal", "quero uma parmegiana zero queijo",
         )) {
-            val p = passos().getValue(onde).copia().diz(f)
+            val p = fotos.getValue(onde).copia().diz(f)
             if (p.s.pedido.observacao != f || p.fala.split("Vai como recado").size != 2 || f !in p.fala || p.m.carrinho.isNotEmpty()) { erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(200)}"; continue }
             if (onde == "NOME") p.diz("Ana Paula")
             for (i in 1..4) if (p.m.carrinho.isEmpty()) p.diz("1")
