@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-ok-falha]
+    branches: [medir-recados]
 permissions:
   contents: read
 concurrency:
-  group: medir-ok-falha
+  group: medir-recados
   cancel-in-progress: true
 jobs:
   conversas:
@@ -17,6 +17,9 @@ jobs:
         include:
           - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
           - { nome: v105, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: trava, sha: 26f5674e313dd8b6c58b36a815f796610b764437, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: cruza-trava, sha: 26f5674e313dd8b6c58b36a815f796610b764437, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
+          - { nome: conversa-trava, sha: 26f5674e313dd8b6c58b36a815f796610b764437, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
           - { nome: cruza-no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
           - { nome: cruza-v105, sha: 330f509673e282e43ee70e56fcc90c52b0560ee9, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
     name: ${{ matrix.nome }}
