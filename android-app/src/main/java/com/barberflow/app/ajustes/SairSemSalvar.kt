@@ -42,9 +42,12 @@ internal class SaidaDosAjustes(val temRascunho: MutableState<Boolean>, private v
 
 private val DESTINO_GUARDADO: Saver<AppNavigationState?, Any> = Saver(save = { it?.encode() }, restore = { AppNavigationState.decode(it as? List<*>) })
 
+/** Guarda o valor, e não o objeto: ao refazer a tela o Android entrega o mesmo objeto à nova, e a antiga, ao sair, apagaria a marca das duas. */
+private val MARCA_GUARDADA: Saver<MutableState<Boolean>, Boolean> = Saver(save = { it.value }, restore = { mutableStateOf(it) })
+
 @Composable
 internal fun rememberSaidaDosAjustes(): SaidaDosAjustes {
-    val temRascunho = rememberSaveable { mutableStateOf(false) }
+    val temRascunho = rememberSaveable(saver = MARCA_GUARDADA) { mutableStateOf(false) }
     val querIr = rememberSaveable(stateSaver = DESTINO_GUARDADO) { mutableStateOf<AppNavigationState?>(null) }
     return remember(temRascunho, querIr) { SaidaDosAjustes(temRascunho, querIr) }
 }
