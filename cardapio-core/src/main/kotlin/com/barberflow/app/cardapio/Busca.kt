@@ -158,7 +158,7 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
 
 /** "Quero 2 latas": quantidade e embalagem, sem dizer de quê. "2 litros" é medida e pode ser procurada. */
 private fun soQuantidade(procurado: String): Boolean = procurado.split(' ').let { palavras ->
-    palavras.first().all(Char::isDigit) && palavras.drop(1).all { it in PALAVRAS_DE_DETALHE && it !in MEDIDAS }
+    (palavras.first().all(Char::isDigit) || palavras.first() in POR_EXTENSO) && palavras.drop(1).all { it in PALAVRAS_DE_DETALHE && it !in MEDIDAS }
 }
 
 private val VEZES = Regex("\\d{1,2}x?")

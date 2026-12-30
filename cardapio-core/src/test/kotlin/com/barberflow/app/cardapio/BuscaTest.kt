@@ -279,7 +279,7 @@ class BuscaTest {
             itens = base.itens + Item("coca", "beb", "Coca-Cola lata 2 l", precoCents = 900, ordem = 0),
         )
         val c = Conversa(cardapio).comeca()
-        for (frase in listOf("quero 2", "quero 2 latas", "2 grandes", "1 garrafa")) {
+        for (frase in listOf("quero 2", "quero 2 latas", "2 grandes", "1 garrafa", "quero duas", "duas grandes")) {
             assertNull("quantidade sem nome não é busca: $frase", buscar(c.m, frase, c.casa))
         }
         assertEquals(listOf("item:coca"), c.busca("2 coca").m.achados)
