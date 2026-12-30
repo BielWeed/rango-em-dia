@@ -282,7 +282,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val loja = ctx.loja
         // Só quando a procura respondeu: ler duas vezes um texto enorme prenderia o robô.
         if (loja == null || !buscou || com !is OrderDecision.Reply) return com
-        val sem = turnoInteiro(antes, recebido, ctx.copy(semBusca = true)) as? OrderDecision.Reply ?: return com
+        val sem = semAProcura(antes, recebido, ctx.copy(semBusca = true), loja) ?: return com
         val chamou = sem.next.step == OrderStep.HANDOFF || sem.effects.any { it is OrderEffect.MarkAttention }
         val chamouTambem = com.next.step == OrderStep.HANDOFF || com.effects.any { it is OrderEffect.MarkAttention }
         if (chamou && !chamouTambem) return sem
@@ -300,6 +300,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         }
         val aviso = com.aviso?.replace(TextosDaCasa.NAO_ANOTEI, vai)?.let { if (vai in it) it else "$it\n$vai" } ?: vai
         return com.copy(next = comRecado, reply = texto.copy(corpo = corpo), aviso = aviso)
+    }
+
+    /**
+     * No menu, a regra de sempre só abria a lista, e "me vê uma parmegiana, meu marido é renal crônico" não ia para ninguém. Com a lista aberta ela
+     * anota esta mesma frase: vale o que ela diria ali. Só acrescenta recado, nunca tira.
+     */
+    private fun semAProcura(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
+        val sem = turnoInteiro(antes, recebido, ctx) as? OrderDecision.Reply ?: return null
+        if (antes.step == OrderStep.PEDIDO || sem.next.step != OrderStep.PEDIDO || sem.next.pedido.observacao != antes.pedido.observacao) return sem
+        if (perguntaAlemDoPrato(recebido.text, loja) || !contaAlemDoPrato(naoTemAssim(recebido.text, loja.casa.cardapio)?.resto ?: recebido.text, loja)) return sem
+        val naLista = turnoInteiro(sem.next, recebido, ctx) as? OrderDecision.Reply ?: return sem
+        return naLista.takeIf { it.next.step == OrderStep.PEDIDO && it.next.pedido.observacao != antes.pedido.observacao } ?: sem
     }
 
     private fun turnoInteiro(antes: OrderConversationState, recebido: OrderInput, ctx: OrderTurnContext): OrderDecision {

@@ -342,15 +342,19 @@ class NaoTemElogioEPerguntaTest {
         assertEquals("${erros.size} de ${linhas.size}", "", erros.take(30).joinToString("\n"))
     }
 
-    /** 300 frases de quem não viu o código, metade com preparo e metade pedido comum: o recado é o mesmo da 1.0.3, nem a menos nem à toa. */
+    /** 300 frases de quem não viu o código, metade com preparo e metade pedido comum: o recado é o mesmo da 1.0.3, nem a menos nem à toa. No menu vale também o que ela anota na lista. */
     @Test fun pedidoEPreparoAnotamOMesmoQueA103() {
         val linhas = requireNotNull(javaClass.getResourceAsStream("/pedidos-da-1-0-3.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
         assertEquals(600, linhas.size)
+        var aMais = 0
         val erros = linhas.mapNotNull { l ->
             val (tela, fez, f) = l.split("|", limit = 3)
             val p = Papo().diz(*(if (tela == "menu") arrayOf("oi") else arrayOf("oi", "1")), f)
+            if (tela == "menu" && fez == "NADA" && p.s.pedido.observacao.startsWith(f) && "lista|RECADO|$f" in linhas) { aMais++; return@mapNotNull null }
             if ((if (fez == "RECADO") p.s.pedido.observacao.startsWith(f) else p.s.pedido.observacao.isEmpty()) && p.m.carrinho.isEmpty()) null else "$l => [${p.s.pedido.observacao}] ${p.fala.take(120)}"
         }
+        println("@@R a mais no menu: $aMais")
         assertEquals("${erros.size} de ${linhas.size}", "", erros.take(20).joinToString("\n"))
+        assertTrue("recado a mais no menu: $aMais", aMais <= 20)
     }
 }

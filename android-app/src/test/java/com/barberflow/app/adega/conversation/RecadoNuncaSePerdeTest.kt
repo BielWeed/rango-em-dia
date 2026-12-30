@@ -78,7 +78,8 @@ class RecadoNuncaSePerdeTest {
             fun erro(o: String) { erros.getOrPut("$o, $tela") { ArrayList() } += "$f => [${com.next.pedido.observacao}] ${com.fala().take(120)}" }
             if (sem.chama()) { chamados++; if (!com.chama()) erro("chamado perdido") }
             val recado = sem.next.pedido.observacao
-            if (recado == s.pedido.observacao && com.next.pedido.observacao != recado) erro("recado à toa")
+            // No menu vale também o que a regra de sempre anotaria com a lista aberta: é lá que ela lê a saúde.
+            if (recado == s.pedido.observacao && com.next.pedido.observacao != recado && (sem.next.step != OrderStep.PEDIDO || responde(sem.next, i, conhecido.copy(semBusca = true)).next.pedido.observacao != com.next.pedido.observacao)) erro("recado à toa")
             if (recado != s.pedido.observacao) {
                 recados++
                 if (recado != com.next.pedido.observacao) erro("recado perdido") else if ("Vai como recado" in sem.fala() && "Vai como recado" !in com.fala()) erro("recado sem aviso")
