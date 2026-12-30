@@ -18,5 +18,9 @@ rodada() { # NOME LARGURAxALTURA DENSIDADE LETRA
   if sh "uiautomator dump /sdcard/u.xml > /dev/null; cat /sdcard/u.xml" | grep -q 'content-desc="Voltar"'; then echo "$1: a seta de voltar aparece"; else echo "[FALHOU] $1: sem a seta de voltar"; fi
 }
 rodada normal 1080x2220 440 1.0
+# As outras telas do cardapio: uma foto no alto e outra depois de rolar.
+par() { foto $1-1; for i in 1 2 3; do sh input swipe 540 1550 540 700 500; done; sleep 1; foto $1-2; if sh "uiautomator dump /sdcard/u.xml > /dev/null; cat /sdcard/u.xml" | grep -q 'content-desc="Voltar"'; then echo "$1: depois de rolar, a seta aparece"; else echo "$1: depois de rolar, SEM a seta"; fi; }
+toca "Hambúrguer"; sleep 4; textos | head -5; par item; abre; toca "Cardápio"; sleep 5; toca "+ Adicionar"; sleep 4; textos | head -5; par adicionar
+abre; toca "Cardápio"; sleep 5; for i in 1 2 3 4 5; do if textos | grep -q 'text="Horários"'; then break; fi; sh input swipe 540 1400 540 900 500; sleep 1; done; toca "Horários"; sleep 4; textos | head -5; par horarios
 rodada pequena 720x1280 320 1.3
 echo "######## FIM"

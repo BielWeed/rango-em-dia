@@ -20,7 +20,7 @@ jobs:
           - nome: antes
             sha: 9c633cca4145c1c07611e67db270d47b506d5db3
           - nome: depois
-            sha: a2f57ced10aa032e9c72a373a19cd5965dc8ce0a
+            sha: 88cf1dff17d708ba56639105859029d05b716673
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
