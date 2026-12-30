@@ -68,3 +68,23 @@ jobs:
           path: |
             /tmp/ens/saida/*.png
             /tmp/ens/passeio.log
+  # Clientes com o robo ligado e desligado: o celular do ensaio nao tem ativacao, entao estas fotos saem dos testes de tela.
+  clientes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: cat loja.txt >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '17'}
+      - uses: gradle/actions/setup-gradle@v4
+        with: {cache-read-only: true}
+      - run: |
+          git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova; cd /tmp/nova
+          for q in antes:$ANTES depois:$LOJA; do
+            git checkout -q --detach "${q#*:}"; export BF_CAPTURAS=/tmp/fotos/${q%%:*}; mkdir -p $BF_CAPTURAS
+            bash ./gradlew --no-daemon -q :android-app:testDebugUnitTest --tests "com.barberflow.app.ui.ClientesScreenLetraGrandeTest" --tests "com.barberflow.app.ui.RoboGeralCardTest"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: {name: ajustes-clientes, retention-days: 5, path: /tmp/fotos}

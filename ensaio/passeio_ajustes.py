@@ -25,11 +25,19 @@ print(a('install', f'{S}/antes.apk', t=300)); diz(P in sh('pm list packages ' + 
 zera(); sh(f'am force-stop {P}'); sh(f'mkdir -p {D}/databases'); a('push', f'{S}/casa.db', f'{D}/databases/rango-em-dia.db')
 dono = sh(f'stat -c %U {D}'); sh(f'chown -R {dono}:{dono} {D}/databases'); sh(f'restorecon -R {D}/databases')
 abre(); foto('00-versao-de-hoje'); antes = guardado(); print(antes)
+def abas(quando):
+    for aba in ('Pedidos', 'Cardápio', 'Clientes'): toca(aba); time.sleep(1); foto(f'30-{aba.lower().replace("á", "a")}-{quando}')
+abas('antes')
 sh(f'am force-stop {P}'); print(a('install', '-r', f'{S}/loja.apk', t=300)); abre()
+abas('depois'); diz(not acha('Instalação', exato=False), 'sem o botao Instalacao')
 toca('Ajustes'); mostra('Robô responde os clientes'); diz(guardado() == antes, 'atualizar nao mudou taxas, bairros, horarios nem Pix')
 
 foto('01-ajustes'); desce(); foto('01-ajustes-fim')
-pagina('Horário de venda', '02-horario', 'Bebida alcoólica', sai=False); pagina('Bebida alcoólica', '03-bebida', 'Parar de vender mais cedo', sai=False)
+pagina('Horário de venda', '02-horario', 'Bebida alcoólica', sai=False)
+pagina('Marmitas', '02b-horario-marmitas', 'Aceita pedido até as', sai=False, fim=True)
+toca('Dias'); mostra('Sábado'); foto('02c-dias'); toca('Pronto'); toca('Aceita pedido a partir das'); mostra('Pronto'); foto('02d-hora'); toca('Pronto')
+toca('+ Outro horário (almoço e janta)', exato=False); foto('02e-dois-horarios'); desce(); foto('02e-dois-horarios-fim'); volta(); toca('Sair sem salvar')
+pagina('Bebida alcoólica', '03-bebida', 'Parar de vender mais cedo', sai=False)
 toca('Parar de vender mais cedo'); foto('03-bebida-ligada'); desce(); foto('03-bebida-ligada-fim'); volta(); mostra('Sair sem salvar?'); foto('03-sair-sem-salvar'); toca('Sair sem salvar'); volta()
 pagina('Entrega e taxas', '04-entrega', 'Faço entrega', sai=False, fim=True)
 pagina('Centro', '05-bairro', 'Remover este bairro', 'Salvar', sai=False); campo(1, '7,00'); foto('05-bairro-digitando'); sh('input keyevent 4'); time.sleep(1); volta(); toca('Sair sem salvar')
@@ -48,6 +56,15 @@ print('== som do pedido'); toca('Mais ajustes'); toca('Som de pedido novo'); tim
 print('== mudar uma taxa muda so ela'); toca('Ajustes'); toca('Entrega e taxas'); toca('Centro'); campo(1, '7,00'); sh('input keyevent 4'); time.sleep(1); toca('Salvar'); time.sleep(2); foto('22-taxa-salva'); depois = guardado()
 diz('|700|' in depois['bairros'], 'taxa nova no banco: ' + depois['bairros'].replace(chr(10), ' ; '))
 diz(depois['loja'] == antes['loja'] and depois['casa e horarios'] == antes['casa e horarios'] and depois['bairros'].replace('|700|', '|500|') == antes['bairros'], 'so a taxa do Centro mudou'); volta()
+
+print('== mudar o horario da marmita muda so ele')
+def lido():
+    c = json.loads(sh(f'sqlite3 {D}/databases/rango-em-dia.db "select cardapioJson from restaurante"')); turnos = c.pop('turnos'); nome = {x['id']: x['nome'] for x in c['cardapios']}
+    return c, {n: [t for t in turnos if nome[t['cardapioId']] == n] for n in nome.values()}
+c0, t0 = lido(); toca('Horário de venda'); toca('Marmitas'); toca('Aceita pedido até as'); toca('22'); toca('Pronto'); toca('Salvar'); time.sleep(2); foto('25-horario-salvo'); c1, t1 = lido()
+diz(t1['Marmitas'] != t0['Marmitas'], f'horario novo no banco: {t1["Marmitas"][:1]}'); diz(c0 == c1 and all(t1[n] == t0[n] for n in t0 if n != 'Marmitas'), f'itens, precos e o horario dos outros cardapios ficaram iguais: {[n for n in t0 if n != "Marmitas"]}')
+diz([{**x, 'aceitaAte': 0, 'id': 0} for x in t0['Marmitas']] == [{**x, 'aceitaAte': 0, 'id': 0} for x in t1['Marmitas']], 'da marmita, so mudou a hora de fechar')
+toca('Marmitas'); toca('Hoje não vou vender Marmitas'); mostra('Você fechou só por hoje.'); foto('26-fechado-hoje'); toca('Voltar a vender Marmitas'); time.sleep(2); diz(lido() == (c1, t1), 'voltar a vender deixa tudo como estava'); volta(); volta()
 
 print('== desligar o robo'); sh(f'am force-stop {P}')
 X = f'{D}/shared_prefs/messaging_safety.xml'; x = sh(f'cat {X}'); print(x[:500])
