@@ -16,9 +16,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 private const val PASTA_RECEBIDOS = "loja-recebida"
 private const val PASTA_PARA_MANDAR = "loja-para-mandar"
+internal const val RECEBIDA = "recebida.json"
+internal const val COPIA_ESCOLHIDA = "copia-escolhida.json"
+internal const val COPIA_EM_USO = "copia-em-uso.json"
 
 /** Os tipos do seletor de arquivos: cada aparelho dá um nome diferente ao mesmo `.json`. */
 internal val TIPOS_DO_ARQUIVO = arrayOf("application/json", "text/json", "text/plain", "application/octet-stream")
@@ -71,6 +75,25 @@ internal class ArquivoRecebido(context: Context, nome: String) {
 
     private fun falhaAoLer(causa: Throwable?) = BackupValidationException(BackupValidationError.READ_FAILED, cause = causa)
 }
+
+private const val ARQUIVO_MANDADO_VALE_MS = 24L * 60L * 60L * 1_000L
+private val sobrasLimpas = AtomicBoolean(false)
+
+/**
+ * O app que morre no meio não apaga a cópia que estava usando, e ela pode levar clientes. Uma vez por processo, antes do primeiro uso destas
+ * pastas, quando nada daqui pode estar em uso. A `copia-escolhida` fica: é dela que a troca continua depois do app morto (quem não
+ * continua a apaga ao abrir o app). O arquivo mandado fica um dia, porque o outro app pode estar lendo.
+ */
+internal fun limparSobrasDaLoja(context: Context, agora: Long = System.currentTimeMillis()): Unit = synchronized(sobrasLimpas) {
+    if (!sobrasLimpas.compareAndSet(false, true)) return@synchronized
+    for (nome in listOf(RECEBIDA, COPIA_EM_USO)) File(File(context.cacheDir, PASTA_RECEBIDOS), nome).delete()
+    File(context.cacheDir, PASTA_PARA_MANDAR).listFiles().orEmpty()
+        .filter { agora - it.lastModified() > ARQUIVO_MANDADO_VALE_MS }
+        .forEach { it.delete() }
+}
+
+/** Só para teste: o próximo uso volta a se comportar como o primeiro do processo. */
+internal fun esquecerQueLimpouAsSobras() = sobrasLimpas.set(false)
 
 /** "Apagar dados do aparelho" leva também o que ficou destas duas pastas. */
 internal fun apagarArquivosDaLoja(context: Context) {

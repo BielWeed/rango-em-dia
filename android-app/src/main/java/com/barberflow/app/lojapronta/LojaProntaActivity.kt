@@ -9,9 +9,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.barberflow.app.LocalOperationalExecutionState
 import com.barberflow.app.MainActivity
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
@@ -49,7 +51,9 @@ class LojaProntaActivity : ComponentActivity() {
             BarberTheme {
                 val tela = fluxo.tela
                 LaunchedEffect(tela) { if (tela is TelaDaLoja.Sair) sair(tela.para) }
-                LojaProntaTelas(fluxo, abrirWhatsApp = intentDoWhatsApp()?.let { { abrirWhatsApp(it) } }, sair = ::sair)
+                CompositionLocalProvider(LocalOperationalExecutionState provides fluxo.execucao) {
+                    LojaProntaTelas(fluxo, abrirWhatsApp = intentDoWhatsApp()?.let { { abrirWhatsApp(it) } }, sair = ::sair)
+                }
             }
         }
     }

@@ -12,10 +12,12 @@ import androidx.lifecycle.viewModelScope
 import com.barberflow.app.BackupValidationError
 import com.barberflow.app.BackupValidationException
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.OperationalExecutionState
 import com.barberflow.app.activation.ActivationRuntime
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
 import com.barberflow.app.restoreBackupFromCopia
+import com.barberflow.app.ui.FeedbackKind
 import com.barberflow.app.ui.feedbackErrorMessage
 import com.barberflow.app.ui.finishDespiteRotation
 import kotlinx.coroutines.CancellationException
@@ -53,8 +55,14 @@ internal fun textoDoErro(erro: BackupValidationError): String = when (erro) {
 /** Receber a loja pronta: abrir, mostrar, gravar só no "Sim" e conferir. Sobrevive ao giro da tela. */
 internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : ViewModel() {
     private val conferencia = ConferenciaDaLoja(app)
-    private val recebido = ArquivoRecebido(app, "recebida.json")
+    private val recebido = ArquivoRecebido(app, RECEBIDA)
     private var iniciado = false
+
+    /** O arquivo que chegou com outro ainda abrindo: vale o último, assim que o de agora terminar. */
+    private var depois: (() -> Unit)? = null
+
+    /** Quem conta à folha refeita pelo giro se a gravação que ela pediu deu certo. */
+    val execucao = OperationalExecutionState()
 
     var tela by mutableStateOf<TelaDaLoja>(TelaDaLoja.Carregando)
         private set
@@ -79,9 +87,17 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
     }
 
     fun receber(intent: Intent?, recriada: Boolean = false) {
-        val uri = arquivoDoIntent(intent)
-        val veioDeFora = intent?.action == Intent.ACTION_VIEW || intent?.action == Intent.ACTION_SEND
+        if (ocupado) {
+            depois = { receber(intent, recriada) }
+            return
+        }
+        // Reaberto pela lista de aplicativos recentes, o Android repete o toque antigo no arquivo: ele já foi tratado.
+        val repetido = ((intent?.flags ?: 0) and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0
+        val novo = intent.takeUnless { repetido && !recriada }
+        val uri = arquivoDoIntent(novo)
+        val veioDeFora = novo?.action == Intent.ACTION_VIEW || novo?.action == Intent.ACTION_SEND
         trabalhar {
+            withContext(Dispatchers.IO) { limparSobrasDaLoja(app) }
             val vazia = vazia()
             val pendente = conferencia.pendente()
             when {
@@ -94,7 +110,9 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
         }
     }
 
-    fun abrir(uri: Uri) = trabalhar { abrirAgora(uri) }
+    fun abrir(uri: Uri) {
+        if (ocupado) depois = { abrir(uri) } else trabalhar { abrirAgora(uri) }
+    }
 
     private suspend fun abrirAgora(uri: Uri) {
         tela = TelaDaLoja.Carregando
@@ -103,16 +121,18 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
             tela = TelaDaLoja.JaTemLoja
             return
         }
+        var abriu = false
         tela = try {
             recebido.guardar(uri)
             val resumo = withContext(Dispatchers.IO) {
                 resumoDaLoja(recebido.arquivo.inputStream().use { LocalDataTransfer(db, context = app).validateBackupStream(it) })
             }
-            if (resumo == null) recebido.apagar()
+            abriu = resumo != null
             resumo?.let { TelaDaLoja.Resumo(it) } ?: TelaDaLoja.NaoAbriu(ARQUIVO_NAO_ABRIU)
         } catch (erro: BackupValidationException) {
-            recebido.apagar()
             TelaDaLoja.NaoAbriu(textoDoErro(erro.error))
+        } finally {
+            if (!abriu) recebido.apagar()
         }
     }
 
@@ -181,6 +201,7 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
     fun salvar(aoFalhar: (String) -> Unit = { aviso = it }, aoGravar: () -> Unit = {}, gravar: suspend () -> Unit) {
         if (ocupado) return
         ocupado = true
+        execucao.onBusyChange(true)
         aviso = ""
         viewModelScope.launch {
             val falha = try {
@@ -193,7 +214,16 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
             } finally {
                 ocupado = false
             }
-            if (falha == null) aoGravar() else aoFalhar(falha)
+            // Primeiro a folha que pediu; se o giro a refez, é a nova que lê o resultado em [execucao].
+            if (falha == null) {
+                execucao.markCommitted()
+                aoGravar()
+            } else {
+                execucao.deliverFeedback(this@LojaProntaFluxo, falha, FeedbackKind.ERROR)
+                aoFalhar(falha)
+            }
+            execucao.onBusyChange(false)
+            seguir()
         }
     }
 
@@ -212,7 +242,14 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
             } finally {
                 ocupado = false
             }
+            seguir()
         }
+    }
+
+    private fun seguir() {
+        val proximo = depois ?: return
+        depois = null
+        proximo()
     }
 
     private suspend fun vazia() = withContext(Dispatchers.IO) { casaVazia(app, db) }

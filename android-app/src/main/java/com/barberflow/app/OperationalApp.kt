@@ -864,49 +864,38 @@ private fun OperationalAppContent(
     )
     /** [hojeEm]: onde guardar o que está no celular ANTES da troca; `null` só em celular vazio. Falhou a guarda, nada se apaga. */
     fun trocarPelaCopia(escolhida: Uri, hojeEm: Uri?) {
+        // Antes de fechar a tela: fechá-la apaga a cópia que não está reservada.
+        if (!executionState.inFlight.get()) copiaEscolhida.reservar(escolhida)
         restoreUriText = null
+        // Girar a tela no meio não interrompe a troca nem engole o que ela tem a dizer (a chave Pix que voltou, a limpeza que faltou).
         execute {
-            // A cópia é lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
-            val completion = copiaEscolhida.usar(escolhida) { abrirCopia ->
-                if (hojeEm != null) {
-                    val guardada = try {
-                        exportBackupToUri(context = appContext, db = db, uri = hojeEm)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        throw FeedbackNotice(HOJE_NAO_GUARDADO)
-                    }
-                    if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            finishDespiteRotation {
+                // A cópia é lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
+                val completion = copiaEscolhida.usar(escolhida) { abrirCopia ->
+                    guardarHojeETrocar(appContext, db, hojeEm, abrirCopia)
                 }
-                restoreBackupFromCopia(
-                    context = appContext,
-                    db = db,
-                    uri = Uri.EMPTY,
-                    openInputStream = { _, _ -> abrirCopia() },
-                    antesDeTrocar = { if (hojeEm == null) check(casaVazia(appContext, db)) { "o celular deixou de estar vazio" } },
-                )
-            }
-            executionState.markCommitted()
-            // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
-            val ativacao = try {
-                ActivationRuntime.get(appContext).also { it.initialize() }.view()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            val chave = try {
-                avisoDaChaveRestaurada(db.store().settings()?.pixKey)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                null
-            }
-            fun texto(message: String) = listOfNotNull(restoreFeedback(message, ativacao), chave).joinToString(" ")
-            when (completion) {
-                // Com chave para conferir, o aviso não some sozinho.
-                RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
-                RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
+                executionState.markCommitted()
+                // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
+                val ativacao = try {
+                    ActivationRuntime.get(appContext).also { it.initialize() }.view()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                val chave = try {
+                    avisoDaChaveRestaurada(db.store().settings()?.pixKey)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                fun texto(message: String) = listOfNotNull(restoreFeedback(message, ativacao), chave).joinToString(" ")
+                when (completion) {
+                    // Com chave para conferir, o aviso não some sozinho.
+                    RestoreCompletion.COMPLETE -> texto(RESTORE_COMPLETE_MESSAGE).also { if (chave != null) throw FeedbackNotice(it) }
+                    RestoreCompletion.PREFERENCES_CLEANUP_PENDING -> throw FeedbackNotice(texto(RESTORE_PREFERENCES_CLEANUP_NOTICE))
+                }
             }
         }
     }
@@ -1373,6 +1362,38 @@ internal suspend fun restoreBackupFromCopia(
         },
     )
 }
+
+/**
+ * "Guardar o de hoje e trocar". O de hoje é guardado já com o robô parado e a manutenção fechada, no mesmo passo da troca: um pedido que
+ * chegasse entre guardar e trocar sumiria sem estar em arquivo nenhum. Não guardou: nada se apaga e o robô volta como estava.
+ * [hojeEm] só é `null` em celular vazio.
+ */
+internal suspend fun guardarHojeETrocar(
+    context: Context,
+    db: AppDatabase,
+    hojeEm: Uri?,
+    abrirCopia: () -> InputStream,
+    guardar: suspend (Uri) -> LocalDataTransfer.ExportSummary = { destino -> exportBackupToUri(context = context, db = db, uri = destino) },
+): RestoreCompletion = restoreBackupFromCopia(
+    context = context,
+    db = db,
+    uri = Uri.EMPTY,
+    openInputStream = { _, _ -> abrirCopia() },
+    antesDeTrocar = {
+        if (hojeEm == null) {
+            check(casaVazia(context, db)) { "o celular deixou de estar vazio" }
+        } else {
+            val guardada = try {
+                guardar(hojeEm)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            }
+            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
+        }
+    },
+)
 
 internal suspend fun eraseAllLocalDataFromCopia(
     context: Context,

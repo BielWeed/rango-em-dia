@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import androidx.room.Room
+import com.barberflow.app.HOJE_NAO_GUARDADO
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
@@ -29,7 +30,9 @@ import com.barberflow.app.cardapio.montar
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
+import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
+import com.barberflow.app.guardarHojeETrocar
 import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
@@ -510,6 +513,130 @@ class LojaProntaTest {
         assertTrue(casaVazia(context, vazio))
     }
 
+    /** Um disco cheio: a memória muda e a gravação responde que não deu, como o Android faz. */
+    private class DiscoCheio(base: Context) : android.content.ContextWrapper(base) {
+        var cheio = false
+        override fun getApplicationContext(): Context = this
+        override fun getSharedPreferences(name: String, mode: Int): android.content.SharedPreferences {
+            val real = super.getSharedPreferences(name, mode)
+            return object : android.content.SharedPreferences by real {
+                override fun edit(): android.content.SharedPreferences.Editor {
+                    val editor = real.edit()
+                    return object : android.content.SharedPreferences.Editor by editor {
+                        override fun putStringSet(key: String?, values: MutableSet<String>?) = apply { editor.putStringSet(key, values) }
+                        override fun remove(key: String?) = apply { editor.remove(key) }
+                        override fun commit(): Boolean = editor.commit().let { it && !cheio }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test fun `conferencia que nao gravou no disco continua pendente na memoria`() {
+        val disco = DiscoCheio(context)
+        val conferencia = ConferenciaDaLoja(disco)
+        conferencia.gravar(listOf(PassoDaConferencia.PIX))
+        disco.cheio = true
+        assertTrue(runCatching { conferencia.confirmar(PassoDaConferencia.PIX) }.isFailure)
+        assertTrue("o robô ligaria sem a conferência", conferencia.pendente())
+        // E a casa que não tinha conferência não ganha uma por causa de uma troca que não aconteceu.
+        disco.cheio = false
+        conferencia.gravar(emptyList())
+        disco.cheio = true
+        assertTrue(runCatching { conferencia.gravar(PassoDaConferencia.entries) }.isFailure)
+        assertFalse(conferencia.pendente())
+    }
+
+    @Test fun `o de hoje e guardado com o robo ja parado e sem guardar nada se troca`() = runBlocking {
+        montarCasa()
+        val copia = LocalDataTransfer(db).exportJson()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444"))
+        prontoParaLigar()
+        assertTrue(ligarRoboDetalhado(context, db).ligou)
+        val antes = retrato(db)
+        val destino = Uri.parse("content://teste.arquivos/hoje")
+
+        val falhou = runCatching { guardarHojeETrocar(context, db, destino, { copia.byteInputStream() }) { error("cartão cheio") } }
+        assertEquals(HOJE_NAO_GUARDADO, falhou.exceptionOrNull()?.message)
+        assertEquals(antes, retrato(db))
+        assertFalse("o robô não voltou", MessagingSettings(context).paused)
+
+        var guardado = ""
+        guardarHojeETrocar(context, db, destino, { copia.byteInputStream() }) {
+            assertTrue("um pedido ainda poderia entrar", DataMaintenanceLock.isMaintenanceActive)
+            assertTrue(MessagingSettings(context).paused)
+            val saida = java.io.ByteArrayOutputStream()
+            LocalDataTransfer(db).exportToStream(saida).also { guardado = saida.toString("UTF-8") }
+        }
+        assertTrue("Marina Prado" in guardado)
+        assertNull(db.dao().client("cli-9"))
+    }
+
+    @Test fun `reabrir pelos recentes nao repete o arquivo antigo`() = runBlocking {
+        montarCasa()
+        val arquivo = gerarLojaPronta(db, comPix = false)
+        val emUso = LojaProntaFluxo(context, db)
+        emUso.iniciar(chega(arquivo).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), recriada = false)
+        assertEquals(TelaDaLoja.Sair(Saida.APP), emUso.assentar())
+        // Com a conferência pela metade, volta para ela.
+        ConferenciaDaLoja(context).gravar(listOf(PassoDaConferencia.PIX))
+        val noMeio = LojaProntaFluxo(context, db)
+        noMeio.iniciar(chega(arquivo).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY), recriada = false)
+        assertEquals(TelaDaLoja.Conferir(PassoDaConferencia.PIX), noMeio.assentar())
+    }
+
+    @Test fun `arquivo escolhido com a tela ainda ocupada abre em seguida`() = runBlocking {
+        montarCasa()
+        val arquivo = requireNotNull(chega(gerarLojaPronta(db, comPix = false)).data)
+        val fluxo = LojaProntaFluxo(context, banco())
+        fluxo.iniciar(null, recriada = true)
+        assertTrue("o teste precisa pegar a tela ocupada", fluxo.ocupado)
+        fluxo.abrir(arquivo)
+        assertTrue(fluxo.assentar() is TelaDaLoja.Resumo)
+    }
+
+    @Test fun `gravacao que falha no giro chega a folha refeita`() = runBlocking {
+        val fluxo = LojaProntaFluxo(context, banco())
+        val falhas = fluxo.execucao.failureSeq
+        fluxo.salvar { error("disco") }
+        fluxo.assentar()
+        assertEquals(falhas + 1, fluxo.execucao.failureSeq)
+        assertEquals("Não foi possível salvar. Seus dados anteriores foram preservados.", fluxo.execucao.claimFailure())
+        val gravadas = fluxo.execucao.commitSeq
+        fluxo.salvar { }
+        fluxo.assentar()
+        assertEquals(gravadas + 1, fluxo.execucao.commitSeq)
+        assertFalse(fluxo.execucao.busy)
+    }
+
+    @Test fun `app morto no meio nao deixa copia com clientes no celular`() = runBlocking {
+        val pasta = java.io.File(context.cacheDir, "loja-recebida").apply { mkdirs() }
+        for (nome in listOf(RECEBIDA, COPIA_EM_USO, COPIA_ESCOLHIDA)) java.io.File(pasta, nome).writeText("Marina Prado")
+        esquecerQueLimpouAsSobras()
+        // Abrir o app sem troca em andamento.
+        CopiaEscolhida(context, db).apagar()
+        assertEquals(emptyList<String>(), sobras())
+    }
+
+    @Test fun `a copia conferida na tela e a mesma da troca ate com o app morto no meio`() = runBlocking {
+        montarCasa()
+        val completa = LocalDataTransfer(db).exportJson()
+        var conteudo = completa
+        val uri = Uri.parse("content://teste.arquivos/copia")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { conteudo.byteInputStream() }
+        CopiaEscolhida(context, db).preparar(uri, ZoneId.of("America/Sao_Paulo"))
+        // Processo novo: o arquivo de fora mudou ou já não se deixa ler.
+        esquecerQueLimpouAsSobras()
+        conteudo = "outra coisa"
+        val depois = CopiaEscolhida(context, db)
+        depois.preparar(uri, ZoneId.of("America/Sao_Paulo"))
+        // Confirmou: a tela fecha antes de a troca começar.
+        depois.reservar(uri)
+        depois.apagar()
+        assertEquals(completa, depois.usar(uri) { abrir -> abrir().use { it.readBytes().decodeToString() } })
+        assertEquals(emptyList<String>(), sobras())
+    }
+
     private fun sobras() = java.io.File(context.cacheDir, "loja-recebida").walk().filter { it.isFile }.map { it.name }.toList()
 
     @Test fun `a copia escolhida e lida uma vez e nunca fica no celular`() = runBlocking {
@@ -540,7 +667,7 @@ class LojaProntaTest {
         assertTrue(runCatching { escolhida.usar(uri) { error("disco") } }.isFailure)
         assertEquals(emptyList<String>(), sobras())
         escolhida.preparar(uri, ZoneId.of("America/Sao_Paulo"))
-        assertEquals(1, sobras().size)
+        assertTrue(COPIA_ESCOLHIDA in sobras())
         escolhida.apagar()
         assertEquals(emptyList<String>(), sobras())
 

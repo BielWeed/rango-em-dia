@@ -26,11 +26,16 @@ internal class ConferenciaDaLoja(context: Context) {
 
     /** Gravado de verdade antes de voltar: se não gravar, quem chama não troca a loja nem segue adiante. */
     fun gravar(passos: List<PassoDaConferencia>) {
-        val gravou = prefs.edit().apply {
-            if (passos.isEmpty()) remove(FALTAM) else putStringSet(FALTAM, passos.mapTo(HashSet()) { it.name })
-        }.commit()
-        if (!gravou) throw IOException("a conferência da loja não foi gravada")
+        val antes = faltam()
+        if (guardar(passos)) return
+        // commit() muda a memória antes do disco e não desfaz ao falhar: sem repor, o robô ligaria com a conferência pendente no disco.
+        guardar(antes)
+        throw IOException("a conferência da loja não foi gravada")
     }
+
+    private fun guardar(passos: List<PassoDaConferencia>): Boolean = prefs.edit().apply {
+        if (passos.isEmpty()) remove(FALTAM) else putStringSet(FALTAM, passos.mapTo(HashSet()) { it.name })
+    }.commit()
 
     fun confirmar(passo: PassoDaConferencia) = gravar(faltam() - passo)
 
