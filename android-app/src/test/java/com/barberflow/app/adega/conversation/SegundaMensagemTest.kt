@@ -3,6 +3,7 @@ package com.barberflow.app.adega.conversation
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.cardapio.Item
+import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.OperationalEvent
 import com.barberflow.app.messaging.ReplyPacing
 import kotlinx.coroutines.runBlocking
@@ -116,6 +117,39 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             if (!chegou) perdidas += "nome, fila=$fila: ${frase.key}"
         }
         assertTrue("${perdidas.size} sem resposta:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
+
+    private suspend fun esperando(quem: String, vararg eventos: OperationalEvent) {
+        var vale = true
+        processor(pacing = ReplyPacing { vale = false }, snapshotCurrent = { vale }).process(batch(*eventos, conversationId = quem))
+    }
+
+    /** "Oi", "tem feijoada?" e o segundo balão apagado antes de a resposta sair: uma resposta sai, e o próximo pedido é ouvido. */
+    @Test
+    fun apagarOSegundoBalaoNaoDeixaSemResposta() = runBlocking<Unit> {
+        casa(); val mudos = mutableListOf<String>()
+        for ((onde, caminho) in antes) for (frase in frases.keys) for (apaga in listOf(true, false)) {
+            val (ida, abre) = caminho; val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
+            val desde = fake.sent.size; now += 10_000L
+            val um = event(abre, time = now); esperando(quem, um)
+            now += 1_500L; val dois = event(frase, time = now); esperando(quem, um, dois)
+            assertEquals("nada saiu ainda", desde, fake.sent.size)
+            val caso = "$onde, apaga=$apaga: $frase"
+            val fila = db.dao().pendingOutboxForConversation(quem); assertEquals("$caso: uma resposta só na fila", 1, fila.size)
+            now += 1_000L
+            val segundo = if (!apaga) dois else OperationalEvent(
+                eventKey = dois.eventKey + "-del", body = "🚫 Mensagem apagada", timestamp = dois.timestamp, own = false, media = true,
+                mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true,
+            )
+            manda(quem, um, segundo)
+            val saiu = fake.sent.drop(desde).filter { it.first == quem }.map { it.second }
+            println("@@${if (saiu.size == 1) "OK" else "MUDO"} $caso | ${saiu.size} | ${saiu.joinToString(" --- ").replace("\n", " / ").take(160)}")
+            if (saiu.size != 1) mudos += "$caso: saíram ${saiu.size}"
+            now += 5_000L; val antesDoProximo = fake.sent.size
+            manda(quem, um, segundo, event("tem parmegiana?", time = now))
+            if (leu(quem, antesDoProximo).isBlank()) mudos += "$caso: o próximo pedido não foi ouvido"
+        }
+        assertTrue("${mudos.size}:\n${mudos.joinToString("\n")}", mudos.isEmpty())
     }
 
     /** O que não fala de comida continua recebendo uma resposta só: a tela que já ia sair. */

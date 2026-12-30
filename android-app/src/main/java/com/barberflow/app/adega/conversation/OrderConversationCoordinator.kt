@@ -499,6 +499,12 @@ class OrderConversationCoordinator(
         } else {
             emptyList()
         }
+        // "Oi" e logo "tem feijoada?": a resposta sai na linha da tela que ainda não saiu. Se ele apagar o segundo balão antes do envio, o primeiro
+        // continua com resposta. Só a tela comum: confirmação, comprovante, aviso da casa e pergunta do nome têm chave própria.
+        val linhaDaTela = pendingPrompt?.takeIf {
+            restaurante && stored != null && !timedOut && turn.mediaKind == MediaKind.TEXT && it.deduplicationKey == it.id && enderecoJunto == null && numerosJuntos == null &&
+                (stored.state.step == OrderStep.MAIN_MENU || stored.state.step == OrderStep.PEDIDO) && runner.falaDeUmPrato(turn.clientId, stored.state, turn.body, turn.now)
+        }
         dao.cancelSupersededOutbox(turn.conversationId)
         val baseStored = when {
             numerosJuntos != null -> stored?.let { it.copy(state = it.state.copy(pedido = numerosJuntos.pedido, invalidCount = numerosJuntos.erros)) }
@@ -618,6 +624,10 @@ class OrderConversationCoordinator(
                 !outcome.orderId.isNullOrBlank() ->
                     "$CONFIRMATION_DEDUP_PREFIX${turn.eventId}$CONFIRMATION_ORDER_MARKER${outcome.orderId}"
                 else -> "$CONFIRMATION_DEDUP_PREFIX${turn.eventId}"
+            }
+            if (linhaDaTela != null && deduplicationKey == id && dao.replaceQueuedReply(linhaDaTela.id, text) == 1) {
+                if (TextosDaCasa.trazOMenu(text)) menusDoLote += linhaDaTela.id else menusDoLote -= linhaDaTela.id
+                return@let linhaDaTela.id
             }
             check(
                 dao.enqueue(
