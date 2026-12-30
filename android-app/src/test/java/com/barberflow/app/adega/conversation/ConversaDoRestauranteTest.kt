@@ -1253,6 +1253,16 @@ class ConversaDoRestauranteTest {
         assertEquals("ele pode tirar", "", noResumoDaEntrega().diz(fala, "2", "1").s.pedido.observacao)
     }
 
+    /** Anotado antes do nome: vai no pedido confirmado, e não sobra para o seguinte nem para quem volta horas depois. */
+    @Test fun oRecadoDeAntesDoNomeVaiSoNestePedido() {
+        val f = "me vê uma marmita, minha avó só come coisa mole"
+        fun novo() = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", f, "Ana Paula")
+        val p = novo(); assertEquals(p.fala, f, p.s.pedido.observacao)
+        p.diz("0", "1").ateOResumo(); assertTrue(p.fala, "Observação: $f" in p.fala!!); assertEquals(f, p.confirma().observacao)
+        val depois = Papo("12:00").apply { s = p.s.copy(step = OrderStep.COMPLETE) }.diz("oi"); assertEquals(depois.fala, "", depois.s.pedido.observacao)
+        val parado = novo(); parado.venceu = true; parado.diz("oi"); assertEquals("", parado.s.pedido.observacao)
+    }
+
     /** O "1" que chega antes do resumo com a observação sair não confirma. */
     @Test fun oUmNaoConfirmaAntesDeEleLerOResumoNovo() {
         val p = noResumoDaEntrega().diz("tenho lúpus"); assertTrue(p.d.menuRebuilt); p.naoSaiu = true

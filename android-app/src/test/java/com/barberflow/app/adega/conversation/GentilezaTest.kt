@@ -282,6 +282,25 @@ class GentilezaTest {
         for (f in listOf("feijoada sem couve", "quero uma parmegiana zero queijo")) nome.copia().diz(f).let { assertEquals(it.fala, f, it.s.pedido.observacao) }
     }
 
+    /** O recado anotado antes do nome segue no pedido, aparece no resumo mesmo com outro prato, sai quando ele quer, e quem cancela não o leva ao próximo. */
+    @Test fun recadoDeAntesDoNomeApareceNoResumoSaiESomeAoCancelar() {
+        fun Papo.num(vararg r: String) = r.firstNotNullOfOrNull { x -> fala.lines().firstOrNull { l -> x in l && l.startsWith("*") }?.substringAfter("*")?.substringBefore("*") }
+        val comum = "Boa noite, se puder mandar um Bife acebolado eu agradeço"; val saude = "me vê uma parmegiana, meu marido é renal crônico"
+        for ((f, outro) in listOf(comum to "Feijoada completa", saude to "Bife acebolado")) {
+            val p = passos().getValue("NOME").copia().diz(f, "Ana Paula")
+            assertEquals(p.fala, f, p.s.pedido.observacao); assertTrue(p.fala, p.m.carrinho.isEmpty())
+            val depoisDeCancelar = if (f == comum) "" else f
+            p.copia().diz("cancelar").let { assertEquals("cancelou logo: ${it.fala}", depoisDeCancelar, it.s.pedido.observacao) }
+            p.diz("0", "1", "1"); p.diz(requireNotNull(p.num(outro)) { p.fala })
+            for (i in 1..16) { if (p.s.pedido.parte == Parte.RESUMO) break; p.diz(if (p.s.pedido.parte == Parte.ENDERECO) "Rua das Flores, 120" else p.num("Fechar", "Entregar", "Centro", "Está certo", "Dinheiro, sem troco", "Dinheiro") ?: "1") }
+            assertEquals(p.fala, Parte.RESUMO, p.s.pedido.parte); assertTrue(p.fala, outro in p.fala); assertEquals(1, p.m.carrinho.size)
+            assertTrue("o recado do outro prato está à vista: ${p.fala}", "Observação: $f" in p.fala)
+            p.copia().diz("cancelar").let { assertEquals("cancelou no resumo: ${it.fala}", depoisDeCancelar, it.s.pedido.observacao); assertTrue(it.m.carrinho.isEmpty()) }
+            p.diz(requireNotNull(p.num("Escrever uma observação"))); assertTrue(p.fala, f in p.fala && "Para apagar, mande 1" in p.fala)
+            p.diz("1"); assertEquals("", p.s.pedido.observacao); assertEquals(Parte.RESUMO, p.s.pedido.parte); assertFalse(p.fala, "Observação:" in p.fala)
+        }
+    }
+
     /** As oito que a 1.0.3 só anotava com a lista aberta: no menu, na lista e antes do nome elas chegam à casa uma vez só, e o pedido segue igual. */
     @Test fun saudeEscritaNoMenuNaListaEAntesDoNomeChegaACasaEOPedidoSegue() {
         val fotos = passos(); val erros = ArrayList<String>()
