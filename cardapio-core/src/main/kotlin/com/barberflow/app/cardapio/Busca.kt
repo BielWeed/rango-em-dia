@@ -113,6 +113,11 @@ private val RECUSAS = setOf(
 private val SEM_PERMITIDO = setOf("gluten", "lactose", "acucar", "acucares", "alcool", "gas")
 
 private val SEM_GAS = Regex("\\bsem g[aá]s\\b", RegexOption.IGNORE_CASE)
+/** "Marmita pra quem fez bariátrica", "to com labirintite, me vê uma sopa": o robô não conhece toda doença, então a frase vai para a casa ler. */
+private val CONTA_DE_ALGUEM = Regex(
+    "\\b(?:pra|para|p) quem (?!vai|quer|gosta|ama|chega|mora|esta aqui|ta aqui)\\w+|\\bbariatric\\w*" +
+        "|\\b(?:to|tou|estou|ta|esta|anda|ando) com (?!(?:muita|muito|uma|um|a|o)?\\s*(?:fome|sede|pressa|vontade|desejo|saudades?|preguica|visitas?|gente|pix|dinheiro|cartao|trocado|duvidas?|agua|larica|galera|familia|pessoal|amigos?)\\b)\\w+",
+)
 private val ALIMENTAR_PALAVRA = Regex("\\b(?:vegetarian[oa]s?|vegeta(?:l|is)|vegan[oa]s?|integra(?:l|is))\\b")
 private val ALIMENTAR_SEM = Regex("\\bsem\\s+(?:gluten|lactose|acucar(?:es)?)\\b")
 
@@ -164,7 +169,10 @@ fun dizMaisQueOPrato(escrito: String, loja: LojaNoTurno): Boolean {
     val limpa = semConversa(escrito, loja.casa.cardapio)
     if (escrito.length > MAX_QUERY_LETTERS || comecaComQuantas(limpa)) return true
     val palavras = NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' ')
-    return palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
+    val daCasa = palavrasDosNomes(loja.casa.cardapio)
+    // "Marmita grande, frango, arroz. Cartão na entrega": o que sobra além do prato também não ficou anotado.
+    val sobra = palavras.count { it.length > 2 && it !in SO_APOIA && it !in LIGACOES && it !in PALAVRAS_DE_DETALHE && it !in daCasa && semDiminutivo(it, daCasa) == it }
+    return sobra >= 2 || palavras.any { it in PEDE_PREPARO || it in POR_EXTENSO || it == "duzia" || it == "duzias" } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
 }
 
 private val PEDE_PREPARO = setOf("bem", "bastante", "passado", "passados", "crocante", "crocantes", "sequinha", "sequinho", "recheado", "recheados", "recheada", "recheadas")
@@ -199,7 +207,7 @@ fun podeProcurar(escrito: String, loja: LojaNoTurno): Boolean {
     val dito = SEM_GAS.replace(nomeSimples(escrito), " ")
     if (temRecusa(escrito) || riscado(escrito) || colouALista(escrito, loja)) return false
     if (procuraCaracteristica(escrito)) return true
-    return !contaSaudeOuRestricao(dito) && !temParaOPapel(SEM_GAS.replace(escrito, " "), loja) && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !falaDePromocao(dito, loja)
+    return !contaSaudeOuRestricao(dito) && !CONTA_DE_ALGUEM.containsMatchIn(dito) && !temParaOPapel(SEM_GAS.replace(escrito, " "), loja) && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !falaDePromocao(dito, loja)
 }
 
 internal fun ehBuscaAlimentar(procurado: String): Boolean =
@@ -217,7 +225,7 @@ internal fun parseSabor(token: String): Pair<String, String>? {
 internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: Listas): ResultadoDaBusca? {
     if (temRecusa(escrito)) return null
     val frase = semConversa(escrito, casa.cardapio)
-    val procurado = if (frase.length > MAX_QUERY_LETTERS) "" else recognizedQuery(frase, PALAVRAS_DE_APOIO)
+    val procurado = (if (frase.length > MAX_QUERY_LETTERS) "" else recognizedQuery(frase, PALAVRAS_DE_APOIO)).ifEmpty { cumprimentoQueEPrato(escrito, casa.cardapio) }
     val curta = procurado.any { it.isLetter() } && !soQuantidade(procurado)
     if (!curta && frase.length <= MAX_QUERY_LETTERS) return null
     val pedido = if (curta) semAQuantidade(procurado, casa.cardapio) else ""
@@ -263,6 +271,13 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     }
     return null
 }
+
+/** A casa que vende o "Opa Burguer": "opa" sozinho é o lanche. Vazio: é só cumprimento. */
+private fun cumprimentoQueEPrato(escrito: String, c: CardapioDaCasa): String {
+    val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    return if (dito in CUMPRIMENTOS && dito.split(' ').let { p -> palavrasDosNomes(c).containsAll(p) }) dito else ""
+}
+private val CUMPRIMENTOS = setOf("oi", "ola", "opa", "bom dia", "boa tarde", "boa noite", "tudo bem", "valeu", "vlw")
 
 /**
  * Os itens cujo nome aparece no meio da frase, por comprida que seja: "cheguei varado de fome, bota pra descer uma parmegiana".

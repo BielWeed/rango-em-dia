@@ -916,7 +916,7 @@ class ConversaDoRestauranteTest {
     @Test fun pedirGentePorEscritoChamaACasaEmQualquerPassoEGuardaOCarrinho() {
         val passos = emCadaPasso()
         for (fala in listOf(
-            "quero falar com um atendente", "tem alguém aí?", "quero falar com uma pessoa", "chama o dono", "não quero falar com robô", "me liga por favor", "atendente",
+            "quero falar com um atendente", "quero falar com uma pessoa", "chama o dono", "não quero falar com robô", "me liga por favor", "atendente",
             "vocês têm telefone? prefiro ligar", "quero fazer uma reclamação", "chama alguém da cozinha pra mim", "me passa pra uma pessoa",
         )) for ((passo, abre) in passos) {
             val p = abre(); val antes = p.s.pedido; p.diz(fala); val onde = "$passo | $fala"

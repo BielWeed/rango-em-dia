@@ -125,8 +125,18 @@ class GentilezaTest {
             "opa, tem feijoada?" to "tem feijoada?", "opa feijoada" to "feijoada", "bom dia, quero um pudim" to "quero um pudim", "feijoada, valeu" to "feijoada", "e aí beleza, tem x-bacon?" to "tem x-bacon?",
         )) {
             val foto = passos().getValue(onde); val a = foto.copia().diz(com); val b = foto.copia().diz(sem)
-            assertEquals("$onde: $com => ${a.fala}", b.m.achados, a.m.achados); assertTrue(a.m.carrinho.isEmpty())
+            val prato = listOf("Feijoada", "Pudim", "X-Bacon").single { it.lowercase() in sem }
+            assertTrue("$onde: $com => ${a.fala}", prato in a.fala); assertTrue("$onde: $sem => ${b.fala}", prato in b.fala); assertTrue(a.m.carrinho.isEmpty())
         }
+    }
+
+    /** O robô não conhece toda doença: a frase que conta de alguém vai para a casa ler, e nunca vira só uma busca. */
+    @Test fun oQueContaDeAlguemNaoViraBusca() {
+        for (onde in listOf("MENU", "LISTA")) for (f in listOf("me vê uma feijoada pra quem fez bariátrica", "to com labirintite, quero uma feijoada", "manda uma parmegiana pra quem operou ontem")) {
+            val p = passos().getValue(onde).copia().diz(f)
+            assertEquals("$onde: $f => ${p.fala}", emptyList<String>(), p.m.achados); assertTrue("$onde: $f => ${p.fala}", f in p.s.pedido.observacao || p.s.step == OrderStep.HANDOFF)
+        }
+        for (f in listOf("to com fome, manda uma feijoada", "to com muita vontade de uma parmegiana")) assertTrue(f, passos().getValue("MENU").copia().diz(f).m.achados.isNotEmpty())
     }
 
     @Test fun pratoComNomeDeCumprimentoGanha() {

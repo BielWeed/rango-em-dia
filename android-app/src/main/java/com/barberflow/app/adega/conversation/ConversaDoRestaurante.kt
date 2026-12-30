@@ -983,7 +983,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
             val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
-            return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
+            // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
+            val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
+            val fala = achou.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
+            return aplicar(s, fala, ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
         if (procurado.isEmpty() || procurado.split(' ').size > 2 || !comida) return null
@@ -996,7 +999,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (!atende(s, loja) && soPodeSerAResposta(s, escrito, dito, ctx, loja)) return avisaDoPixADevolver(s, ctx)
         if (!atende(s, loja)) return duvida(s, escrito, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: fechada(s, ctx, loja)
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
-        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito) || (conversaCurta(escrito).let { it != null && it != ConversaCurta.PRESENCA } && !soNomeDoCardapio(dito, loja))) && s.softErrorCount < MAX_DUVIDAS) return menu(s, ctx, loja).contandoDuvida(s)
+        // Prato que se chama "Opa" ou "Salve" ganha do cumprimento.
+        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito) || conversaCurta(escrito).let { it != null && it != ConversaCurta.PRESENCA }) && s.softErrorCount < MAX_DUVIDAS)
+            return (if (soNomeDoCardapio(dito, loja) && semOutroPedido(s, ctx)) procura(s, escrito, dito, ctx, loja, noMenu = true) else null) ?: menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         // "Quero fazer mais um pedido" com o menu na tela é a opção 1, e não recado.
         val continua = s.pedido.montagem.carrinho.isNotEmpty() && CONTINUAR.matches(dito)
