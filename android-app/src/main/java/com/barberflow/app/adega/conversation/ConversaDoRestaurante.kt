@@ -25,7 +25,9 @@ import com.barberflow.app.cardapio.contaAlemDoPrato
 import com.barberflow.app.cardapio.dizMaisQueOPrato
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
+import com.barberflow.app.cardapio.naoTemAssim
 import com.barberflow.app.cardapio.procurarNoCardapio
+import com.barberflow.app.cardapio.soElogiaAComida
 import com.barberflow.app.cardapio.temOQueProcurar
 import com.barberflow.app.cardapio.DEVOLVEU_O_QUE_COMEU
 import com.barberflow.app.cardapio.EmPalavras
@@ -1016,8 +1018,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Troca a feijoada pela parmegiana" muda o pedido que ele já tem: mostrar o prato faria os dois irem.
         if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
+        // "Amei o strogonoff de sexta" não é pedido: agradece, e o cardápio fica para quando ele quiser.
+        if (soElogiaAComida(escrito) && citaComida(dito, loja) && s.softErrorCount < MAX_DUVIDAS) return (
+            if (noMenu) menu(s, ctx, loja, listOf(TextosDaCasa.QUE_BOM)) else aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.QUE_BOM), ctx, loja, chegou = true)
+        ).contandoDuvida(s)
         val procurado = oQueProcura(escrito)
-        val alem = comORecado(s.pedido, escrito, loja)
+        // "Lasanha à bolonhesa" que a casa não faz não vira recado na de berinjela: só vai o que a frase conta além disso.
+        val falta = naoTemAssim(escrito, loja.casa.cardapio)
+        val alem = if (falta != null && !contaAlemDoPrato(falta.resto, loja)) null else comORecado(s.pedido, escrito, loja)
         val achou = procurarNoCardapio(alem?.first ?: s.pedido, escrito, ctx.habitual, loja, noMenu)
         // Em "É esse?" só vale outro prato achado: o resto segue como resposta não entendida.
         if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
@@ -1029,10 +1037,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
             // "O strogonoff leva leite?": mostra o prato, e diz que isso só a casa responde.
-            val aviso = alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja) }
+            val aviso = alem?.second ?: if (perguntaAlemDoPrato(escrito, loja)) TextosDaCasa.NAO_SEI else TextosDaCasa.NAO_ANOTEI.takeIf { falta == null && (detalhou || dizQuantas(escrito) || dizMaisQueOPrato(escrito, loja)) }
             // Mandou de novo o que esta mesma tela já não anotou: conta como não entendido, para a casa ser chamada se ele insistir.
             val insiste = aviso != null && !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achou.pedido.montagem.achados
-            val fala = achou.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
+            // O que a casa não tem vem antes de qualquer outro aviso.
+            val fala = (if (falta != null && aviso != null && achou is Andamento.Falar) achou.copy(fala = achou.fala.copy(avisos = achou.fala.avisos + aviso)) else achou.avisando(aviso)).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
             val naoAnotou = aviso == TextosDaCasa.NAO_ANOTEI && !insiste
             return aplicar(s, fala, ctx, loja, chegou = true).let { if (naoAnotou && it.next.step != OrderStep.HANDOFF) it.contandoDuvida(s) else it }.let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }

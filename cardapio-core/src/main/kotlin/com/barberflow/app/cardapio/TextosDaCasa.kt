@@ -173,6 +173,7 @@ object TextosDaCasa {
     const val NAO_PARECE_ENDERECO = "Se isto é um recado ou alergia, mande *falar com a casa*."
 
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
+    const val QUE_BOM = "Que bom que você gostou!"
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."
 

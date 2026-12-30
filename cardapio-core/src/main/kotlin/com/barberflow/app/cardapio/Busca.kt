@@ -197,12 +197,21 @@ private val SEM_IMPORTANCIA = setOf("fome", "varado", "varada", "cheguei", "lari
 
 /** "O strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?": pergunta sobre o prato, e não se ele existe. */
 fun perguntaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
-    if (dizQuantas(escrito)) return false
+    if (comecaComQuantas(escrito)) return false
     val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
-    // Muita gente pergunta sem a interrogação: "tem amendoim no pudim", "o strogonoff leva leite".
-    if ('?' !in escrito) return !COMPRA.containsMatchIn(dito) && (LEVA.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1))
-    return SOBRE_O_PRATO.containsMatchIn(dito) || (dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1)
+    if (COMPRA.containsMatchIn(dito)) return false
+    val noPrato = dito.startsWith("tem ") && NO_PRATO.containsMatchIn(dito) && sobraDoPrato(dito.split(' '), loja) >= 1
+    // Muita gente pergunta sem a interrogação: "tem amendoim no pudim", "o strogonoff leva leite", "a feijoada vem com torresmo".
+    if ('?' !in escrito) return noPrato || (!dizQuantas(escrito) && LEVA.containsMatchIn(dito)) || DO_PRATO_SEM_INTERROGACAO.containsMatchIn(dito)
+    // O preço está escrito na tela: ali "não sei responder" seria mentira.
+    if (PRECO_DO_PRATO.containsMatchIn(dito)) return false
+    return noPrato || SOBRE_O_PRATO.containsMatchIn(dito) || COMO_E_O_PRATO.containsMatchIn(normalizarSoCaixa(escrito))
 }
+private fun normalizarSoCaixa(texto: String) = texto.lowercase(Locale.ROOT)
+private val PRECO_DO_PRATO = Regex("\\b(?:quanto (?:e|eh|custa|custam|ta|sai|fica|q|que)|preco|valor|quanto)\\b")
+/** "O bife é na chapa ou frito?", "a batata é grande?": com o acento, para não confundir com "feijoada e coca?". */
+private val COMO_E_O_PRATO = Regex("(?<![\\p{L}\\d])(?:é|eh|são|sao|fica|ficam|usa|usam|como (?:é|eh|e|vem|vai|fazem)|qual|quais|d[áa] pra|d[áa] para)(?![\\p{L}\\d])|^\\s*(?:o|a|os|as|esse|essa|ess[ea]s)\\s.*\\s(?:e|tem|ta|tá)\\s")
+private val DO_PRATO_SEM_INTERROGACAO = Regex("^(?:o|a|os|as|esse|essa) (?:\\w+ ){1,6}(?:vem com|vem sem|serve quant[oa]s|e feit[oa]|acompanha|da pra quant[oa]s) ?\\w*")
 private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
 private val COMPRA = Regex("\\b(?:quero|queria|manda|mande|me ve|traz|bota|coloca|vou querer)\\b")
 /** "Leva uma feijoada pra minha mãe", sem interrogação, é entrega; com ela, "leva um ovo?" pergunta do prato. */
@@ -274,6 +283,15 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
             if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, tipoDe(achado, tokens, texto, porId), texto)
         }
         return procurarEmFalta(m, texto, texto, casa, listas, aVenda, porId.keys)
+    }
+
+    // "Suco de maracujá" numa casa que só tem o de laranja: diz que não tem, e só então mostra o que há.
+    if (!ehBuscaAlimentar(normalizar(escrito)) && (m.carrinho.isEmpty() || pedeEscrito(escrito) || pedido.split(' ').size in 1..4 && curta)) {
+        naoTemAssim(escrito, casa.cardapio)?.let { v ->
+            val aviso = "Não achei *${limpo(v.nome)}* no cardápio."
+            val tokens = entradas.map { it.id }.filter { id -> v.parecidos.any { id == "item:$it" } }.take(MAX_PARECIDOS)
+            return if (tokens.isEmpty()) ResultadoDaBusca.EmFalta(listOf("$aviso Veja o que temos:")) else ResultadoDaBusca.Lista(tokens, TipoDeAchado.NO_LUGAR, v.nome, listOf(aviso))
+        }
     }
 
     val achado = if (curta) achar(pedido) else NameMatch.None
@@ -357,6 +375,127 @@ private fun nomesNaFrase(escrito: String, entradas: List<NameEntry>, c: Cardapio
     val melhor = pontos.values.maxOrNull() ?: return emptyList()
     return if (melhor < 2) emptyList() else entradas.map { it.id }.filter { pontos[it] == melhor }
 }
+
+/** O que ele pediu e a casa não faz assim: [nome] com as palavras dele, os [parecidos] que ela tem e o [resto] da frase, sem esse nome. */
+class NaoTemAssim(val nome: String, val parecidos: List<String>, val resto: String)
+
+/**
+ * "Suco de maracujá", "bife a cavalo", "água com gás", "coca 2 litros": o prato existe, mas não desse jeito.
+ * Olha o que vem logo depois do nome do prato. Se algum item da casa serve, ou se é só letra trocada, não é o caso: `null`.
+ */
+fun naoTemAssim(escrito: String, c: CardapioDaCasa): NaoTemAssim? {
+    val cru = escrito.trim().split(ESPACOS).filter { p -> p.any(Char::isLetterOrDigit) }
+    if (cru.size > MAX_PALAVRAS_DA_FRASE) return null
+    val ditas = cru.map { NAO_PALAVRA.replace(normalizar(it), "") }
+    val itens = c.itens.filter { it.ativo }
+    if (itens.isEmpty()) return null
+    val nomes = itens.map { i ->
+        NameEntry(i.id, i.nome, if (ehRefrigerante(i.nome)) "refrigerante" else if (CITA_HAMBURGUER.containsMatchIn(normalizar(i.descricao))) "hamburguer" else "")
+    }
+    val opcoes = c.lista.map { NameEntry(it.id, it.nome, "") }
+    for (i in ditas.indices) {
+        val prato = ditas[i]
+        if (prato.length < 3 || prato in NUNCA_SOZINHA || prato in LIGACOES || prato in PALAVRAS_DE_DETALHE || prato in SO_APOIA || prato.all(Char::isDigit)) continue
+        val casou = findByName(prato, nomes, emptySet(), emptySet(), EQUIVALENTES, emptySet())
+        if (casou is NameMatch.None || (casou is NameMatch.Maybe && prato.length < 6)) continue
+        val ids = idsDe(casou)
+        val daqui = itens.filter { it.id in ids }
+        val fim = fimDaVariacao(prato, ditas, i, daqui, c, opcoes) ?: continue
+        val comeco = if (ditas.getOrNull(i - 1).let { it == "x" || it == "xis" }) i - 1 else i
+        val primeiras = daqui.filter { item ->
+            val palavras = normalizar(item.nome).split(NAO_PALAVRA).filter { it.isNotEmpty() }
+            // "Salada de frutas" não é parente do X-Salada, nem "frango a passarinho" da parmegiana de frango.
+            val cabeca = if (palavras.firstOrNull() == "x") palavras.take(2).joinToString("") else palavras.firstOrNull { it !in LIGACOES }.orEmpty()
+            val dito = if (comeco < i) "x$prato" else prato
+            casou is NameMatch.Type || casou is NameMatch.Related || nomeCasou(dito, NameEntry(item.id, cabeca, "")).let { it !is NameMatch.None && (cabeca.startsWith("x") == dito.startsWith("x")) }
+        }
+        val nome = cru.subList(comeco, fim + 1).joinToString(" ").trim { !it.isLetterOrDigit() }
+        return NaoTemAssim(nome, primeiras.map { it.id }, (cru.take(comeco) + cru.drop(fim + 1)).joinToString(" "))
+    }
+    return null
+}
+
+/** Até que palavra vai o jeito que a casa não faz. `null`: algum dos itens serve, ou ele não disse jeito nenhum. */
+private fun fimDaVariacao(prato: String, ditas: List<String>, i: Int, itens: List<Item>, c: CardapioDaCasa, opcoes: List<NameEntry>): Int? {
+    fun textoDe(item: Item) = normalizar(listOf(item.nome, item.descricao, c.categorias.firstOrNull { it.id == item.categoriaId }?.nome.orEmpty()).plus(item.retiraveis.map { it.nome }).joinToString(" "))
+    fun conhecida(palavra: String) = opcoes.any { nomeCasou(palavra, it) !is NameMatch.None } ||
+        itens.any { item -> textoDe(item).split(NAO_PALAVRA).any { it.length > 2 && nomeCasou(palavra, NameEntry(item.id, it, "")) !is NameMatch.None } }
+    fun diz(k: Int) = ditas.getOrNull(k).orEmpty()
+    var j = i + 1
+    while (diz(j) in PALAVRAS_DE_DETALHE && diz(j) !in MEDIDAS && diz(j) != "lata") j++
+    // Com gás ou sem gás.
+    val gas = if ((diz(j) == "com" || diz(j) == "c") && diz(j + 1) == "gas") "com gas" else if (diz(j) == "sem" && diz(j + 1) == "gas") "sem gas" else null
+    if (gas != null) {
+        val outro = if (gas == "com gas") "sem gas" else "com gas"
+        return (j + 1).takeIf { itens.all { item -> outro in NAO_PALAVRA.replace(textoDe(item), " ") } }
+    }
+    // Outro tamanho: só quando o nome de todos os itens diz o tamanho, e nenhum é o que ele quer.
+    for (k in i + 1..minOf(i + 4, ditas.lastIndex)) {
+        if (diz(k) !in PALAVRAS_DE_DETALHE && diz(k) !in LIGACOES && diz(k).none(Char::isDigit) && diz(k) !in EM_VOLTA_DO_TAMANHO) break
+        val lata = diz(k) == "lata" || diz(k) == "latinha"
+        val quer = if (lata) null else mililitros(diz(k), diz(k + 1))
+        if (!lata && quer == null) continue
+        val tamanhos = itens.map { item -> NAO_PALAVRA.replace(normalizar(item.nome), " ").trim().split(' ').let { p -> p.indices.firstNotNullOfOrNull { mililitros(p[it], p.getOrNull(it + 1).orEmpty()) } } }
+        val serve = tamanhos.any { t -> t == null || (if (lata) t < 600 else t == quer) }
+        return if (serve) null else if (diz(k + 1) in MEDIDAS) k + 1 else k
+    }
+    if (diz(j) == "zero" || diz(j) == "diet" || diz(j) == "light")
+        return j.takeIf { itens.all { ehRefrigerante(it.nome) } && !conhecida(diz(j)) }
+    // "Batata recheada com cheddar" é outro prato; "bem recheada" é capricho.
+    if (diz(j) in OUTRO_PREPARO && !conhecida(diz(j)))
+        return if (diz(j + 1) in setOf("com", "de", "c") && diz(j + 2).length > 2) j + 2 else j
+    val liga = diz(j)
+    val jeito = diz(j + 1)
+    if (liga !in setOf("de", "da", "do", "a", "ao", "d")) return if (liga in SABORES && !conhecida(liga)) j else null
+    if (jeito.length < 3 || jeito.any(Char::isDigit) || jeito in SO_APOIA || jeito in NUNCA_SOZINHA || jeito in PALAVRAS_DE_DETALHE || jeito in LIGACOES || jeito in NAO_E_JEITO) return null
+    if (jeito == "carne" && CITA_HAMBURGUER.containsMatchIn(prato)) return null
+    // "Suco da casa", "coca do lado": depois de "da", "do" e "a" cabe muita coisa que não é comida.
+    if ((liga == "da" || liga == "do") && jeito !in SABORES) return null
+    return (j + 1).takeIf { !conhecida(jeito) }
+}
+
+/** "2 litros", "2l", "600ml" e "litrão", em mililitros. Número sem medida não é tamanho. */
+private fun mililitros(palavra: String, seguinte: String): Int? {
+    if (palavra == "litrao") return 1_000
+    val achado = TAMANHO.matchEntire(palavra) ?: return null
+    val numero = achado.groupValues[1].toIntOrNull() ?: return null
+    return when (achado.groupValues[2].ifEmpty { seguinte.takeIf { it in MEDIDAS }.orEmpty() }) {
+        "ml", "mls" -> numero
+        "l", "lt", "lts", "litro", "litros" -> if (numero > 20) null else numero * 1_000
+        "" -> numero.takeIf { it >= 200 }
+        else -> null
+    }
+}
+
+private val ESPACOS = Regex("\\s+")
+private val TAMANHO = Regex("(\\d{1,4})(ml|mls|l|lt|lts|litros?)?")
+private val EM_VOLTA_DO_TAMANHO = setOf("cola", "antarctica", "antartica", "coca")
+private val OUTRO_PREPARO = setOf("recheada", "recheado", "recheadas", "recheados", "gratinada", "gratinado", "assada", "assado", "assadas", "cozida", "cozido", "grelhada", "grelhado", "empanada", "empanado", "rustica", "rusticas", "milanesa", "parmegiana", "parmigiana")
+private val SABORES = setOf(
+    "carne", "frango", "peixe", "camarao", "calabresa", "queijo", "presunto", "palmito", "costela", "porco", "soja", "cheddar", "catupiry", "atum", "bacalhau", "bolonhesa",
+    "uva", "limao", "maracuja", "morango", "abacaxi", "manga", "goiaba", "acerola", "caju", "melancia", "laranja", "coco", "chocolate", "doce", "fruta", "frutas", "legumes",
+)
+/** Depois de "de", "a" e "ao" dizem quando, onde ou para quê, e não outro prato. */
+private val NAO_E_JEITO = setOf(
+    "ontem", "hoje", "amanha", "sempre", "novo", "vez", "manha", "sabado", "domingo", "segunda", "terca", "quarta", "quinta", "sexta", "semana", "feriado", "verdade", "sobremesa", "entrada",
+    "promocao", "vontade", "vista", "domicilio", "gosto", "ponto", "restaurante", "cidade", "bairro", "mundo", "lado", "jeito", "preferencia", "costume", "menos", "graca", "volta", "voces", "vcs", "entrega", "retirada", "cardapio", "menu",
+)
+
+/** "A feijoada de ontem tava boa demais": gostou, e não está pedindo. Com pedido, pergunta, queixa ou outro assunto junto, não é só elogio. */
+fun soElogiaAComida(escrito: String): Boolean {
+    val dito = NAO_PALAVRA.replace(normalizar(escrito), " ").trim()
+    if ('?' in escrito || dito.split(' ').size > MAX_PALAVRAS_DO_ELOGIO || ELOGIO_COM_OUTRA_COISA.containsMatchIn(dito)) return false
+    return ELOGIO_CLARO.containsMatchIn(dito)
+}
+private const val MAX_PALAVRAS_DO_ELOGIO = 25
+private const val ADJETIVO_BOM = "(?:bo[ma]s?|otim[oa]s?|delicios[oa]s?|delicia|gostos[oa]s?|maravilhos[oa]s?|maravilha|perfeit[oa]s?|excelentes?|sensaciona(?:l|is)|top|topz[ae]ra|brab[oa]s?|incrive(?:l|is)|divin[oa]s?|saboros[oa]s?|show|espetacular|surreal|impecave(?:l|is)|otimo|fantastic[oa]s?|dos deuses|de outro mundo|nota (?:10|dez|mil|1000))"
+private val ELOGIO_CLARO = Regex(
+    "\\b(?:amei|amamos|adorei|adoramos|adoro|amo|gostei|gostamos|curti|parabens|arrasa(?:m|ram)|arrasou|mand(?:a|am|ou|aram) (?:muito )?bem|sem defeitos?|nota (?:10|dez|mil|1000)|que delicia|" +
+        "(?:e|eh|sao|ta|tao|tava|tavam|esta|estao|estava|estavam|foi|ficou|veio|chegou|continua|achei) (?:(?:muito|mt|mto|bem|tao|super|sempre|uma?|simplesmente|realmente|demais) ){0,2}$ADJETIVO_BOM(?! (?:noite|tarde|dia)\\b)|$ADJETIVO_BOM demais|(?:o|a) melhor \\w+(?: \\w+){0,4} (?:da|do|que))\\b",
+)
+private val ELOGIO_COM_OUTRA_COISA = Regex(
+    "^(?:uma?|umas|uns|dois|duas|tres|\\d+) |\\b(?:quero|qro|kero|queria|qria|gostaria|mandar|trazer|desce|poe|mande|me ve|traz|traga|separa|bota|coloca|anota|vou querer|vou pedir|vou levar|pode ser|manda (?!(?:muito )?bem)\\w+|mas|porem|so que|menos|exceto|faltou|falta|proxima|alergi\\w*|mal|nao|nem|pix|troco|cartao)\\b",
+)
 
 /** "Xis bacon" e "x salada" viram "xbacon" e "xsalada" quando a casa vende assim. */
 private fun juntaOX(ditas: List<String>, daCasa: Set<String>): List<String> {
