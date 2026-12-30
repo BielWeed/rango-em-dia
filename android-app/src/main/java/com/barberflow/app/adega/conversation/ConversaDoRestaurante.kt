@@ -937,7 +937,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             recadoDoMenu(s.pedido, escrito, loja)?.let { it.first != s.pedido } == true) return null
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
-            val detalhou = ' ' in procurado && tipo != TipoDeAchado.EXATO && tipo != TipoDeAchado.QUIS_DIZER && !ehPergunta(escrito) && pedeComida(dito, loja)
+            val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
             val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || escrito.any(Char::isDigit) }
             return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }

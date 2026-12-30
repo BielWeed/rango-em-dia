@@ -697,6 +697,8 @@ internal class Listas(private val casa: CasaNoTurno) {
             TipoDeAchado.QUIS_DIZER -> "Você quis dizer?"
             TipoDeAchado.EXATO -> "É esse?"
             TipoDeAchado.TALVEZ -> "É um desses?"
+            // O que ele quer está em falta. "Parecidos" enganaria quem procura o vegetariano.
+            TipoDeAchado.NO_LUGAR -> "Temos também"
             TipoDeAchado.VARIOS, null -> "Achei no cardápio"
         }
         val extra = if (ehBuscaAlimentar(m.procurado)) listOf(AVISO_ALIMENTAR) else emptyList()
