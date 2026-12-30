@@ -1,11 +1,11 @@
 name: Rolagem no celular simulado
 on:
   push:
-    branches: [celular-rolagem]
+    branches: [vendas-fotos]
 permissions:
   contents: read
 concurrency:
-  group: celular-rolagem
+  group: vendas-fotos
   cancel-in-progress: true
 jobs:
   # Cada parte monta os aplicativos dela: o repositorio e publico, e artefato ou cache deixaria o APK ao alcance de qualquer pessoa.
@@ -18,9 +18,9 @@ jobs:
       matrix:
         include:
           - nome: vendas-antes
-            sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572
+            sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77
           - nome: vendas-depois
-            sha: 0a628b822ec85b382131ae8ac9e8fb654b43d1a1
+            sha: 87a2ad4c7c96f4fbef5ffc517a6324f74a1e94fd
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
