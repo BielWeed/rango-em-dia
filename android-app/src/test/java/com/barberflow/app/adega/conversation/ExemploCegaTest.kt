@@ -139,4 +139,24 @@ class ExemploCegaTest {
             println("@@Z treze|$tela|-|-|-|$f|${p.s.step}|${p.m.carrinho.size}|${p.s.pedido.observacao}|-||${(p.d.reply as? OrderReply.Texto)?.corpo}".replace("\n", "\u00b6"))
         }
     }
+    /** Conversas inteiras para o dono ler: cada fala do cliente e a resposta de verdade, da primeira mensagem ao resumo. */
+    @Test fun conversasInteiras() {
+        val comFrango = cardapio().let { it.copy(itens = it.itens + Item("fra", "pratos", "Frango assado", precoCents = 3000, ordem = 20)) }
+        val renal = "quero uma parmegiana, meu marido é renal crônico"
+        for ((nome, casa, falas) in listOf(
+            Triple("comum", cardapio(), listOf("oi", "Ana", "quero uma parmegiana", ">")), Triple("comum no lugar do nome", cardapio(), listOf("oi", "quero uma parmegiana", "Ana", ">")),
+            Triple("saude", cardapio(), listOf("oi", "Ana", renal, ">")), Triple("saude no lugar do nome", cardapio(), listOf("oi", renal, "Ana", ">")),
+            Triple("alergia no lugar do nome", cardapio(), listOf("oi", "quero uma parmegiana, tenho alergia a camarão")),
+            Triple("limite sobrenome", comFrango, listOf("oi", "Ana Franco", "Ana Franco")), Triple("limite pergunta com pedido", cardapio(), listOf("oi", "quero uma feijoada, vou pagar no alelo", "Ana")),
+            Triple("limite saude com pergunta", cardapio(), listOf("oi", "Ana", "0", "vocês entregam no Centro? quero uma feijoada, sou cardíaco")), Triple("limite gestante", cardapio(), listOf("oi", "Ana", "0", "vocês entregam pra gestante no Centro?")),
+        )) {
+            println("@@C $nome"); val p = Papo(casa, null)
+            fun diz(f: String) { p.diz(f); println("@@V $f"); println("@@R " + (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6") + " @carrinho=" + p.m.carrinho.size + " @recado=" + p.s.pedido.observacao + " @passo=" + p.s.step) }
+            fun num(vararg r: String) = r.firstNotNullOfOrNull { x -> p.fala.lines().firstOrNull { l -> x in l && l.startsWith("*") }?.substringAfter("*")?.substringBefore("*") }
+            for (f in falas) if (f != ">") diz(f) else for (i in 1..18) {
+                if (p.s.pedido.parte == Parte.RESUMO || p.s.step == OrderStep.HANDOFF) break
+                diz(if (p.s.pedido.parte == Parte.ENDERECO) "Rua das Flores, 120" else if (p.m.carrinho.isEmpty()) num("Parmegiana de frango", "Pratos", "Fazer pedido") ?: "1" else num("Fechar", "Entregar", "Centro", "Está certo", "Dinheiro, sem troco", "Dinheiro") ?: "1")
+            }
+        }
+    }
 }

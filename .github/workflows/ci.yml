@@ -15,12 +15,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: nova, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: trava, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: v105, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: gentileza, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.GentilezaTest' }
-          - { nome: nunca, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
-          - { nome: conversa, sha: 4084af577af1113ebfa52b237cb824dccaf1ebb3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: conv-nova, sha: a6097ddaa351163369466999b38e11956917b0fa, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.conversasInteiras' }
+          - { nome: conv-noar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.conversasInteiras' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
