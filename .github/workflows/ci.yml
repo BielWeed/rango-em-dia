@@ -16,12 +16,12 @@ jobs:
       matrix:
         include:
           - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
-          - { nome: trava, sha: 2eeb4aac869a50541053d81fb4895272bbb28c9d, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
+          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.recados' }
           - { nome: antes, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: v105, sha: 2eeb4aac869a50541053d81fb4895272bbb28c9d, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
-          - { nome: conversa, sha: 2eeb4aac869a50541053d81fb4895272bbb28c9d, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
-          - { nome: conversa-2, sha: 2eeb4aac869a50541053d81fb4895272bbb28c9d, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
-          - { nome: conversa-3, sha: 2eeb4aac869a50541053d81fb4895272bbb28c9d, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
+          - { nome: v105, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.cruza' }
+          - { nome: conversa, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: conversa-2, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
+          - { nome: conversa-3, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, alvo: ':android-app:testDebugUnitTest', teste: '*.OPixInteiroTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
