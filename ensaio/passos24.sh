@@ -352,8 +352,9 @@ ambar() {
   else falhou "a linha Funcionamento nao diz Tudo certo; na tela:"; sobe; textos | cut -c1-150 | head -14; rolaate "Funcionamento"; fi
   entra "Funcionamento"; retrata ambar1-funcionamento-certo24
   tem_cor "$LIGADOS" $VERDE 100 "tudo certo: a bolinha dos avisos e verde"; sem_cor "$LIGADOS" $AMBAR "tudo certo: e nada de ambar nela"
-  instalacao; entra "Cópia de segurança"
-  if rolaate "Restaurar cópia"; then retrata ambar7-copia24; tem_cor "Restaurar substitui os pedidos" $FUNDO 1000 "foto 7: a caixa que avisa do que se perde tem fundo ambar"; sem_cor "Restaurar substitui os pedidos" $MARCA "foto 7: e nada da cor da marca"; fi
+  # A 1.0.6 trocou a caixa ambar por uma tela que pergunta antes de apagar (vista no ensaio da loja): aqui basta a linha avisar.
+  instalacao; entra "Guardar ou mandar a loja"
+  if rolaate "Voltar para uma cópia"; then retrata copia24; if textos | grep -qF "Apaga o de hoje e põe o da cópia"; then echo "  [OK] a linha avisa que apaga o de hoje"; else falhou "a linha nao avisa que apaga"; fi; fi
   casa
 }
 
