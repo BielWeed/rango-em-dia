@@ -621,6 +621,7 @@ private fun OperationalAppContent(
         withContextExactVm(Dispatchers.IO) {
             try {
                 reconciliarLimpezaPendenteCopia(appContext, db)
+                avisarTrocaInterrompida(appContext, db)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
@@ -1394,6 +1395,26 @@ internal suspend fun guardarHojeETrocar(
         }
     },
 )
+
+internal const val TROCA_INTERROMPIDA =
+    "O aplicativo fechou antes de terminar, e os dados continuam como estavam. O robô está desligado: ligue de novo em “Ligar o robô”."
+
+/**
+ * O app morreu com o robô já parado para trocar ou apagar os dados, antes de gravar: a casa ficou inteira, mas o robô continuaria desligado
+ * sem ninguém saber. Conta uma vez. Ligar de novo é da dona. Depois da troca gravada quem cuida é a limpeza pendente, que roda antes.
+ */
+internal suspend fun avisarTrocaInterrompida(context: Context, db: AppDatabase) {
+    // Dentro da trava: uma troca em andamento agora tem a mesma marca.
+    DataMaintenanceLock.withProcessingIfIdle {
+        val messaging = com.barberflow.app.messaging.MessagingSettings(context)
+        val chaves = db.dao().chavesDeEventos(CopiaLimpezaPendente.PREFIXO_SENTINELA, CopiaLimpezaPendente.limitePrefixo())
+        if (messaging.hasMaintenancePauseMarker && !CopiaLimpezaPendente.hasKnownSentinel(chaves)) {
+            // Continua pausado; só a marca sai, para o aviso não se repetir.
+            messaging.paused = true
+            if (!casaVazia(context, db)) AvisoLimpezaPosDano.guardar(context, TROCA_INTERROMPIDA)
+        }
+    }
+}
 
 internal suspend fun eraseAllLocalDataFromCopia(
     context: Context,

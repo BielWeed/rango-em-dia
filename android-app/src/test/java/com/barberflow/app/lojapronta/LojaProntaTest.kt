@@ -9,8 +9,11 @@ import android.net.Uri
 import android.os.Looper
 import android.provider.Settings
 import androidx.room.Room
+import com.barberflow.app.AvisoLimpezaPosDano
+import com.barberflow.app.CopiaLimpezaPendente
 import com.barberflow.app.HOJE_NAO_GUARDADO
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.TROCA_INTERROMPIDA
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
@@ -32,7 +35,9 @@ import com.barberflow.app.data.BotSettingsEntity
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
+import com.barberflow.app.avisarTrocaInterrompida
 import com.barberflow.app.guardarHojeETrocar
+import com.barberflow.app.reconciliarLimpezaPendenteCopia
 import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
@@ -42,6 +47,11 @@ import com.barberflow.app.messaging.ligarRobo
 import com.barberflow.app.messaging.ligarRoboDetalhado
 import com.barberflow.app.messaging.sharedPrefsDiskText
 import com.barberflow.licensing.DeviceCode
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -570,6 +580,121 @@ class LojaProntaTest {
         }
         assertTrue("Marina Prado" in guardado)
         assertNull(db.dao().client("cli-9"))
+    }
+
+    private suspend fun casaComRoboLigado(): String {
+        montarCasa()
+        val copia = LocalDataTransfer(db).exportJson()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444"))
+        prontoParaLigar()
+        assertTrue(ligarRoboDetalhado(context, db).ligou)
+        return copia
+    }
+
+    private suspend fun guardarEm(saida: java.io.ByteArrayOutputStream) = LocalDataTransfer(db).exportToStream(saida)
+
+    private val destinoDeHoje = Uri.parse("content://teste.arquivos/hoje")
+
+    @Test fun `o de hoje que nao caberia de volta impede a troca`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val antes = retrato(db)
+        val falhou = runCatching {
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) {
+                guardarEm(java.io.ByteArrayOutputStream()).copy(supportsRestore = false)
+            }
+        }
+        assertEquals(HOJE_NAO_GUARDADO, falhou.exceptionOrNull()?.message)
+        assertEquals(antes, retrato(db))
+        assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `disco cheio no meio da troca desfaz tudo e o robo volta`() = runBlocking {
+        val copia = casaComRoboLigado()
+        // O banco recusa a gravação já depois de ter apagado as tabelas, dentro da mesma transação.
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER cheio BEFORE INSERT ON store_settings BEGIN SELECT RAISE(ABORT, 'disco cheio'); END",
+        )
+        val antes = retrato(db)
+        val falhou = runCatching {
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) { guardarEm(java.io.ByteArrayOutputStream()) }
+        }
+        assertTrue("a troca não falhou: o teste não mede nada", falhou.isFailure)
+        assertEquals(antes, retrato(db))
+        assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `pedido que ja estava chegando entra na copia de hoje e o seguinte nao entra calado`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val gravando = CompletableDeferred<Unit>()
+        val solta = CompletableDeferred<Unit>()
+        val chegando = launch(Dispatchers.IO) {
+            DataMaintenanceLock.withProcessingIfIdle {
+                gravando.complete(Unit)
+                solta.await()
+                db.dao().saveClient(ClientEntity("cli-10", "Otávio Reis", "(34) 99555-6666"))
+            }
+        }
+        gravando.await()
+        val saida = java.io.ByteArrayOutputStream()
+        var entrouNoMeio: Unit? = Unit
+        val troca = launch(Dispatchers.IO) {
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) {
+                // Em outra corrotina, como o robô: com a manutenção fechada a mensagem é recusada, não gravada para sumir em seguida.
+                val resumo = guardarEm(saida)
+                CoroutineScope(Dispatchers.IO).launch {
+                    entrouNoMeio = DataMaintenanceLock.withProcessingIfIdle { }
+                }.join()
+                resumo
+            }
+        }
+        while (!DataMaintenanceLock.isMaintenanceActive) delay(5)
+        solta.complete(Unit)
+        chegando.join()
+        troca.join()
+        assertTrue("o pedido que chegava não foi guardado", "Otávio Reis" in saida.toString("UTF-8"))
+        assertNull("uma mensagem entrou entre guardar e trocar", entrouNoMeio)
+        assertNull(db.dao().client("cli-10"))
+    }
+
+    @Test fun `app morto antes de gravar a troca deixa a casa inteira e avisa uma vez que o robo parou`() = runBlocking {
+        casaComRoboLigado()
+        AvisoLimpezaPosDano.limpar(context)
+        // Sem troca nenhuma, abrir o app não avisa nada nem mexe no robô.
+        avisarTrocaInterrompida(context, db)
+        assertNull(AvisoLimpezaPosDano.ler(context))
+        assertFalse(MessagingSettings(context).paused)
+
+        val antes = retrato(db)
+        MessagingSettings(context).pauseForMaintenance() // o processo morre aqui, com o de hoje sendo guardado
+        reconciliarLimpezaPendenteCopia(context, db)
+        avisarTrocaInterrompida(context, db)
+        assertEquals(antes, retrato(db))
+        assertEquals(TROCA_INTERROMPIDA, AvisoLimpezaPosDano.ler(context))
+        assertTrue(MessagingSettings(context).paused)
+        AvisoLimpezaPosDano.limpar(context)
+        avisarTrocaInterrompida(context, db)
+        assertNull("o aviso se repetiu", AvisoLimpezaPosDano.ler(context))
+        assertTrue(ligarRoboDetalhado(context, db).ligou)
+    }
+
+    @Test fun `app morto logo depois de gravar a troca termina a limpeza ao abrir`() = runBlocking {
+        val copia = casaComRoboLigado()
+        AvisoLimpezaPosDano.limpar(context)
+        val transfer = LocalDataTransfer(db, context = context)
+        MessagingSettings(context).pauseForMaintenance()
+        // A troca gravada, com a marca na mesma transação; o processo morre antes de limpar as preferências.
+        transfer.restoreValidated(
+            transfer.validateBackupStream(copia.byteInputStream()),
+            beforeTransactionCommit = { CopiaLimpezaPendente.gravarSentinela(db, CopiaLimpezaPendente.SENTINELA_RESTORE) },
+        )
+        assertTrue(reconciliarLimpezaPendenteCopia(context, db))
+        avisarTrocaInterrompida(context, db)
+        assertNull("a cliente que não estava na cópia ficou", db.dao().client("cli-9"))
+        assertTrue(MessagingSettings(context).paused)
+        assertFalse(MessagingSettings(context).hasMaintenancePauseMarker)
+        assertFalse("a troca foi feita: dizer que nada mudou seria mentira", AvisoLimpezaPosDano.ler(context) == TROCA_INTERROMPIDA)
+        AvisoLimpezaPosDano.limpar(context)
+        Unit
     }
 
     @Test fun `reabrir pelos recentes nao repete o arquivo antigo`() = runBlocking {
