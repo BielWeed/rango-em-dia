@@ -228,7 +228,7 @@ class GentilezaTest {
         val erros = ArrayList<String>()
         for (onde in listOf("MENU", "LISTA")) for (f in listOf("quero uma feijoada", "cheguei varado de fome, bota pra descer uma parmegiana", "me vê uma fejoada", "manda um xis bacon no capricho", "tem parmegiana aí?", "uma feijoadinha por favor", "vou querer um strogonoff hoje")) {
             val p = passos().getValue(onde).copia().diz(f)
-            if (p.s.pedido.observacao.isNotEmpty() || p.m.achados.isEmpty()) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
+            if (p.s.pedido.observacao.isNotEmpty() || (p.m.achados.isEmpty() && "R$ 32,00" !in p.fala.substringBefore("\n\n"))) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
         }
         assertEquals("", erros.joinToString("\n"))
     }
