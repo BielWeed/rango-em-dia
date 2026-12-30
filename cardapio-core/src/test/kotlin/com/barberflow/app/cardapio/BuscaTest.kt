@@ -107,7 +107,7 @@ class BuscaTest {
         // Quando o nome do item não casou ("Pizza"), mas descrição e sabor casaram, mostra os dois.
         val comVeg = pizza().let { p ->
             p.item("pizza") { it.copy(descricao = "Tem opções vegetarianas") }.copy(
-                opcoes = p.opcoes + OpcaoDaEtapa("sab.veg", "sab", "veg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
+                opcoes = p.opcoes + OpcaoDaEtapa("sab.veg", "sab", "veg", precoPorTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
                 lista = p.lista + OpcaoDaCasa("veg", "Especial vegetariana"),
             )
         }
@@ -191,8 +191,8 @@ class BuscaTest {
                 Item("pao", "pratos", "Pão caseiro", contem = setOf(Contem.GLUTEN), precoCents = 1_000, ordem = 9),
             ),
             opcoes = base.opcoes + listOf(
-                OpcaoDaEtapa("sab.veg", "sab", "veg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
-                OpcaoDaEtapa("sab.marg", "sab", "marg", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
+                OpcaoDaEtapa("sab.veg", "sab", "veg", precoPorTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
+                OpcaoDaEtapa("sab.marg", "sab", "marg", precoPorTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_200L)),
             ),
             lista = base.lista + listOf(OpcaoDaCasa("veg", "Vegetariana"), OpcaoDaCasa("marg", "Margherita")),
         )
@@ -300,7 +300,7 @@ class BuscaTest {
     @Test fun menorDe18NaoVeItemNemSaborComAlcool() {
         val cardapio = pizza().comBebidas().let { p ->
             p.copy(
-                opcoes = p.opcoes + OpcaoDaEtapa("sab.rum", "sab", "rum", porTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
+                opcoes = p.opcoes + OpcaoDaEtapa("sab.rum", "sab", "rum", precoPorTamanho = mapOf("tam.broto" to 3_000L, "tam.grande" to 5_000L)),
                 lista = p.lista + OpcaoDaCasa("rum", "Banana ao rum", alcool = true),
             )
         }

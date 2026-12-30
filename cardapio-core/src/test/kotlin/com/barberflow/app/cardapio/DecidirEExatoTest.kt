@@ -21,6 +21,8 @@ class DecidirEExatoTest {
             if (estaProcurando(p)) continue
             vistas += if (p.parte == Parte.MONTANDO) p.montagem.tela.name else p.parte.name
             for (fala in quase) {
+                // "Confima" é um sim claro no resumo e na conferência do endereço, e só lá.
+                if (fala == "confima" && (p.parte == Parte.RESUMO || p.parte == Parte.CONFERE_ENDERECO)) continue
                 if (procurarNoCardapio(p, fala, t.habitual, c.loja) != null) erros += "$nome: '$fala' virou busca"
                 if (p.parte in digitadas) continue
                 val a = responder(p, listOf(fala), t.habitual, c.loja)
@@ -52,13 +54,27 @@ class DecidirEExatoTest {
 
     @Test fun voceQuisDizerSoAceitaNumeroSimNaoOuONomeInteiro() {
         val (c, p) = procurando("parmejiana"); assertEquals(TipoDeAchado.QUIS_DIZER, p.montagem.tipoDeAchado); assertFalse(estaProcurando(p))
-        for (fala in listOf("sin", "s", "parmegiana", "parmejiana", "parmegiana de", "confima", "simm", "ok")) {
+        for (fala in listOf("sin", "s", "parmegiana", "parmejiana", "parmegiana de", "simm", "pode ser", "sim?", "sim, sem cebola")) {
             val a = responder(p, listOf(fala), null, c.loja) as Andamento.Falar
             assertFalse(fala, a.entendeu); assertEquals(fala, Tela.BUSCA, a.pedido.montagem.tela); assertEquals(fala, p.montagem.achados, a.pedido.montagem.achados)
             assertTrue(fala, a.pedido.montagem.carrinho.isEmpty()); assertNull(fala, procurarNoCardapio(p, fala, null, c.loja))
         }
-        for (fala in listOf("1", "sim", "Sim", "Parmegiana de frango")) assertFalse(fala, responder(p, listOf(fala), null, c.loja).pedido.montagem.tela == Tela.BUSCA)
+        for (fala in listOf("1", "sim", "Sim", "ok", "confima", "👍", "Parmegiana de frango")) assertFalse(fala, responder(p, listOf(fala), null, c.loja).pedido.montagem.tela == Tela.BUSCA)
         for (fala in listOf("2", "não", "nao")) { val d = responder(p, listOf(fala), null, c.loja).pedido.montagem; assertFalse(fala, d.tela == Tela.BUSCA); assertTrue(fala, d.carrinho.isEmpty()) }
+    }
+
+    /** Fora do resumo, do endereço e do "você quis dizer?", o sim solto não paga, não soma, não entrega e não apaga. */
+    @Test fun oSimClaroSoValeOndeHaUmaCoisaParaConfirmar() {
+        for (parte in listOf(Parte.PAGAMENTO, Parte.RECEBER, Parte.BAIRRO)) for (t in telasDoCliente().values) {
+            val c = t.pedido ?: continue; val p = t.estado ?: continue
+            if (p.parte != parte) continue
+            for (fala in listOf("ok", "pode seguir", "👍", "confirma")) {
+                val d = responder(p, listOf(fala), t.habitual, c.loja).pedido
+                assertEquals("$parte $fala", listOf(p.parte, p.pagamento, p.recebimento, p.bairroId), listOf(d.parte, d.pagamento, d.recebimento, d.bairroId))
+            }
+        }
+        val varios = Fechando(hamburguer().comBebidas()).comeca().let { c -> c to requireNotNull(procurarNoCardapio(c.p, "bebida", null, c.loja)).pedido }
+        assertEquals("entre vários o sim não escolhe", Tela.BUSCA, responder(varios.second, listOf("sim"), null, varios.first.loja).pedido.montagem.tela)
     }
 
     @Test fun nasListasEleProcura() {

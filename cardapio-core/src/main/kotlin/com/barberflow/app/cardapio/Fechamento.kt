@@ -145,7 +145,7 @@ private val TELAS_DE_PROCURA = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, T
 fun estaProcurando(p: Pedido): Boolean = p.parte == Parte.MONTANDO && p.montagem.conferencia == null &&
     (p.montagem.tela in TELAS_DE_PROCURA || (p.montagem.tela == Tela.BUSCA && !confirmandoOAchado(p.montagem)))
 
-/** "Você quis dizer?" e "É esse?" pedem um sim: só o número, "sim", "não" ou o nome inteiro respondem. */
+/** "Você quis dizer?" e "É esse?" pedem um sim: só o número, um sim claro ([isClearYes]), "não" ou o nome inteiro respondem. */
 private fun confirmandoOAchado(m: Montagem): Boolean = m.tela == Tela.BUSCA && m.tipoDeAchado != null && m.tipoDeAchado != TipoDeAchado.VARIOS
 
 /** O número da linha que ele copiou da tela de agora ([numeroDaCopia]). `null`: não é cópia, e a mensagem segue como veio. */
@@ -822,6 +822,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
      */
     fun peloNome(p: Pedido, baloes: List<String>): List<String> {
         val balao = baloes.singleOrNull() ?: return baloes
+        if (confirmandoOAchado(p.montagem) && p.parte == Parte.MONTANDO && p.montagem.achados.size == 1 && isClearYes(balao) && telaDeAgora(p) != null) return listOf("1")
         if (balao.none(Char::isLetter) || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return baloes
         val tela = telaDeAgora(p) ?: return baloes
         doNome(p, balao, tela)?.let { return listOf(it) }
@@ -842,7 +843,6 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
         if (p.parte == Parte.MONTANDO && confirmandoOAchado(p.montagem)) return when (escrito) {
-            "sim" -> "1".takeIf { p.montagem.achados.size == 1 }
             "nao" -> p.montagem.mostrados.indexOf(VOLTAR).takeIf { it >= 0 }?.let { "${it + 1}" }
             else -> nomes.indices.filter { nomes[it] == comoSeDiz(escrito) }.singleOrNull()?.let { "${it + 1}" }
         }
@@ -927,7 +927,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /** "Está certo?" pede um "sim" escrito. Só a palavra sozinha: "sim, mas é casa 2" não confirma nada. No resumo, "não" não diz o que mudar.
      *  Com o robô pedindo para corrigir o endereço, "ok" e "blz" podem ser "tá, vou corrigir": não confirmam. */
     private fun simOuNao(escrito: String, p: Pedido): String = escrito.lowercase().trimEnd('.', '!').let { when {
-        it in SIM || (it in CONFIRMA && p.parte == Parte.RESUMO) || (p.parte == Parte.CONFERE_ENDERECO && it.replace('á', 'a') in CONFIRMA_ENDERECO && (it !in SO_CONCORDA || telas.duvidaDoEndereco(p).isEmpty())) -> "1"
+        it in SIM || (isClearYes(escrito) && (p.parte == Parte.RESUMO || (p.parte == Parte.CONFERE_ENDERECO && telas.duvidaDoEndereco(p).isEmpty()))) || (p.parte == Parte.CONFERE_ENDERECO && it.replace('á', 'a') in CONFIRMA_ENDERECO && (it !in SO_CONCORDA || telas.duvidaDoEndereco(p).isEmpty())) -> "1"
         it == "não" || it == "nao" -> if (p.parte == Parte.CONFERE_ENDERECO) "2" else escrito
         else -> escrito
     } }
@@ -1901,7 +1901,7 @@ private fun separaTrocoOuSem(escrito: String): Pair<Long?, String>? =
 /** A observação com o balão seguinte. `null`: ele não é parte dela ("sim", "nada", só números, outro dia). */
 fun observacaoCom(antes: String, pedaco: String): String? {
     val dito = pedaco.trim().trimEnd('?').trim()
-    if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA } || nomeSimples(dito) in SEM_RECADO) return null
+    if (dito.none { it.isLetter() } || dito.lowercase().trimEnd('.', '!').let { it in SIM } || isClearYes(dito) || nomeSimples(dito) in SEM_RECADO) return null
     // Juntar "entregar amanhã" faria a observação inteira ser recusada, e "sem cebola" se perderia. A hora de hoje entra, com o aviso.
     if (falaDeOutroDia(dito)) return null
     // "Troco pra 100" e logo "troco pra 50" (ou "sem troco", ou vice-versa): o segundo substitui o troco anterior sem apagar o recado de comida.
@@ -2033,11 +2033,10 @@ private val NAO = setOf("nao", "nao quero", "nao precisa", "nao obrigado", "nao 
 private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val SO_CONCORDA = setOf("ok", "blz", "beleza")
 private val CONFIRMA_ENDERECO = setOf("ta certo", "tudo certo", "ta tudo certo", "esta tudo certo", "ok", "blz", "beleza", "isso mesmo", "certinho")
-private val CONFIRMA = setOf("confirmar", "confirmo", "confirma", "confirmado", "pode confirmar")
 
 /** O que fecha o pedido no resumo: "1" de qualquer jeito, "sim", "confirmar". Mandado duas vezes, o segundo não pode virar recado para a casa. */
 fun confirmaOResumo(texto: String): Boolean =
-    numeroSozinho(texto) == 1 || numeroDaCopia(texto, listOf("Confirmar")) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM || it in CONFIRMA }
+    numeroSozinho(texto) == 1 || numeroDaCopia(texto, listOf("Confirmar")) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM } || isClearYes(texto)
 
 private val NO_BAIRRO = Regex("^(e )?((no|na|em) )?(o )?(bairro )?((do|da|de) )?")
 /** Só antes de "no" ou "na": "perto do centro" não é o Centro. */

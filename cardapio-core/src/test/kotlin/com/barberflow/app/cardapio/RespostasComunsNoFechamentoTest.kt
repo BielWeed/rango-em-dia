@@ -36,8 +36,8 @@ class RespostasComunsNoFechamentoTest {
 
     // ---- 1. "ok", "blz", "fechou" no resumo
 
-    @Test fun resumoBlzOkBelezaPodeSerFechouEnsinamOUmComoDuvidaENuncaConfirmam() {
-        for (fala in listOf("ok", "blz", "beleza", "pode ser", "fechou", "fechado", "tá certo", "tudo certo", "certinho")) {
+    @Test fun resumoBlzPodeSerFechouEnsinamOUmComoDuvidaENuncaConfirmam() {
+        for (fala in listOf("blz", "pode ser", "fechou", "tá certo", "tudo certo", "certinho")) {
             assertFalse(fala, confirmaOResumo(fala))
             val c = noResumo().diz(fala)
             assertEquals(fala, Parte.RESUMO, c.parte)
@@ -46,7 +46,7 @@ class RespostasComunsNoFechamentoTest {
             assertFalse(fala, c.falar.entendeu)
             assertEquals(fala, "", c.p.observacao)
         }
-        val seq = noResumo().diz("blz").diz("ok").diz("fechou")
+        val seq = noResumo().diz("blz").diz("pode ser").diz("fechou")
         assertEquals(Parte.RESUMO, seq.parte)
         assertTrue(seq.falar.duvida)
         assertEquals("Para confirmar, mande 1.", seq.avisos)
