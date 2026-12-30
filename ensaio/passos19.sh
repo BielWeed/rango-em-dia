@@ -13,7 +13,7 @@ tem "quantas vezes" "pergunta quantas vezes"; tem "Cada vez é" "diz o que vem e
 d "só 1"; tem "Subtotal: R\$ 22,00" "so 1 leva um"
 q "update restaurante set cardapioJson=replace(cardapioJson,'10 mini coxinhas','X-Burger')"
 echo "=== B: pedido inteiro numa frase"
-quem 101 "Fabio Teste"; d "oi"; d "Fabio"; d "0"; d "quero 2 marmitas de frango sem cebola"; tem "Ainda não anotei" "avisa que nao anotou"; tem "O que vai ser hoje" "e abre o cardapio"
+quem 101 "Fabio Teste"; d "oi"; d "Fabio"; d "0"; d "quero 2 marmitas de frango sem cebola"; tem "Ainda não anotei" "avisa que nao anotou"; tem "Achei no cardápio" "e mostra a marmita"; nao "Seu pedido até agora" "nada entra no carrinho sozinho"
 echo "=== C: bairro com a rua junto"
 quem 102 "Bia Teste"; coca "Bianca"; e "Fechar pedido" Entregar; d "Centro, rua das Flores 120"; tem "Rua, número" "escolheu o bairro e pede a rua"; nao "Qual é o seu bairro" "nao repete o bairro"
 echo "=== D: recado que chega certo"

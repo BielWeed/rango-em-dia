@@ -39,7 +39,7 @@ confirma() { local antes=$(npd); e Confirmar; igual "$(npd)" "$((antes+1))" "gra
 echo "=== A: a frase do comeco volta no resumo"
 FRASE="quero 2 marmitas sem cebola e bem passado"
 quem 110 "Lara Teste"; d "oi"; d "Lara"; d "0"; d "$FRASE"; tem "Ainda não anotei" "avisa que a frase nao foi anotada"
-e Marmitas Lanches Burger "assim mesmo"; aoresumo "Rua do Lembrete, 1"
+tem "É esse?" "e mostra a marmita"; nao "Seu pedido até agora" "nada entra no carrinho sozinho"; e "Ver o cardápio" Marmitas Lanches Burger "assim mesmo"; aoresumo "Rua do Lembrete, 1"
 tem "*Confira seu pedido* /  / Você escreveu no começo: \"$FRASE\". Se faltou algum recado, como *sem cebola*, mande *2* e escreva só o recado." "lembrete em cima do resumo, antes de confirmar"
 tem "*1*  ✅ Confirmar" "ainda falta confirmar"
 e "Mudar o pedido" "Tirar ingrediente" Cebola; if ult | grep -q "Pronto"; then e "Pronto"; fi; aoresumo "Rua do Lembrete, 1"
