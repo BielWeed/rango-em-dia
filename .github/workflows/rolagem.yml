@@ -12,21 +12,24 @@ jobs:
   rolagem:
     name: ${{ matrix.nome }}
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
         include:
-          - nome: vendas-antes
-            sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572
-          - nome: vendas-depois
-            sha: 0a628b822ec85b382131ae8ac9e8fb654b43d1a1
+          - nome: cadastro-normal
+            tamanho: normal
+          - nome: cadastro-pequeno
+            tamanho: pequeno
+    env:
+      NOVA: 170a91cebdae44b9da3b92a70f12c2178dba0f10
+      VELHA: b6119a5d55bdb7089a57dd22949dc13d322583cd
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
         run: |
           git clone -q "https://github.com/$GITHUB_REPOSITORY.git" /tmp/nova
-          git -C /tmp/nova checkout -q --detach ${{ matrix.sha }}
+          git -C /tmp/nova checkout -q --detach $VELHA
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -39,7 +42,9 @@ jobs:
           mkdir -p /tmp/ens; cp ensaio/* /tmp/ens/
           sqlite3 /tmp/ens/banco.db < ensaio/banco9.sql
           cd /tmp/nova; bash ./gradlew --no-daemon -q :android-app:assembleDebug
-          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/app.apk
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/velha.apk
+          git checkout -q --detach $NOVA; bash ./gradlew --no-daemon -q :android-app:assembleDebug
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/nova.apk
       - name: Ligar aceleracao do simulado
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -57,7 +62,7 @@ jobs:
           emulator-port: 5580
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: bash /tmp/ens/passeio.sh
+          script: TAMANHO=${{ matrix.tamanho }} python3 -u /tmp/ens/cadastro.py > /tmp/ens/passeio.log 2>&1
       - name: Guardar o log e as telas
         if: always()
         uses: actions/upload-artifact@v4
