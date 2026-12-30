@@ -179,7 +179,7 @@ fun mesmoNomeEmOutroLugar(c: CardapioDaCasa, nome: String, ligado: Boolean, dia:
     fun diferente(acabou: Acabou?) = (acabou?.valeEm(dia) == true) == ligado
     val itens = ativos.values.filter { it.id != foraItem && nomeSimples(it.nome) == chave && diferente(it.acabou) }
     val iguais = c.lista.filter { it.id != foraOpcao && nomeSimples(it.nome) == chave && diferente(it.acabou) }.map { it.id }.toSet()
-    val donoDaEtapa = c.etapas.filter { it.ativa && it.tipo != TipoEtapa.TAMANHO && it.itemId in ativos }.associate { it.id to ativos.getValue(it.itemId) }
+    val donoDaEtapa = c.etapas.filter { (it.ativa || it.ehVemTudo) && it.tipo != TipoEtapa.TAMANHO && it.itemId in ativos }.associate { it.id to ativos.getValue(it.itemId) }
     val usadas = c.opcoes.filter { it.ativa && it.opcaoDaCasaId in iguais && it.etapaId in donoDaEtapa }
     if (itens.isEmpty() && usadas.isEmpty()) return null
     val onde = itens.map { categorias.getValue(it.categoriaId).nome } + usadas.map { donoDaEtapa.getValue(it.etapaId).nome }
@@ -188,7 +188,7 @@ fun mesmoNomeEmOutroLugar(c: CardapioDaCasa, nome: String, ligado: Boolean, dia:
 
 fun oQueTemHoje(c: CardapioDaCasa, cardapioId: String, dia: LocalDate): List<LinhaDaOpcao> {
     val listaPorId = c.lista.associateBy { it.id }
-    val etapasPorItem = c.etapas.filter { it.ativa && it.tipo != TipoEtapa.TAMANHO }.groupBy { it.itemId }
+    val etapasPorItem = c.etapas.filter { (it.ativa || it.ehVemTudo) && it.tipo != TipoEtapa.TAMANHO }.groupBy { it.itemId }
     val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
     val etapasPorOpcao = LinkedHashMap<String, LinkedHashSet<String>>()
     // Adicional sem preço em lugar nenhum não aparece para o cliente: ligado e verde, a casa acharia que está vendendo.

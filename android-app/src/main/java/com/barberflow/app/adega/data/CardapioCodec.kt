@@ -153,6 +153,7 @@ internal object CardapioCodec {
         }
         .se(e.ordem != 0, "ordem") { e.ordem }
         .se(!e.ativa, "ativa") { e.ativa }
+        .se(e.vemTudo, "vemTudo") { e.vemTudo }
 
     private fun lerEtapa(j: JSONObject) = Etapa(
         id = j.texto("id"),
@@ -168,6 +169,7 @@ internal object CardapioCodec {
         },
         ordem = j.inteiroOu("ordem", 0),
         ativa = j.simOu("ativa", true),
+        vemTudo = j.simOu("vemTudo", false),
     )
 
     private fun opcaoDaEtapa(o: OpcaoDaEtapa): JSONObject = JSONObject()

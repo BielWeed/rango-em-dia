@@ -59,7 +59,10 @@ data class Item(
 /** SABORES são partes do mesmo item (preço pela média, quando mora neles). ESCOLHA é todo o resto: mistura, borda, adicionais. */
 enum class TipoEtapa { TAMANHO, SABORES, ESCOLHA }
 
-/** [nome] é o que se escolhe ("acompanhamentos"): a pergunta sai dele e do limite, para nunca dizerem coisas diferentes. */
+/**
+ * [nome] é o que se escolhe ("acompanhamentos"): a pergunta sai dele e do limite, para nunca dizerem coisas diferentes.
+ * [vemTudo] só vale com [ativa] = false e [TipoEtapa.ESCOLHA]: não pergunta ao cliente, entra em "Vem com" e pode tirar.
+ */
 data class Etapa(
     val id: String,
     val itemId: String,
@@ -69,7 +72,11 @@ data class Etapa(
     val limitePorTamanho: Map<String, Limite> = emptyMap(),
     val ordem: Int = 0,
     val ativa: Boolean = true,
+    val vemTudo: Boolean = false,
 )
+
+/** Só vale com `ativa = false` e tipo ESCOLHA: se a etapa foi religada por fora, volta a ser pergunta normal. */
+internal val Etapa.ehVemTudo: Boolean get() = vemTudo && !ativa && tipo == TipoEtapa.ESCOLHA
 
 /**
  * Uma resposta possível de uma etapa. Nos mapas por tamanho, a chave é o id da [OpcaoDaEtapa] da etapa TAMANHO do mesmo item.
