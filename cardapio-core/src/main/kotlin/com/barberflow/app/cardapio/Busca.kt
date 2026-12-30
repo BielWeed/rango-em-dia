@@ -205,7 +205,8 @@ fun perguntaAlemDoPrato(escrito: String, loja: LojaNoTurno): Boolean {
 }
 private val SOBRE_O_PRATO = Regex("\\b(?:lev(?:a|am)|contem|vai|vem|vao|serve(?:m)?|quant[oa]s (?:pessoas?|gramas?|pedacos?|fatias?)|e feit[oa]|ingredientes?|trocar|acompanha(?:m)?|apimentad[oa]|picante|fresc[oa]|de que)\\b")
 private val COMPRA = Regex("\\b(?:quero|queria|manda|mande|me ve|traz|bota|coloca|vou querer)\\b")
-private val LEVA = Regex("\\b(?:lev(?:a|am)|contem) \\w+")
+/** "Leva uma feijoada pra minha mãe", sem interrogação, é entrega; com ela, "leva um ovo?" pergunta do prato. */
+private val LEVA = Regex("\\b(?:lev(?:a|am)(?! (?:uma?|umas|uns|pra|para|pro|la|ai|\\d+)\\b)|contem) \\w+")
 private val NO_PRATO = Regex("\\b(?:no|na|nos|nas)\\b")
 
 private val PEDE_PREPARO = setOf("bem", "bastante", "passado", "passados", "crocante", "crocantes", "sequinha", "sequinho", "recheado", "recheados", "recheada", "recheadas")

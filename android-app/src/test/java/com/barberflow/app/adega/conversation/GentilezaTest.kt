@@ -112,6 +112,7 @@ class GentilezaTest {
             val nome = passos().getValue("NOME").copia().diz(f); assertEquals("$f => ${nome.fala}", OrderStep.ASK_NAME, nome.s.step)
             val rua = passos().getValue("ENDERECO").copia().diz(f); assertEquals("$f => ${rua.fala}", "", rua.s.pedido.endereco.orEmpty())
         }
+        for (f in listOf("Helô", "Heloísa")) assertEquals(f, passos().getValue("NOME").copia().diz(f).cliente.name)
         val brigida = passos().getValue("NOME").copia().diz("Brígida"); assertEquals("Brígida", brigida.cliente.name)
     }
 
@@ -135,11 +136,25 @@ class GentilezaTest {
         p.diz("1"); assertEquals("escolheu: a conta zera", 0, p.s.paradas); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
     }
 
+    /** Mensagem maior que isto nem chega: OperationalNotificationParser a descarta. */
+    private val MAIOR_MENSAGEM = 4096
+
+    /**
+     * Mede demora, não pilha: o Regex do Java gasta uma chamada por repetição, e regras de versões antigas (COMECA_SAUDANDO, EDUCACAO) estouram a pilha
+     * pequena do teste. O motor do Android é outro; lá, a mensagem enorme é conferida no ensaio (passos17, parte D9).
+     */
     @Test fun mensagemEnormeNaoSeguraORobo() {
-        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ")) {
-            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(3000)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
-            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" x3000 levou $ms ms", ms < 3000)
-        }
+        var falha: Throwable? = null
+        val pilhaFolgada = Thread(null, {
+            for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ", "oi,")) {
+                val antes = System.nanoTime(); foto.copia().diz(f.repeat(MAIOR_MENSAGEM / f.length))
+                val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" sem fim levou $ms ms", ms < 3000)
+            }
+        }, "mensagem enorme", 256L shl 20)
+        pilhaFolgada.setUncaughtExceptionHandler { _, e -> falha = e }
+        pilhaFolgada.start(); pilhaFolgada.join(120_000)
+        assertFalse("ainda rodando depois de 2 minutos", pilhaFolgada.isAlive)
+        falha?.let { throw AssertionError("mensagem enorme: $it", it) }
     }
 
     @Test fun emNenhumPassoViraBuscaNomeEnderecoNemErro() {
@@ -168,7 +183,7 @@ class GentilezaTest {
     }
 
     @Test fun perguntaSobreOPratoMostraEMandaFalarComACasa() {
-        for (f in listOf("o strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?")) {
+        for (f in listOf("o strogonoff leva leite?", "tem amendoim no pudim?", "a feijoada serve quantas pessoas?", "o pudim leva um pouco de amendoim?", "a parmegiana leva uma salada junto?")) {
             val p = passos().getValue("LISTA").copia().diz(f); assertTrue("$f => ${p.fala}", "falar com a casa" in p.fala)
         }
         assertFalse("falar com a casa" in passos().getValue("LISTA").copia().diz("tem strogonoff aí?").fala)
@@ -247,6 +262,29 @@ class GentilezaTest {
         val casa = cardapio().let { it.copy(itens = it.itens + Item("opa", "lan", "Opa Burguer", precoCents = 2500, ordem = 20) + Item("salve", "lan", "Salve", precoCents = 2500, ordem = 21)) }
         assertEquals(listOf("item:opa"), Papo(casa).diz("oi", "opa").m.achados)
         assertEquals(listOf("item:salve"), Papo(casa).diz("oi", "salve").m.achados)
+    }
+
+    /** "Prato do Dia" e "Bom Bocado" não fazem de "bom dia" um prato, nem um endereço. */
+    @Test fun palavrasDeDoisPratosNaoFazemDoCumprimentoUmPrato() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("pdia", "pratos", "Prato do Dia", precoCents = 2500, ordem = 20) + Item("bocado", "sob", "Bom Bocado", precoCents = 800, ordem = 21)) }
+        for ((onde, foto) in passos(casa)) { val p = foto.copia().diz("bom dia"); assertEquals("$onde => ${p.fala}", foto.s.pedido, p.s.pedido); assertEquals(onde, foto.s.step, p.s.step) }
+    }
+
+    @Test fun cumprimentarTodoMundoTambemECumprimento() {
+        for (f in listOf("boa noite para todos", "bom dia a todos", "opa pra todos", "olá pra todas")) assertEquals(f, ConversaCurta.CUMPRIMENTO, conversaCurta(f))
+        assertEquals(null, conversaCurta("pra todos"))
+    }
+
+    @Test fun foraDasListasOpaECumprimentoAteNaCasaDoOpa() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("opa", "lan", "Opa Burguer", precoCents = 2500, ordem = 20)) }
+        for (onde in listOf("PAGAMENTO", "RESUMO", "ENDERECO")) { val p = passos(casa).getValue(onde).copia().diz("opa"); assertTrue("$onde => ${p.fala}", "Oi! 👋" in p.fala) }
+    }
+
+    @Test fun quemPedeParaLevarContaParaACasa() {
+        for (f in listOf("moça, leva uma feijoada pra minha mãe que faz hemodiálise", "a feijoada leva pra minha vó que faz quimio")) {
+            val p = passos().getValue("LISTA").copia().diz(f)
+            assertTrue("$f => ${p.fala}", p.s.step == OrderStep.HANDOFF || f.substringAfter("minha ") in p.s.pedido.observacao)
+        }
     }
 
     @Test fun enderecoComPalavraDeCumprimentoFicaInteiro() {
