@@ -162,15 +162,20 @@ private fun soQuantidade(procurado: String): Boolean = procurado.split(' ').let 
 }
 
 private val VEZES = Regex("\\d{1,2}x?")
+private val POR_EXTENSO = mapOf(
+    "dois" to "2", "duas" to "2", "tres" to "3", "quatro" to "4", "cinco" to "5", "seis" to "6", "sete" to "7", "oito" to "8", "nove" to "9", "dez" to "10",
+)
 
-/** "3 esfirras" e "2 cocas" procuram esfirra e coca. "2 litros" é medida, e "4 queijos" fica se a casa escreve assim em algum nome. */
+/** "3 esfirras" e "duas cocas" procuram esfirra e coca. "2 litros" é medida, e "4 queijos" fica, do jeito que a casa escreve no nome. */
 private fun semAQuantidade(procurado: String, c: CardapioDaCasa): String {
     val palavras = procurado.split(' ')
     val depois = palavras.getOrNull(1) ?: return procurado
-    if (!VEZES.matches(palavras[0]) || depois in MEDIDAS || depois[0].isDigit()) return procurado
-    val dupla = Regex("\\b${palavras[0]} ${Regex.escape(depois.removeSuffix("s"))}")
-    val faz = (c.itens.map { it.nome } + c.lista.map { it.nome }).any { dupla.containsMatchIn(NAO_PALAVRA.replace(normalizar(it), " ")) }
-    return if (faz) procurado else palavras.drop(1).joinToString(" ")
+    val numero = POR_EXTENSO[palavras[0]] ?: palavras[0].takeIf(VEZES::matches) ?: return procurado
+    if (depois in MEDIDAS || depois[0].isDigit()) return procurado
+    val nomes = (c.itens.map { it.nome } + c.lista.map { it.nome }).map { NAO_PALAVRA.replace(normalizar(it), " ") }
+    val formas = listOf(palavras[0], numero) + POR_EXTENSO.filterValues { it == numero }.keys
+    val daCasa = formas.firstOrNull { f -> Regex("\\b$f ${Regex.escape(depois.removeSuffix("s"))}").let { dupla -> nomes.any(dupla::containsMatchIn) } }
+    return (listOfNotNull(daCasa) + palavras.drop(1)).joinToString(" ")
 }
 
 /** O adicional que ele pode não pôr não faz o prato ser vegano: "Maionese vegana" no hambúrguer de carne. */

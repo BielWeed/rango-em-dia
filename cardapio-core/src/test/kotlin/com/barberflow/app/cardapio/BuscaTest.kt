@@ -248,10 +248,10 @@ class BuscaTest {
         val c = Conversa(cardapio).comeca()
         val todas = c.busca("esfirras").m.achados
         assertEquals(8, todas.size)
-        for (frase in listOf("quero 3 esfirras", "3 esfirras", "3x esfirras")) assertEquals(frase, todas, c.busca(frase).m.achados)
-        for (frase in listOf("2 cocas", "quero 2 cocas")) assertEquals(frase, setOf("item:lata", "item:dois"), c.busca(frase).m.achados.toSet())
+        for (frase in listOf("quero 3 esfirras", "3 esfirras", "3x esfirras", "duas esfirras", "quero três esfirras")) assertEquals(frase, todas, c.busca(frase).m.achados)
+        for (frase in listOf("2 cocas", "quero 2 cocas", "duas cocas")) assertEquals(frase, setOf("item:lata", "item:dois"), c.busca(frase).m.achados.toSet())
         assertEquals(listOf("item:dois"), c.busca("coca 2 l").m.achados)
-        assertEquals(listOf("item:quatro"), c.busca("4 queijos").m.achados)
+        for (frase in listOf("4 queijos", "quatro queijos")) assertEquals(frase, listOf("item:quatro"), c.busca(frase).m.achados)
     }
 
     /** Alergia: "e", "ou", vírgula e barra continuam negando. Na dúvida, o robô não oferece. */
