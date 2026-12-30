@@ -123,7 +123,7 @@ class ExemploCegaTest {
         for ((casa, c, pratos) in casas) for (prato in pratos) for (m in modos) for (k in conta) for (j in formas) for ((tela, antes) in listOf("nome" to listOf("oi"), "menu" to listOf("oi"), "lista" to listOf("oi", "1"), "busca" to listOf("oi", pratos[0]))) {
             val f = j.replace("%", prato + m + k)
             val r = try {
-                val p = Papo(c, if (tela == "nome") null else "Ana"); for (a in antes) p.diz(a); p.diz(f)
+                val p = Papo(c, if (tela == "nome") null else "Ana"); for (a in antes) p.diz(a); p.diz(f); if (tela == "nome") { if (p.s.step == OrderStep.ASK_NAME) p.diz("Ana") }
                 val fala = (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6"); val passo = p.s.step; val obs = p.s.pedido.observacao; val ef = p.d.effects.joinToString("+") { it.toString() }
                 var fim = "-"
                 if (tela == "menu" && j == formas[0] && passo != OrderStep.HANDOFF) { p.diz("1"); p.ateOResumo(); fim = if (p.s.pedido.parte == Parte.RESUMO) p.s.pedido.observacao else "PAROU em ${p.s.step}/${p.s.pedido.parte}" }
@@ -135,7 +135,7 @@ class ExemploCegaTest {
 
     @Test fun palavras() {
         for (f in requireNotNull(javaClass.getResourceAsStream("/cega.txt")).bufferedReader().readLines().filter { it.isNotBlank() }) for ((tela, antes) in listOf("menu" to listOf("oi"), "lista" to listOf("oi", "1"), "nome" to listOf("oi"), "inicio" to listOf<String>(), "novo" to listOf<String>())) {
-            val p = if (tela == "nome" || tela == "novo") Papo(nome = null) else Papo(); for (a in antes) p.diz(a); p.diz(f)
+            val p = if (tela == "nome" || tela == "novo") Papo(nome = null) else Papo(); for (a in antes) p.diz(a); p.diz(f); if (tela == "nome") { if (p.s.step == OrderStep.ASK_NAME) p.diz("Ana") }
             println("@@Z treze|$tela|-|-|-|$f|${p.s.step}|${p.m.carrinho.size}|${p.s.pedido.observacao}|-||${(p.d.reply as? OrderReply.Texto)?.corpo}".replace("\n", "\u00b6"))
         }
     }
