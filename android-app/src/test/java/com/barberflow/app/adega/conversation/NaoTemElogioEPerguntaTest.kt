@@ -94,6 +94,8 @@ class NaoTemElogioEPerguntaTest {
 
     @Test fun outroLancheEOutraComida() {
         naoAchou("x-egg", "x-egg", "X-Bacon"); naoAchou("tem x tudo ai", "x tudo", "X-Salada"); naoAchou("quero um x-frango", "x-frango", "X-Salada")
+        naoAchou("suco detox", "suco detox", "Suco de laranja"); naoAchou("vcs tem batata palha", "batata palha", "Batata frita"); naoAchou("salada de batata", "salada de batata", null)
+        naoAchou("hamburguer de frango", "hamburguer de frango", "X-Bacon"); naoAchou("suco de laranja 1 litro", "suco de laranja 1 litro", "Suco de laranja 500 ml")
         naoAchou("frango xadrez", "frango xadrez", null); naoAchou("tem salada caesar", "salada caesar", null)
         naoAchou("pure de batata", "pure de batata", null); naoAchou("lasanha 4 queijos", "lasanha 4 queijos", "Lasanha de berinjela")
         naoAchou("hamburguer artesanal de picanha", "hamburguer artesanal de picanha", "X-Bacon")
@@ -118,7 +120,7 @@ class NaoTemElogioEPerguntaTest {
             "quero uma parmejiana" to "Parmegiana de frango", "strogonof de frago" to "Strogonoff de frango", "lasanha de beringela" to "Lasanha de berinjela",
             "suco de laranja 500ml" to "Suco de laranja", "agua sem gas" to "Água sem gás", "coca lata" to "Coca-Cola lata", "guarana 2l" to "Guaraná Antarctica",
             "pudin de leite" to "Pudim de leite", "batata frita grande" to "Batata frita", "feijoada de hoje ainda tem?" to "Feijoada completa", "x salada" to "X-Salada",
-            "quero o hamburguer de carne com bacon" to "X-Bacon", "me ve um guarana de 2 litros bem gelado" to "Guaraná Antarctica", "2 coca lata" to "Coca-Cola lata",
+            "quero o hamburguer de carne com bacon" to "X-Bacon", "me ve um guarana de 2 litros bem gelado" to "Guaraná Antarctica", "2 coca lata" to "Coca-Cola lata", "parmegiana urgente" to "Parmegiana de frango", "agua mineral" to "Água sem gás", "x-burguer" to "X-Bacon", "bife com arroz e feijao" to "Bife acebolado",
         )) {
             val p = Papo().diz(*antes, frase)
             assertEquals("$frase: ${p.fala}", Tela.BUSCA, p.m.tela)
@@ -129,7 +131,7 @@ class NaoTemElogioEPerguntaTest {
     @Test fun elogioNaoOferecePrato() {
         for (antes in onde) for (frase in listOf(
             "a feijoada de ontem tava boa demais parabens", "amei o strogonoff de frango de sexta", "esse pudim de leite e brabo demais slc",
-            "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
+            "melhor parmegiana da cidade", "a parmegiana de vcs é a melhor", "nossa q pudim gostoso", "x-bacon sensacional", "saudade desse strogonoff", "bife acebolado perfeito como sempre", "que delicia de lasanha hein", "o strogonoff tava show", "minha mae adorou a lasanha", "a lasanha de vcs é nota dez", "vcs mandam bem demais nesse x-bacon", "o bife acebolado de ontem foi top",
         )) {
             val p = Papo().diz(*antes, frase)
             assertTrue("$frase: ${p.fala}", p.fala.startsWith(TextosDaCasa.QUE_BOM)); assertFalse("$frase: ${p.fala}", p.m.tela == Tela.BUSCA)

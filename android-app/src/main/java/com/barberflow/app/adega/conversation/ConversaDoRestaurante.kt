@@ -1018,11 +1018,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "A feijoada veio fria" fala do que já chegou, e não do que ele quer.
         // "Troca a feijoada pela parmegiana" muda o pedido que ele já tem: mostrar o prato faria os dois irem.
         if (s.pedido.montagem.carrinho.isNotEmpty() && TROCA_DE_ITEM.containsMatchIn(dito)) return null
-        if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         // "Amei o strogonoff de sexta" não é pedido: agradece, e o cardápio fica para quando ele quiser.
-        if (soElogiaAComida(escrito) && (citaComida(dito, loja) || citaPratoDaCasa(escrito, loja.casa.cardapio)) && s.softErrorCount < MAX_DUVIDAS) return (
+        // "Nota dez" não é nota de dinheiro.
+        if (soElogiaAComida(escrito) && podeProcurar(NOTA_MAXIMA.replace(dito, "excelente"), loja) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio) && (citaComida(dito, loja) || citaPratoDaCasa(escrito, loja.casa.cardapio)) && s.softErrorCount < MAX_DUVIDAS) return (
             if (noMenu) menu(s, ctx, loja, listOf(TextosDaCasa.QUE_BOM)) else aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(TextosDaCasa.QUE_BOM), ctx, loja, chegou = true)
         ).contandoDuvida(s)
+        if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
         // "Lasanha à bolonhesa" que a casa não faz não vira recado na de berinjela: só vai o que a frase conta além disso.
         val falta = naoTemAssim(escrito, loja.casa.cardapio)
