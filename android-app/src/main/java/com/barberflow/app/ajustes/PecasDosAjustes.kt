@@ -112,6 +112,11 @@ internal fun PaginaDeAjuste(
         if (temRodape) reserva?.value = ALTURA_DO_RODAPE
         onDispose { if (temRodape) reserva?.value = 0.dp }
     }
+    val temRascunho = LocalTemRascunho.current
+    DisposableEffect(temRascunho, mudou) {
+        temRascunho?.value = mudou
+        onDispose { temRascunho?.value = false }
+    }
     TecladoNaoEmpurraATela()
     Box(Modifier.imePadding()) {
         TelaDaLojaPronta(
@@ -125,15 +130,7 @@ internal fun PaginaDeAjuste(
         )
     }
     if (perguntando) {
-        AlertDialog(
-            onDismissRequest = { perguntando = false },
-            title = { Text("Sair sem salvar?") },
-            text = { Text("O que você mudou nesta tela se perde.") },
-            confirmButton = { TextButton(onClick = { perguntando = false }) { Text("Continuar aqui") } },
-            dismissButton = {
-                TextButton(onClick = { perguntando = false; aoVoltar() }) { Text("Sair sem salvar", color = MaterialTheme.colorScheme.error) }
-            },
-        )
+        PerguntaSairSemSalvar(aoFicar = { perguntando = false }) { perguntando = false; aoVoltar() }
     }
 }
 

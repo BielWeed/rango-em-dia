@@ -37,6 +37,8 @@ import com.barberflow.app.activation.ActivationView
 import com.barberflow.app.activation.licenseEnded
 import com.barberflow.app.ajustes.AjustePagina
 import com.barberflow.app.ajustes.AjustesScreen
+import com.barberflow.app.ajustes.LocalTemRascunho
+import com.barberflow.app.ajustes.rememberSaidaDosAjustes
 import com.barberflow.app.adega.ui.PedidosScreen
 import com.barberflow.app.adega.ui.lembrarOQueFaltaNaCasa
 import com.barberflow.app.data.*
@@ -777,6 +779,7 @@ private fun OperationalAppContent(
             abrirPeloAviso(target)
         }
     }
+    val saidaDosAjustes = rememberSaidaDosAjustes()
     val destination = nav.destination
     val roboGuiaActionState = rememberRoboGuiaActionState()
     val activationBusy = destination == Destination.InstalacaoItem(InstallItem.ATIVACAO) &&
@@ -831,7 +834,8 @@ private fun OperationalAppContent(
         if (openBateriaRequest > handledOpenBateriaRequest) handledOpenBateriaRequest = openBateriaRequest
         if (openTabRequest > handledOpenTabRequest) handledOpenTabRequest = openTabRequest
         if (target != null) {
-            applyNotificationNavigation(nav.navigate(target))
+            val para = nav.navigate(target)
+            if (saidaDosAjustes.pergunta(nav.destination, para)) deferredNotificationFeedbackSeq = -1 else applyNotificationNavigation(para)
         } else if (!hasPendingOpenRequest()) {
             deferredNotificationFeedbackSeq = -1
         }
@@ -1010,10 +1014,12 @@ private fun OperationalAppContent(
         LocalStoreZoneLoaded provides storeZoneLoaded,
         LocalFeedbackBottomReserve provides feedbackBottomReserve,
         LocalPeCoberto provides peCoberto,
+        LocalTemRascunho provides saidaDosAjustes.temRascunho,
     ) {
+        saidaDosAjustes.Pergunta { applyNotificationNavigation(it) }
         AppShell(
             state = nav,
-            onStateChange = go,
+            onStateChange = { para -> if (!saidaDosAjustes.pergunta(nav.destination, para)) go(para) },
             backBlocked = backBlocked,
             pedidosNovos = pedidosNovos,
             pedidosChegaram = pedidosChegaram,

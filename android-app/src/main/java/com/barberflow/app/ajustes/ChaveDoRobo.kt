@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -89,10 +91,9 @@ internal fun ChaveDoRobo(db: AppDatabase, host: ScreenHost) {
     }
 
     val destino = chave.fixDestination
-    if (chave.switchEnabled) {
-        LinhaDeChave("Robô responde os clientes", chave.checked, !host.busy, if (destino != null) chave.subtitle else if (chave.checked) "Ligado" else "Desligado") { ligar ->
-            if (ligar) trocar(true) else perguntando = true
-        }
+    val aoMudar: (Boolean) -> Unit = { ligar -> if (ligar) trocar(true) else perguntando = true }
+    if (chave.switchEnabled && destino == null) {
+        LinhaDeChave("Robô responde os clientes", chave.checked, !host.busy, if (chave.checked) "Ligado" else "Desligado", aoMudar)
     } else {
         val toque = if (destino == null) Modifier else Modifier.clickable(enabled = !host.busy, role = Role.Button) { host.navigate(destino) }
         Row(
@@ -101,8 +102,14 @@ internal fun ChaveDoRobo(db: AppDatabase, host: ScreenHost) {
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             NomeEEstado("Robô responde os clientes", chave.subtitle, Modifier.weight(1f))
-            // Travada, mas ainda é uma chave para quem usa leitor de tela. O toque passa para a linha, que leva ao que falta.
-            Box(Modifier.toggleable(value = false, enabled = false, role = Role.Switch, onValueChange = {})) { Chave(ligada = false, habilitada = false) }
+            // O texto promete o passo a passo: tocar nele leva lá, e só a chave liga o robô. Travada, ela ainda é uma chave para quem usa leitor de tela.
+            Box(
+                Modifier
+                    .semantics { contentDescription = "Robô responde os clientes" }
+                    .toggleable(value = chave.checked, enabled = chave.switchEnabled && !host.busy, role = Role.Switch, onValueChange = aoMudar)
+                    .heightIn(min = 48.dp),
+                contentAlignment = Alignment.Center,
+            ) { Chave(chave.checked, chave.switchEnabled) }
         }
     }
     // Ligado para o aplicativo, mas sem poder responder: ainda dá para desligar.

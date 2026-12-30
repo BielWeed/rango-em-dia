@@ -124,6 +124,8 @@ class AjustesTest : ShellHarness() {
         click(nome)
     }
 
+    private fun ShellTestActivity.escritos(): List<String> = nos().mapNotNull { it.config.getOrNull(SemanticsProperties.EditableText)?.text }
+
     private fun ShellTestActivity.volta() { onBackPressedDispatcher.onBackPressed(); settle() }
 
     // ---- a frente ------------------------------------------------------------------------------------------------------
@@ -212,6 +214,77 @@ class AjustesTest : ShellHarness() {
         tela.toca("Sair sem salvar")
         tela.shows("Robô responde os clientes")
         assertEquals(3_050L, runBlocking { loja.settings().minOrderCents })
+    }
+
+    private fun chegaPedido(tela: ShellTestActivity) {
+        runBlocking { db.orders().insertOrder(testOrderEntity("o-1", 1, status = "NEW", createdAt = System.currentTimeMillis() + 60_000L)) }
+        tela.shows("Chegou pedido novo")
+        repeat(4) { settle() } // o "Ver" ignora toque nos primeiros 800 ms
+    }
+
+    @Test
+    fun `Ver of a new order asks before throwing away what was written, even after rotation`() {
+        preencher()
+        val tela = pagina(AjusteItem.MINIMO)
+        tela.escreve("Valor mínimo", "99,00")
+        chegaPedido(tela)
+        tela.click("Ver")
+        tela.shows("Sair sem salvar?")
+        tela.toca("Continuar aqui")
+        tela.doesNotShow("Sair sem salvar?")
+        assertTrue("o que ela escreveu continua lá", "99,00" in tela.escritos())
+        tela.click("Ver")
+        tela.shows("Sair sem salvar?")
+
+        ShellTestActivity.initial = null
+        requireNotNull(controller).recreate()
+        settle()
+        val girada = requireNotNull(controller).get()
+        girada.shows("Sair sem salvar?")
+        girada.toca("Sair sem salvar")
+        girada.shows("Pedidos", "Clientes")
+        girada.doesNotShow("Valor mínimo", "Sair sem salvar?")
+        assertEquals(3_050L, runBlocking { loja.settings().minOrderCents })
+    }
+
+    @Test
+    fun `with nothing written Ver goes straight to the orders`() {
+        preencher()
+        val tela = pagina(AjusteItem.MINIMO)
+        tela.shows("Valor mínimo")
+        chegaPedido(tela)
+        tela.click("Ver")
+        tela.shows("Pedidos", "Clientes")
+        tela.doesNotShow("Valor mínimo", "Sair sem salvar?")
+    }
+
+    @Test
+    fun `tapping a notification asks too, also when the screen is rebuilt with it already waiting`() {
+        preencher()
+        try {
+            val tela = pagina(AjusteItem.MINIMO)
+            tela.escreve("Valor mínimo", "99,00")
+            ShellTestActivity.abaDoAviso = MainTab.PEDIDOS
+            ShellTestActivity.avisoTocado = 1
+            tela.shows("Sair sem salvar?")
+            tela.toca("Continuar aqui")
+            assertTrue("99,00" in tela.escritos())
+
+            // O Android refez a tela, e a notificação chega antes de a página ler o banco.
+            ShellTestActivity.initial = null
+            ShellTestActivity.avisoTocado = 2
+            requireNotNull(controller).recreate()
+            settle()
+            val refeita = requireNotNull(controller).get()
+            refeita.shows("Sair sem salvar?", "Valor mínimo")
+            assertTrue("99,00" in refeita.escritos())
+            refeita.toca("Sair sem salvar")
+            refeita.shows("Pedidos", "Clientes")
+            refeita.doesNotShow("Valor mínimo")
+        } finally {
+            ShellTestActivity.avisoTocado = 0
+            ShellTestActivity.abaDoAviso = null
+        }
     }
 
     // ---- entrega -------------------------------------------------------------------------------------------------------
@@ -349,6 +422,36 @@ class AjustesTest : ShellHarness() {
         val desligada = espera({ db.restaurante().casa() }) { it?.retiradaAtiva == false }
         assertEquals(false, desligada?.retiradaAtiva)
         assertEquals("Rua do Mercado, 120", desligada?.enderecoDaCasa)
+    }
+
+    @Test
+    fun `the address is written, fixed and erased without turning pickup on`() {
+        val naLoja = RoomLojaRepository(db)
+        fun salvarSemLigar(texto: String) {
+            val tela = pagina(AjusteItem.RETIRADA)
+            tela.shows("Ligar retirada")
+            tela.doesNotShow("Salvar sem ligar")
+            tela.escreve("Endereço para buscar", texto)
+            tela.toca("Salvar sem ligar")
+            assertEquals(texto, espera({ naLoja.loja("c", agora).enderecoDaCasa }) { it == texto })
+            tela.shows("Salvo. A retirada continua desligada.", "Robô responde os clientes")
+            assertNull("a retirada não pode ligar junto", runBlocking { naLoja.loja("c", agora).retirada })
+            requireNotNull(controller).pause().stop().destroy()
+            controller = null
+        }
+        salvarSemLigar("Rua Central, 50")
+        salvarSemLigar("Rua Central, 52")
+        salvarSemLigar("")
+
+        val tela = pagina(AjusteItem.RETIRADA)
+        tela.escreve("Endereço para buscar", "A".repeat(201))
+        tela.toca("Salvar sem ligar")
+        tela.shows("Use no máximo 200 caracteres.")
+        assertEquals("", runBlocking { naLoja.loja("c", agora).enderecoDaCasa })
+        tela.escreve("Endereço para buscar", "")
+        tela.toca("Ligar retirada")
+        tela.shows("Escreva o endereço. O robô manda para quem vai buscar.")
+        assertNull(runBlocking { naLoja.loja("c", agora).retirada })
     }
 
     // ---- pagamento -----------------------------------------------------------------------------------------------------

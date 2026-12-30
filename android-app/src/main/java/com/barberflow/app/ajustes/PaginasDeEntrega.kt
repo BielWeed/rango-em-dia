@@ -239,29 +239,38 @@ internal fun PaginaRetirada(p: NaPagina) {
     var conferido by rememberSaveable { mutableStateOf(false) }
     val gravacao = rememberGravacao(p.host, p.fechar)
     val escrito = endereco.trim()
-    val erroEndereco = when {
-        escrito.isEmpty() -> "Escreva o endereço. O robô manda para quem vai buscar."
+    // Com a retirada desligada o endereço é opcional: o robô só o usa para responder onde a casa fica.
+    var precisaDoEndereco by rememberSaveable { mutableStateOf(casa.retiradaAtiva) }
+    fun erroDoEndereco(precisa: Boolean) = when {
+        escrito.isEmpty() && precisa -> "Escreva o endereço. O robô manda para quem vai buscar."
         escrito.length > 200 -> "Use no máximo 200 caracteres."
         else -> null
     }
+
+    fun gravar(ativa: Boolean, mensagem: String) {
+        conferido = true
+        precisaDoEndereco = ativa
+        if (erroDoEndereco(ativa) != null) return
+        gravacao.gravar(mensagem) {
+            mudarCasa(p.db) { it.copy(retiradaAtiva = ativa, enderecoDaCasa = escrito, retiradaMinMinutes = de, retiradaMaxMinutes = ate) }
+        }
+    }
+    val mudou = endereco != casa.enderecoDaCasa || de != casa.retiradaMinMinutes || ate != casa.retiradaMaxMinutes
     PaginaDeAjuste(
         titulo = "Retirada no local",
         ocupado = p.ocupado,
         aoVoltar = p.voltar,
-        mudou = endereco != casa.enderecoDaCasa || de != casa.retiradaMinMinutes || ate != casa.retiradaMaxMinutes,
+        mudou = mudou,
         erro = gravacao.erro,
-        salvar = Acao(if (casa.retiradaAtiva) "Salvar" else "Ligar retirada") {
-            conferido = true
-            if (erroEndereco == null) {
-                gravacao.gravar(if (casa.retiradaAtiva) "Retirada salva." else "Retirada ligada.") {
-                    mudarCasa(p.db) { it.copy(retiradaAtiva = true, enderecoDaCasa = escrito, retiradaMinMinutes = de, retiradaMaxMinutes = ate) }
+        salvar = if (casa.retiradaAtiva) Acao("Salvar") { gravar(true, "Retirada salva.") } else Acao("Ligar retirada") { gravar(true, "Retirada ligada.") },
+        alternativa = when {
+            casa.retiradaAtiva -> Acao("Desligar retirada") {
+                gravacao.gravar("Retirada desligada.") {
+                    mudarCasa(p.db, { _, depois -> semJeitoDeReceber(depois) }) { it.copy(retiradaAtiva = false) }
                 }
             }
-        },
-        alternativa = if (!casa.retiradaAtiva) null else Acao("Desligar retirada") {
-            gravacao.gravar("Retirada desligada.") {
-                mudarCasa(p.db, { _, depois -> semJeitoDeReceber(depois) }) { it.copy(retiradaAtiva = false) }
-            }
+            mudou -> Acao("Salvar sem ligar") { gravar(false, "Salvo. A retirada continua desligada.") }
+            else -> null
         },
     ) {
         Explicacao("O cliente vem buscar o pedido.")
@@ -269,7 +278,8 @@ internal fun PaginaRetirada(p: NaPagina) {
             "Endereço para buscar", endereco,
             { endereco = it.replace('\r', ' ').replace('\n', ' '); gravacao.mexeu() },
             p.ocupado,
-            erro = erroEndereco.takeIf { conferido },
+            erro = if (conferido) erroDoEndereco(precisaDoEndereco) else null,
+            ajuda = "O robô também manda quando perguntam onde fica.",
             exemplo = "Ex.: Rua do Mercado, 120", umaLinha = false,
             teclado = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Done),
         )

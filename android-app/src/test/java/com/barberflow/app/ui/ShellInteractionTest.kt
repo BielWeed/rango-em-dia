@@ -372,7 +372,16 @@ class ShellInteractionTest : ShellHarness() {
             assertEquals(androidx.compose.ui.state.ToggleableState.Off, switchBefore.config[SemanticsProperties.ToggleableState])
             assertFalse(switchBefore.config.contains(SemanticsProperties.Disabled))
 
-            switchBefore.config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
+            // O texto promete o passo a passo: tocar nele abre o guia e não liga o robô. Só a chave liga.
+            activity.click("Desligado · serviço desconectado · toque para ver o passo a passo")
+            activity.shows("Ligar o robô do WhatsApp")
+            assertTrue("abrir o guia não liga o robô", settings.paused)
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.onBackPressedDispatcher.onBackPressed(); settle()
+            activity.shows("Desligado · serviço desconectado · toque para ver o passo a passo")
+
+            roots(activity).flatMap { it.walk().toList() }.single { it.config.contains(SemanticsProperties.ToggleableState) }
+                .config[androidx.compose.ui.semantics.SemanticsActions.OnClick].action!!.invoke()
             settle()
 
             activity.shows(
