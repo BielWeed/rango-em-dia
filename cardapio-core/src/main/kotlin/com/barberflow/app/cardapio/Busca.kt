@@ -37,7 +37,7 @@ internal val PALAVRAS_DE_APOIO: Set<String> = setOf(
     "tudo bem", "obrigado", "obrigada", "obg", "valeu", "vlw",
 )
 
-/** Tamanho, porção e embalagem: ajudam a desempatar sem impedir o acerto quando faltam no nome. */
+/** Tamanho, porção e embalagem: ajudam a desempatar sem impedir o acerto quando faltam no nome. Lista fixa, nunca tirada do cardápio: é alergia. */
 internal val PALAVRAS_DE_DETALHE: Set<String> = setOf(
     "pp", "p", "m", "g", "gg", "xg",
     "pequena", "pequeno", "pequenas", "pequenos", "media", "medio", "medias", "medios",
@@ -59,6 +59,10 @@ internal val EQUIVALENTES: List<Set<String>> = listOf(
     setOf("hamburguer", "burguer", "hamburger", "burger"),
     setOf("marmita", "marmitex", "quentinha"),
     setOf("vegetariano", "vegetal"),
+)
+
+private val MEDIDAS = setOf(
+    "ml", "mls", "l", "lt", "lts", "litro", "litros", "gr", "grama", "gramas", "g", "kg", "kilo", "kilos", "quilo", "quilos",
 )
 
 private const val MAX_PALAVRAS_TALVEZ = 3
@@ -127,11 +131,12 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
     if (escrito.length > MAX_QUERY_LETTERS || temRecusa(escrito)) return null
     val procurado = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
     if (procurado.isEmpty() || procurado.none { it.isLetter() }) return null
+    if (soQuantidade(procurado)) return null
 
     val aVenda = listas.itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }
     val entradasAVenda = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
     val porIdAVenda = entradasAVenda.associateBy { it.id }
-    val achado = findByName(escrito, entradasAVenda, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES)
+    val achado = findByName(escrito, entradasAVenda, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
 
     if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
         val tokens = deduplicar(idsDe(achado), achado, escrito, porIdAVenda)
@@ -148,6 +153,11 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
         if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, TipoDeAchado.TALVEZ, procurado)
     }
     return null
+}
+
+/** "Quero 2 latas": quantidade e embalagem, sem dizer de quê. "2 litros" é medida e pode ser procurada. */
+private fun soQuantidade(procurado: String): Boolean = procurado.split(' ').let { palavras ->
+    palavras.first().all(Char::isDigit) && palavras.drop(1).all { it in PALAVRAS_DE_DETALHE && it !in MEDIDAS }
 }
 
 private fun normalizar(texto: String): String =
@@ -202,7 +212,7 @@ private fun idsDe(match: NameMatch): List<String> = when (match) {
 }
 
 private fun nomeCasou(escrito: String, entry: NameEntry): NameMatch =
-    findByName(escrito, listOf(NameEntry(entry.id, entry.name, "", emptyList())), PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES)
+    findByName(escrito, listOf(NameEntry(entry.id, entry.name, "", emptyList())), PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
 
 /** Quando item e sabor do mesmo item aparecem juntos, esconde os sabores se o próprio nome do item casou. */
 private fun deduplicar(ids: List<String>, match: NameMatch, escrito: String, porId: Map<String, NameEntry>): List<String> {
@@ -259,7 +269,7 @@ private fun procurarEmFalta(
     if (ligados.isEmpty()) return null
     val porId = ligados.associateBy { it.entry.id }
     val porEntry = ligados.associate { it.entry.id to it.entry }
-    val achado = findByName(escrito, ligados.map { it.entry }, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES)
+    val achado = findByName(escrito, ligados.map { it.entry }, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
 
     val candidatos = when (achado) {
         is NameMatch.Clear -> listOf(achado.id)
