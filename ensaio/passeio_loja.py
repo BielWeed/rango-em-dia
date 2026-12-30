@@ -32,8 +32,12 @@ def espera(txt, seg=30, exato=True):
     return []
 def toca(txt, exato=True, seg=20, obrigatorio=True):
     q = espera(txt, seg, exato)
-    for _ in range(6):
+    for i in range(12):
         if q: break
+        if i == 0:
+            for _ in range(5): sh(f'input swipe {W//2} {int(H*.4)} {W//2} {int(H*.8)} 150')
+            time.sleep(1); q = acha(txt, exato)
+            if q: break
         sh(f'input swipe {W//2} {int(H*.7)} {W//2} {int(H*.4)} 300'); time.sleep(1); q = acha(txt, exato)
     if not q:
         if obrigatorio: diz(False, f'nao achei "{txt}"; tem {textos()}'); foto('falta-' + re.sub(r'\W+', '_', txt))
@@ -41,7 +45,7 @@ def toca(txt, exato=True, seg=20, obrigatorio=True):
     l, t, r, b = cx(q[-1]); sh(f'input tap {(l+r)//2} {(t+b)//2}'); time.sleep(2.5); return True
 def mostra(txt, exato=True, seg=25): diz(bool(espera(txt, seg, exato)), f'aparece "{txt}"')
 def desce(): sh(f'input swipe {W//2} {int(H*.65)} {W//2} {int(H*.3)} 400'); time.sleep(1)
-def abre(): sh('input keyevent 3'); sh(f'am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {P}/com.barberflow.app.MainActivity'); time.sleep(6)
+def abre(): sh('input keyevent 3'); time.sleep(3); print('abre', sh(f'am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n {P}/com.barberflow.app.MainActivity').split('\n')[1:4]); time.sleep(6)
 def zera():
     sh(f'pm clear {P}'); sh(f'pm grant {P} android.permission.POST_NOTIFICATIONS')
 def ponha(local, nome):
@@ -52,6 +56,7 @@ def abre_com(nome):
     m = re.findall(r'_id=(\d+)', linha); diz(bool(m), f'{nome} no celular')
     if m: print(sh(f'am start -W -a android.intent.action.VIEW -t application/octet-stream -d content://media/external/downloads/{m[-1]} --grant-read-uri-permission')); time.sleep(5)
 def ate_copias():
+    if acha('Guardar ou mandar a loja') or acha('Mandar a loja para outra pessoa'): return
     toca('Instalação', exato=False)
     for _ in range(8):
         if acha('Guardar ou mandar a loja'): break
@@ -60,13 +65,13 @@ def ate_copias():
 
 sh(f'wm size {W}x{H}'); sh(f'wm density {DPI}'); sh(f'settings put system font_scale {LETRA}'); time.sleep(8)
 print(a('install', f'{S}/loja.apk', t=300)); diz(P in sh('pm list packages ' + P), 'instalado')
-sh('logcat -b crash -c')
+sh('logcat -b crash -c'); time.sleep(20)
 
 print('== celular vazio'); zera(); abre()
 mostra('Você recebeu um arquivo com a sua loja pronta?'); foto('01-comeco')
 toca('Sim, abrir o arquivo'); mostra('Procurar e abrir'); foto('02-como-abrir-sem-whatsapp')
-print('falso', a('install', f'{S}/falso.apk', t=200).strip()[-80:])
-sh('input keyevent 4'); time.sleep(2); toca('Sim, abrir o arquivo'); foto('03-como-abrir')
+print('whatsapp de mentira', a('install', f'{S}/whats.apk', t=200).strip()[-80:])
+sh('input keyevent 4'); time.sleep(2); toca('Sim, abrir o arquivo'); mostra('Abrir o WhatsApp'); foto('03-como-abrir')
 sh('input keyevent 4'); time.sleep(2); toca('Não, vou cadastrar'); time.sleep(3); foto('04-vou-cadastrar')
 abre(); diz(not acha('Você recebeu um arquivo com a sua loja pronta?'), 'depois de escolher cadastrar, nao pergunta de novo')
 
@@ -81,7 +86,7 @@ arq = sh(f'ls {D}/cache/loja-para-mandar'); print('arquivo', arq); diz(arq == 'L
 pronta = a('exec-out', f'cat "{D}/cache/loja-para-mandar/{arq}"', b=True); open(f'{S}/pronta.json', 'wb').write(pronta)
 j = json.loads(pronta); print('chaves', {k: (len(v) if isinstance(v, list) else v if not isinstance(v, dict) else '{}') for k, v in j.items()})
 for proibido in ('Marina', '3499333', '(34) 99333', 'Rua do Cliente', 'pix@cantinadavila', 'velho-', 'ownerMarks'): diz(proibido.encode() not in pronta, f'nao leva "{proibido}"')
-sh('input keyevent 4'); time.sleep(2); abre(); ate_copias()
+diz('Rango em Dia' not in textos(), 'nao oferece mandar para o proprio Rango'); sh('input keyevent 4'); time.sleep(2); abre(); ate_copias()
 
 print('== guardar e voltar')
 toca('Guardar uma cópia'); time.sleep(3); foto('09-onde-guardar'); toca('SAVE', obrigatorio=False, seg=5) or toca('Save'); time.sleep(5); foto('10-guardou')
@@ -93,14 +98,14 @@ if nome:
     toca('Voltar para uma cópia'); time.sleep(3); toca(nome[0], exato=False); toca('Guardar o de hoje e trocar'); time.sleep(2); foto('12-guardar-o-de-hoje')
     sh('input keyevent 4'); time.sleep(3); diz(bool(acha('Não apagar nada')), 'desistir de guardar volta para a escolha')
     toca('Guardar o de hoje e trocar'); time.sleep(2); toca('SAVE', obrigatorio=False, seg=5) or toca('Save'); time.sleep(6); foto('13-trocou')
-    diz(len([x for x in sh('ls /sdcard/Download').split('\n') if x.endswith('.json')]) == 2, 'o de hoje ficou guardado antes da troca')
+    diz(sh(f'ls {D}/cache/loja-recebida') == '', 'a copia usada nao ficou no celular'); diz(len([x for x in sh('ls /sdcard/Download').split('\n') if x.endswith('.json')]) == 2, 'o de hoje ficou guardado antes da troca')
 
 print('== arquivo aberto com a casa em uso'); sh('rm /sdcard/Download/*.json'); ponha(f'{S}/pronta.json', 'loja.json'); abre_com('loja.json')
 mostra('Este celular já tem um restaurante'); foto('14-ja-tem')
 diz(sh(f'sqlite3 {D}/databases/rango-em-dia.db "select count(*) from clients"')[-1:] != '0', 'clientes continuam')
 
 print('== arquivo estragado em celular vazio'); zera(); open(f'{S}/ruim.json', 'wb').write(pronta[:400]); ponha(f'{S}/ruim.json', 'ruim.json'); abre_com('ruim.json')
-mostra('Este arquivo não abriu'); foto('15-nao-abriu')
+mostra('Este arquivo não abriu'); mostra('Pedir de novo pelo WhatsApp'); foto('15-nao-abriu')
 
 print('== a loja entra no celular novo'); zera(); abre(); toca('Sim, abrir o arquivo'); toca('O arquivo já está no celular'); time.sleep(3); foto('16-procurar'); toca('loja.json', exato=False)
 mostra('É este o seu restaurante?'); foto('17-resumo'); desce(); foto('17-resumo-fim')
@@ -119,7 +124,7 @@ if campos:
     toca('Salvar', exato=False); mostra('Esta chave Pix é sua?'); foto('25-pix'); toca('Sim, é minha')
 else: diz(False, 'campo da chave'); sh('input keyevent 4'); time.sleep(2); toca('Não recebo Pix')
 time.sleep(4); foto('26-depois'); abre(); foto('27-app'); diz(not acha('O horário está certo?'), 'conferida, nao pergunta de novo')
-toca('Cardápio', obrigatorio=False); foto('28-cardapio')
+sh('input keyevent 4'); time.sleep(2); foto('28-voltou')
 quedas = sh('logcat -d -b crash | grep -c ' + P); diz(quedas == '0', f'travamentos {quedas}')
 if quedas != '0': print(sh('logcat -d -b crash')[:4000])
 print('FIM', ruim); sys.exit(1 if ruim else 0)
