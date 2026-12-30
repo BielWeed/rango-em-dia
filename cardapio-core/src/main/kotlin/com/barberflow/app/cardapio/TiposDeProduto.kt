@@ -23,7 +23,10 @@ enum class TipoDeProduto(val grupo: GrupoDeTipo, val nome: String, val explica: 
 /** O cardápio com o produto novo e o id dele. `""` = o cardápio não existe mais. Nada é gravado: é o rascunho que a tela abre. */
 fun novoProduto(c: CardapioDaCasa, cardapioId: String, tipo: TipoDeProduto, novoId: () -> String): Pair<CardapioDaCasa, String> {
     if (c.cardapios.none { it.id == cardapioId }) return c to ""
-    val montado = Montador(novoId).also { it.produto(tipo, "") }.pronto()
+    val montado = Montador(novoId).also { it.produto(tipo, "") }.pronto().let { m ->
+        if (tipo != TipoDeProduto.MARMITA) m
+        else m.etapas.firstOrNull { it.nome == "acompanhamentos" }?.let { m.comVemTudo(it.id, true) } ?: m
+    }
     val temPerguntas = montado.etapas.isNotEmpty()
     val existente = c.categorias.filter { it.cardapioId == cardapioId }.filter { !it.variosDeUmaVez || !temPerguntas }.filter { !c.cheia(it) }
         .sortedWith(compareByDescending<Categoria> { it.ativa }.thenBy { it.ordem }.thenBy { it.id }).firstOrNull()
@@ -135,3 +138,10 @@ fun CardapioDaCasa.comNovaCategoria(itemId: String, nome: String, novoId: () -> 
 
 fun CardapioDaCasa.comNomeDaCategoria(categoriaId: String, nome: String): CardapioDaCasa =
     if (nome.isBlank()) this else copy(categorias = categorias.map { if (it.id == categoriaId) it.copy(nome = nome.trim()) else it })
+
+/** Alterna a etapa entre "vem tudo" (não pergunta, vai na descrição e pode tirar) e pergunta normal. Só vale em [TipoEtapa.ESCOLHA]. */
+fun CardapioDaCasa.comVemTudo(etapaId: String, liga: Boolean): CardapioDaCasa {
+    val alvo = etapas.firstOrNull { it.id == etapaId } ?: return this
+    if (alvo.tipo != TipoEtapa.ESCOLHA) return this
+    return copy(etapas = etapas.map { if (it.id == etapaId) it.copy(ativa = !liga, vemTudo = liga) else it })
+}

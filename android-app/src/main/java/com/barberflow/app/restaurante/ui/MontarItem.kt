@@ -2154,7 +2154,7 @@ private fun rotuloContem(contem: Contem): String = when (contem) {
     Contem.CRUSTACEOS -> "Crustáceos"
 }
 
-private fun nomeDaCopia(nomeOriginal: String): String {
+internal fun nomeDaCopia(nomeOriginal: String): String {
     val sufixo = " 2"
     val limpo = nomeOriginal.trim()
     val base = safeTake(limpo, MAX_NOME_ITEM - sufixo.length).trimEnd()

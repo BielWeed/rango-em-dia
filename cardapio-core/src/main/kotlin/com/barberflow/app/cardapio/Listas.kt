@@ -595,9 +595,10 @@ internal class Listas(private val casa: CasaNoTurno) {
         val item = r?.let { nomeDoItem(it.itemId) }.orEmpty()
         val nomes = if (r != null) {
             val opcoes = r.escolhas.porEtapa.values.flatten().filter(::opcaoTemAlcool).map(::nomeDaOpcao)
-            if (c.itens.any { it.id == r.itemId && it.alcool }) listOf(item) else opcoes
+            // Opção com álcool em "vem tudo" marca o item à venda, sem mudar o item gravado em `c.itens`.
+            if (itemDe(m, r)?.item?.alcool == true || c.itens.any { it.id == r.itemId && it.alcool }) listOf(item) else opcoes
         } else {
-            m.escolhidos.filter { id -> c.itens.any { it.id == id && it.alcool } }.map(::nomeDoItem)
+            m.escolhidos.filter { id -> aVenda(id)?.item?.alcool == true || c.itens.any { it.id == id && it.alcool } }.map(::nomeDoItem)
         }
         return Desenho(
             opcoes = listOf(Opcao(MAIOR, "Tenho 18 anos ou mais"), Opcao(MENOR, "Tenho menos de 18"), Opcao(VOLTAR, "Voltar")),

@@ -38,6 +38,9 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.adega.conversation.sample.TestarRoboDialogComRelogio
 import com.barberflow.app.adega.data.CardapioCodec
 import com.barberflow.app.adega.data.CasaParaTestar
@@ -47,18 +50,21 @@ import com.barberflow.app.adega.data.RestauranteEntity
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.resolveStoreTimeZone
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.EstadoDoCardapio
+import com.barberflow.app.cardapio.FormaDoQuadro
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
+import com.barberflow.app.cardapio.PassoDaFicha
+import com.barberflow.app.cardapio.Quadro
+import com.barberflow.app.cardapio.ResultadoDaFicha
 import com.barberflow.app.cardapio.TipoCardapio
-import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.aplicarPrecos
+import com.barberflow.app.cardapio.comCopiaDoItem
 import com.barberflow.app.cardapio.comModelos
 import com.barberflow.app.cardapio.comTipo
 import com.barberflow.app.cardapio.diaDaCasa
@@ -66,10 +72,13 @@ import com.barberflow.app.cardapio.diaEData
 import com.barberflow.app.cardapio.estadoDoCardapio
 import com.barberflow.app.cardapio.gruposDe
 import com.barberflow.app.cardapio.juntar
+import com.barberflow.app.cardapio.linhasDaFicha
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.montar
-import com.barberflow.app.cardapio.novoProduto
+import com.barberflow.app.cardapio.novoDoQuadro
 import com.barberflow.app.cardapio.opcoesDe
+import com.barberflow.app.cardapio.passosDoItem
+import com.barberflow.app.cardapio.precoCurto
 import com.barberflow.app.cardapio.saboresDoCardapio
 import com.barberflow.app.cardapio.semCardapio
 import com.barberflow.app.cardapio.semItem
@@ -84,12 +93,6 @@ import com.barberflow.app.ui.feedbackAutoDismissMs
 import com.barberflow.app.ui.ladosLivres
 import com.barberflow.app.ui.parseFeedbackKind
 import com.barberflow.app.ui.safeBottomBarPadding
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.time.DateTimeException
@@ -101,6 +104,12 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 internal const val LIMITE_RASCUNHO_SALVO: Int = 200_000
 
@@ -113,13 +122,43 @@ private const val MSG_RASCUNHO_PERDIDO = "Suas mudanças não foram guardadas."
 private enum class TelaDoFluxo {
     CARDAPIO,
     ADICIONAR,
-    TIPO,
     HORARIOS,
+    QUADRO,
+    SALGADOS,
+    SIMPLES,
+    PASSOS,
+    SALVO,
+    PRECO,
+    ACABOU,
+    EDITAR,
+    PASSO,
+    COMPLETAR,
     ITEM,
     PERGUNTA,
 }
 
+/** Telas com um produto aberto pela metade: precisam do rascunho e não podem ser trocadas por outra sem perguntar. */
+private val COM_RASCUNHO = setOf(
+    TelaDoFluxo.SIMPLES, TelaDoFluxo.PASSOS, TelaDoFluxo.EDITAR, TelaDoFluxo.PASSO, TelaDoFluxo.COMPLETAR, TelaDoFluxo.ITEM, TelaDoFluxo.PERGUNTA,
+)
+
+/** Telas de um produto já gravado, que leem direto do banco. */
+private val COM_PRODUTO = setOf(TelaDoFluxo.SALVO, TelaDoFluxo.PRECO, TelaDoFluxo.ACABOU)
+
+private const val MSG_SABOR_SEM_PRECO = "Falta o preço dos sabores no tamanho novo."
+
+/** O passo aberto a partir de Editar, pelo que ele é: ligar "Vem tudo" muda os dados do passo, não qual ele é. */
+private fun PassoDaFicha.marca(): String = "${javaClass.simpleName}:$etapaId"
+
+/** O passo de sabores que ficou sem preço num tamanho que [antes] não tinha; `null` = nada novo a preencher. */
+private fun saborSemPreco(antes: CardapioDaCasa, depois: CardapioDaCasa, itemId: String): PassoDaFicha? {
+    val sabores = passosDoItem(depois, itemId).filterIsInstance<PassoDaFicha.Sabores>().firstOrNull { it.comPreco } ?: return null
+    val tamanhosDeAntes = antes.opcoes.filter { it.ativa }.mapTo(HashSet()) { it.id }
+    return sabores.takeIf { linhasDaFicha(depois, it).any { l -> l.precos.any { (tam, preco) -> tam.isNotEmpty() && preco == null && tam !in tamanhosDeAntes } } }
+}
+
 private const val RELER_A_HORA_MS = 30_000L
+private const val ESPERA_DO_BANCO_MS = 3_000L
 
 private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
     save = { it },
@@ -133,8 +172,9 @@ private val ListaDeStringsSaver: Saver<List<String>, Any> = listSaver(
  * Nome, álcool e o que pode tirar de uma opção valem para a casa toda; numa opção juntada pelo nome, basta um dos lados ter álcool.
  * Não altera outros itens, não apaga da lista da casa, devolve opções da casa apagadas por fora que este item usa
  * e reaproveita a opção da casa de `this` que algum produto ainda usa quando os dois lados criaram o mesmo nome.
+ * [cardapiosNovos]: os que nasceram com o produto (a primeira bebida cria "Bebidas"). Um cardápio apagado por fora não volta.
  */
-internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String): CardapioDaCasa {
+internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String, cardapiosNovos: Set<String> = emptySet()): CardapioDaCasa {
     val idsEmAtual = itens.mapTo(HashSet()) { it.id }
     val alvo = rascunho.itens.firstOrNull { it.id == itemId }
     val novosItens = rascunho.itens.filter { it.id != itemId && it.id !in idsEmAtual }
@@ -196,7 +236,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
         var substituiuAlvo = false
         for (item in itens) {
             if (alvo != null && item.id == itemId) {
-                add(alvo)
+                add(alvo.copy(acabou = item.acabou)) // "Acabou" é de outra tela: vale o que está no banco.
                 substituiuAlvo = true
             } else {
                 add(item)
@@ -211,7 +251,10 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
 
     val idsDeCategoria = categorias.mapTo(HashSet()) { it.id }
     val categoriasUsadas = trazidos.mapTo(HashSet()) { it.categoriaId }
-    val categoriasNovas = rascunho.categorias.filter { it.id in categoriasUsadas && it.id !in idsDeCategoria && cardapios.any { c -> c.id == it.cardapioId } }
+    val cardapiosUsados = rascunho.categorias.filter { it.id in categoriasUsadas }.mapTo(HashSet()) { it.cardapioId }
+    val cardapiosTrazidos = rascunho.cardapios.filter { it.id in cardapiosNovos && it.id in cardapiosUsados && cardapios.none { c -> c.id == it.id } }
+    val cardapiosFinais = cardapios + cardapiosTrazidos
+    val categoriasNovas = rascunho.categorias.filter { it.id in categoriasUsadas && it.id !in idsDeCategoria && cardapiosFinais.any { c -> c.id == it.cardapioId } }
 
     // Nome, álcool, dias e o que pode tirar são mudados aqui; "acabou" é de outra tela e fica como está no banco.
     val mudadas = HashMap<String, OpcaoDaCasa>()
@@ -225,6 +268,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String):
     val categoriasDoRascunho = rascunho.categorias.associateBy { it.id }
 
     return copy(
+        cardapios = cardapiosFinais,
         categorias = categorias.map { c -> categoriasDoRascunho[c.id]?.let { c.copy(nome = it.nome, variosDeUmaVez = it.variosDeUmaVez) } ?: c } + categoriasNovas,
         itens = itensAtualizados,
         etapas = etapas.filterNot { it.itemId in idsTrazidos } + etapasTrazidas,
@@ -278,6 +322,12 @@ private fun seloDoCardapio(acompanhante: Boolean, estado: EstadoDoCardapio): Str
         "Abre às ${estado.detalhe.removePrefix("Hoje: pedidos a partir das ")}"
     estado.titulo == "Fechado agora" && estado.detalhe.startsWith("Abre ") -> estado.detalhe
     else -> estado.titulo
+}
+
+private fun nomeDoCardapioDe(c: CardapioDaCasa, itemId: String): String? {
+    val categoriaId = c.itens.firstOrNull { it.id == itemId }?.categoriaId
+    val cardapioId = c.categorias.firstOrNull { it.id == categoriaId }?.cardapioId
+    return c.cardapios.firstOrNull { it.id == cardapioId }?.nome?.trim()
 }
 
 private fun montarCardapiosNaTela(
@@ -359,6 +409,12 @@ internal fun CardapioDaCasaFluxo(
 
     var rascunhoAberto by rememberSaveable(stateSaver = rascunhoSaver) { mutableStateOf<CardapioDaCasa?>(null) }
     var baseDoRascunho by remember { mutableStateOf<CardapioDaCasa?>(null) }
+    // Como o rascunho estava ao entrar numa tela de dentro: sair sem salvar dela desfaz só o que foi feito nela.
+    var rascunhoAntes by rememberSaveable(stateSaver = rascunhoSaver) { mutableStateOf<CardapioDaCasa?>(null) }
+    var quadroNome by rememberSaveable { mutableStateOf(Quadro.OUTRO.name) }
+    var passoAberto by rememberSaveable { mutableStateOf<String?>(null) }
+    var cardapiosNovos by rememberSaveable(stateSaver = ListaDeStringsSaver) { mutableStateOf(emptyList()) }
+    var mostrarCardapioId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var casaParaTestar by remember { mutableStateOf<CasaParaTestar?>(null) }
     val abrindoTeste = remember { AtomicBoolean(false) }
@@ -401,6 +457,9 @@ internal fun CardapioDaCasaFluxo(
         idsIniciais = emptyList()
         rascunhoAberto = null
         baseDoRascunho = null
+        rascunhoAntes = null
+        passoAberto = null
+        cardapiosNovos = emptyList()
         casaParaTestar = null
     }
 
@@ -415,22 +474,44 @@ internal fun CardapioDaCasaFluxo(
         inicial: CardapioDaCasa,
         itemId: String,
         jaMudou: Boolean,
+        abrirEm: TelaDoFluxo,
     ) {
         baseDoRascunho = base
         rascunhoAberto = inicial
+        rascunhoAntes = inicial
+        passoAberto = null
+        cardapiosNovos = inicial.cardapios.map { it.id } - base.cardapios.map { it.id }.toSet()
         idsIniciais = base.itens.map { it.id }.distinct()
         itemAbertoId = itemId
         etapaAbertaId = null
         rascunhoMudou = jaMudou
         casaParaTestar = null
         limparAviso()
-        telaNome = TelaDoFluxo.ITEM.name
+        telaNome = abrirEm.name
+    }
+
+    val conversaDoAcabou = lembrarConversaDoAcabou()
+
+    fun abrirProduto(cardapio: CardapioDaCasa, itemId: String, tela: TelaDoFluxo) {
+        if (ocupado || cardapio.itens.none { it.id == itemId }) return
+        // Uma gravação que falhou deixaria a pergunta de outro produto guardada para aparecer aqui.
+        conversaDoAcabou.pergunta = null
+        conversaDoAcabou.conferir = null
+        if (tela in COM_RASCUNHO) {
+            abrirRascunho(base = cardapio, inicial = cardapio, itemId = itemId, jaMudou = false, abrirEm = tela)
+        } else {
+            limparRascunho()
+            limparAviso()
+            itemAbertoId = itemId
+            telaNome = tela.name
+        }
     }
 
     fun atualizarRascunho(novo: CardapioDaCasa) {
-        rascunhoAberto = novo
         val base = baseDoRascunho
-        rascunhoMudou = if (base != null) novo != base else true
+        // Girar perde a base: aí só conta como mudança o que mudou de verdade agora.
+        rascunhoMudou = if (base != null) novo != base else rascunhoMudou || novo != rascunhoAberto
+        rascunhoAberto = novo
     }
 
     fun executarGravacao(
@@ -484,6 +565,58 @@ internal fun CardapioDaCasaFluxo(
         mudanca: (CardapioDaCasa, List<Turno>) -> Pair<CardapioDaCasa, List<Turno>>,
     ) = executarGravacao(aoGravar = aoGravar) {
         repo.mudar(mudanca)
+    }
+
+    /** Grava o produto aberto sobre o que está no banco agora. [depois] recebe o cardápio como ficou. */
+    fun salvarProduto(depois: (CardapioDaCasa, String) -> Unit) {
+        val foto = rascunhoAberto ?: return
+        val id = itemAbertoId ?: return
+        val iniciais = idsIniciais.toSet()
+        val novos = cardapiosNovos.toSet()
+        var gravado: CardapioDaCasa? = null
+        executarMudanca(aoGravar = { gravado?.let { depois(it, id) } ?: fecharSubtela() }) { atual, turnos ->
+            // Itens que já existiam ao abrir o rascunho e outra tela apagou não podem voltar como novos.
+            val apagadosFora = iniciais - atual.itens.mapTo(HashSet()) { it.id } - id
+            val limpo = apagadosFora.fold(foto) { acc, fora -> acc.semItem(fora) }
+            atual.comItemDe(limpo, id, novos).also { gravado = it } to turnos
+        }
+    }
+
+    fun entrarEm(tela: TelaDoFluxo) {
+        if (ocupado) return
+        limparAviso()
+        rascunhoAntes = rascunhoAberto
+        telaNome = tela.name
+    }
+
+    /** Volta para Editar sem o que foi feito na tela de dentro; o que já tinha sido mudado em Editar continua. */
+    fun voltarParaEditar() {
+        if (ocupado) return
+        rascunhoAntes?.let { atualizarRascunho(it) }
+        passoAberto = null
+        etapaAbertaId = null
+        limparAviso()
+        telaNome = TelaDoFluxo.EDITAR.name
+    }
+
+    fun gravarAcabouItem(itemId: String, pedido: Acabou?) {
+        val acabou = noDiaDeAgora(pedido, agora(), fuso)
+        executarMudanca { atual, turnos -> atual.copy(itens = atual.itens.map { if (it.id == itemId) it.copy(acabou = acabou) else it }) to turnos }
+    }
+
+    fun gravarAcabouOpcao(opcaoDaCasaId: String, pedido: Acabou?) {
+        val acabou = noDiaDeAgora(pedido, agora(), fuso)
+        executarMudanca { atual, turnos -> atual.copy(lista = atual.lista.map { if (it.id == opcaoDaCasaId) it.copy(acabou = acabou) else it }) to turnos }
+    }
+
+    fun gravarAcabouTambem(itens: Set<String>, opcoes: Set<String>, pedido: Acabou?) {
+        val acabou = noDiaDeAgora(pedido, agora(), fuso)
+        executarMudanca { atual, turnos ->
+            atual.copy(
+                itens = atual.itens.map { if (it.id in itens) it.copy(acabou = acabou) else it },
+                lista = atual.lista.map { if (it.id in opcoes) it.copy(acabou = acabou) else it },
+            ) to turnos
+        }
     }
 
     fun executarAcaoDaCasa(aoGravar: () -> Unit = {}, acao: suspend () -> Unit) = executarGravacao(aoGravar = aoGravar) {
@@ -545,7 +678,7 @@ internal fun CardapioDaCasaFluxo(
         val g = guardadoOrNull ?: return@LaunchedEffect
         if (!abrirHorarios) return@LaunchedEffect
         // Com um item aberto pela metade ele fica: abrir os horários por cima perderia o rascunho.
-        if (g is Guardado.Pronto && tela != TelaDoFluxo.ITEM && tela != TelaDoFluxo.PERGUNTA) {
+        if (g is Guardado.Pronto && tela !in COM_RASCUNHO) {
             limparAviso()
             telaNome = TelaDoFluxo.HORARIOS.name
         }
@@ -553,7 +686,7 @@ internal fun CardapioDaCasaFluxo(
     }
 
     // Restaura o rascunho salvo depois de girar ou recriar o processo; se não abrir, volta ao cardápio avisando.
-    val precisaDeRascunho = tela == TelaDoFluxo.ITEM || tela == TelaDoFluxo.PERGUNTA
+    val precisaDeRascunho = tela in COM_RASCUNHO
     val rascunhoAtivo = if (precisaDeRascunho) rascunhoAberto else null
     LaunchedEffect(guardadoOrNull, precisaDeRascunho, rascunhoAtivo, itemAbertoId) {
         if (guardadoOrNull !is Guardado.Pronto || !precisaDeRascunho) return@LaunchedEffect
@@ -577,7 +710,8 @@ internal fun CardapioDaCasaFluxo(
 
     val subtelaAberta = guardado is Guardado.Pronto &&
         tela != TelaDoFluxo.CARDAPIO &&
-        (!precisaDeRascunho || (rascunhoAtivo != null && itemAbertoId != null))
+        (!precisaDeRascunho || (rascunhoAtivo != null && itemAbertoId != null)) &&
+        (tela !in COM_PRODUTO || itemAbertoId != null)
 
     Box(Modifier.fillMaxSize()) {
         when (guardado) {
@@ -608,39 +742,26 @@ internal fun CardapioDaCasaFluxo(
                         telaNome = TelaDoFluxo.HORARIOS.name
                     }
                 },
-                onItem = { itemId ->
-                    if (!ocupado && guardado.cardapio.itens.any { it.id == itemId }) {
-                        abrirRascunho(
-                            base = guardado.cardapio,
-                            inicial = guardado.cardapio,
-                            itemId = itemId,
-                            jaMudou = false,
-                        )
-                    }
-                },
+                onEditar = { itemId -> abrirProduto(guardado.cardapio, itemId, TelaDoFluxo.EDITAR) },
+                onMudarPreco = { itemId -> abrirProduto(guardado.cardapio, itemId, TelaDoFluxo.PRECO) },
+                onOQueAcabou = { itemId -> abrirProduto(guardado.cardapio, itemId, TelaDoFluxo.ACABOU) },
                 onNovoItem = { cardapioId ->
                     if (!ocupado) {
                         limparAviso()
                         cardapioDoNovoId = cardapioId
-                        telaNome = TelaDoFluxo.TIPO.name
+                        telaNome = TelaDoFluxo.QUADRO.name
                     }
                 },
-                onAcabouItem = { itemId, pedido ->
-                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
+                onAcabouItem = ::gravarAcabouItem,
+                onAcabouOpcao = ::gravarAcabouOpcao,
+                onVenderHoje = { cardapioId, vende ->
+                    val fechado = if (vende) null else Acabou(diaDaCasa(agora(), fuso))
                     executarMudanca { atual, turnos ->
-                        atual.copy(
-                            itens = atual.itens.map { if (it.id == itemId) it.copy(acabou = acabou) else it },
-                        ) to turnos
+                        atual.copy(cardapios = atual.cardapios.map { if (it.id == cardapioId) it.copy(fechado = fechado) else it }) to turnos
                     }
                 },
-                onAcabouOpcao = { opcaoDaCasaId, pedido ->
-                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
-                    executarMudanca { atual, turnos ->
-                        atual.copy(
-                            lista = atual.lista.map { if (it.id == opcaoDaCasaId) it.copy(acabou = acabou) else it },
-                        ) to turnos
-                    }
-                },
+                mostrarCardapioId = mostrarCardapioId,
+                onMostrado = { mostrarCardapioId = null },
                 onAdicionarCardapio = {
                     if (!ocupado) {
                         limparAviso()
@@ -652,15 +773,7 @@ internal fun CardapioDaCasaFluxo(
                         atual.copy(cardapios = atual.cardapios.map { if (it.id == cardapioId) it.copy(nome = nome) else it }) to turnos
                     }
                 },
-                onAcabouTambem = { itens, opcoes, pedido ->
-                    val acabou = noDiaDeAgora(pedido, agora(), fuso)
-                    executarMudanca { atual, turnos ->
-                        atual.copy(
-                            itens = atual.itens.map { if (it.id in itens) it.copy(acabou = acabou) else it },
-                            lista = atual.lista.map { if (it.id in opcoes) it.copy(acabou = acabou) else it },
-                        ) to turnos
-                    }
-                },
+                onAcabouTambem = ::gravarAcabouTambem,
                 onMudarTipo = { cardapioId, tipo ->
                     // Com horário próprio e nenhum dia marcado, ele não vende: a tela de horários abre já.
                     executarMudanca(aoGravar = { if (tipo == TipoCardapio.PRINCIPAL) telaNome = TelaDoFluxo.HORARIOS.name }) { atual, turnos ->
@@ -713,24 +826,260 @@ internal fun CardapioDaCasaFluxo(
                         )
                     }
 
-                    TelaDoFluxo.TIPO -> {
-                        BackHandler(enabled = true) {
-                            if (!ocupado) fecharSubtela()
-                        }
+                    TelaDoFluxo.QUADRO, TelaDoFluxo.SALGADOS -> {
                         val alvo = guardado.cardapio.cardapios.firstOrNull { it.id == cardapioDoNovoId }
+                        fun comecar(quadro: Quadro, caixa: Boolean = false) {
+                            if (ocupado || alvo == null) return
+                            val (comNovo, novoItemId) = novoDoQuadro(guardado.cardapio, alvo.id, quadro, caixa, novoId)
+                            if (novoItemId.isEmpty()) return
+                            quadroNome = quadro.name
+                            val passos = quadro.forma == FormaDoQuadro.PASSOS || caixa
+                            abrirRascunho(
+                                base = guardado.cardapio,
+                                inicial = comNovo,
+                                itemId = novoItemId,
+                                jaMudou = true,
+                                abrirEm = if (passos) TelaDoFluxo.PASSOS else TelaDoFluxo.SIMPLES,
+                            )
+                        }
                         if (alvo == null) {
                             LaunchedEffect(Unit) { fecharSubtela() }
-                        } else {
-                            OQueVaiCadastrar(
-                                cardapio = alvo.nome,
+                        } else if (tela == TelaDoFluxo.QUADRO) {
+                            BackHandler(enabled = true) { if (!ocupado) fecharSubtela() }
+                            EscolherQuadro(
                                 ocupado = ocupado,
+                                onEscolher = { quadro ->
+                                    if (quadro.forma == FormaDoQuadro.SALGADOS) telaNome = TelaDoFluxo.SALGADOS.name else comecar(quadro)
+                                },
                                 onVoltar = { if (!ocupado) fecharSubtela() },
-                                onEscolher = { tipo ->
-                                    val (comNovo, novoItemId) = novoProduto(guardado.cardapio, alvo.id, tipo, novoId)
-                                    if (!ocupado && novoItemId.isNotEmpty()) {
-                                        abrirRascunho(base = guardado.cardapio, inicial = comNovo, itemId = novoItemId, jaMudou = true)
+                            )
+                        } else {
+                            BackHandler(enabled = true) { telaNome = TelaDoFluxo.QUADRO.name }
+                            ComoVendeSalgados(
+                                onUmPorUm = { comecar(Quadro.SALGADOS) },
+                                onCaixa = { comecar(Quadro.SALGADOS, caixa = true) },
+                                onVoltar = { telaNome = TelaDoFluxo.QUADRO.name },
+                            )
+                        }
+                    }
+
+                    TelaDoFluxo.SIMPLES, TelaDoFluxo.PASSOS -> {
+                        val rascunho = rascunhoAtivo
+                        val idAtual = itemAbertoId
+                        if (rascunho != null && idAtual != null) {
+                            val salvarNovo = {
+                                salvarProduto { _, id ->
+                                    limparRascunho()
+                                    itemAbertoId = id
+                                    telaNome = TelaDoFluxo.SALVO.name
+                                }
+                            }
+                            // Voltar daqui é escolher outro quadro, não sair do cadastro.
+                            val voltarAosQuadros = {
+                                if (!ocupado) {
+                                    limparRascunho()
+                                    telaNome = TelaDoFluxo.QUADRO.name
+                                }
+                            }
+                            if (tela == TelaDoFluxo.SIMPLES) {
+                                CadastroSimples(
+                                    rascunho = rascunho,
+                                    itemId = idAtual,
+                                    quadro = Quadro.entries.firstOrNull { it.name == quadroNome } ?: Quadro.OUTRO,
+                                    vaiPara = nomeDoCardapioDe(rascunho, idAtual),
+                                    ocupado = ocupado,
+                                    onMudar = { novo -> atualizarRascunho(novo) },
+                                    onSalvar = salvarNovo,
+                                    onVoltar = voltarAosQuadros,
+                                )
+                            } else {
+                                PassosDoProduto(
+                                    rascunho = rascunho,
+                                    itemId = idAtual,
+                                    soUm = null,
+                                    mudou = rascunho != rascunhoAntes,
+                                    ocupado = ocupado,
+                                    novoId = novoId,
+                                    onMudar = { novo -> atualizarRascunho(novo) },
+                                    onSalvar = salvarNovo,
+                                    onVoltar = voltarAosQuadros,
+                                )
+                            }
+                        }
+                    }
+
+                    TelaDoFluxo.SALVO -> {
+                        val salvo = guardado.cardapio.itens.firstOrNull { it.id == itemAbertoId }
+                        if (salvo == null) {
+                            // O banco avisa um instante depois de gravar: só desiste se o produto não aparecer mesmo.
+                            LaunchedEffect(itemAbertoId) {
+                                delay(ESPERA_DO_BANCO_MS)
+                                fecharSubtela()
+                            }
+                        } else {
+                            val cardapioId = guardado.cardapio.categorias.firstOrNull { it.id == salvo.categoriaId }?.cardapioId
+                            fun verCardapio() {
+                                if (ocupado) return
+                                fecharSubtela()
+                                mostrarCardapioId = cardapioId
+                            }
+                            BackHandler(enabled = true) { verCardapio() }
+                            ProdutoSalvo(
+                                nome = salvo.nome,
+                                cardapio = nomeDoCardapioDe(guardado.cardapio, salvo.id).orEmpty(),
+                                resumo = listOf(precoCurto(guardado.cardapio, salvo.id), salvo.descricao.trim()).filter { it.isNotEmpty() }.joinToString(" · "),
+                                onVerCardapio = ::verCardapio,
+                                onMaisUm = {
+                                    if (!ocupado) {
+                                        limparRascunho()
+                                        limparAviso()
+                                        telaNome = TelaDoFluxo.QUADRO.name
                                     }
                                 },
+                                onCompletar = { abrirProduto(guardado.cardapio, salvo.id, TelaDoFluxo.EDITAR).also { entrarEm(TelaDoFluxo.COMPLETAR) } },
+                            )
+                        }
+                    }
+
+                    TelaDoFluxo.PRECO -> itemAbertoId?.let { idAtual ->
+                        MudarPreco(
+                            cardapio = guardado.cardapio,
+                            itemId = idAtual,
+                            ocupado = ocupado,
+                            onSalvar = { grupos ->
+                                var falta: String? = null
+                                executarMudanca(
+                                    aoGravar = {
+                                        val motivo = falta
+                                        if (motivo == null) fecharSubtela() else mostrarAviso(motivo, FeedbackKind.WARNING)
+                                    },
+                                ) { atual, turnos ->
+                                    val novo = when (val r = aplicarPrecos(atual, idAtual, grupos)) {
+                                        is ResultadoDaFicha.Pronto -> r.cardapio
+                                        is ResultadoDaFicha.Falta -> {
+                                            falta = r.mensagem
+                                            atual
+                                        }
+                                    }
+                                    novo to turnos
+                                }
+                            },
+                            onVoltar = { if (!ocupado) fecharSubtela() },
+                        )
+                    }
+
+                    TelaDoFluxo.ACABOU -> itemAbertoId?.let { idAtual ->
+                        OQueAcabou(
+                            cardapio = guardado.cardapio,
+                            itemId = idAtual,
+                            dia = dia,
+                            ocupado = ocupado,
+                            onOpcao = { opcaoId, acabou ->
+                                val nome = guardado.cardapio.lista.firstOrNull { it.id == opcaoId }?.nome.orEmpty()
+                                if (acabou) {
+                                    conversaDoAcabou.acabou(AlvoAcabou.OPCAO, opcaoId, nome)
+                                } else {
+                                    conversaDoAcabou.voltou(AlvoAcabou.OPCAO, opcaoId, nome) { gravarAcabouOpcao(opcaoId, null) }
+                                }
+                            },
+                            onTudo = {
+                                val nome = guardado.cardapio.itens.firstOrNull { it.id == idAtual }?.nome.orEmpty()
+                                conversaDoAcabou.acabou(AlvoAcabou.ITEM, idAtual, nome)
+                            },
+                            onPronto = { if (!ocupado) fecharSubtela() },
+                        )
+                        PerguntasDoAcabou(conversaDoAcabou, guardado.cardapio, dia, ocupado, ::gravarAcabouItem, ::gravarAcabouOpcao, ::gravarAcabouTambem)
+                    }
+
+                    TelaDoFluxo.EDITAR -> {
+                        val rascunho = rascunhoAtivo
+                        val idAtual = itemAbertoId
+                        if (rascunho != null && idAtual != null) {
+                            EditarProduto(
+                                rascunho = rascunho,
+                                itemId = idAtual,
+                                mudou = rascunhoMudou,
+                                ocupado = ocupado,
+                                onMudar = { novo -> atualizarRascunho(novo) },
+                                onPasso = { passo ->
+                                    passoAberto = passo.marca()
+                                    entrarEm(TelaDoFluxo.PASSO)
+                                },
+                                onCompletar = { entrarEm(TelaDoFluxo.COMPLETAR) },
+                                onPerguntas = { entrarEm(TelaDoFluxo.ITEM) },
+                                onCopiar = {
+                                    val nome = rascunho.itens.firstOrNull { it.id == idAtual }?.nome.orEmpty()
+                                    val copiado = rascunho.comCopiaDoItem(idAtual, nomeDaCopia(nome), novoId)
+                                    val copia = copiado.itens.firstOrNull { c -> rascunho.itens.none { it.id == c.id } }
+                                    when {
+                                        ocupado -> Unit
+                                        // Copiar troca de produto na tela: o que ela mudou neste precisa estar salvo antes.
+                                        rascunhoMudou -> mostrarAviso("Salve este produto antes de criar outro parecido.", FeedbackKind.WARNING)
+                                        copia == null -> mostrarAviso("Este grupo está cheio. Apague um produto para criar outro.", FeedbackKind.WARNING)
+                                        else -> {
+                                            abrirRascunho(base = rascunho, inicial = copiado, itemId = copia.id, jaMudou = true, abrirEm = TelaDoFluxo.EDITAR)
+                                            mostrarAviso("Este é o novo. Mude o que quiser e toque em Salvar.", FeedbackKind.SUCCESS)
+                                        }
+                                    }
+                                },
+                                onApagar = {
+                                    if (idAtual !in idsIniciais) {
+                                        fecharSubtela()
+                                    } else {
+                                        executarMudanca(aoGravar = { fecharSubtela() }) { atual, turnos -> atual.semItem(idAtual) to turnos }
+                                    }
+                                },
+                                onSalvar = { salvarProduto { _, _ -> fecharSubtela() } },
+                                onVoltar = { if (!ocupado) fecharSubtela() },
+                            )
+                        }
+                    }
+
+                    TelaDoFluxo.PASSO -> {
+                        val rascunho = rascunhoAtivo
+                        val idAtual = itemAbertoId
+                        if (rascunho != null && idAtual != null) {
+                            val passo = passosDoItem(rascunho, idAtual).firstOrNull { it.marca() == passoAberto }
+                            if (passo == null) {
+                                LaunchedEffect(Unit) { voltarParaEditar() }
+                            } else {
+                                PassosDoProduto(
+                                    rascunho = rascunho,
+                                    itemId = idAtual,
+                                    soUm = passo,
+                                    mudou = rascunho != rascunhoAntes,
+                                    ocupado = ocupado,
+                                    novoId = novoId,
+                                    onMudar = { novo -> atualizarRascunho(novo) },
+                                    onSalvar = {
+                                        // `rascunhoAberto`, e não `rascunho`: a tela acabou de mandar as linhas por `onMudar`.
+                                        val agoraNoRascunho = rascunhoAberto ?: rascunho
+                                        val sabores = if (passo is PassoDaFicha.Tamanhos) saborSemPreco(rascunhoAntes ?: rascunho, agoraNoRascunho, idAtual) else null
+                                        if (sabores != null) {
+                                            passoAberto = sabores.marca()
+                                            mostrarAviso(MSG_SABOR_SEM_PRECO, FeedbackKind.WARNING)
+                                        } else {
+                                            salvarProduto { gravado, id -> abrirRascunho(gravado, gravado, id, jaMudou = false, abrirEm = TelaDoFluxo.EDITAR) }
+                                        }
+                                    },
+                                    onVoltar = { voltarParaEditar() },
+                                )
+                            }
+                        }
+                    }
+
+                    TelaDoFluxo.COMPLETAR -> {
+                        val rascunho = rascunhoAtivo
+                        val idAtual = itemAbertoId
+                        if (rascunho != null && idAtual != null) {
+                            CompletarProduto(
+                                rascunho = rascunho,
+                                itemId = idAtual,
+                                novoId = novoId,
+                                ocupado = ocupado,
+                                onMudar = { novo -> atualizarRascunho(novo) },
+                                onSalvar = { salvarProduto { gravado, id -> abrirRascunho(gravado, gravado, id, jaMudou = false, abrirEm = TelaDoFluxo.EDITAR) } },
+                                onVoltar = { voltarParaEditar() },
                             )
                         }
                     }
@@ -812,7 +1161,7 @@ internal fun CardapioDaCasaFluxo(
                                 rascunho = rascunho,
                                 itemId = idAtual,
                                 dia = dia,
-                                mudou = rascunhoMudou,
+                                mudou = rascunho != rascunhoAntes,
                                 ocupado = ocupado,
                                 novoId = novoId,
                                 onMudar = { novo -> atualizarRascunho(novo) },
@@ -826,17 +1175,7 @@ internal fun CardapioDaCasaFluxo(
                                 onTestar = {
                                     abrirTeste(rascunho, itemAbertoId)
                                 },
-                                onSalvar = {
-                                    val snapshotRascunho = rascunho
-                                    val iniciais = idsIniciais.toSet()
-                                    executarMudanca(aoGravar = { fecharSubtela() }) { atual, turnos ->
-                                        // Itens que já existiam ao abrir o rascunho e outra tela apagou não podem voltar como novos.
-                                        val idsAtuais = atual.itens.mapTo(HashSet()) { it.id }
-                                        val apagadosFora = iniciais - idsAtuais - idAtual
-                                        val rascunhoLimpo = apagadosFora.fold(snapshotRascunho) { acc, id -> acc.semItem(id) }
-                                        atual.comItemDe(rascunhoLimpo, idAtual) to turnos
-                                    }
-                                },
+                                onSalvar = { salvarProduto { _, _ -> fecharSubtela() } },
                                 onApagar = {
                                     val iniciais = idsIniciais.toSet()
                                     if (idAtual !in iniciais) {
@@ -847,9 +1186,7 @@ internal fun CardapioDaCasaFluxo(
                                         }
                                     }
                                 },
-                                onVoltar = {
-                                    if (!ocupado) fecharSubtela()
-                                },
+                                onVoltar = { voltarParaEditar() },
                             )
                         }
                     }
