@@ -466,4 +466,62 @@ class BuscaTest {
         c.diz("1")
         assertEquals(Tela.COMO_QUER, c.m.tela)
     }
+
+    // ---- A frase do dia a dia, com conversa em volta do prato
+
+    private fun casaCheia(): CardapioDaCasa = comPratos().let { base ->
+        base.copy(
+            categorias = base.categorias + Categoria("beb", "c", "Bebidas", ordem = 2),
+            itens = base.itens + listOf(
+                Item("feij", "pratos", "Feijoada completa", descricao = "Com couve, farofa e laranja", precoCents = 3_500, ordem = 2),
+                Item("xbacon", "pratos", "X-Bacon", descricao = "Hambúrguer, queijo e bacon", precoCents = 2_400, ordem = 3),
+                Item("fritas", "pratos", "Batata frita", precoCents = 1_800, ordem = 4),
+                Item("coca", "beb", "Coca-Cola lata", precoCents = 600, ordem = 0),
+                Item("guar", "beb", "Guaraná Antarctica", precoCents = 600, ordem = 1),
+                Item("suco", "beb", "Suco de laranja", precoCents = 900, ordem = 2),
+            ),
+        )
+    }
+
+    private fun acha(frase: String): List<String> = Conversa(casaCheia()).comeca().let { c ->
+        c.busca(frase)
+        assertTrue("\"$frase\" não pode ir sozinha ao carrinho", c.carrinho.isEmpty())
+        c.m.achados
+    }
+
+    @Test fun conversaEmVoltaDoPratoNaoAtrapalha() {
+        for ((frase, id) in listOf(
+            "manda um x bacon no capricho chefe" to "xbacon",
+            "Boa noite, gostaria de pedir duas parmegianas, por gentileza, para a minha família" to "parm",
+            "qro 2 porcoes de batata frita pfvr mano" to "fritas",
+            "ainda ta saindo feijoada ai? manda 1" to "feij",
+            "me ve uma feijoadinha bem servida" to "feij",
+            "hj tem feijuca?" to "feij",
+            "separa uma coquinha gelada ai" to "coca",
+            "oi, pode mandar dois xis beicon" to "xbacon",
+            "qro uma parmegiana c salada e pure" to "parm",
+        )) assertEquals(frase, listOf("item:$id"), acha(frase))
+        assertEquals(setOf("item:coca", "item:guar"), acha("tem refri de 2 litros ai? manda um").toSet())
+    }
+
+    @Test fun oQueACasaNaoTemNaoViraOutroPrato() {
+        for (frase in listOf("manda uma fanta uva", "vcs vendem cachorro quente?", "quero um sushi bem caprichado", "separa uma lasanha chefe"))
+            assertEquals(frase, emptyList<String>(), acha(frase))
+    }
+
+    @Test fun recusaESemContinuamForaDaBuscaMesmoComConversa() {
+        for (frase in listOf(
+            "manda um x bacon sem queijo chefe", "nao quero feijoada, me ve outra coisa", "quero suco sem acucar por gentileza",
+            "quero uma feijoada sem gluten, lactose por gentileza", "quero um x bacon vegano chefe",
+        )) assertEquals(frase, emptyList<String>(), acha(frase))
+    }
+
+    @Test fun palavraDeConversaQueACasaUsaNoNomeContaComoNome() {
+        val c = casaCheia().let { it.copy(itens = it.itens + Item("capri", "pratos", "X-Caprichado", precoCents = 3_000, ordem = 9)) }
+        assertEquals(listOf("item:capri"), Conversa(c).comeca().busca("manda um x caprichado").m.achados)
+    }
+
+    @Test fun quentinhaContinuaSendoMarmita() {
+        assertEquals(listOf("item:marmita"), acha("me ve uma quentinha"))
+    }
 }

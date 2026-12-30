@@ -58,7 +58,38 @@ internal val EQUIVALENTES: List<Set<String>> = listOf(
     setOf("esfirra", "esfiha"),
     setOf("hamburguer", "burguer", "hamburger", "burger"),
     setOf("marmita", "marmitex", "quentinha"),
+    setOf("x", "xis"),
+    setOf("bacon", "beicon", "beico"),
+    setOf("feijoada", "feijuca", "feijuda"),
+    setOf("strogonoff", "strogo", "estrogo"),
+    setOf("coca", "coquinha"),
 )
+
+/** O que se diz em volta do prato ao pedir. Só sai da frase quando ele pede ([pedeEscrito]) e nenhum nome do cardápio usa a palavra. */
+private val PALAVRAS_DE_CONVERSA: List<List<String>> = listOf(
+    "por gentileza", "gentileza", "faz favor", "fazendo favor", "plis", "please", "pfv", "pff", "pls",
+    "qro", "qria", "kero", "poderia", "poderiam", "podia", "pode", "podem", "consegue", "mandar", "trazer", "ver", "anotar", "anota",
+    "separa", "separar", "poe", "por ai", "bota", "botar", "colocar", "prepara", "preparar", "bora", "desce", "descer", "pra descer", "vamos", "vou",
+    "chefe", "chefia", "mano", "mana", "parceiro", "parceira", "patrao", "patroa", "campeao", "consagrado", "amigo", "amiga", "meu", "minha",
+    "moco", "moca", "querido", "querida", "irmao", "brother", "guerreiro", "galera", "pra galera", "pra nois", "pra nos", "nois", "gente",
+    "pra mim", "para mim", "p mim", "mim", "pra gente", "p gente", "pra viagem", "pra janta", "pro jantar", "janta", "jantar", "pro almoco", "pra almoco", "almoco",
+    "hj", "ainda", "ta saindo", "saindo", "ta tendo", "tendo", "ta", "td bem", "td bom", "tudo bom", "tudo joia", "blz", "beleza", "fala", "eae", "e ai",
+    "bem", "bastante", "bem servido", "bem servida", "servido", "servida", "caprichado", "caprichada", "caprichados", "caprichadas", "capricho", "no capricho",
+    "bem quentinho", "bem quentinha", "bem quentinhos", "bem quentinhas", "geladinho", "geladinha", "geladinhos", "geladinhas", "geladas", "gelados", "trincando",
+    "sequinha", "sequinho", "sequinhas", "crocante", "crocantes", "recheado", "recheada", "recheados", "recheadas", "bem passado", "passado", "passados",
+    "daquele jeito", "daquela", "daquele", "jeito", "gostoso", "gostosa", "delicia", "bom", "boa", "dia", "tarde", "noite",
+).map { it.split(' ') }.sortedByDescending { it.size }
+
+/** Marcas que todo mundo chama de "refri", e que a casa cadastra só pelo nome. */
+private val MARCAS_DE_REFRIGERANTE = setOf("coca", "cocacola", "guarana", "fanta", "sprite", "pepsi", "kuat", "soda", "sukita", "schweppes", "tubaina", "dolly")
+
+private val PEDIU_ESCRITO = Regex(
+    "\\b(?:quero|qro|kero|queria|qria|gostaria|manda|mande|mandar|me ve|ve ai|traz|traga|trazer|separa|bota|poe|coloca|faz|anota|bora de|desce|vou querer|vou pedir|vou levar|" +
+        "tem|teria|vende|vendem|ta saindo|pode ser)\\b",
+)
+private const val MAX_LETRAS_DA_FRASE = 140
+private val DIMINUTIVOS = listOf("zinhas", "zinhos", "zinha", "zinho", "inhas", "inhos", "inha", "inho", "zao", "zona")
+private val ACOMPANHA = setOf("com", "c", "pra", "para", "p")
 
 private val MEDIDAS = setOf(
     "ml", "mls", "l", "lt", "lts", "litro", "litros", "gr", "grama", "gramas", "g", "kg", "kilo", "kilos", "quilo", "quilos",
@@ -104,6 +135,54 @@ fun comoEscreveu(escrito: String): String {
     return ditas.subList(dele.first(), dele.last() + 1).joinToString(" ").trim { !it.isLetterOrDigit() }
 }
 
+/** "Manda um x-bacon no capricho": pede, com verbo de quem compra. */
+fun pedeEscrito(escrito: String): Boolean = PEDIU_ESCRITO.containsMatchIn(normalizar(escrito))
+
+/**
+ * A frase sem a conversa em volta do prato. Com "sem" (fora "sem gás") fica como está: tirar palavra ou vírgula ali
+ * mudaria o que ele quer evitar.
+ */
+internal fun semConversa(escrito: String, c: CardapioDaCasa): String {
+    if (escrito.length > MAX_LETRAS_DA_FRASE || !pedeEscrito(escrito)) return escrito
+    val ditas = NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' ')
+    if (ditas.indices.any { ditas[it] == "sem" && ditas.getOrNull(it + 1) != "gas" }) return escrito
+    val daCasa = palavrasDosNomes(c)
+    val saida = ArrayList<String>()
+    var i = 0
+    while (i < ditas.size) {
+        val fala = PALAVRAS_DE_CONVERSA.firstOrNull { f -> i + f.size <= ditas.size && f.indices.all { ditas[i + it] == f[it] } && f.none { it in daCasa } }
+        if (fala != null) i += fala.size else saida += semDiminutivo(ditas[i++], daCasa)
+    }
+    // "Tem feijoada? Manda 1": o número no fim é quantidade, menos quando a casa usa ("Combo 1").
+    while (saida.size > 1 && saida.last().let { it.length <= 2 && it.all(Char::isDigit) && it !in daCasa }) saida.removeAt(saida.lastIndex)
+    return saida.joinToString(" ")
+}
+
+/** "Dois guaranás" no meio da frase, ou algo além do prato ("bem recheado"): a busca acha, mas não anota nada disso. */
+fun dizMaisQueOPrato(escrito: String, loja: LojaNoTurno): Boolean {
+    val limpa = semConversa(escrito, loja.casa.cardapio)
+    if (comecaComQuantas(limpa)) return true
+    val palavras = NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' ')
+    return palavras.any { it in PEDE_PREPARO } || palavras.any { it in ACOMPANHA && it != "pra" && it != "para" && it != "p" }
+}
+
+private val PEDE_PREPARO = setOf("bem", "bastante", "passado", "passados", "crocante", "crocantes", "sequinha", "sequinho", "recheado", "recheados", "recheada", "recheadas")
+
+private fun palavrasDosNomes(c: CardapioDaCasa): Set<String> =
+    (c.itens.map { it.nome } + c.lista.map { it.nome } + c.categorias.map { it.nome })
+        .flatMap { normalizar(it).split(NAO_PALAVRA) }.filterTo(HashSet()) { it.isNotEmpty() }
+
+/** "Feijoadinha" e "guaranazão" viram a palavra do cardápio; sem uma que sirva, fica como ele escreveu. */
+private fun semDiminutivo(palavra: String, daCasa: Set<String>): String {
+    if (palavra in daCasa) return palavra
+    for (fim in DIMINUTIVOS) {
+        val raiz = palavra.removeSuffix(fim)
+        if (raiz.length == palavra.length || raiz.length < 2) continue
+        daCasa.firstOrNull { nome -> nome.length >= 4 && (nome == raiz || (nome.length == raiz.length + 1 && nome.startsWith(raiz) && nome.last() in "aoe")) }?.let { return it }
+    }
+    return palavra
+}
+
 /** Há algo para achar agora? Sem nada à venda, convidar a escrever seria promessa falsa. */
 fun temOQueProcurar(loja: LojaNoTurno): Boolean = Listas(loja.casa).itensAVenda(Montagem()).isNotEmpty()
 
@@ -133,33 +212,59 @@ internal fun parseSabor(token: String): Pair<String, String>? {
 }
 
 internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: Listas): ResultadoDaBusca? {
-    if (escrito.length > MAX_QUERY_LETTERS || temRecusa(escrito)) return null
-    val procurado = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
+    if (temRecusa(escrito)) return null
+    val frase = semConversa(escrito, casa.cardapio)
+    if (frase.length > MAX_QUERY_LETTERS) return null
+    val procurado = recognizedQuery(frase, PALAVRAS_DE_APOIO)
     if (procurado.isEmpty() || procurado.none { it.isLetter() }) return null
     if (soQuantidade(procurado)) return null
     val pedido = semAQuantidade(procurado, casa.cardapio)
 
     val aVenda = listas.itensAVenda(m).filter { m.maiorDeIdade != false || !it.item.alcool }
-    val entradasAVenda = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
-    val porIdAVenda = entradasAVenda.associateBy { it.id }
-    val achado = findByName(pedido, entradasAVenda, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
+    val entradas = montarEntradasAVenda(m, casa.cardapio, listas, aVenda)
+    val porId = entradas.associateBy { it.id }
+    fun achar(texto: String) = findByName(texto, entradas, PALAVRAS_DE_APOIO, PALAVRAS_DE_DETALHE, EQUIVALENTES, PALAVRAS_DE_DETALHE)
+    fun certo(texto: String, achado: NameMatch): ResultadoDaBusca? {
+        if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
+            val tokens = deduplicar(idsDe(achado), achado, texto, porId)
+            if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, tipoDe(achado, tokens, texto, porId), texto)
+        }
+        return procurarEmFalta(m, texto, texto, casa, listas, aVenda, porId.keys)
+    }
 
-    if (achado !is NameMatch.None && achado !is NameMatch.Maybe) {
-        val tokens = deduplicar(idsDe(achado), achado, pedido, porIdAVenda)
-        if (tokens.isNotEmpty()) {
-            return ResultadoDaBusca.Lista(tokens, tipoDe(achado, tokens, pedido, porIdAVenda), pedido)
+    val achado = achar(pedido)
+    certo(pedido, achado)?.let { return it }
+
+    // "Hambúrguer vegano" não vira "É um desses?" com o de carne: característica, só o que a casa escreveu.
+    if (ehBuscaAlimentar(pedido)) return null
+    if (pedeEscrito(escrito) && "sem" !in pedido.split(' ')) {
+        val cabeca = semAQuantidade(recognizedQuery(antesDoAcompanhamento(frase), PALAVRAS_DE_APOIO), casa.cardapio)
+        val partes = listOf(cabeca, soOQueConhece(pedido, ::achar)).filter { it.isNotEmpty() && it != pedido }.distinct()
+        // Sobrou palavra que a busca não usou: nunca passa por acerto exato.
+        for (parte in partes) when (val r = certo(parte, achar(parte))) {
+            is ResultadoDaBusca.Lista -> return if (r.tipo == TipoDeAchado.NO_LUGAR) r else r.copy(tipo = TipoDeAchado.TALVEZ)
+            is ResultadoDaBusca.EmFalta -> return r
+            null -> Unit
         }
     }
 
-    val emFalta = procurarEmFalta(m, pedido, pedido, casa, listas, aVenda, porIdAVenda.keys)
-    if (emFalta != null) return emFalta
-
-    // "Hambúrguer vegano" não vira "É um desses?" com o de carne: característica, só o que a casa escreveu.
-    if (achado is NameMatch.Maybe && !ehBuscaAlimentar(pedido) && pedido.split(' ').size <= MAX_PALAVRAS_TALVEZ) {
-        val tokens = deduplicar(achado.ids, achado, pedido, porIdAVenda)
+    if (achado is NameMatch.Maybe && pedido.split(' ').size <= MAX_PALAVRAS_TALVEZ) {
+        val tokens = deduplicar(achado.ids, achado, pedido, porId)
         if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, TipoDeAchado.TALVEZ, pedido)
     }
     return null
+}
+
+/** "Estrogonofe c arroz e batata palha": o prato vem antes do que o acompanha. */
+private fun antesDoAcompanhamento(frase: String): String =
+    NAO_PALAVRA.replace(normalizar(frase), " ").trim().split(' ').let { p -> p.indexOfFirst { it in ACOMPANHA }.let { i -> if (i > 0) p.take(i).joinToString(" ") else "" } }
+
+/** Só as palavras que o cardápio conhece. A primeira tem de ser uma delas: "fanta laranja" não é o suco, e "cachorro quente completo" não é a feijoada. */
+private fun soOQueConhece(pedido: String, achar: (String) -> NameMatch): String {
+    val palavras = pedido.split(' ')
+    val conhecidas = palavras.filter { p -> p !in PALAVRAS_DE_DETALHE && p.any(Char::isLetter) && achar(p).let { it !is NameMatch.None && it !is NameMatch.Maybe } }
+    val primeira = palavras.firstOrNull { it !in PALAVRAS_DE_DETALHE && it.any(Char::isLetter) } ?: return ""
+    return if (primeira in conhecidas) conhecidas.joinToString(" ") else ""
 }
 
 /** "Quero 2 latas": quantidade e embalagem, sem dizer de quê. "2 litros" é medida e pode ser procurada. */
@@ -220,6 +325,7 @@ private fun montarEntradasAVenda(
         val extras = buildList {
             if (desc.isNotEmpty()) add(desc)
             item.retiraveis.forEach { add(it.nome) }
+            if (normalizar(item.nome).split(NAO_PALAVRA).any { it in MARCAS_DE_REFRIGERANTE }) add("refrigerante")
             listas.escolhasDisponiveis(m, itemAVenda)
                 .forEach { op -> add(textoDaOpcao(op.nome, itemAVenda.etapas.first { it.etapa.id == op.opcao.etapaId }.etapa)) }
         }

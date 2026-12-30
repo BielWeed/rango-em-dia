@@ -20,6 +20,8 @@ import com.barberflow.app.cardapio.comecaComQuantas
 import com.barberflow.app.cardapio.dizQuantas
 import com.barberflow.app.cardapio.isVagueYes
 import com.barberflow.app.cardapio.simQueTambemEEntendi
+import com.barberflow.app.cardapio.dizMaisQueOPrato
+import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.temOQueProcurar
@@ -940,12 +942,13 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
         val tipo = (achou as? Andamento.Falar)?.pedido?.montagem?.tipoDeAchado
         // "Arroz bem soltinho" é recado, e não um prato que falta: só o que casou de verdade passa na frente dele.
-        if ((achou == null || tipo == TipoDeAchado.TALVEZ) && ' ' in procurado && !procuraCaracteristica(escrito) && !ehPergunta(escrito) &&
+        val pediu = achou != null && pedeEscrito(escrito)
+        if (!pediu && (achou == null || tipo == TipoDeAchado.TALVEZ) && ' ' in procurado && !procuraCaracteristica(escrito) && !ehPergunta(escrito) &&
             recadoDoMenu(s.pedido, escrito, loja)?.let { it.first != s.pedido } == true) return null
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
-            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) }
+            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) || (pediu && dizMaisQueOPrato(escrito, loja)) }
             return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
