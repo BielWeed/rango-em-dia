@@ -16,6 +16,9 @@ import com.barberflow.app.cardapio.comoEscreveu
 import com.barberflow.app.cardapio.estaProcurando
 import com.barberflow.app.cardapio.oQueProcura
 import com.barberflow.app.cardapio.podeProcurar
+import com.barberflow.app.cardapio.comecaComQuantas
+import com.barberflow.app.cardapio.dizQuantas
+import com.barberflow.app.cardapio.isVagueYes
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.temOQueProcurar
@@ -791,7 +794,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Ali o "sim" gravaria o pedido novo, ou iria para o papel da cozinha: na dúvida quem lê é a casa, e o carrinho espera. O "1" confirma.
         // Sem nada no carrinho ele não escolhe item nenhum: só pode ser a resposta ao convite.
         s.step == OrderStep.PEDIDO && (s.pedido.parte == Parte.RESUMO || s.pedido.parte == Parte.OBSERVACAO || semItemAinda(s)) ->
-            DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito) || simEPedeAChave(dito) || pedeDevolver(dito) || dinheiroQueSaiu(dito, loja)
+            DIZ_QUE_FEZ.matches(dito) || ESTA_CERTO.matches(dito) || (s.pedido.parte != Parte.MONTANDO && isVagueYes(dito)) ||
+                simEPedeAChave(dito) || pedeDevolver(dito) || dinheiroQueSaiu(dito, loja)
         else -> false
     }
 
@@ -923,14 +927,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Maria" numa casa que vende "Dona Maria" é o nome dela, e não o prato.
         val nome = parseOrderClientName(escrito)
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null)) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty(), quantas = comecaComQuantas(escrito))) }
     }
 
     /** O que ele escreveu, procurado no cardápio. Comida que a casa não tem também é respondida. `null`: não é busca. */
     private fun procura(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, noMenu: Boolean): OrderDecision.Reply? {
-        if (!podeProcurar(escrito, loja) || (!noMenu && !estaProcurando(s.pedido))) return null
+        if (!podeProcurar(escrito, loja)) return null
         val procurado = oQueProcura(escrito)
         val achou = procurarNoCardapio(s.pedido, escrito, ctx.habitual, loja, noMenu)
+        // Em "É esse?" só vale outro prato achado: o resto segue como resposta não entendida.
+        if (achou == null && !noMenu && !estaProcurando(s.pedido)) return null
         val tipo = (achou as? Andamento.Falar)?.pedido?.montagem?.tipoDeAchado
         // "Arroz bem soltinho" é recado, e não um prato que falta: só o que casou de verdade passa na frente dele.
         if ((achou == null || tipo == TipoDeAchado.TALVEZ) && ' ' in procurado && !procuraCaracteristica(escrito) && !ehPergunta(escrito) &&
@@ -938,7 +944,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (achou != null) {
             // "Uma pequena de bife" acha a marmita, mas o tamanho e a mistura ele ainda vai escolher: sem o aviso, acharia que pediu.
             val detalhou = ' ' in procurado && (tipo == TipoDeAchado.VARIOS || tipo == TipoDeAchado.TALVEZ) && !ehPergunta(escrito) && pedeComida(dito, loja)
-            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || escrito.any(Char::isDigit) }
+            val aviso = TextosDaCasa.NAO_ANOTEI.takeIf { detalhou || dizQuantas(escrito) }
             return aplicar(s, achou.avisando(aviso), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)

@@ -390,6 +390,15 @@ class OPixInteiroTest {
         for (onde in listOf("no menu", "guardado no Pix")) for (fala in listOf("sim, manda o pix", "isso, pode mandar o pix")) { val p = doisPix(telas().getValue(onde)()).diz("meu pedido"); respondeuAoConvite("$onde, $fala", p.diz(fala), p.s.pedido.montagem.carrinho.size) }
     }
 
+    /** O "ok" que confirma o resumo não pode fechar o segundo pedido quando o robô acabou de perguntar do Pix cancelado. */
+    @Test fun okAoConviteNoResumoVaiParaACasaENaoFechaOPedido() {
+        for (onde in listOf("no resumo", "resumo no cartão")) for (fala in listOf("ok", "pode", "beleza", "pode seguir", "fechado", "👍")) {
+            val p = doisPix(telas().getValue(onde)()).diz("meu pedido"); val itens = p.s.pedido.montagem.carrinho.size
+            assertTrue("$onde: ${p.fala}", convite in p.fala!!)
+            respondeuAoConvite("$onde, $fala", p.diz(fala), itens)
+        }
+    }
+
     /** O recado da recusa saiu pelo aplicativo e a conversa está no começo: ainda não houve convite do robô, e vale o mesmo. */
     @Test fun recadoDaRecusaComOutroPixAbertoValeComoConvite() {
         for (fala in chaveDele + listOf("sim", "manda o pix")) respondeuAoConvite(fala, doisPix(parado(OrderStep.START)).diz(fala), 0)

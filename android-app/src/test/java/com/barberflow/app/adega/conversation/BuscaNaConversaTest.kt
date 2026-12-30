@@ -82,6 +82,30 @@ class BuscaNaConversaTest {
         for (f in listOf("sou vegetariana", "sou celíaca", "sem cebola", "tenho alergia a frango")) assertFalse(f, Papo().diz("oi", f).m.tela == Tela.BUSCA)
     }
 
+    @Test fun outroPratoEmEEsseTrocaAProcura() {
+        val p = Papo().diz("oi", "parmegiana"); assertTrue(p.fala, "É esse?" in p.fala)
+        p.diz("quero lasanha"); assertEquals(p.fala, Tela.BUSCA, p.m.tela)
+        assertTrue(p.fala, "Lasanha de berinjela" in p.fala && "Parmegiana" !in p.fala && "Não entendi" !in p.fala); assertTrue(p.m.carrinho.isEmpty())
+    }
+
+    /** Quem pediu duas e respondeu "sim" sem aviso receberia uma. */
+    @Test fun quantidadeJuntoDoNomeAvisaQueNaoFoiAnotada() {
+        for (f in listOf("quero duas parmegianas", "duas parmegianas", "três parmegianas", "2 parmegianas")) {
+            val p = Papo().diz("oi", f); assertEquals(f, Tela.BUSCA, p.m.tela)
+            assertTrue("$f: ${p.fala}", TextosDaCasa.NAO_ANOTEI in p.fala && "Parmegiana de frango" in p.fala); assertTrue(p.m.carrinho.isEmpty())
+        }
+        for (f in listOf("quero uma parmegiana", "parmegiana")) assertFalse(f, TextosDaCasa.NAO_ANOTEI in Papo().diz("oi", f).fala)
+        val novo = Papo(nome = null).diz("oi", "quero duas parmegianas")
+        assertTrue(novo.fala, "A quantidade ainda não anotei" in novo.fala && "qual é o seu nome" in novo.fala)
+        assertFalse("A quantidade" in Papo(nome = null).diz("oi", "quero uma parmegiana").fala)
+    }
+
+    @Test fun pratoEmFaltaAntesDoNomeContaQueAcabou() {
+        val p = Papo(cardapio("parm"), nome = null).diz("oi", "parmegiana")
+        assertTrue(p.fala, "*Parmegiana de frango* acabou por hoje." in p.fala && "qual é o seu nome" in p.fala)
+        p.diz("Ana"); assertTrue(p.fala, "Temos também" in p.fala && "Bife acebolado" in p.fala)
+    }
+
     @Test fun naListaAbertaProcuraNoCardapioInteiro() {
         val p = Papo().diz("oi", "1")
         if (p.m.tela != Tela.ITENS) p.diz("1")

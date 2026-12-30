@@ -17,10 +17,14 @@ private val CLEAR_YES = setOf(
     // Erros óbvios de "confirmar".
     "confima", "comfirma", "confimar", "comfirmar",
 )
+private val SAYS_CONFIRM = Regex("\\bco[nm]fi")
 private val POLITE = Regex("^por favor | por favor$")
 private val MARKS = Regex("\\p{Mn}+")
 private val VARIATION_OR_SKIN = Regex("[\\x{1F3FB}-\\x{1F3FF}\\uFE0F]")
 private val PUNCTUATION = Regex("[\\s.,;!*]+")
+
+/** Um sim que não diz "confirmar": "ok", "beleza", "👍". Serve de resposta a outra coisa que o robô acabou de perguntar. */
+fun isVagueYes(text: String): Boolean = isClearYes(text) && !SAYS_CONFIRM.containsMatchIn(text.lowercase(Locale.ROOT))
 
 /** A mensagem INTEIRA é um sim claro? "Pode ser", "ok, mas...", "sim, só troca a cerveja" e "sim?" não são. */
 internal fun isClearYes(text: String): Boolean {
