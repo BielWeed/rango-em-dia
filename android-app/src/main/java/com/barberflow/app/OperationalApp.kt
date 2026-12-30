@@ -1154,11 +1154,24 @@ private fun DatabaseReadErrorScreen(onRetry: () -> Unit) {
 
 private const val EXPORT_COPY_BUFFER_BYTES = 16 * 1024
 internal const val HOJE_NAO_GUARDADO = "Não deu para guardar o que está hoje no celular, então nada foi apagado. Tente de novo."
+internal const val PEDIDOS_ANTIGOS_NAO_CABEM = "Os pedidos mais antigos não cabem na cópia, então nada foi apagado."
+internal const val HOJE_GRANDE_DEMAIS = "O que está hoje no celular não cabe numa cópia que dê para usar depois, então nada foi apagado."
+internal const val HOJE_SEM_MEMORIA = "Faltou memória no celular, então nada foi apagado. Feche outros aplicativos e tente de novo."
+internal const val DESTINO_E_A_COPIA = "Esse arquivo é a própria cópia. Guarde o de hoje com outro nome. Nada foi apagado."
 private const val NOME_DA_COPIA_DE_HOJE = "rango-em-dia-antes-da-troca.json"
 private const val EXPORT_TEMP_PREFIX = "barber-flow-export-"
 private const val EXPORT_TEMP_SUFFIX = ".json.tmp"
 internal const val EXPORT_TEMP_MAX_AGE_MS = 60L * 60L * 1_000L
 internal const val FUTURE_EXPORT_TEMP_TOLERANCE_MS = 5L * 60L * 1_000L
+
+private val exportTempsInUse = HashSet<File>()
+
+/** As cópias que ficaram pela metade quando o app morreu levam clientes. A que está sendo escrita agora fica. */
+internal fun apagarSobrasDeExportacao(cacheDir: File) = synchronized(exportTempsInUse) {
+    cacheDir.listFiles().orEmpty()
+        .filter { it.isFile && it.name.startsWith(EXPORT_TEMP_PREFIX) && it.name.endsWith(EXPORT_TEMP_SUFFIX) && it !in exportTempsInUse }
+        .forEach { it.delete() }
+}
 
 internal fun purgeStaleExportTempFiles(
     cacheDir: File,
@@ -1276,7 +1289,9 @@ internal suspend fun exportBackupToUri(
                 cacheDir.mkdirs()
             }
             purgeStaleExportTempFiles(cacheDir, nowMs = now())
-            val tempFile = File.createTempFile(EXPORT_TEMP_PREFIX, EXPORT_TEMP_SUFFIX, cacheDir)
+            val tempFile = synchronized(exportTempsInUse) {
+                File.createTempFile(EXPORT_TEMP_PREFIX, EXPORT_TEMP_SUFFIX, cacheDir).also { exportTempsInUse += it }
+            }
             var opened = false
             try {
                 val summary = FileOutputStream(tempFile).use { stagedOutput ->
@@ -1303,6 +1318,7 @@ internal suspend fun exportBackupToUri(
                 throw error
             } finally {
                 runCatching { tempFile.delete() }
+                synchronized(exportTempsInUse) { exportTempsInUse -= tempFile }
             }
         }
     } catch (cancelled: CancellationException) {
@@ -1384,17 +1400,42 @@ internal suspend fun guardarHojeETrocar(
         if (hojeEm == null) {
             check(casaVazia(context, db)) { "o celular deixou de estar vazio" }
         } else {
+            // Guardar por cima da cópia escolhida a destruiria, e se a troca falhasse depois ela não existiria mais.
+            if (withContext(Dispatchers.IO) { mesmoConteudo(context, hojeEm, abrirCopia) }) throw FeedbackNotice(DESTINO_E_A_COPIA)
             val guardada = try {
                 guardar(hojeEm)
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OutOfMemoryError) {
+                // Ainda não se tocou no banco: como aviso, o robô volta. Como erro da máquina virtual, ele ficaria parado.
+                throw FeedbackNotice(HOJE_SEM_MEMORIA)
             } catch (_: Exception) {
                 throw FeedbackNotice(HOJE_NAO_GUARDADO)
             }
-            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_GRANDE_DEMAIS)
+            // Casa muito grande: a cópia deixa de fora os pedidos mais velhos, e a troca os apagaria sem estarem em arquivo nenhum.
+            if (guardada.ordersFromEpochMs != null) throw FeedbackNotice(PEDIDOS_ANTIGOS_NAO_CABEM)
         }
     },
 )
+
+/** Pelo conteúdo e não pelo endereço: o mesmo arquivo pode chegar com dois endereços. Arquivo novo, vazio ou ilegível não é a cópia. */
+private fun mesmoConteudo(context: Context, destino: Uri, abrirCopia: () -> InputStream): Boolean {
+    try {
+        val entrada = context.contentResolver.openInputStream(destino) ?: return false
+        entrada.buffered().use { a ->
+            abrirCopia().buffered().use { b ->
+                while (true) {
+                    val lido = a.read()
+                    if (lido != b.read()) return false
+                    if (lido < 0) return true
+                }
+            }
+        }
+    } catch (_: Exception) {
+        return false
+    }
+}
 
 internal const val TROCA_INTERROMPIDA =
     "O aplicativo fechou antes de terminar, e os dados continuam como estavam. O robô está desligado: ligue de novo em “Ligar o robô”."

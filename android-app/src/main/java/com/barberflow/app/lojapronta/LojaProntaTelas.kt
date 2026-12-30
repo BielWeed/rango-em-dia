@@ -183,6 +183,7 @@ private fun Resumo(fluxo: LojaProntaFluxo, resumo: ResumoDaLoja) {
             add { Linha("Horário", resumo.horario) }
             add { Linha("Entrega", resumo.entrega) }
             add { Linha("Pagamento", resumo.pagamento) }
+            add { Linha("Endereço da casa", resumo.endereco) }
             add { Linha("WhatsApp da cozinha", resumo.cozinha) }
             resumo.pessoas?.let { pessoas -> add { Linha("Clientes e pedidos", pessoas) } }
         }

@@ -92,6 +92,7 @@ class LojaProntaActivity : ComponentActivity() {
          */
         internal suspend fun aoAbrirOApp(context: Context, db: AppDatabase): Intent? = withContext(Dispatchers.IO) {
             try {
+                esquecerConferenciaSemLoja(context, db)
                 val conferencia = ConferenciaDaLoja(context)
                 val vazia = casaVazia(context, db)
                 val mostrar = BancoDanificado.observar(context).value == null &&

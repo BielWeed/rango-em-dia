@@ -11,7 +11,12 @@ import android.provider.Settings
 import androidx.room.Room
 import com.barberflow.app.AvisoLimpezaPosDano
 import com.barberflow.app.CopiaLimpezaPendente
+import com.barberflow.app.DESTINO_E_A_COPIA
+import com.barberflow.app.HOJE_GRANDE_DEMAIS
 import com.barberflow.app.HOJE_NAO_GUARDADO
+import com.barberflow.app.HOJE_SEM_MEMORIA
+import com.barberflow.app.PEDIDOS_ANTIGOS_NAO_CABEM
+import com.barberflow.app.exportBackupToUri
 import com.barberflow.app.LocalDataTransfer
 import com.barberflow.app.TROCA_INTERROMPIDA
 import com.barberflow.app.activation.ActivationController
@@ -403,9 +408,10 @@ class LojaProntaTest {
         val fluxo = LojaProntaFluxo(context, db)
         fluxo.iniciar(chega(arquivo), recriada = false)
         assertEquals(TelaDaLoja.JaTemLoja, fluxo.assentar())
-        // Nem insistindo no "Sim": a segunda checagem é a do banco, já com a porta da manutenção fechada.
+        // Nem com o arquivo já copiado e o "Sim" tocado: a segunda checagem é a do banco, já com a porta da manutenção fechada.
+        ArquivoRecebido(context, RECEBIDA).arquivo.apply { parentFile?.mkdirs() }.writeText(arquivo)
         fluxo.eOMeu()
-        fluxo.assentar()
+        assertEquals(TelaDaLoja.JaTemLoja, fluxo.assentar())
 
         assertEquals(casaAntes, retrato(db))
         assertFalse("o robô parou", MessagingSettings(context).paused)
@@ -444,7 +450,8 @@ class LojaProntaTest {
         // O celular reinicia e o passo a passo é refeito: nada disso liga o robô.
         RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         shadowOf(Looper.getMainLooper()).idle()
-        prontoParaLigar()
+        assertTrue("reiniciar ligou o robô", MessagingSettings(context).paused)
+        prontoParaLigar(pausar = false)
         // A chave de Instalação e Clientes, e a do guia "Ligar o robô".
         assertEquals(CONFIRA_A_LOJA_ANTES, ligarRobo(context, outro).mensagem)
         assertFalse(ligarRoboDetalhado(context, outro).ligou)
@@ -473,7 +480,7 @@ class LojaProntaTest {
         fluxo.eOMeu()
         fluxo.assentar()
         assertTrue(ConferenciaDaLoja(context).pendente())
-        prontoParaLigar()
+        prontoParaLigar(pausar = false)
         RobotWatchdogReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         shadowOf(Looper.getMainLooper()).idle()
         assertTrue("a retomada automática ligou o robô", MessagingSettings(context).paused)
@@ -487,14 +494,22 @@ class LojaProntaTest {
         assertTrue(MessagingSettings(context).pausedAsStored)
     }
 
-    /** Porta nova que solte o robô sem passar por [ligarRoboDetalhado] cai aqui. */
+    /**
+     * Porta nova que solte o robô sem passar por [ligarRoboDetalhado] cai aqui. `MessagingSettings` é a volta sozinha do limite por hora, que
+     * tem teste próprio acima.
+     */
     @Test fun `so uma linha do aplicativo liga o robo pela mao da dona`() {
         val fontes = java.io.File("src/main/java").takeIf { it.isDirectory } ?: java.io.File("android-app/src/main/java")
-        val ligar = Regex("""setPausedByOwner\([^)]*false|setPausedFromOwner\(false|[sS]ettings(\([^)]*\))?\.paused = false|messaging\.paused = false""")
+        val ligar = Regex(
+            """setPausedByOwner\([^)]*false|setPausedFromOwner\(false|(?<![\w"])paused\s*=\s*false(?!\s*[,)])|putBoolean\(\s*"paused",\s*false""",
+        )
+        for (porta in listOf("apply { paused = false }", "settings.paused = false", "it.putBoolean(\"paused\", false)")) {
+            assertTrue("a busca não enxerga $porta", ligar.containsMatchIn(porta))
+        }
         val onde = fontes.walk().filter { it.extension == "kt" }.flatMap { arq ->
-            arq.readLines().filterNot { it.trim().startsWith("*") || it.trim().startsWith("//") }.filter { ligar.containsMatchIn(it) }.map { arq.name }
+            arq.readLines().filterNot { linha -> listOf("*", "//", "/*").any { linha.trim().startsWith(it) } }.filter { ligar.containsMatchIn(it) }.map { arq.name }
         }.toList()
-        assertEquals(listOf("RobotToggle.kt"), onde)
+        assertEquals(listOf("MessagingSettings.kt", "RobotToggle.kt"), onde.sorted())
     }
 
     @Test fun `cliente que chega entre o resumo e o sim barra a troca`() = runBlocking {
@@ -595,17 +610,131 @@ class LojaProntaTest {
 
     private val destinoDeHoje = Uri.parse("content://teste.arquivos/hoje")
 
-    @Test fun `o de hoje que nao caberia de volta impede a troca`() = runBlocking {
+    @Test fun `o de hoje que nao cabe inteiro na copia impede a troca e o robo fica como estava`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val antes = retrato(db)
+        val casos = listOf<Pair<String, (LocalDataTransfer.ExportSummary) -> LocalDataTransfer.ExportSummary>>(
+            // Os pedidos encerrados mais velhos ficaram de fora do arquivo, que ainda assim abre.
+            PEDIDOS_ANTIGOS_NAO_CABEM to { it.copy(supportsRestore = true, ordersFromEpochMs = 1_700_000_000_000L) },
+            HOJE_GRANDE_DEMAIS to { it.copy(supportsRestore = false) },
+        )
+        for (parado in listOf(false, true)) {
+            if (parado) desligarRobo(context)
+            for ((texto, mudar) in casos) {
+                val falhou = runCatching {
+                    guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) { mudar(guardarEm(java.io.ByteArrayOutputStream())) }
+                }
+                assertEquals(texto, falhou.exceptionOrNull()?.message)
+                assertEquals(antes, retrato(db))
+                assertEquals("o robô não ficou como estava: $texto", parado, MessagingSettings(context).paused)
+            }
+        }
+    }
+
+    @Test fun `faltar memoria ao guardar o de hoje nao deixa o robo parado`() = runBlocking {
         val copia = casaComRoboLigado()
         val antes = retrato(db)
         val falhou = runCatching {
-            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) {
-                guardarEm(java.io.ByteArrayOutputStream()).copy(supportsRestore = false)
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) { throw OutOfMemoryError("teste") }
+        }
+        assertEquals(HOJE_SEM_MEMORIA, falhou.exceptionOrNull()?.message)
+        assertEquals(antes, retrato(db))
+        assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `com a gravacao de verdade o de hoje fica no arquivo escolhido e a copia entra`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val saida = java.io.ByteArrayOutputStream()
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(destinoDeHoje) { saida }
+        guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() })
+        assertNull(db.dao().client("cli-9"))
+        // O arquivo guardado abre e devolve o de hoje.
+        LocalDataTransfer(db, context = context).restoreJson(saida.toString("UTF-8"))
+        assertEquals("Marina Prado", db.dao().client("cli-9")?.name)
+    }
+
+    @Test fun `com a gravacao de verdade o destino que falha nao apaga nada`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val antes = retrato(db)
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(destinoDeHoje) {
+            object : java.io.OutputStream() {
+                override fun write(b: Int): Unit = throw java.io.IOException("cartão cheio")
             }
         }
+        val falhou = runCatching { guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) }
         assertEquals(HOJE_NAO_GUARDADO, falhou.exceptionOrNull()?.message)
         assertEquals(antes, retrato(db))
         assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `guardar o de hoje por cima da propria copia e recusado antes de escrever`() = runBlocking {
+        val copia = casaComRoboLigado()
+        val antes = retrato(db)
+        // Outro endereço, o mesmo arquivo.
+        shadowOf(context.contentResolver).registerInputStreamSupplier(destinoDeHoje) { copia.byteInputStream() }
+        var escreveu = false
+        val falhou = runCatching {
+            guardarHojeETrocar(context, db, destinoDeHoje, { copia.byteInputStream() }) {
+                escreveu = true
+                guardarEm(java.io.ByteArrayOutputStream())
+            }
+        }
+        assertEquals(DESTINO_E_A_COPIA, falhou.exceptionOrNull()?.message)
+        assertFalse(escreveu)
+        assertEquals(antes, retrato(db))
+        assertFalse(MessagingSettings(context).paused)
+    }
+
+    @Test fun `app morto antes de a loja entrar volta para o comeco e nao para uma conferencia em branco`() = runBlocking {
+        ConferenciaDaLoja(context).gravar(PassoDaConferencia.entries)
+        // Com a loja entrando neste instante, a conferência não se perde.
+        DataMaintenanceLock.withMaintenance {
+            CoroutineScope(Dispatchers.IO).launch { esquecerConferenciaSemLoja(context, db) }.join()
+        }
+        assertTrue(ConferenciaDaLoja(context).pendente())
+
+        val fluxo = LojaProntaFluxo(context, db)
+        fluxo.iniciar(Intent(), recriada = false)
+        assertEquals(TelaDaLoja.Comeco, fluxo.assentar())
+        assertFalse(ConferenciaDaLoja(context).pendente())
+
+        // Com a loja gravada, a conferência continua valendo.
+        montarCasa()
+        ConferenciaDaLoja(context).gravar(PassoDaConferencia.entries)
+        assertNotNull(LojaProntaActivity.aoAbrirOApp(context, db))
+        assertTrue(ConferenciaDaLoja(context).pendente())
+    }
+
+    @Test fun `copia pela metade de um app morto e apagada e a que esta sendo escrita fica`() = runBlocking {
+        montarCasa()
+        fun sobra() = java.io.File.createTempFile("barber-flow-export-", ".json.tmp", context.cacheDir).apply { writeText("Marina Prado") }
+        val antiga = sobra()
+        esquecerQueLimpouAsSobras()
+        limparSobrasDaLoja(context)
+        assertFalse(antiga.exists())
+
+        val outra = sobra()
+        shadowOf(context.contentResolver).registerOutputStreamSupplier(destinoDeHoje) { java.io.ByteArrayOutputStream() }
+        exportBackupToUri(
+            context,
+            db,
+            destinoDeHoje,
+            exportToStream = { para ->
+                apagarArquivosDaLoja(context)
+                assertFalse(outra.exists())
+                assertEquals("a cópia em andamento foi apagada", 1, context.cacheDir.listFiles().orEmpty().count { it.name.endsWith(".json.tmp") })
+                LocalDataTransfer(db).exportToStream(para)
+            },
+        )
+        assertEquals(0, context.cacheDir.listFiles().orEmpty().count { it.name.endsWith(".json.tmp") })
+    }
+
+    @Test fun `o endereco e o telefone da cozinha que vao no arquivo aparecem antes do sim`() = runBlocking {
+        montarCasa()
+        val copia = LocalDataTransfer(db).validateBackup(gerarLojaPronta(db, comPix = false))
+        val resumo = resumoDaLoja(copia)!!
+        assertEquals("Rua das Flores, 10", resumo.endereco)
+        assertEquals("(34) 90000-0000", resumo.cozinha)
     }
 
     @Test fun `disco cheio no meio da troca desfaz tudo e o robo volta`() = runBlocking {
@@ -826,7 +955,8 @@ class LojaProntaTest {
         assertNotNull(LojaProntaActivity.aoAbrirOApp(context, db))
     }
 
-    private fun prontoParaLigar() {
+    /** [pausar] `false`: não toca na pausa, para o teste ver se o app a manteve. */
+    private fun prontoParaLigar(pausar: Boolean = true) {
         shadowOf(RuntimeEnvironment.getApplication()).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         Settings.Secure.putString(
             context.contentResolver,
@@ -842,7 +972,7 @@ class LojaProntaTest {
         MessagingSettings(context).apply {
             operationalEnabled = true
             setListenerConnected(true)
-            paused = true
+            if (pausar) paused = true
         }
     }
 

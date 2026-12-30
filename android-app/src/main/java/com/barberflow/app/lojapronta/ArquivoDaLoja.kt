@@ -11,6 +11,7 @@ import androidx.core.content.FileProvider
 import com.barberflow.app.BackupValidationError
 import com.barberflow.app.BackupValidationException
 import com.barberflow.app.LocalDataTransfer
+import com.barberflow.app.apagarSobrasDeExportacao
 import com.barberflow.app.data.AppDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -86,6 +87,7 @@ private val sobrasLimpas = AtomicBoolean(false)
  */
 internal fun limparSobrasDaLoja(context: Context, agora: Long = System.currentTimeMillis()): Unit = synchronized(sobrasLimpas) {
     if (!sobrasLimpas.compareAndSet(false, true)) return@synchronized
+    apagarSobrasDeExportacao(context.cacheDir)
     for (nome in listOf(RECEBIDA, COPIA_EM_USO)) File(File(context.cacheDir, PASTA_RECEBIDOS), nome).delete()
     File(context.cacheDir, PASTA_PARA_MANDAR).listFiles().orEmpty()
         .filter { agora - it.lastModified() > ARQUIVO_MANDADO_VALE_MS }
@@ -95,8 +97,9 @@ internal fun limparSobrasDaLoja(context: Context, agora: Long = System.currentTi
 /** Só para teste: o próximo uso volta a se comportar como o primeiro do processo. */
 internal fun esquecerQueLimpouAsSobras() = sobrasLimpas.set(false)
 
-/** "Apagar dados do aparelho" leva também o que ficou destas duas pastas. */
+/** "Apagar dados do aparelho" leva também o que ficou destas duas pastas e das cópias pela metade. */
 internal fun apagarArquivosDaLoja(context: Context) {
+    apagarSobrasDeExportacao(context.cacheDir)
     for (pasta in listOf(PASTA_RECEBIDOS, PASTA_PARA_MANDAR)) File(context.cacheDir, pasta).deleteRecursively()
 }
 

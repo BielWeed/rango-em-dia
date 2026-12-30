@@ -1346,6 +1346,11 @@ class WhatsAppNotificationService : NotificationListenerService() {
             BlindWindowNotice(applicationContext).clear()
         } catch (_: RuntimeException) { }
     }
+    // A troca de dados falhou e o robô voltou: o que chegou nela saiu da fila sem resposta e ainda está na bandeja. É a mesma releitura da
+    // reconexão, em que o que já foi respondido é descartado pelo evento gravado.
+    private val maintenanceUndoneHook: () -> Unit = {
+        if (settings.operationalEnabled && !settings.paused) scheduleTraySweep()
+    }
     @Volatile private var serviceDestroyed = false
     @Volatile private var fatalPauseFailed = false
     internal var databaseProvider: (() -> AppDatabase)? = null
@@ -2178,6 +2183,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
             operationalDispatcher = createOperationalDispatcher()
         }
         DataMaintenanceLock.addMaintenanceHook(maintenanceResetHook)
+        DataMaintenanceLock.addUndoneHook(maintenanceUndoneHook)
         scope.launch {
             for ((message, notification) in events) {
                 try {
@@ -2515,6 +2521,7 @@ class WhatsAppNotificationService : NotificationListenerService() {
     override fun onDestroy() {
         // Stop the worker first: it must never see "listener disconnected" while it still drains the queue.
         DataMaintenanceLock.removeMaintenanceHook(maintenanceResetHook)
+        DataMaintenanceLock.removeUndoneHook(maintenanceUndoneHook)
         // Marca destruído ANTES de fechar a fila de eventos: uma notificação no meio do teardown não pode achar a fila
         // fechada e pausar o robô.
         val dispatcher = synchronized(dispatcherLock) {

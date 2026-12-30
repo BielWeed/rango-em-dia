@@ -66,7 +66,7 @@ internal fun CopiaPanel(busy: Boolean, actions: CopiaActions) {
     fun livre(): Boolean = !isBusyNow() && restoreUri == null && !eraseDialog && !mandando
     Cartao(
         {
-            Linha("Guardar uma cópia", "Para você, com clientes e pedidos", !busyEffective) { if (livre()) actions.onExport() }
+            Linha("Guardar uma cópia", "Para você, com clientes e pedidos. Escolha um lugar seguro", !busyEffective) { if (livre()) actions.onExport() }
         },
         {
             Linha("Voltar para uma cópia", "Apaga o de hoje e põe o da cópia", !busyEffective) { if (livre()) actions.onPickBackup() }
@@ -178,7 +178,12 @@ private fun MandarLojaPronta(
             principal = Acao("Escolher para quem mandar") { aoMandar(comPix && chave != null) },
         ) {
             Secao("Vai no arquivo")
-            Cartao({ Linha("Cardápio e preços") }, { Linha("Horário, entrega e pagamento") })
+            Cartao(
+                { Linha("Cardápio e preços") },
+                { Linha("Horário, entrega e pagamento") },
+                { Linha("Endereço da casa") },
+                { Linha("WhatsApp da cozinha") },
+            )
             Secao("Não vai")
             Cartao({ Linha("Clientes, conversas e pedidos") }, { Linha("Código de ativação") })
             chave?.let { daCasa ->

@@ -221,7 +221,7 @@ class CopiaScreenTest {
         val activity = launch()
         click(activity, "Mandar a loja para outra pessoa")
         val textos = allTexts(activity)
-        for (texto in listOf("Cardápio e preços", "Horário, entrega e pagamento", "Clientes, conversas e pedidos", "Código de ativação")) {
+        for (texto in listOf("Cardápio e preços", "Horário, entrega e pagamento", "Endereço da casa", "WhatsApp da cozinha", "Clientes, conversas e pedidos", "Código de ativação")) {
             assertTrue("faltou '$texto'; tinha: $textos", texto in textos)
         }
         assertTrue("Não vai. Ligue só se for a chave certa da loja" in textos)
@@ -248,7 +248,7 @@ class CopiaScreenTest {
         val activity = launch()
 
         val screenCombined = allTexts(activity).joinToString("\n")
-        assertTrue(screenCombined.contains("Para você, com clientes e pedidos"))
+        assertTrue(screenCombined.contains("Para você, com clientes e pedidos. Escolha um lugar seguro"))
         assertTrue(screenCombined.contains("Apaga o de hoje e põe o da cópia"))
         assertTrue(screenCombined.contains("Sem clientes e sem pedidos"))
         assertTrue(

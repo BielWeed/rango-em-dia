@@ -3,6 +3,7 @@ package com.barberflow.app.lojapronta
 import android.content.Context
 import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.BancoDanificado
+import com.barberflow.app.data.DataMaintenanceLock
 import java.io.IOException
 
 /** O que a pessoa confere antes de o robô poder responder com uma loja que veio pronta. */
@@ -47,6 +48,18 @@ internal class ConferenciaDaLoja(context: Context) {
     private companion object {
         const val FALTAM = "faltam"
         const val VAI_CADASTRAR = "vai_cadastrar"
+    }
+}
+
+/**
+ * O app morreu entre gravar a conferência e gravar a loja: ficou conferência de uma loja que não entrou. Sem esquecê-la, a pessoa conferiria
+ * uma loja em branco, e salvar algo ali faria o arquivo cair em "já tem um restaurante". Com uma troca em andamento não mexe em nada: a
+ * loja pode estar entrando agora.
+ */
+internal suspend fun esquecerConferenciaSemLoja(context: Context, db: AppDatabase) {
+    DataMaintenanceLock.withProcessingIfIdle {
+        val conferencia = ConferenciaDaLoja(context)
+        if (conferencia.pendente() && casaVazia(context, db)) conferencia.gravar(emptyList())
     }
 }
 

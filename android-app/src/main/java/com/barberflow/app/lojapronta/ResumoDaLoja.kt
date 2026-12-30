@@ -27,6 +27,7 @@ internal data class ResumoDaLoja(
     val horario: String,
     val entrega: String,
     val pagamento: String,
+    val endereco: String,
     val cozinha: String,
     /** `null` na loja pronta; na cópia completa, "34 clientes, 120 pedidos". */
     val pessoas: String?,
@@ -45,6 +46,7 @@ internal fun resumoDaLoja(copia: LocalDataTransfer.ValidatedBackup, hoje: LocalD
         horario = horarios(cardapio, turnos).joinToString("\n") { "${it.titulo}, ${it.texto}" }.ifEmpty { "Sem horário" },
         entrega = entregaEmTexto(casa, copia.neighborhoods, copia.storeSettings),
         pagamento = pagamentoEmTexto(copia.storeSettings),
+        endereco = casa.enderecoDaCasa.trim().ifEmpty { "Sem endereço" },
         cozinha = casa.telefoneDaCozinha.trim().ifEmpty { "Escolher a cada pedido" },
         pessoas = if (semGente) null else contagemDePessoas(copia.clients.size, copia.orders.size),
     )

@@ -97,7 +97,10 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
         val uri = arquivoDoIntent(novo)
         val veioDeFora = novo?.action == Intent.ACTION_VIEW || novo?.action == Intent.ACTION_SEND
         trabalhar {
-            withContext(Dispatchers.IO) { limparSobrasDaLoja(app) }
+            withContext(Dispatchers.IO) {
+                limparSobrasDaLoja(app)
+                esquecerConferenciaSemLoja(app, db)
+            }
             val vazia = vazia()
             val pendente = conferencia.pendente()
             when {
