@@ -54,7 +54,12 @@ def preenche(nome="Exemplo"):  # campo que recusa letra e de preco
             y = nos(); arrasta(.7, .45)
             if [n["b"] for n in nos()] == [n["b"] for n in y]: break
             feitos.clear(); continue
-        n = vazios[0]; feitos.add(tuple(n["b"])); toque(n); sh(f"input text {nome}"); time.sleep(.5)
+        n = vazios[0]; feitos.add(tuple(n["b"])); toque(n)
+        if re.search(r"ex\.:", n["t"]):  # campo de preco: digita como a dona, so numero
+            sh("input text 25"); time.sleep(.7)
+            if any(m["c"] == "EditText" and m["b"][:2] == n["b"][:2] and "ex.:" in m["t"] for m in nos()): foto("preco-nao-entrou"); falha("o preco digitado nao entrou")
+            teclado(); continue
+        sh(f"input text {nome}"); time.sleep(.5)
         if not any(m["c"] == "EditText" and nome in m["t"] for m in nos()): sh("input text 25")
         else: nome += "a"
         teclado()
@@ -79,7 +84,7 @@ def passos(nome):
         if [n["t"] for n in nos()] == antes: foto(f"{nome}-parou"); falha(f"{nome}: nao passou do passo {i}"); break
         depois = " ".join(n["t"] for n in nos())
         if re.search("Coloque|Falta|Escreva", depois): foto(f"{nome}-avisou")
-    foto(f"{nome}-salvo")
+    foto(f"{nome}-salvo" if acha("Ver o cardápio", False) else f"{nome}-NAO-salvou")
 
 adb("root"); time.sleep(5); sp.run(["adb", "-s", "emulator-5580", "wait-for-device"], timeout=90); time.sleep(20)
 sh("settings put global hide_error_dialogs 1; settings put secure anr_show_background 0")
@@ -94,6 +99,15 @@ else: log("CARDAPIO IGUAL depois de atualizar:", len(json.loads(ja)["itens"]), "
 for x in sorted(set(a) | set(d)):
     if a.get(x) != d.get(x): log("tabela diferente:", x, len(a.get(x, [])), "->", len(d.get(x, [])))
 cardapio(); fotos("lista"); aperta(r"\+ Cadastrar comida ou bebida"); fotos("o-que-vai-cadastrar")
+def precos(): return [m["t"] for m in nos() if m["c"] == "EditText"]
+def foco(): return re.findall(r"mCurrentFocus=.*", sh("dumpsys window"))[:1]
+for titulo, falas in (("so numero", ["32,50"]), ("letra antes", ["abc", "32"]), ("numero, letra, numero", ["3", "x", "2"]), ("numero, espera, numero", ["3", "2"])):
+    if not novo("Prato"): continue
+    n = next((m for m in nos() if m["c"] == "EditText" and "ex.:" in m["t"]), None)
+    if not n: falha("prato sem campo de preco: " + str(precos())); continue
+    toque(n)
+    for f in falas: sh(f"input text {f}"); time.sleep(1); log("PRECO", titulo, "| digitei", f, "| campos", precos(), foco())
+    foto("preco-" + re.sub(r"\W+", "-", titulo)); teclado()
 for q in ("Prato", "Marmita", "Pizza", "Bebida", "Combo", "Açaí"):
     if novo(q): passos(q.lower())
 if novo("Salgados e doces"): foto("salgados"); aperta("Por caixa ou cento"); passos("caixa")
