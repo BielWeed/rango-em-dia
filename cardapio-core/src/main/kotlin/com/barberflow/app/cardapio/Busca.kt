@@ -89,6 +89,12 @@ private val FALA_DE_ALGUEM = Regex("\\b(?:sou|somos|virei|estou|to|tou|e|eh|minh
 /** O que ele procura, sem "quero" e "tem". Vazio: não sobrou nada para procurar. */
 fun oQueProcura(escrito: String): String = recognizedQuery(escrito, PALAVRAS_DE_APOIO)
 
+/** "Quero duas marmitas" e "2 marmitas": ele disse quantas, e a busca não anota quantidade. */
+fun dizQuantas(escrito: String): Boolean = escrito.any(Char::isDigit) || comecaComQuantas(escrito)
+
+/** O número vem na frente: em "coca 2 l" ele é do produto. */
+fun comecaComQuantas(escrito: String): Boolean = oQueProcura(escrito).substringBefore(' ').let { it in POR_EXTENSO || VEZES.matches(it) }
+
 /** [oQueProcura] com as letras dele: "Arroz e feijão", e não "arroz feijao". */
 fun comoEscreveu(escrito: String): String {
     val procurado = oQueProcura(escrito).split(' ').toSet()
@@ -172,9 +178,9 @@ private fun semAQuantidade(procurado: String, c: CardapioDaCasa): String {
     val depois = palavras.getOrNull(1) ?: return procurado
     val numero = POR_EXTENSO[palavras[0]] ?: palavras[0].takeIf(VEZES::matches) ?: return procurado
     if (depois in MEDIDAS || depois[0].isDigit()) return procurado
-    val nomes = (c.itens.map { it.nome } + c.lista.map { it.nome }).map { NAO_PALAVRA.replace(normalizar(it), " ") }
+    val nomes = (c.itens.map { it.nome } + c.lista.map { it.nome }).map { " " + NAO_PALAVRA.replace(normalizar(it), " ").trim() }
     val formas = listOf(palavras[0], numero) + POR_EXTENSO.filterValues { it == numero }.keys
-    val daCasa = formas.firstOrNull { f -> Regex("\\b$f ${Regex.escape(depois.removeSuffix("s"))}").let { dupla -> nomes.any(dupla::containsMatchIn) } }
+    val daCasa = formas.firstOrNull { f -> nomes.any { " $f ${depois.removeSuffix("s")}" in it } }
     return (listOfNotNull(daCasa) + palavras.drop(1)).joinToString(" ")
 }
 
