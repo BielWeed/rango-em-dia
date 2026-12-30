@@ -61,6 +61,7 @@ import com.barberflow.app.data.DataMaintenanceLock
 import com.barberflow.app.data.InboundEventEntity
 import com.barberflow.app.data.MessagingBindingEntity
 import com.barberflow.app.lojapronta.ConferenciaDaLoja
+import com.barberflow.app.lojapronta.apagarArquivosDaLoja
 import com.barberflow.app.lojapronta.PassoDaConferencia
 import kotlinx.coroutines.CancellationException
 import java.io.BufferedOutputStream
@@ -2752,7 +2753,10 @@ class LocalDataTransfer internal constructor(
                 }
                 beforeTransactionCommit()
             }
-            alvo?.let { runCatching { ConferenciaDaLoja(it).gravar(emptyList()) } }
+            alvo?.let {
+                runCatching { ConferenciaDaLoja(it).gravar(emptyList()) }
+                runCatching { apagarArquivosDaLoja(it) }
+            }
             // Rebuild the file and then fold the write-ahead log into it, so deleted client data does not
             // linger in old pages. The rows are already gone at this point: a failure here (database busy)
             // must not surface as "your data was preserved", so it is best effort.

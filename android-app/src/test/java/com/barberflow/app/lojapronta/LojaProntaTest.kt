@@ -54,6 +54,7 @@ import org.robolectric.annotation.Config
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.util.UUID
 
 /** O arquivo com a loja pronta: não leva ninguém junto, abre inteiro no outro celular e nunca entra por cima de uma casa em uso. */
@@ -386,6 +387,45 @@ class LojaProntaTest {
             assertEquals("$intent", TelaDaLoja.NaoAbriu(ARQUIVO_NAO_ABRIU), fluxo.assentar())
         }
         assertTrue(casaVazia(context, vazio))
+    }
+
+    private fun sobras() = java.io.File(context.cacheDir, "loja-recebida").walk().filter { it.isFile }.map { it.name }.toList()
+
+    @Test fun `a copia escolhida e lida uma vez e nunca fica no celular`() = runBlocking {
+        montarCasa()
+        db.dao().saveClient(ClientEntity("cli-9", "Marina Prado", "(34) 99333-4444"))
+        val completa = LocalDataTransfer(db).exportJson()
+        var conteudo = completa
+        val uri = Uri.parse("content://teste.arquivos/copia")
+        shadowOf(context.contentResolver).registerInputStreamSupplier(uri) { conteudo.byteInputStream() }
+        val escolhida = CopiaEscolhida(context, db)
+
+        val troca = escolhida.preparar(uri, ZoneId.of("America/Sao_Paulo"))
+        assertEquals(troca.hoje, troca.copia)
+        assertFalse(troca.celularVazio)
+        // Guardar o de hoje por cima do próprio arquivo não muda o que vai ser restaurado, e fechar a tela no meio não o apaga.
+        conteudo = "outra coisa"
+        val usada = escolhida.usar(uri) { abrir ->
+            escolhida.apagar()
+            abrir().use { it.readBytes().decodeToString() }
+        }
+        assertEquals(completa, usada)
+        assertEquals(emptyList<String>(), sobras())
+
+        // Recusada, cancelada ou com a troca falhando: nada fica.
+        assertTrue(runCatching { escolhida.preparar(uri, ZoneId.of("America/Sao_Paulo")) }.isFailure)
+        assertEquals(emptyList<String>(), sobras())
+        conteudo = completa
+        assertTrue(runCatching { escolhida.usar(uri) { error("disco") } }.isFailure)
+        assertEquals(emptyList<String>(), sobras())
+        escolhida.preparar(uri, ZoneId.of("America/Sao_Paulo"))
+        assertEquals(1, sobras().size)
+        escolhida.apagar()
+        assertEquals(emptyList<String>(), sobras())
+
+        escolhida.preparar(uri, ZoneId.of("America/Sao_Paulo"))
+        LocalDataTransfer(db, context = context).erase(context)
+        assertEquals("apagar os dados leva a cópia junto", emptyList<String>(), sobras())
     }
 
     @Test fun `o toque no arquivo dentro do WhatsApp acha o Rango`() {

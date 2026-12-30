@@ -657,12 +657,15 @@ private fun OperationalAppContent(
     var troca by remember { mutableStateOf<TrocaDaCopia?>(null) }
     // Só depois de escolher onde guardar o de hoje; em texto para sobreviver ao app morto com o seletor aberto.
     var guardarHojeEmText by rememberSaveable { mutableStateOf<String?>(null) }
+    // À parte de restoreUriText: um aviso que mude de tela logo depois da escolha não pode deixar o arquivo do de hoje vazio e calado.
+    var trocarPorText by rememberSaveable { mutableStateOf<String?>(null) }
     var trocandoPelaCopia by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(restoreUriText) {
         troca = null
         val escolhida = restoreUriText
         if (escolhida == null) {
             trocandoPelaCopia = false
+            copiaEscolhida.apagar()
             return@LaunchedEffect
         }
         try {
@@ -687,7 +690,15 @@ private fun OperationalAppContent(
             if (trocandoPelaCopia) {
                 // Desistiu de guardar o de hoje: nada se apaga e a tela da troca continua aberta.
                 trocandoPelaCopia = false
-                if (uri != null && restoreUriText != null) guardarHojeEmText = uri.toString()
+                val escolhida = restoreUriText
+                if (uri != null) {
+                    if (escolhida == null || executionState.busy) {
+                        showFeedback(HOJE_NAO_GUARDADO, FeedbackKind.ERROR)
+                    } else {
+                        trocarPorText = escolhida
+                        guardarHojeEmText = uri.toString()
+                    }
+                }
             } else if (uri != null && isOnCopiaScreen(currentNav)) {
                 if (executionState.busy) {
                     showFeedback(EXPORT_ERROR_MESSAGE, FeedbackKind.ERROR)
@@ -852,30 +863,29 @@ private fun OperationalAppContent(
         openHorarios = { go(nav.openHorarios()) },
     )
     /** [hojeEm]: onde guardar o que está no celular ANTES da troca; `null` só em celular vazio. Falhou a guarda, nada se apaga. */
-    fun trocarPelaCopia(hojeEm: Uri?) {
-        val escolhida = restoreUriText?.let { Uri.parse(it) } ?: return
+    fun trocarPelaCopia(escolhida: Uri, hojeEm: Uri?) {
         restoreUriText = null
         execute {
-            // Lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
-            val abrirCopia = copiaEscolhida.pronta(escolhida)
-            if (hojeEm != null) {
-                val guardada = try {
-                    exportBackupToUri(context = appContext, db = db, uri = hojeEm)
-                } catch (cancelled: CancellationException) {
-                    throw cancelled
-                } catch (error: Exception) {
-                    throw FeedbackNotice(HOJE_NAO_GUARDADO)
+            // A cópia é lida antes de gravar: a pessoa pode guardar o de hoje por cima do próprio arquivo escolhido.
+            val completion = copiaEscolhida.usar(escolhida) { abrirCopia ->
+                if (hojeEm != null) {
+                    val guardada = try {
+                        exportBackupToUri(context = appContext, db = db, uri = hojeEm)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        throw FeedbackNotice(HOJE_NAO_GUARDADO)
+                    }
+                    if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
                 }
-                if (!guardada.supportsRestore) throw FeedbackNotice(HOJE_NAO_GUARDADO)
+                restoreBackupFromCopia(
+                    context = appContext,
+                    db = db,
+                    uri = Uri.EMPTY,
+                    openInputStream = { _, _ -> abrirCopia() },
+                    antesDeTrocar = { if (hojeEm == null) check(casaVazia(appContext, db)) { "o celular deixou de estar vazio" } },
+                )
             }
-            val completion = restoreBackupFromCopia(
-                context = appContext,
-                db = db,
-                uri = Uri.EMPTY,
-                openInputStream = { _, _ -> abrirCopia() },
-                antesDeTrocar = { if (hojeEm == null) check(casaVazia(appContext, db)) { "o celular deixou de estar vazio" } },
-            )
-            copiaEscolhida.apagar()
             executionState.markCommitted()
             // Só para o texto: falhar aqui nunca transforma a restauração concluída em erro.
             val ativacao = try {
@@ -902,8 +912,10 @@ private fun OperationalAppContent(
     }
     LaunchedEffect(guardarHojeEmText) {
         val destino = guardarHojeEmText ?: return@LaunchedEffect
+        val escolhida = trocarPorText ?: return@LaunchedEffect
         guardarHojeEmText = null
-        trocarPelaCopia(Uri.parse(destino))
+        trocarPorText = null
+        trocarPelaCopia(Uri.parse(escolhida), Uri.parse(destino))
     }
     val copia = CopiaActions(
         restoreUri = restoreUriText?.let { android.net.Uri.parse(it) },
@@ -927,13 +939,12 @@ private fun OperationalAppContent(
         },
         onRestoreDismiss = {
             restoreUriText = null
-            copiaEscolhida.apagar()
         },
         isFilePickerInFlight = filePickerGuard::isInFlight,
-        onRestoreConfirm = {
+        onRestoreConfirm = { escolhida ->
             if (!busy) {
                 if (troca?.celularVazio == true) {
-                    trocarPelaCopia(null)
+                    trocarPelaCopia(escolhida, null)
                 } else {
                     trocandoPelaCopia = true
                     filePickerGuard.launch(
@@ -958,7 +969,15 @@ private fun OperationalAppContent(
                 ""
             }
         },
-        chavePix = { db.store().settings()?.pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let(::chavePixParaLer) },
+        chavePix = {
+            try {
+                db.store().settings()?.pixKey?.trim()?.takeIf { it.isNotEmpty() }?.let(::chavePixParaLer)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                null
+            }
+        },
         onEraseConfirmed = {
             execute {
                 val completion = eraseAllLocalDataFromCopia(appContext, db)

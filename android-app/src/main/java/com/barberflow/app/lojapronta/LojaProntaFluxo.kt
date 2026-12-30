@@ -62,6 +62,15 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
         private set
     var aviso by mutableStateOf("")
 
+    /** A folha de edição aberta sobre o passo. Mora aqui: girar a tela enquanto grava não pode deixá-la aberta como se não tivesse salvo. */
+    var editando by mutableStateOf("")
+        private set
+
+    fun editar(qual: String) {
+        aviso = ""
+        editando = qual
+    }
+
     /** [recriada]: a mesma tela que o Android refez; o arquivo do intent já foi tratado e o que vale é a conferência que ficou. */
     fun iniciar(intent: Intent?, recriada: Boolean) {
         if (iniciado) return
@@ -137,9 +146,17 @@ internal class LojaProntaFluxo(private val app: Context, val db: AppDatabase) : 
 
     fun mostrar(nova: TelaDaLoja) {
         if (ocupado) return
-        aviso = ""
+        editar("")
         tela = nova
     }
+
+    /** O banco não se deixa ler: quem trata disso é a tela principal. */
+    fun bancoFalhou() {
+        tela = TelaDaLoja.Sair(Saida.APP)
+    }
+
+    /** Fechou de vez: a cópia recebida pode levar clientes e não fica no celular. */
+    override fun onCleared() = recebido.apagar()
 
     fun vouCadastrar() {
         if (ocupado) return

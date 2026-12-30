@@ -19,11 +19,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -61,6 +63,8 @@ import com.barberflow.app.cardapio.reais
 import com.barberflow.app.mensagens.chavePixParaLer
 import com.barberflow.app.restaurante.ui.CardapioNaTela
 import com.barberflow.app.restaurante.ui.Horarios
+import com.barberflow.app.safeDatabaseFlow
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.UUID
@@ -225,17 +229,17 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
     val db = fluxo.db
     val loja = remember(db) { RoomStoreRepository(db) }
     val casaRepo = remember(db) { RoomCasaRepository(db) }
-    val ajustes by remember(loja) { loja.observeSettings() }.collectAsState(null)
-    val bairros by remember(loja) { loja.observeNeighborhoods() }.collectAsState(null)
-    val casa by remember(casaRepo) { casaRepo.observarCasa() }.collectAsState(null)
-    val guardado by remember(casaRepo) { casaRepo.observarCardapio() }.collectAsState(null)
-    var editando by rememberSaveable(passo) { mutableStateOf("") }
+    val ajustes by remember(loja) { safeDatabaseFlow({ loja.observeSettings() }, fluxo::bancoFalhou) }.collectAsState(null)
+    val bairros by remember(loja) { safeDatabaseFlow({ loja.observeNeighborhoods() }, fluxo::bancoFalhou) }.collectAsState(null)
+    val casa by remember(casaRepo) { safeDatabaseFlow({ casaRepo.observarCasa() }, fluxo::bancoFalhou) }.collectAsState(null)
+    val guardado by remember(casaRepo) { safeDatabaseFlow({ casaRepo.observarCardapio() }, fluxo::bancoFalhou) }.collectAsState(null)
+    val editando = fluxo.editando
 
     val voltar = {
         val anterior = PassoDaConferencia.entries.getOrNull(passo.ordinal - 1)
         if (anterior == null) aoSair() else fluxo.mostrar(TelaDaLoja.Conferir(anterior))
     }
-    BackHandler { if (editando.isEmpty()) voltar() else if (!fluxo.ocupado) editando = "" }
+    BackHandler { if (editando.isEmpty()) voltar() else if (!fluxo.ocupado) fluxo.editar("") }
 
     val s = ajustes
     val c = casa
@@ -256,10 +260,10 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
         PassoDaConferencia.HORARIO -> {
             val pronto = g as? Guardado.Pronto
             if (editando.isNotEmpty() && pronto != null) {
-                EditarHorario(fluxo, casaRepo, pronto.cardapio, pronto.turnos, c) { editando = "" }
+                EditarHorario(fluxo, casaRepo, pronto.cardapio, pronto.turnos, c) { fluxo.editar("") }
                 return
             }
-            Passo(fluxo, passo, voltar, "Está certo", "Mudar o horário", { editando = "horario" }) {
+            Passo(fluxo, passo, voltar, "Está certo", "Mudar o horário", { fluxo.editar("horario") }) {
                 Pergunta("O horário está certo?", "O robô só aceita pedido nesse horário.")
                 val linhas = pronto?.let { horarios(it.cardapio, it.turnos, comFechados = true) }.orEmpty()
                 CartaoDeLinhas(linhas.ifEmpty { listOf(LinhaDaLoja("Sem horário", "O robô não aceita nenhum pedido.")) })
@@ -267,12 +271,12 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
         }
 
         PassoDaConferencia.TAXAS -> {
-            Passo(fluxo, passo, voltar, "Estão certas", "Mudar as taxas", { editando = "bairros" }) {
+            Passo(fluxo, passo, voltar, "Estão certas", "Mudar as taxas", { fluxo.editar("bairros") }) {
                 Pergunta("As taxas de entrega estão certas?", "O robô cobra esses valores.")
                 val linhas = taxas(c, s, b)
                 Cartao(
                     *linhas.map { linha -> @Composable { Linha(linha.titulo, linha.texto) } }.toTypedArray(),
-                    { Linha("Pedido mínimo", if (s.minOrderCents == 0L) "Sem mínimo" else reais(s.minOrderCents), !fluxo.ocupado) { editando = "minimo" } },
+                    { Linha("Pedido mínimo", if (s.minOrderCents == 0L) "Sem mínimo" else reais(s.minOrderCents), !fluxo.ocupado) { fluxo.editar("minimo") } },
                 )
             }
             when (editando) {
@@ -282,13 +286,13 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
                     onSaveNeighborhood = { bairro, aoFalhar, aoGravar -> fluxo.salvar(aoFalhar, aoGravar) { loja.saveNeighborhood(bairro) } },
                     settings = s,
                     onSaveSettings = { _, aoFalhar, aoGravar, mudar -> salvarAjustes(aoFalhar, aoGravar, mudar) },
-                    onDismiss = { editando = "" },
+                    onDismiss = { fluxo.editar("") },
                 )
                 "minimo" -> AdegaMinOrderSheet(
                     settings = s,
                     busy = fluxo.ocupado,
                     onSaveSettings = { _, aoFalhar, aoGravar, mudar -> salvarAjustes(aoFalhar, aoGravar, mudar) },
-                    onDismiss = { editando = "" },
+                    onDismiss = { fluxo.editar("") },
                 )
             }
         }
@@ -302,13 +306,13 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
                     ocupado = fluxo.ocupado,
                     aviso = fluxo.aviso,
                     passo = passo.ordinal + 1,
-                    principal = Acao("Colocar a chave") { editando = "pix" },
+                    principal = Acao("Colocar a chave") { fluxo.editar("pix") },
                     alternativa = Acao("Não recebo Pix") {
                         fluxo.confirmar(passo) { loja.settings().let { loja.saveSettings(it.copy(acceptPix = false, newNumberPixFirst = false)) } }
                     },
                 ) { Pergunta("Qual é a sua chave Pix?", "O dinheiro dos clientes vai para ela.") }
             } else {
-                Passo(fluxo, passo, voltar, "Sim, é minha", "Não, mudar a chave", { editando = "pix" }) {
+                Passo(fluxo, passo, voltar, "Sim, é minha", "Não, mudar a chave", { fluxo.editar("pix") }) {
                     Pergunta("Esta chave Pix é sua?", "O dinheiro dos clientes vai para ela.")
                     CartaoDeLinhas(
                         listOf(
@@ -324,7 +328,7 @@ private fun Conferencia(fluxo: LojaProntaFluxo, passo: PassoDaConferencia, aoSai
                     activateOnSave = true,
                     busy = fluxo.ocupado,
                     onSaveSettings = { _, aoFalhar, aoGravar, mudar -> salvarAjustes(aoFalhar, aoGravar, mudar) },
-                    onDismiss = { editando = "" },
+                    onDismiss = { fluxo.editar("") },
                 )
             }
         }
@@ -372,7 +376,15 @@ private fun EditarHorario(
     casa: RestauranteEntity,
     aoFechar: () -> Unit,
 ) {
-    val fuso by produceState<ZoneId?>(null, fluxo) { value = resolveStoreTimeZone(fluxo.db) }
+    val fuso by produceState<ZoneId?>(null, fluxo) {
+        try {
+            value = resolveStoreTimeZone(fluxo.db)
+        } catch (cancelado: CancellationException) {
+            throw cancelado
+        } catch (_: Exception) {
+            fluxo.bancoFalhou()
+        }
+    }
     val zona = fuso
     if (zona == null) {
         Esperando()
@@ -419,4 +431,11 @@ private fun EditarHorario(
         onAbrirCardapio = { id -> fechar(id, null) },
         onVoltar = { if (!fluxo.ocupado) aoFechar() },
     )
+    if (fluxo.aviso.isNotEmpty()) {
+        AlertDialog(
+            onDismissRequest = { fluxo.aviso = "" },
+            text = { Text(fluxo.aviso, fontSize = 16.sp) },
+            confirmButton = { TextButton(onClick = { fluxo.aviso = "" }) { Text("Entendi") } },
+        )
+    }
 }

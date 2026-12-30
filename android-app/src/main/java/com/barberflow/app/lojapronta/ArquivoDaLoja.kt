@@ -1,6 +1,7 @@
 package com.barberflow.app.lojapronta
 
 import android.content.ClipData
+import android.content.ComponentName
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -71,6 +72,11 @@ internal class ArquivoRecebido(context: Context, nome: String) {
     private fun falhaAoLer(causa: Throwable?) = BackupValidationException(BackupValidationError.READ_FAILED, cause = causa)
 }
 
+/** "Apagar dados do aparelho" leva também o que ficou destas duas pastas. */
+internal fun apagarArquivosDaLoja(context: Context) {
+    for (pasta in listOf(PASTA_RECEBIDOS, PASTA_PARA_MANDAR)) File(context.cacheDir, pasta).deleteRecursively()
+}
+
 private fun autoridade(context: Context) = "${context.packageName}.arquivos"
 
 /** Monta a loja pronta e abre a escolha de para quem mandar. Lança [LojaProntaException] com o texto pronto. */
@@ -91,7 +97,11 @@ internal suspend fun mandarLojaPronta(context: Context, db: AppDatabase, comPix:
         .putExtra(Intent.EXTRA_STREAM, uri)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     mandar.clipData = ClipData.newRawUri("", uri)
-    app.startActivity(Intent.createChooser(mandar, "Mandar a loja pronta").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    val escolher = Intent.createChooser(mandar, "Mandar a loja pronta")
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // O próprio Rango também abre este arquivo, e não faz sentido mandar para ele mesmo.
+        .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(app, LojaProntaActivity::class.java)))
+    app.startActivity(escolher)
 }
 
 internal fun nomeDoArquivo(loja: String): String {
