@@ -4,6 +4,7 @@ import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.messaging.OperationalEvent
+import com.barberflow.app.messaging.ReplyPacing
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
