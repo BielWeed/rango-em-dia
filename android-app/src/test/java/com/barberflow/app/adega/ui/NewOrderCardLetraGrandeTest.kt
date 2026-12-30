@@ -256,6 +256,7 @@ class NewOrderCardLetraGrandeTest : ShellHarness() {
         return created to activity
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
     /** Em tela estreita "PEDIDOS HOJE" quase cabe numa linha: ao quebrar em duas, a altura da fileira contava uma só e cortava o número. */
     @Test
     @Config(sdk = [34], qualifiers = "w320dp-h1200dp-xhdpi")
@@ -265,9 +266,9 @@ class NewOrderCardLetraGrandeTest : ShellHarness() {
                 ShellTestActivity.fontScale = letra
                 val activity = if (letra == 1f) launch(null) else relaunch(null)
                 activity.shows("PEDIDOS HOJE", "VENDIDO")
-                val numero = roots(activity).flatMap { it.walk().toList() }
+                val numero = requireNotNull(findRoot(activity.window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
                     .filter { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == "0" } }.minOf { it.size.height }
-                val linha = 42f * letra * activity.resources.displayMetrics.density
+                val linha = 26f * letra * activity.resources.displayMetrics.density
                 assertTrue("letra $letra: número cortado, $numero px de $linha", numero >= linha - 1f)
             }
         } finally {

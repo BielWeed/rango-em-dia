@@ -53,6 +53,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -507,7 +508,7 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
     val shareTapGuard = remember { AtomicLong(-1L) }
     ContarCartoesAVista(lista, novos = remember(orders) { orders.filter { it.status == OrderStatus.NEW }.mapTo(HashSet()) { it.id } })
 
-    // A ordem é fixa (quem está com pressa toca de memória): o que impede de vender, a casa, os pedidos e só depois o dinheiro do dia.
+    // A ordem é fixa (quem está com pressa toca de memória): o que impede de vender, o dinheiro do dia, a casa e os pedidos.
     LazyColumn(
         state = lista,
         modifier = Modifier.fillMaxSize(),
@@ -582,6 +583,14 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     highlighted = true,
                     onClick = enableAlerts,
                 )
+            }
+        }
+
+        // Acima dos pedidos, como nos outros apps: embaixo, cada pedido novo empurrava o quadro para mais longe.
+        // Caixa só aparece com leitura boa: R$ 0 durante falha/carregamento pareceria dinheiro real.
+        if (ordersReady) {
+            item(key = "cashier") {
+                CashierDarkCard(model = board.cashier)
             }
         }
 
@@ -729,13 +738,6 @@ internal fun PedidosScreen(db: AppDatabase, data: AppData, host: ScreenHost) {
                     actionLabel = "Ver",
                     onClick = { host.navigate(Destination.InstalacaoItem(InstallItem.ATUALIZACOES)) },
                 )
-            }
-        }
-
-        // Caixa só aparece com leitura boa: R$ 0 durante falha/carregamento pareceria dinheiro real.
-        if (ordersReady) {
-            item(key = "cashier") {
-                CashierDarkCard(model = board.cashier)
             }
         }
 
@@ -1675,73 +1677,74 @@ internal fun buildAlertsOffLine(status: RobotStatus?): AlertsOffLine? {
 }
 
 @Composable
-private fun NumeroDoCaixa(rotulo: String, valor: String, estilo: TextStyle, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-    ) {
+private fun NumeroDoCaixa(rotulo: String, valor: String, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(text = rotulo, style = MaterialTheme.typography.labelSmall, color = BarberColors.DarkCardLabel)
-        Text(text = valor, style = estilo, color = Color.White)
+        Text(text = valor, style = estiloDoNumeroDoCaixa(), color = Color.White)
     }
 }
 
 @Composable
-private fun CashierDarkCard(model: CashierCardModel) {
-    val totalStyle = if (model.totalText.length >= 10) {
-        MaterialTheme.typography.headlineSmall
-    } else {
-        MaterialTheme.typography.displayMedium
-    }
-    val estiloDosPedidos = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp, lineHeight = 42.sp)
+private fun estiloDoNumeroDoCaixa() = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 26.sp)
 
+/** Faixa baixa de propósito: ela mora acima dos pedidos e não pode empurrar o pedido novo para fora do celular pequeno. */
+@Composable
+private fun CashierDarkCard(model: CashierCardModel) {
+    var aberto by rememberSaveable { mutableStateOf(false) }
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(18.dp),
         color = BarberColors.DarkCard,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
             modifier = Modifier
+                .clickable(role = Role.Button, onClickLabel = if (aberto) "Esconder como foi pago" else "Ver como foi pago") { aberto = !aberto }
                 .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+                .semantics { stateDescription = if (aberto) "Aberto" else "Fechado" }
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // Lado a lado, letra grande cortava os últimos dígitos do que a casa vendeu.
-            if (LocalDensity.current.fontScale > 1.15f) {
-                NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos)
-                NumeroDoCaixa("VENDIDO", model.totalText, totalStyle)
-            } else {
-                // A linha do meio é desenhada, e não uma caixa com a altura mínima da fileira: em tela estreita o rótulo quebra em duas
-                // linhas, a altura mínima não contava a segunda e o número saía cortado.
-                Row(
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // Lado a lado, letra grande cortava os últimos dígitos do que a casa vendeu.
+                if (LocalDensity.current.fontScale > 1.15f) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString())
+                        NumeroDoCaixa("VENDIDO", model.totalText)
+                    }
+                } else {
+                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), Modifier.weight(PESO_DOS_PEDIDOS))
+                    Spacer(Modifier.width(12.dp))
+                    NumeroDoCaixa("VENDIDO", model.totalText, Modifier.weight(PESO_DO_VENDIDO))
+                }
+                Spacer(Modifier.width(12.dp))
+                SetaDoCaixa(paraCima = aberto)
+            }
+            if (aberto) {
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .drawBehind {
-                            val vao = 29.dp.toPx()
-                            val x = (size.width - vao) * PESO_DOS_PEDIDOS / (PESO_DOS_PEDIDOS + PESO_DO_VENDIDO) + vao / 2f
-                            drawLine(DarkCardDivider, Offset(x, 4.dp.toPx()), Offset(x, size.height - 4.dp.toPx()), strokeWidth = 1.dp.toPx())
-                        },
-                    verticalAlignment = Alignment.Top,
-                ) {
-                    NumeroDoCaixa("PEDIDOS HOJE", model.orderCount.toString(), estiloDosPedidos, Modifier.weight(PESO_DOS_PEDIDOS))
-                    Spacer(modifier = Modifier.width(29.dp))
-                    NumeroDoCaixa("VENDIDO", model.totalText, totalStyle, Modifier.weight(PESO_DO_VENDIDO))
-                }
+                        .height(1.dp)
+                        .background(DarkCardDivider),
+                )
+                Text(text = model.breakdown, style = MaterialTheme.typography.bodySmall, color = BarberColors.DarkCardLabel)
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(1.dp)
-                    .background(DarkCardDivider),
-            )
-
-            Text(
-                text = model.breakdown,
-                style = MaterialTheme.typography.bodySmall,
-                color = BarberColors.DarkCardLabel,
-            )
         }
     }
+}
+
+@Composable
+private fun SetaDoCaixa(paraCima: Boolean) {
+    Box(
+        Modifier
+            .size(16.dp)
+            .drawBehind {
+                val ponta = size.height * if (paraCima) 0.3f else 0.7f
+                val base = size.height - ponta
+                val meio = Offset(size.width / 2f, ponta)
+                drawLine(BarberColors.DarkCardLabel, Offset(1.dp.toPx(), base), meio, strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(BarberColors.DarkCardLabel, meio, Offset(size.width - 1.dp.toPx(), base), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+            },
+    )
 }
 
 @Composable

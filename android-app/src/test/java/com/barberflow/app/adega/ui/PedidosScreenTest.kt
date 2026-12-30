@@ -54,6 +54,7 @@ import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.licensing.DeviceCode
 import com.barberflow.app.ui.FreshSandboxRunner
+import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.ShellHarness
 import com.barberflow.app.ui.ShellTestActivity
 import kotlinx.coroutines.runBlocking
@@ -360,7 +361,6 @@ class PedidosScreenTest : ShellHarness() {
             "PEDIDOS HOJE",
             "VENDIDO",
             "R$ 65",
-            "Pix R$ 65 · Cartão R$ 0 · Dinheiro R$ 0",
             "Novos · 1",
             "#1",
             "CLIENTE NOVO",
@@ -481,11 +481,49 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.ACCEPTED, awaitDb({ estado() }) { it == OrderStatus.ACCEPTED })
     }
 
+    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
+    private fun lugar(activity: ShellTestActivity, texto: String) =
+        requireNotNull(findRoot(activity.window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
+            .first { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInRoot
+
+    /** Embaixo da lista, cada pedido que chegava empurrava o quadro para mais longe. */
+    private fun oQuadroFicaNoLugar(letra: Float) {
+        ShellTestActivity.fontScale = letra
+        try {
+            val activity = launch(null)
+            activity.shows("PEDIDOS HOJE", "VENDIDO", "Novos · 0")
+            val antes = lugar(activity, "PEDIDOS HOJE").top
+            for (n in 1..12) {
+                runBlocking { db.orders().insertOrder(testOrderEntity("ord-$n", n, status = "NEW", createdAt = twoMinutesBeforeNow + n * 1_000L)) }
+                activity.shows("Novos · $n")
+                assertEquals("com $n pedidos", antes, lugar(activity, "PEDIDOS HOJE").top, 0.5f)
+            }
+            assertTrue("acima dos pedidos", lugar(activity, "VENDIDO").bottom < lugar(activity, "Novos · 12").top)
+        } finally {
+            ShellTestActivity.fontScale = null
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
+    fun `sales strip stays in place while orders arrive on a small phone`() = oQuadroFicaNoLugar(1f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
+    fun `sales strip stays in place while orders arrive with large font`() = oQuadroFicaNoLugar(1.3f)
+
+    @Test
+    fun `touching the sales strip shows and hides how it was paid`() {
+        val activity = launch(null)
+        val pago = "Pix R$ 0 · Cartão R$ 0 · Dinheiro R$ 0"
+        activity.shows("VENDIDO"); activity.doesNotShow(pago)
+        activity.click("VENDIDO"); activity.shows(pago)
+        activity.click("VENDIDO"); settle(); activity.doesNotShow(pago)
+    }
+
     @Test
     fun `sales numbers stack with large font so no digit is cut`() {
-        fun altura(activity: ShellTestActivity, texto: String) =
-            roots(activity).flatMap { it.walk().toList() }
-                .first { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInRoot
+        fun altura(activity: ShellTestActivity, texto: String) = lugar(activity, texto)
         val normal = launch(null)
         normal.shows("PEDIDOS HOJE", "VENDIDO")
         assertEquals(altura(normal, "PEDIDOS HOJE").top, altura(normal, "VENDIDO").top, 2f)

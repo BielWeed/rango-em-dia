@@ -66,7 +66,7 @@ class PagouDeOutroJeitoTelaTest : ShellHarness() {
         activity.click("Pagou de outro jeito"); activity.click("Dinheiro")
         assertEquals(PaymentMethod.CASH, pedidoCom("hoje", PaymentMethod.CASH)?.paymentMethod)
         activity.shows("Pronto: ficou em Dinheiro. O total do dia não muda.", "Voltar para a fila"); activity.click("Fechar")
-        activity.shows("VENDIDO", "R$ 65", "Dinheiro R$ 65")
+        activity.click("VENDIDO"); activity.shows("VENDIDO", "R$ 65", "Dinheiro R$ 65")
         assertNull("nada vai para o cliente", shadowOf(activity).peekNextStartedActivity())
     }
 
