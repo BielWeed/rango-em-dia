@@ -705,6 +705,13 @@ class ShellInteractionTest : ShellHarness() {
             desligar.click("Robô responde os clientes")
             desligar.shows("Desligar o robô?", "Nenhum cliente será respondido.", "Deixar ligado", "Só pausar pedidos por 1 hora")
             assertFalse("perguntar não desliga", settings.paused)
+            // Com o robô ligado, a pausa de 1 hora para só os pedidos, e o aviso diz isso.
+            desligar.click("Só pausar pedidos por 1 hora")
+            desligar.shows("Pedidos pausados por 1 hora. O robô continua respondendo.")
+            assertFalse("pausar pedidos não desliga o robô", settings.paused)
+            assertTrue("a pausa foi gravada", (runBlocking { db.restaurante().casa()?.pausadaAte } ?: 0L) > System.currentTimeMillis())
+            desligar.click("Robô responde os clientes")
+            desligar.shows("Desligar o robô?")
             desligar.click("Desligar o robô")
             var tentativas = 0
             while (!settings.paused && tentativas++ < 80) { Thread.sleep(25); settle() }
