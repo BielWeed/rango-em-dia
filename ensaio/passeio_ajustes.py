@@ -7,7 +7,12 @@ def volta(): sh('input keyevent 4'); time.sleep(2)
 def campo(i, texto):
     c = [n for n in nos() if n['class'].endswith('EditText')]
     if len(c) <= i: diz(False, f'campo {i}'); return
-    l, t, r, b = cx(c[i]); sh(f'input tap {(l+r)//2} {(t+b)//2}'); time.sleep(1); sh('input keycombination 113 29'); sh(f'input text {texto}'); time.sleep(1)
+    l, t, r, b = cx(c[i]); sh(f'input tap {(l+r)//2} {(t+b)//2}'); time.sleep(1); 
+    antigo = c[i]['text']; sh('input keyevent 123'); [sh('input keyevent ' + ' '.join(['67'] * 10)) for _ in range(len(antigo) // 10 + 1)]; sh(f'input text {texto}'); time.sleep(1)
+    agora = [n for n in nos() if n['class'].endswith('EditText')]; f = [n for n in agora if n.get('focused') == 'true']
+    diz(bool(f) and texto in f[0]['text'], f'campo recebeu "{texto}": {[n["text"] for n in agora]}')
+    s = [n for n in nos() if n['text'] == 'Salvar']
+    if f and s: diz(cx(f[0])[3] - cx(f[0])[1] >= 48 * DPI // 160 and cx(f[0])[3] <= cx(s[-1])[1], f'o campo aparece acima do Salvar: {cx(f[0])} x {cx(s[-1])}')
 def pagina(linha, nome, *mostras, sai=True, fim=False):
     if not toca(linha, obrigatorio=False): toca(linha)
     for m in mostras: mostra(m, exato=False, seg=8)
