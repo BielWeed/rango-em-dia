@@ -51,7 +51,7 @@ class ExemploCegaTest {
         fun diz(vararg falas: String): Papo {
             for (f in falas) {
                 val agora = Instant.parse("2026-12-25T12:00:00-03:00")
-                val turnos = (1..7).map { Turno("t$it", "c", it, 660, 660, 840) }
+                val turnos = c.cardapios.flatMap { k -> (1..7).map { Turno("t${k.id}$it", k.id, it, 660, 660, 840) } }
                 val loja = SampleRestaurante.loja(c, agora).copy(casa = casaNoTurno(c, turnos, CasaAgora(), agora, SampleRestaurante.FUSO))
                 val ctx = AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja)
                 val r = conversa.responder(s, OrderInput(f, MediaKind.TEXT), ctx)
