@@ -46,28 +46,26 @@ def fotos(nome):  # a tela inteira, rolando ate o fim
     topo()
 def teclado(): 
     if "mInputShown=true" in sh("dumpsys input_method"): sh("input keyevent 4"); time.sleep(1)
-# O "ex.: 32,00" pode vir no proprio campo ou numa peca separada desenhada dentro dele.
-def dentro(a, b): return b[0] <= a[0] and b[1] <= a[1] and a[2] <= b[2] and a[3] <= b[3]
-def pede_preco(n, todos): return "ex.:" in n["t"] or any("ex.:" in m["t"] and dentro(m["b"], n["b"]) for m in todos if m is not n)
-def preenche(nome="Exemplo"):  # campo que recusa letra e de preco
-    feitos = set()
-    for _ in range(12):
-        todos = nos()
-        vazios = [n for n in todos if n["c"] == "EditText" and not re.search(r"\w", re.sub(r"^(Preço|Pequena|Grande)?\s*ex\.:.*", "", n["t"]).replace("R$", "")) and n["b"][3]-n["b"][1] > 30 and tuple(n["b"]) not in feitos]
-        if not vazios: 
-            y = nos(); arrasta(.7, .45)
-            if [n["b"] for n in nos()] == [n["b"] for n in y]: break
-            feitos.clear(); continue
-        n = vazios[0]; feitos.add(tuple(n["b"])); toque(n)
-        if pede_preco(n, todos):  # campo de preco: digita como a dona, so numero
-            sh("input text 25"); time.sleep(.7)
-            agora = nos()
-            if any(m["c"] == "EditText" and m["b"][:2] == n["b"][:2] and pede_preco(m, agora) for m in agora): foto("preco-nao-entrou"); falha("o preco digitado nao entrou")
-            teclado(); continue
-        sh(f"input text {nome}"); time.sleep(.5)
-        if not any(m["c"] == "EditText" and nome in m["t"] for m in nos()): sh("input text 25")
-        else: nome += "a"
-        teclado()
+# O campo de preco vazio nao aparece como EditText: toca na dica "ex.: 32,00", como a dona faz.
+def dicas(): return [n for n in nos() if re.search(r"\bex\.:", n["t"]) and n["b"][3]-n["b"][1] > 15]
+def poe_preco(n, valor="25"):
+    antes = len(dicas()); toque(n); sh(f"input text {valor}"); time.sleep(.9)
+    entrou = len(dicas()) < antes or any(m["t"] == valor or m["t"].startswith(valor) for m in nos())
+    if not entrou: foto("preco-nao-entrou"); falha(f"o preco {valor} digitado nao entrou")
+    teclado(); return entrou
+def preenche(nome="Exemplo"):
+    feitos = set(); recusas = 0
+    for _ in range(30):
+        d = dicas()
+        if d and recusas < 2:
+            if not poe_preco(d[0]): recusas += 1
+            continue
+        vazios = [n for n in nos() if n["c"] == "EditText" and not re.search(r"\w", n["t"].replace("R$", "")) and n["b"][3]-n["b"][1] > 30 and tuple(n["b"]) not in feitos]
+        if vazios:
+            n = vazios[0]; feitos.add(tuple(n["b"])); toque(n); sh(f"input text {nome}"); time.sleep(.5); nome += "a"; teclado(); continue
+        y = nos(); arrasta(.7, .45)
+        if [n["b"] for n in nos()] == [n["b"] for n in y]: break
+        feitos.clear()
     topo()
 def abre(): sh(f"am force-stop {P}"); time.sleep(2); sh(f"monkey -p {P} -c android.intent.category.LAUNCHER 1"); time.sleep(12); teclado()
 def cardapio(): abre(); aperta("Cardápio", False); time.sleep(2)
@@ -106,12 +104,15 @@ for x in sorted(set(a) | set(d)):
 cardapio(); fotos("lista"); aperta(r"\+ Cadastrar comida ou bebida"); fotos("o-que-vai-cadastrar")
 def precos(): return [m["t"] for m in nos() if m["c"] == "EditText"]
 def foco(): return re.findall(r"mCurrentFocus=.*", sh("dumpsys window"))[:1]
+def tudo(): return [m["t"] for m in nos() if m["t"]]
+if novo("Prato"):
+    for m in nos(): log("NO", m)
 for titulo, falas in (("so numero", ["32,50"]), ("letra antes", ["abc", "32"]), ("numero, letra, numero", ["3", "x", "2"]), ("numero, espera, numero", ["3", "2"]), ("palavra, depois numero", ["Exemplo", "25"])):
     if not novo("Prato"): continue
-    todos = nos(); n = next((m for m in todos if m["c"] == "EditText" and pede_preco(m, todos)), None)
-    if not n: falha("prato sem campo de preco: " + str(precos())); continue
-    toque(n)
-    for f in falas: sh(f"input text {f}"); time.sleep(1); log("PRECO", titulo, "| digitei", f, "| campos", precos(), foco())
+    d = dicas()
+    if not d: falha("prato sem dica de preco: " + str(tudo())); continue
+    toque(d[0])
+    for f in falas: sh(f"input text {f}"); time.sleep(1); log("PRECO", titulo, "| digitei", f, "| tela", tudo())
     foto("preco-" + re.sub(r"\W+", "-", titulo)); teclado()
 for q in ("Prato", "Marmita", "Pizza", "Bebida", "Combo", "Açaí"):
     if novo(q): passos(q.lower())
