@@ -351,11 +351,15 @@ class BuscaTest {
             "bom dia",
             "obrigada",
             "1",
-            "quero uma pizza grande de calabresa bem quentinha e crocante hoje",
-            "calabresa xxx yyy zzz",
         )
         for (frase in recusados) {
             assertNull("devia devolver null para: $frase", buscar(c.m, frase, c.casa))
+        }
+
+        // Desde 30/12/2026 o nome é achado no meio da frase, por comprida que seja: continua só mostrando.
+        for (frase in listOf("quero uma pizza grande de calabresa bem quentinha e crocante hoje", "calabresa xxx yyy zzz")) {
+            val m = requireNotNull(buscar(c.m, frase, c.casa)) { frase }.montagem
+            assertEquals(frase, listOf("sabor:pizza:sab.calabresa"), m.achados); assertTrue(m.carrinho.isEmpty())
         }
 
         // Maybe com até 3 palavras reconhecidas mostra "É um desses?".
@@ -513,6 +517,8 @@ class BuscaTest {
             "tamo vendo o jogo e bateu a fominha, solta umas batatas fritas pra turma" to "fritas",
             "Aqui no escritório resolveram almoçar junto, pra mim pode ser a feijo" to "feij",
             "o calor ta demais hoje, vou precisar de um suquinho" to "suco",
+            "E ai galera, separa uma fejoada grande pra mim" to "feij",
+            "queria aquele prato de parmegiana que vcs fazem ai" to "parm",
         )) assertEquals(frase, listOf("item:$id"), acha(frase))
     }
 
@@ -521,6 +527,10 @@ class BuscaTest {
         val conversa = Conversa(c).comeca().busca("Cheguei agora do serviço varado de fome. Bota pra descer logo uma parmegiana")
         assertTrue(conversa.fala.avisos.any { "acabou por hoje" in it })
         assertFalse("item:parm" in conversa.m.achados)
+    }
+
+    @Test fun palavraParecidaComComidaNaoViraPrato() {
+        for (frase in listOf("me manda a opcao mais barata", "manda um recado pra cozinha por favor", "queria falar da entrega de ontem")) assertEquals(frase, emptyList<String>(), acha(frase))
     }
 
     @Test fun fraseCompridaComRestricaoNaoViraBusca() {

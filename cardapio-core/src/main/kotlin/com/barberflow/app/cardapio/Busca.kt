@@ -112,6 +112,7 @@ private val RECUSAS = setOf(
 /** Só estes "sem X" são característica de produto; qualquer outro ("sem cebola") é recusa. */
 private val SEM_PERMITIDO = setOf("gluten", "lactose", "acucar", "acucares", "alcool", "gas")
 
+private val SEM_GAS = Regex("\\bsem g[aá]s\\b", RegexOption.IGNORE_CASE)
 private val ALIMENTAR_PALAVRA = Regex("\\b(?:vegetarian[oa]s?|vegeta(?:l|is)|vegan[oa]s?|integra(?:l|is))\\b")
 private val ALIMENTAR_SEM = Regex("\\bsem\\s+(?:gluten|lactose|acucar(?:es)?)\\b")
 
@@ -194,10 +195,11 @@ fun procuraCaracteristica(escrito: String): Boolean = oQueProcura(escrito).let {
 
 /** Alergia, saúde, recado, lista colada, outro dia e promoção já têm resposta própria: nada disso vira busca. */
 fun podeProcurar(escrito: String, loja: LojaNoTurno): Boolean {
-    val dito = nomeSimples(escrito)
+    // "Água sem gás" é o nome da bebida, e não um cuidado.
+    val dito = SEM_GAS.replace(nomeSimples(escrito), " ")
     if (temRecusa(escrito) || riscado(escrito) || colouALista(escrito, loja)) return false
     if (procuraCaracteristica(escrito)) return true
-    return !contaSaudeOuRestricao(dito) && !temParaOPapel(escrito, loja) && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !falaDePromocao(dito, loja)
+    return !contaSaudeOuRestricao(dito) && !temParaOPapel(SEM_GAS.replace(escrito, " "), loja) && !falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && !falaDePromocao(dito, loja)
 }
 
 internal fun ehBuscaAlimentar(procurado: String): Boolean =
@@ -253,7 +255,9 @@ internal fun procurar(m: Montagem, escrito: String, casa: CasaNoTurno, listas: L
         }
     }
 
-    if (achado is NameMatch.Maybe && pedido.split(' ').size <= MAX_PALAVRAS_TALVEZ) {
+    // A primeira palavra diz o que ele quer: "fanta laranja" não vira o suco, nem "pizza de frango" a parmegiana.
+    val primeira = pedido.split(' ').firstOrNull { it !in PALAVRAS_DE_DETALHE && it.any(Char::isLetter) }
+    if (achado is NameMatch.Maybe && pedido.split(' ').size <= MAX_PALAVRAS_TALVEZ && (' ' !in pedido || primeira == null || achar(primeira) !is NameMatch.None)) {
         val tokens = deduplicar(achado.ids, achado, pedido, porId)
         if (tokens.isNotEmpty()) return ResultadoDaBusca.Lista(tokens, TipoDeAchado.TALVEZ, pedido)
     }
@@ -269,7 +273,10 @@ private fun nomesNaFrase(escrito: String, entradas: List<NameEntry>, c: Cardapio
     val daCasa = palavrasDosNomes(c)
     val ditas = juntaOX(NAO_PALAVRA.replace(normalizar(escrito), " ").trim().split(' '), daCasa)
     if (ditas.size > MAX_PALAVRAS_DA_FRASE || ditas.indices.any { ditas[it] == "sem" && ditas.getOrNull(it + 1) != "gas" }) return emptyList()
-    val soNomes = entradas.map { NameEntry(it.id, it.name, "", if (ehRefrigerante(it.name)) listOf("refrigerante") else it.extraTexts.filter { t -> CITA_HAMBURGUER.containsMatchIn(normalizar(t)) }.map { "hamburguer" }) }
+    // Fora o nome, só dois jeitos de chamar valem: o "refri" pela marca e o "hambúrguer" pela descrição.
+    val soNomes = entradas.map { NameEntry(it.id, it.name, if (ehRefrigerante(it.name)) "refrigerante" else if (it.extraTexts.any { t -> CITA_HAMBURGUER.containsMatchIn(normalizar(t)) }) "hamburguer" else "") }
+    val grupos = c.categorias.map { NameEntry(it.id, it.nome, "") }
+    val pede = pedeEscrito(escrito)
     val cabecas = soNomes.associate { e -> e.id to normalizar(e.name).split(NAO_PALAVRA).filter { it.isNotEmpty() }.let { n -> if (n.firstOrNull() == "x") n.take(2).joinToString("") else n.firstOrNull { it !in LIGACOES }.orEmpty() } }
     val pontos = HashMap<String, Int>()
     var antes: Boolean? = null // o que veio antes: null = nada que atrapalhe, true = palavra do cardápio, false = outra coisa
@@ -284,6 +291,13 @@ private fun nomesNaFrase(escrito: String, entradas: List<NameEntry>, c: Cardapio
         val palavra = abreviada(semDiminutivo(dita, daCasa), cabecas.values)
         val achado = if (palavra.length < 3 || palavra in NUNCA_SOZINHA) NameMatch.None else findByName(palavra, soNomes, emptySet(), emptySet(), EQUIVALENTES, emptySet())
         val ids = if (achado is NameMatch.Maybe) emptyList() else idsDe(achado)
+        // "Lanche de bacon": a palavra do grupo não diz que é outra comida.
+        if (ids.isEmpty() && palavra.length >= 4 && findByName(palavra, grupos).let { it is NameMatch.Clear || it is NameMatch.Several }) { antes = null; continue }
+        // "Fejoada" e "batats" têm uma letra trocada: palavra comprida, no começo do nome e de quem está pedindo.
+        if (achado is NameMatch.Maybe && pede && palavra.length >= 6 && palavra !in PARECE_COMIDA) {
+            val quase = achado.ids.filter { id -> cabecas[id].orEmpty().let { h -> h.isNotEmpty() && nomeCasou(palavra, NameEntry(id, h, "")) !is NameMatch.None } }
+            if (quase.isNotEmpty()) { quase.forEach { pontos.merge(it, 2, Int::plus) }; antes = true; continue }
+        }
         val daCabeca = ids.filter { id -> cabecas[id].orEmpty().let { h -> h.isNotEmpty() && nomeCasou(palavra, NameEntry(id, h, "")) is NameMatch.Clear } }
         when {
             daCabeca.isNotEmpty() -> { ids.forEach { pontos.merge(it, if (it in daCabeca) 3 else 1, Int::plus) }; antes = true }
@@ -312,9 +326,11 @@ private const val MAX_NA_FRASE = 8
 private val LIGACOES = setOf("e", "de", "da", "do", "das", "dos", "com", "c", "para", "pra", "pro", "p", "em", "no", "na", "nos", "nas", "a", "o", "as", "os", "ao", "aos", "q", "que", "x")
 /** Podem vir antes do nome sem dizer que é outra comida: "me vê um", "aquela", "prato de", "um belo". */
 private val SO_APOIA: Set<String> = (PALAVRAS_DE_APOIO + PALAVRAS_DE_CONVERSA.map { it.joinToString(" ") }).flatMap { it.split(' ') }.toSet() +
-    setOf("aquele", "aquela", "aqueles", "aquelas", "esse", "essa", "este", "esta", "belo", "bela", "mais", "so", "ser", "vai", "logo", "solta", "sai", "me", "ve", "nos", "seu", "sua", "disponivel", "pronto", "pronta") - setOf("quentinha", "quentinhas")
+    setOf("aquele", "aquela", "aqueles", "aquelas", "esse", "essa", "este", "esta", "belo", "bela", "mais", "so", "ser", "vai", "logo", "solta", "sai", "me", "ve", "nos", "seu", "sua", "disponivel", "pronto", "pronta", "naquele", "naquela", "desse", "dessa", "daquele", "daquela", "nesse", "nessa") - setOf("quentinha", "quentinhas")
 /** Fazem parte de muito nome e de muita conversa: sozinhas não dizem qual prato é. */
 private val NUNCA_SOZINHA = setOf("casa", "dia", "hoje", "noite", "tarde", "especial", "completo", "completa", "simples", "tradicional", "natural", "leite", "grande", "comida", "almoco", "janta", "jantar", "familia", "gas", "chefe", "moda")
+/** Uma letra de diferença de batata, coxinha, salada e lanche, e outra coisa na conversa. */
+private val PARECE_COMIDA = setOf("barata", "baratas", "barato", "cozinha", "salgada", "salgado", "lances")
 private val CITA_HAMBURGUER = Regex("\\b(?:hamburguer|burguer|hamburger|burger)\\b")
 private fun ehRefrigerante(nome: String) = normalizar(nome).split(NAO_PALAVRA).any { it in MARCAS_DE_REFRIGERANTE }
 

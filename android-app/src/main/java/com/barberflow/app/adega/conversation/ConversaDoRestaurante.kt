@@ -1170,7 +1170,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             guardar(a).let { if (it is Andamento.Falar && it.pedido.observacao != s.pedido.observacao) return guardado(it) }
         if (a is Andamento.Falar && (!a.entendeu || a.duvida) && resposta != null && !explicado) return responde(resposta)
         // O nome não está nesta lista: procura no cardápio inteiro. Só nas listas; em decisão, nunca.
-        if (a is Andamento.Falar && !a.entendeu && !a.duvida && s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx))
+        // "Tem x-bacon aí?" também: antes de "essa eu não sei responder", olha se é um prato.
+        if (a is Andamento.Falar && !a.entendeu && (!a.duvida || TextosDaCasa.NAO_SEI in a.fala.avisos) && s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx))
             procura(s, escrito, dito, ctx, loja, noMenu = false)?.let { return it }
         // "Requeijão?" não escolhe: conta no teto das dúvidas, e passado o teto vale como não entendido.
         if (a is Andamento.Falar && a.duvida) {
