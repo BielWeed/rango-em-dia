@@ -1517,17 +1517,20 @@ private fun coresDaChaveEditar() = SwitchDefaults.colors(
 internal fun DialogoSairSemSalvarEditar(
     onContinuar: () -> Unit,
     onSair: () -> Unit,
+    titulo: String = "Sair sem salvar?",
+    descricao: String = "As mudanças ainda não foram salvas.",
+    sair: String = "Sair",
 ) {
     val cores = MaterialTheme.colorScheme
     DialogoBase(onDismissRequest = onContinuar) {
         Text(
-            text = "Sair sem salvar?",
+            text = titulo,
             style = MaterialTheme.typography.titleLarge,
             color = cores.onSurface,
             modifier = Modifier.semantics { heading() },
         )
         Text(
-            text = "As mudanças ainda não foram salvas.",
+            text = descricao,
             style = MaterialTheme.typography.bodyMedium,
             color = cores.onSurfaceVariant,
         )
@@ -1553,7 +1556,7 @@ internal fun DialogoSairSemSalvarEditar(
                 .fillMaxWidth()
                 .heightIn(min = 48.dp),
         ) {
-            Text("Sair", style = MaterialTheme.typography.titleMedium)
+            Text(sair, style = MaterialTheme.typography.titleMedium)
         }
     }
 }

@@ -43,6 +43,7 @@ class PassosDoProdutoTest : ClientesHarness() {
     private var rascunhoEstado by mutableStateOf(cardapioMarmita())
     private var itemIdEstado by mutableStateOf("marmita")
     private var soUmEstado by mutableStateOf<PassoDaFicha?>(null)
+    private var mudouEstado by mutableStateOf(false)
     private var ocupadoEstado by mutableStateOf(false)
 
     private var salvou = 0
@@ -54,12 +55,14 @@ class PassosDoProdutoTest : ClientesHarness() {
         rascunho: CardapioDaCasa = cardapioMarmita(),
         itemId: String = "marmita",
         soUm: PassoDaFicha? = null,
+        mudou: Boolean = false,
         ocupado: Boolean = false,
         escala: Float? = null,
     ) {
         rascunhoEstado = rascunho
         itemIdEstado = itemId
         soUmEstado = soUm
+        mudouEstado = mudou
         ocupadoEstado = ocupado
         salvou = 0
         voltou = 0
@@ -70,6 +73,7 @@ class PassosDoProdutoTest : ClientesHarness() {
                 rascunho = rascunhoEstado,
                 itemId = itemIdEstado,
                 soUm = soUmEstado,
+                mudou = mudouEstado,
                 ocupado = ocupadoEstado,
                 novoId = { "n-${++proximoId}" },
                 onMudar = { atualizado ->
@@ -159,6 +163,46 @@ class PassosDoProdutoTest : ClientesHarness() {
 
     private fun posicaoRolagem(): Float =
         rolavel().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    @Test
+    fun voltarUmPassoComTextoEscritoPerguntaAntesDePerder() {
+        var seq = 0
+        val (comMarmita, idMarmita) = novoDoQuadro(cardapioBase(), "c1", Quadro.MARMITA) { "q-${++seq}" }
+        val passos = passosDoItem(comMarmita, idMarmita)
+        assertTrue("marmita precisa ter mais de um passo", passos.size >= 2)
+
+        abrir(rascunho = comMarmita, itemId = idMarmita)
+
+        // Passo 1: contagem, Nome no cardápio, preços e botão Continuar.
+        mostra("Passo 1 de ${passos.size}", "Nome no cardápio", "Continuar")
+        mostra(textoDoPasso(rascunhoEstado, passos.first()).pergunta)
+        digitarPorRotulo("Nome no cardápio", "Marmita")
+        val totalPrecos = camposPorRotulo("Preço").size
+        assertTrue("esperava campos de preço nos tamanhos", totalPrecos > 0)
+        repeat(totalPrecos) { i -> digitarPorRotulo("Preço", "${18 + i * 4},00", i) }
+        clicar("Continuar")
+
+        mostra("Passo 2 de ${passos.size}")
+
+        // Sem nada escrito, volta direto.
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        naoMostra("Voltar sem guardar?")
+        mostra("Passo 1 de ${passos.size}")
+        clicar("Continuar")
+
+        // Escrito e não guardado: pergunta, e "Continuar editando" fica no passo.
+        val campo = todosOsCamposEditaveis().first()
+        digitarNoCampo(campo, "Carne de panela")
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        mostra("Voltar sem guardar?", "O que você escreveu nesta tela vai sumir.")
+        clicar("Continuar editando")
+        mostra("Passo 2 de ${passos.size}")
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        clicar("Voltar")
+        mostra("Passo 1 de ${passos.size}")
+        assertEquals(0, voltou)
+    }
 
     @Test
     fun fluxoDeMarmitaPercorreTodosOsPassosESalvaNoFim() {
@@ -477,6 +521,62 @@ class PassosDoProdutoTest : ClientesHarness() {
             "em fontScale 1,3 Grande empilha abaixo de Pequena",
             grd.boundsInRoot.top >= peq.boundsInRoot.bottom - 1f,
         )
+    }
+
+    @Test
+    fun sairSemNadaEscritoSaiDiretoEComTextoEscritoOuMudouPerguntaAntes() {
+        val passoTamanhos = PassoDaFicha.Tamanhos(etapaId = "et-tam", comPreco = true, saboresId = null)
+        abrir(rascunho = cardapioMarmita(), itemId = "marmita", soUm = passoTamanhos, mudou = false)
+
+        // Sem nada escrito nem mudança no rascunho, volta direto sem perguntar.
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        assertEquals(1, voltou)
+        naoMostra("Sair sem salvar?")
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        assertEquals(2, voltou)
+        naoMostra("Sair sem salvar?")
+
+        // Escrever num campo sem salvar faz perguntar antes de sair.
+        digitarPorRotulo("Preço", "20,00", indice = 0)
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        mostra("Sair sem salvar?", "As mudanças ainda não foram salvas.", "Continuar editando", "Sair")
+        assertEquals(2, voltou)
+
+        clicar("Continuar editando")
+        naoMostra("Sair sem salvar?")
+        assertEquals(2, voltou)
+
+        activity.onBackPressedDispatcher.onBackPressed()
+        settle()
+        mostra("Sair sem salvar?")
+        clicar("Sair")
+        assertEquals(3, voltou)
+        naoMostra("Sair sem salvar?")
+        fechaHarness()
+
+        // Mesmo sem texto digitado nesta tela, `mudou = true` também pergunta.
+        abrir(rascunho = cardapioMarmita(), itemId = "marmita", soUm = passoTamanhos, mudou = true)
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        mostra("Sair sem salvar?")
+        assertEquals(0, voltou)
+        clicar("Sair")
+        assertEquals(1, voltou)
+        fechaHarness()
+
+        // No passo 1 completo, sem digitar sai direto e alterando o nome do produto pergunta.
+        abrir(rascunho = cardapioPizza(), itemId = "pizza", soUm = null, mudou = false)
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        assertEquals(1, voltou)
+        naoMostra("Sair sem salvar?")
+
+        digitarPorRotulo("Nome no cardápio", "Pizza da casa")
+        tocar(nodeWithDescription("Voltar"), "Voltar")
+        mostra("Sair sem salvar?")
+        assertEquals(1, voltou)
+        clicar("Sair")
+        assertEquals(2, voltou)
     }
 
     @Test

@@ -321,14 +321,12 @@ internal fun PassosDoProduto(
 
     fun voltarUmPasso() {
         if (ocupado) return
-        if (soUm == null && indiceSeguro > 0) {
-            indice = indiceSeguro - 1
-            return
-        }
         // O que está escrito nesta tela só vai para o rascunho no botão verde: aqui ainda se perderia.
         val escreveu = passo !is PassoDaFicha.Quantas && linhas != linhasDaFicha(rascunho, passo) ||
             saboresPorChave != saboresIniciais(rascunho, passo, linhas, quantasSabores) || (mostrarNomeItem && nomeItem != item.nome)
-        if (mudou || escreveu) confirmarSaida = true else onVoltar()
+        if (soUm == null && indiceSeguro > 0) {
+            if (escreveu) confirmarSaida = true else indice = indiceSeguro - 1
+        } else if (mudou || escreveu) confirmarSaida = true else onVoltar()
     }
 
     fun mudarNomeLinha(i: Int, valor: String) {
@@ -456,12 +454,16 @@ internal fun PassosDoProduto(
     BackHandler(enabled = true) { voltarUmPasso() }
 
     if (confirmarSaida) {
+        val soVoltaUmPasso = soUm == null && indiceSeguro > 0
         DialogoSairSemSalvarEditar(
+            titulo = if (soVoltaUmPasso) "Voltar sem guardar?" else "Sair sem salvar?",
+            descricao = if (soVoltaUmPasso) "O que você escreveu nesta tela vai sumir." else "As mudanças ainda não foram salvas.",
+            sair = if (soVoltaUmPasso) "Voltar" else "Sair",
             onContinuar = { confirmarSaida = false },
             onSair = {
                 if (!confirmarSaida || ocupado) return@DialogoSairSemSalvarEditar
                 confirmarSaida = false
-                onVoltar()
+                if (soVoltaUmPasso) indice = indiceSeguro - 1 else onVoltar()
             },
         )
     }

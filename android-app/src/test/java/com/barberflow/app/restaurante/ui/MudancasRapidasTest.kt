@@ -100,7 +100,7 @@ class MudancasRapidasTest : ClientesHarness() {
     private fun rolarAte(alvo: String) {
         var tentativas = 0
         while (nodeWithTextOrNull(alvo) == null && nodeWithDescriptionOrNull(alvo) == null && tentativas++ < 10) {
-            runCatching { rolarLista(400f) }.onFailure { break }
+            if (runCatching { rolarLista(400f) }.isFailure) return
         }
     }
 

@@ -30,7 +30,6 @@ import com.barberflow.app.cardapio.passosDoItem
 import com.barberflow.app.cardapio.textoDoPasso
 import com.barberflow.app.ui.ClientesHarness
 import com.barberflow.app.ui.FreshSandboxRunner
-import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -41,8 +40,6 @@ import org.robolectric.annotation.Config
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h1600dp-xhdpi")
 class EditarProdutoTest : ClientesHarness() {
-    private val sexta: LocalDate = LocalDate.of(2026, 12, 25)
-
     private var rascunhoEstado by mutableStateOf(cardapioParmegiana())
     private var itemIdEstado by mutableStateOf("parmegiana")
     private var mudouEstado by mutableStateOf(false)
@@ -79,7 +76,6 @@ class EditarProdutoTest : ClientesHarness() {
             EditarProduto(
                 rascunho = rascunhoEstado,
                 itemId = itemIdEstado,
-                dia = sexta,
                 mudou = mudouEstado,
                 ocupado = ocupadoEstado,
                 onMudar = { novo ->
@@ -125,7 +121,7 @@ class EditarProdutoTest : ClientesHarness() {
     private fun rolarAte(alvo: String) {
         var tentativas = 0
         while (nodeWithTextOrNull(alvo) == null && nodeWithDescriptionOrNull(alvo) == null && tentativas++ < 12) {
-            runCatching { rolarLista(450f) }.onFailure { break }
+            if (runCatching { rolarLista(450f) }.isFailure) return
         }
     }
 

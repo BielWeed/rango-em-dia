@@ -236,7 +236,7 @@ internal fun CardapioDaCasa.comItemDe(rascunho: CardapioDaCasa, itemId: String, 
         var substituiuAlvo = false
         for (item in itens) {
             if (alvo != null && item.id == itemId) {
-                add(alvo)
+                add(alvo.copy(acabou = item.acabou)) // "Acabou" é de outra tela: vale o que está no banco.
                 substituiuAlvo = true
             } else {
                 add(item)
@@ -490,8 +490,13 @@ internal fun CardapioDaCasaFluxo(
         telaNome = abrirEm.name
     }
 
+    val conversaDoAcabou = lembrarConversaDoAcabou()
+
     fun abrirProduto(cardapio: CardapioDaCasa, itemId: String, tela: TelaDoFluxo) {
         if (ocupado || cardapio.itens.none { it.id == itemId }) return
+        // Uma gravação que falhou deixaria a pergunta de outro produto guardada para aparecer aqui.
+        conversaDoAcabou.pergunta = null
+        conversaDoAcabou.conferir = null
         if (tela in COM_RASCUNHO) {
             abrirRascunho(base = cardapio, inicial = cardapio, itemId = itemId, jaMudou = false, abrirEm = tela)
         } else {
@@ -503,9 +508,10 @@ internal fun CardapioDaCasaFluxo(
     }
 
     fun atualizarRascunho(novo: CardapioDaCasa) {
-        rascunhoAberto = novo
         val base = baseDoRascunho
-        rascunhoMudou = if (base != null) novo != base else true
+        // Girar perde a base: aí só conta como mudança o que mudou de verdade agora.
+        rascunhoMudou = if (base != null) novo != base else rascunhoMudou || novo != rascunhoAberto
+        rascunhoAberto = novo
     }
 
     fun executarGravacao(
@@ -592,8 +598,6 @@ internal fun CardapioDaCasaFluxo(
         limparAviso()
         telaNome = TelaDoFluxo.EDITAR.name
     }
-
-    val conversaDoAcabou = lembrarConversaDoAcabou()
 
     fun gravarAcabouItem(itemId: String, pedido: Acabou?) {
         val acabou = noDiaDeAgora(pedido, agora(), fuso)
