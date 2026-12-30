@@ -527,6 +527,16 @@ class RoboGuiaScreenTest : ShellHarness() {
         }
     }
 
+    /** A tela relê `paused` sozinha e pode dizer "Robô ligado" antes de o vigia e o serviço serem chamados, logo em seguida. */
+    private fun esperar(oQue: String, pronto: () -> Boolean) {
+        val limite = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!pronto()) {
+            assertTrue("não aconteceu em 5 s: $oQue", System.nanoTime() < limite)
+            settle()
+            Thread.sleep(10)
+        }
+    }
+
     private fun prepareReadyToEnableGuide(
         context: Context,
         settings: MessagingSettings,
@@ -575,6 +585,7 @@ class RoboGuiaScreenTest : ShellHarness() {
         val pedidosDeServico = mutableListOf<Intent>()
         val hookCalls = AtomicInteger(0)
         val pausedDuringHook = AtomicReference<Boolean?>(null)
+        val servicoPedido = CountDownLatch(1)
         try {
             prepareReadyToEnableGuide(context, settings, keysDir)
             KeepAlive.enabled = { true }
@@ -590,6 +601,7 @@ class RoboGuiaScreenTest : ShellHarness() {
                 startRefusedDuringStart = watchState.keepAliveStartRefused
                 alarmsDuringStart = shadowOf(alarmManager).scheduledAlarms.size
                 pedidosDeServico += intent
+                servicoPedido.countDown()
             }
             roboGuiaAntesDeLigarHook = {
                 hookCalls.incrementAndGet()
@@ -601,6 +613,7 @@ class RoboGuiaScreenTest : ShellHarness() {
 
             activity.click("Ligar o robô agora")
             activity.shows("Robô ligado. Falta um passo para vender.")
+            esperar("KeepAlive.start") { servicoPedido.count == 0L }
 
             assertEquals("roboGuiaAntesDeLigarHook deve rodar uma vez", 1, hookCalls.get())
             assertEquals("roboGuiaAntesDeLigarHook deve rodar antes de paused = false", true, pausedDuringHook.get())
@@ -681,6 +694,7 @@ class RoboGuiaScreenTest : ShellHarness() {
             assertEquals("roboGuiaAntesDeLigarHook deve rodar antes de paused = false", 1, hookCalls.get())
             assertEquals(true, pausedDuringHook.get())
             assertFalse("robô deve ficar despausado mesmo com serviço desconectado", settings.paused)
+            esperar("RobotWatchdog armado") { shadowOf(alarmManager).scheduledAlarms.isNotEmpty() }
             assertEquals("RobotWatchdog deve ser armado", 1, shadowOf(alarmManager).scheduledAlarms.size)
         } finally {
             roboGuiaAntesDeLigarHook = originalAntesDeLigarHook
