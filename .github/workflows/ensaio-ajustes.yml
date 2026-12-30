@@ -1,11 +1,11 @@
-name: Ensaio da loja pronta
+name: Ensaio dos ajustes
 on:
   push:
-    branches: [ensaio-loja]
+    branches: [ensaio-ajustes]
 permissions:
   contents: read
 concurrency:
-  group: ensaio-loja
+  group: ensaio-ajustes
   cancel-in-progress: true
 jobs:
   # O aplicativo e montado e usado na mesma maquina: o repositorio e publico, e o APK nao sai daqui.
@@ -40,6 +40,8 @@ jobs:
           sqlite3 /tmp/ens/casa.db "insert into clients(id,name,phone,nameConfirmed,savedAddress,createdAt) values('cli-9','Marina Prado','(34) 99333-4444',1,'Rua do Cliente, 77',1794603215553);"
           cd /tmp/nova; bash ./gradlew --no-daemon -q :android-app:assembleDebug
           cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/loja.apk
+          git checkout -q --detach "$ANTES"; bash ./gradlew --no-daemon -q :android-app:assembleDebug
+          cp android-app/build/outputs/apk/debug/android-app-debug.apk /tmp/ens/antes.apk
       - name: Conversas de mentira
         run: bash ensaio/whats.sh
       - run: |
@@ -57,11 +59,11 @@ jobs:
           emulator-port: 5580
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: bash ensaio/loja.sh ${{ matrix.tela.w }} ${{ matrix.tela.h }} ${{ matrix.tela.dpi }} ${{ matrix.tela.letra }}
+          script: bash ensaio/ajustes.sh ${{ matrix.tela.w }} ${{ matrix.tela.h }} ${{ matrix.tela.dpi }} ${{ matrix.tela.letra }}
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: loja-${{ matrix.tela.nome }}
+          name: ajustes-${{ matrix.tela.nome }}
           retention-days: 5
           path: |
             /tmp/ens/saida/*.png

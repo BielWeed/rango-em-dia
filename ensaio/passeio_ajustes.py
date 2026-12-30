@@ -1,0 +1,56 @@
+"""Atualiza por cima da versao de hoje com a casa cheia, fotografa cada pagina dos Ajustes e confere que nada guardado mudou. Tudo inventado."""
+exec(open('ensaio/passeio_loja.py').read().split("sh(f'wm size")[0])
+def guardado():
+    q = lambda s: sh(f'sqlite3 {D}/databases/rango-em-dia.db "{s}"')
+    return {'loja': q('select * from store_settings'), 'bairros': q('select * from neighborhoods order by id'), 'casa e horarios': q('select * from restaurante')}
+def volta(): sh('input keyevent 4'); time.sleep(2)
+def campo(i, texto):
+    c = [n for n in nos() if n['class'].endswith('EditText')]
+    if len(c) <= i: diz(False, f'campo {i}'); return
+    l, t, r, b = cx(c[i]); sh(f'input tap {(l+r)//2} {(t+b)//2}'); time.sleep(1); sh('input keycombination 113 29'); sh(f'input text {texto}'); time.sleep(1)
+def pagina(linha, nome, *mostras, sai=True, fim=False):
+    if not toca(linha, obrigatorio=False): toca(linha)
+    for m in mostras: mostra(m, exato=False, seg=8)
+    foto(nome)
+    if fim: desce(); foto(nome + '-fim')
+    if sai: volta()
+
+sh(f'wm size {W}x{H}'); sh(f'wm density {DPI}'); sh(f'settings put system font_scale {LETRA}'); time.sleep(8)
+print(a('install', f'{S}/antes.apk', t=300)); diz(P in sh('pm list packages ' + P), 'versao de hoje instalada'); sh('logcat -b crash -c')
+zera(); sh(f'am force-stop {P}'); sh(f'mkdir -p {D}/databases'); a('push', f'{S}/casa.db', f'{D}/databases/rango-em-dia.db')
+dono = sh(f'stat -c %U {D}'); sh(f'chown -R {dono}:{dono} {D}/databases'); sh(f'restorecon -R {D}/databases')
+abre(); foto('00-versao-de-hoje'); antes = guardado(); print(antes)
+sh(f'am force-stop {P}'); print(a('install', '-r', f'{S}/loja.apk', t=300)); abre()
+toca('Ajustes'); mostra('Robô responde os clientes'); diz(guardado() == antes, 'atualizar nao mudou taxas, bairros, horarios nem Pix')
+
+foto('01-ajustes'); desce(); foto('01-ajustes-fim')
+pagina('Horário de venda', '02-horario', 'Bebida alcoólica', sai=False); pagina('Bebida alcoólica', '03-bebida', 'Parar de vender mais cedo', sai=False)
+toca('Parar de vender mais cedo'); foto('03-bebida-ligada'); desce(); foto('03-bebida-ligada-fim'); volta(); mostra('Sair sem salvar?'); foto('03-sair-sem-salvar'); toca('Sair sem salvar'); volta()
+pagina('Entrega e taxas', '04-entrega', 'Faço entrega', sai=False, fim=True)
+pagina('Centro', '05-bairro', 'Remover este bairro', 'Salvar', sai=False); campo(1, '7,00'); foto('05-bairro-digitando'); sh('input keyevent 4'); time.sleep(1); volta(); toca('Sair sem salvar')
+pagina('+ Outro bairro', '06-bairro-novo', 'Taxa de entrega'); pagina('Outros bairros', '07-outros-bairros', 'Entrego nos outros bairros')
+pagina('Tempo de entrega', '08-tempo', 'Pronto'); pagina('Pedido mínimo', '09-minimo', 'Salvar'); volta()
+pagina('Retirada no local', '10-retirada', 'Endereço para buscar'); pagina('Formas de pagamento', '11-pagamento', 'Sua chave Pix', fim=True)
+pagina('Mais ajustes', '12-mais', 'Nome do restaurante', sai=False, fim=True)
+pagina('Nome do restaurante', '13-nome', 'Salvar'); pagina('WhatsApp da cozinha', '14-cozinha', 'Mandar quando eu aceitar'); pagina('Cliente que escolhe 2 itens', '15-escolhe', 'Um número por mensagem')
+pagina('Guardar ou mandar a loja', '16-copia', 'Guardar uma cópia')
+pagina('Aplicativo e ajuda', '17-aplicativo', 'Atualizar o aplicativo', sai=False, fim=True); pagina('Hora da cidade', '18-hora', 'Salvar horário', fim=True)
+toca('Apagar dados do aplicativo'); mostra('Apagar dados deste aparelho?'); foto('19-apagar'); toca('Cancelar'); volta(); volta()
+mostra('Robô responde os clientes'); diz(guardado() == antes, 'abrir tudo e sair sem salvar nao mudou nada')
+pagina('Não está respondendo?', '20-nao-esta-respondendo', 'Para o robô funcionar', fim=True)
+print('== som do pedido'); toca('Mais ajustes'); toca('Som de pedido novo'); time.sleep(2); foto('21-som-do-celular'); sh(f'am force-stop com.android.settings'); abre()
+
+print('== mudar uma taxa muda so ela'); toca('Ajustes'); toca('Entrega e taxas'); toca('Centro'); campo(1, '7,00'); sh('input keyevent 4'); time.sleep(1); toca('Salvar'); time.sleep(2); foto('22-taxa-salva'); depois = guardado()
+diz('|700|' in depois['bairros'], 'taxa nova no banco: ' + depois['bairros'].replace(chr(10), ' ; '))
+diz(depois['loja'] == antes['loja'] and depois['casa e horarios'] == antes['casa e horarios'] and depois['bairros'].replace('|700|', '|500|') == antes['bairros'], 'so a taxa do Centro mudou'); volta()
+
+print('== desligar o robo'); sh(f'am force-stop {P}')
+X = f'{D}/shared_prefs/messaging_safety.xml'; x = sh(f'cat {X}'); print(x[:500])
+novo = re.sub(r'<boolean name="(paused|operational)"[^>]*/>', '', x) if '</map>' in x else "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n</map>"
+novo = novo.replace('</map>', '<boolean name="paused" value="false" /><boolean name="operational" value="true" />\n</map>')
+open(f'{S}/robo.xml', 'w').write(novo); a('push', f'{S}/robo.xml', X); sh(f'chown {dono}:{dono} {X}'); sh(f'restorecon {X}')
+abre(); toca('Ajustes'); foto('23-robo-ligado-sem-ativar')
+if toca('Desligar o robô', obrigatorio=False, seg=5): mostra('Só pausar pedidos por 1 hora'); foto('24-desligar'); toca('Deixar ligado')
+quedas = sh('logcat -d -b crash | grep -c ' + P); diz(quedas == '0', f'travamentos {quedas}')
+if quedas != '0': print(sh('logcat -d -b crash')[:4000])
+print('FIM', ruim); sys.exit(1 if ruim else 0)
