@@ -14,7 +14,7 @@ private val MARCAS = Regex("\\p{Mn}+")
 private val PALAVRA = Regex("[a-z0-9]+")
 private val REPETIDA = Regex("([a-z])\\1+")
 /** Mensagem maior não é gentileza, e um "oi oi oi..." sem fim não segura o robô. */
-private const val MAX_LETRAS = 200
+internal const val MAX_LETRAS = 200
 private const val MAX_PALAVRAS = 40
 
 /** Só estas aceitam um deslize ("noti", "tade", "obrgado"): nas curtas, uma letra trocada já é outra palavra. */
@@ -84,27 +84,6 @@ private val FRASES: Map<String, List<Pair<List<String>, Pedaco>>> = (
             "cumpade|compadre|cumpadi|comadre|amor|menino|menina|meninas|lindo|linda|meu|minha|viu|hein|ai|demais|mesmo|so|uai|bah|tche|oxe|oxente|ow|ne|amem|igualmente",
         ).map { it to Pedaco.TEMPERO }
     ).sortedByDescending { it.first.size }.groupBy { it.first.first() }
-
-private val ESPACOS = Regex("\\s+")
-private const val MAX_BLOCO = 6
-
-/**
- * "Oi oi oi..." milhares de vezes vira "oi oi": as regras da conversa andam palavra por palavra, e a repetição sem fim estourava a pilha.
- * Só mexe em mensagem comprida que é quase toda eco; o resto passa como foi escrito.
- */
-internal fun semEco(escrito: String): String {
-    if (escrito.length <= MAX_LETRAS * 2) return escrito
-    val ditas = escrito.trim().split(ESPACOS); val saida = ArrayList<String>()
-    for (palavra in ditas) {
-        saida += palavra
-        for (n in 1..MAX_BLOCO) {
-            val fim = saida.size
-            if (fim < 3 * n) break
-            if ((1..2 * n).all { saida[fim - it].equals(saida[fim - it - n], ignoreCase = true) }) { repeat(n) { saida.removeAt(saida.lastIndex) }; break }
-        }
-    }
-    return if (saida.size * 2 > ditas.size) escrito else saida.joinToString(" ")
-}
 
 /** "Tudo certo", "show", "firmeza": concorda com alguma coisa. Não é nome de gente nem rua. */
 internal fun soConcorda(escrito: String): Boolean = pedacos(escrito)?.let { Pedaco.TALVEZ in it } == true

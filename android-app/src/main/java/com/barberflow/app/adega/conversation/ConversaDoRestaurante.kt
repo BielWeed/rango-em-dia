@@ -166,8 +166,7 @@ import java.util.Locale
  */
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
-    fun responder(antes: OrderConversationState, chegou: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        val input = semEco(chegou.text).let { if (it == chegou.text) chegou else chegou.copy(text = it, baloes = listOf(it)) }
+    fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
         return when (val d = turno(antes, input, ctx).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
@@ -822,7 +821,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Só números, do tamanho de um CPF ou celular, é a chave dele para receber o Pix de volta.
         val chave = cancelado.temParteNoPix && dito.count { it.isDigit() } >= 10
         if (s.step == OrderStep.MAIN_MENU) return recente && s.pedido.montagem.carrinho.isEmpty() && falaDaComidaRecusada(dito, loja)
-        return recente && (chave || dito.any { it.isLetter() } || soEmojiDeQueixa(dito)) && !SAUDACAO.matches(dito)
+        return recente && (chave || dito.any { it.isLetter() } || soEmojiDeQueixa(dito)) && !soSaudacao(dito)
     }
 
     /**
@@ -885,7 +884,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * Número solto é opção do menu, "ok" não responde nada, e o nome do prato é de quem quer comer.
      */
     private fun podeSerAResposta(s: OrderConversationState, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
-        convidado(s, ctx) && dito.any { it.isLetter() } && !(CONTINUAR.matches(dito) && s.pedido.montagem.carrinho.isNotEmpty()) && !SAUDACAO.matches(dito) && !ehCortesia(dito) && !soObrigado(dito) && !soVotos(dito) && !soNomeDoCardapio(dito, loja)
+        convidado(s, ctx) && dito.any { it.isLetter() } && !(CONTINUAR.matches(dito) && s.pedido.montagem.carrinho.isNotEmpty()) && !soSaudacao(dito) && !ehCortesia(dito) && !soObrigado(dito) && !soVotos(dito) && !soNomeDoCardapio(dito, loja)
 
     /** O mesmo onde o "não entendi" não chega a sair: com a casa fechada, ou no começo da conversa. Dúvida e compra seguem com o robô. */
     private fun soPodeSerAResposta(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): Boolean =
@@ -1049,7 +1048,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (!atende(s, loja)) return duvida(s, escrito, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: fechada(s, ctx, loja)
         // "Boa tarde" ou "obrigada" com o menu já na tela não é erro: mostra o menu de novo, com o mesmo teto das dúvidas.
         // Prato que se chama "Opa" ou "Salve" ganha do cumprimento.
-        if ((SAUDACAO.matches(dito) || soAgradece(dito) || soCumprimenta(dito) || conversaCurta(escrito).let { it != null && it != ConversaCurta.PRESENCA }) && s.softErrorCount < MAX_DUVIDAS)
+        if ((soSaudacao(dito) || soAgradece(dito) || soCumprimenta(dito) || conversaCurta(escrito).let { it != null && it != ConversaCurta.PRESENCA }) && s.softErrorCount < MAX_DUVIDAS)
             return (if (soNomeDoCardapio(dito, loja) && semOutroPedido(s, ctx)) procura(s, escrito, dito, ctx, loja, noMenu = true) else null) ?: menu(s, ctx, loja).contandoDuvida(s)
         val emAndamento = OpenOrderPolicy.latestCounting(ctx.openOrders, ctx.now)
         // "Quero fazer mais um pedido" com o menu na tela é a opção 1, e não recado.
@@ -1259,7 +1258,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
         val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
-        val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) } && conversaCurta(escrito) == null
+        val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !soSaudacao(it) } && conversaCurta(escrito) == null
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
             // O troco escrito ali também: o recado ou correção de troco que vem no balão seguinte se junta a ele.
             else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents ||
@@ -2583,11 +2582,13 @@ private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*.
 private const val MAX_PARADAS = 10
 private val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
 private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")
+/** Mensagem enorme não é saudação: "oi oi oi..." com milhares de letras estourava a pilha desta regra. */
+private fun soSaudacao(dito: String): Boolean = dito.length <= MAX_LETRAS && SAUDACAO.matches(dito)
 private val SAUDACAO = Regex("\\W*((oi+|ola|opa|bom dia|boa tarde|boa noite|e ai|(tudo|td) (bem|bom|certo)|como vai)\\W*)+")
 
 /** Duas palavras ou mais que não são saudação nem agradecimento: ele quer dizer alguma coisa. */
 internal fun ehRecado(normalizado: String): Boolean =
-    normalizado.split(' ').count { p -> p.any { it.isLetter() } } >= 2 && !SAUDACAO.matches(normalizado) && !ehCortesia(normalizado, comSim = true)
+    normalizado.split(' ').count { p -> p.any { it.isLetter() } } >= 2 && !soSaudacao(normalizado) && !ehCortesia(normalizado, comSim = true)
 
 /** No WhatsApp quase ninguém põe o "?": "vcs aceitam cartao" também é pergunta. Só começos que nunca são rua nem recado. */
 internal fun ehPergunta(escrito: String): Boolean =
@@ -2711,7 +2712,7 @@ internal fun agradeceOuElogia(original: String, normalizado: String, cardapio: C
     contaCerta(normalizado)?.let { return agradeceOuElogia(original, it, cardapio) }
     val semNota = NOTA_MAXIMA.replace(semADemora(normalizado), "excelente")
     if ('?' in original || CARINHA_RUIM.containsMatchIn(original) || semNota.any { it.isDigit() }) return false
-    if (SAUDACAO.matches(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado, cardapio)) return false
+    if (soSaudacao(normalizado) || reclama(normalizado) || cobraDinheiro(normalizado) || falaDeAlergia(normalizado, cardapio)) return false
     val emojis = original.codePoints().toArray().filter { it >= 0x2100 && !Character.isLetterOrDigit(it) && !acompanhaEmoji(it) }
     if (emojis.any { it !in EMOJI_DE_AGRADO }) return false
     val palavras = semNota.split(Regex("\\s+")).map { p -> p.filter { it.isLetterOrDigit() } }.filter { it.isNotEmpty() && !RISADA.matches(it) }
@@ -2832,7 +2833,7 @@ private val MARCA_HORA = (
  */
 internal fun soPedeGente(dito: String): Boolean = pedeGente(dito) && !SOCORRO.containsMatchIn(dito) && dito.split(CADA_FRASE).flatMap { it.split(O_MOTIVO) }.all { trecho ->
     val resto = VOCATIVO.replace(POR_FAVOR.replace(trecho, " "), " ").trim()
-    !contaOQueHouve(trecho) && (PALAVRA_SOLTA.matches(resto) || (pedeGente(trecho) && soSobraQuemPede(trecho)) || ehCortesia(resto) || SAUDACAO.matches(resto))
+    !contaOQueHouve(trecho) && (PALAVRA_SOLTA.matches(resto) || (pedeGente(trecho) && soSobraQuemPede(trecho)) || ehCortesia(resto) || soSaudacao(resto))
 }
 /** "Quero falar com o dono isso é um absurdo": sem vírgula, o motivo vem colado no pedido de gente. O que não é de quem só chama é relato. */
 private fun soSobraQuemPede(trecho: String): Boolean = semPedirGente(trecho).split(NAO_E_LETRA).all { it.isEmpty() || it in DE_QUEM_CHAMA || CORTESIA.matches(it) }

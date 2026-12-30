@@ -136,16 +136,13 @@ class GentilezaTest {
         p.diz("1"); assertEquals("escolheu: a conta zera", 0, p.s.paradas); assertEquals(p.fala, OrderStep.PEDIDO, p.s.step)
     }
 
-    @Test fun soOEcoEEncurtado() {
-        assertEquals("oi oi", semEco("oi ".repeat(3000))); assertEquals("tem alguem ai tem alguem ai", semEco("tem alguem ai ".repeat(500)))
-        val recado = "quero uma feijoada sem laranja, uma parmegiana sem cebola e capricha no arroz porque minha mãe faz hemodiálise e não pode sal. ".repeat(4)
-        assertEquals("frase comprida fica inteira", recado, semEco(recado)); assertEquals("oi oi oi oi", semEco("oi oi oi oi"))
-    }
+    /** Mensagem maior que isto nem chega: OperationalNotificationParser a descarta. */
+    private val MAIOR_MENSAGEM = 4096
 
     @Test fun mensagemEnormeNaoSeguraORobo() {
-        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ")) {
-            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(3000)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
-            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" x3000 levou $ms ms", ms < 3000)
+        for ((onde, foto) in passos()) for (f in listOf("oi ", "obrigado ", "kkk ", "tem alguem ai ", "bom dia ", "oi,")) {
+            val antes = System.nanoTime(); runCatching { foto.copia().diz(f.repeat(MAIOR_MENSAGEM / f.length)) }.onFailure { if (it !is AssertionError) throw AssertionError("$onde: $f", it) }
+            val ms = (System.nanoTime() - antes) / 1_000_000; assertTrue("$onde: \"$f\" sem fim levou $ms ms", ms < 3000)
         }
     }
 
