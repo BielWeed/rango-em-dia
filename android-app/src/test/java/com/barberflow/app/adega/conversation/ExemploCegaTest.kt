@@ -54,7 +54,6 @@ class ExemploCegaTest {
                 val turnos = (1..7).map { Turno("t$it", "c", it, 660, 660, 840) }
                 val loja = SampleRestaurante.loja(c, agora).copy(casa = casaNoTurno(c, turnos, CasaAgora(), agora, SampleRestaurante.FUSO))
                 val ctx = AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja)
-                println("@@C " + f)
                 val r = conversa.responder(s, OrderInput(f, MediaKind.TEXT), ctx)
                 if (r !is OrderDecision.Reply) { println("@@R (PEDIDO CONFIRMADO)"); return this }
                 d = r
@@ -80,6 +79,36 @@ class ExemploCegaTest {
         for ((onde, antes) in listOf("menu" to listOf("oi"), "cardapio" to listOf("oi", "1"))) for (f in linhas) {
             println("@@T $onde: $f")
             try { val p = Papo(); for (a in antes) p.diz(a); p.diz(f); println("@@R " + (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6") + " @carrinho=" + p.m.carrinho.size) } catch (e: Throwable) { println("@@E $e") }
+        }
+    }
+    private fun casaComOpcoes(): CardapioDaCasa {
+        val cat = listOf(Categoria("m", "c", "Marmitas"), Categoria("l", "c", "Lanches", ordem = 1), Categoria("s", "c", "Sucos", ordem = 2), Categoria("b", "c", "Bebidas", ordem = 3))
+        val itens = listOf(
+            Item("marm", "m", "Marmita", precoCents = 2000), Item("parm", "m", "Parmegiana", precoCents = 3000, ordem = 1), Item("xegg", "l", "X-Egg", precoCents = 1800), Item("xtudo", "l", "X-Tudo", precoCents = 2800, ordem = 1),
+            Item("batata", "l", "Batata frita", precoCents = 1800, ordem = 2), Item("pastel", "l", "Pastel de feira", precoCents = 900, ordem = 3),
+            Item("suco", "s", "Suco natural 500 ml", precoCents = 900), Item("caju", "s", "Caju", precoCents = 900, ordem = 1),
+            Item("coca", "b", "Coca-Cola lata", precoCents = 600), Item("agua", "b", "Água mineral", precoCents = 400, ordem = 1), Item("guar", "b", "Guaraná", precoCents = 600, ordem = 2),
+        )
+        val nomes = mapOf("marm" to listOf("Bife de fígado", "Frango grelhado"), "batata" to listOf("Cheddar", "Bacon"), "pastel" to listOf("Carne", "Queijo", "Palmito"), "suco" to listOf("Uva", "Morango", "Maracujá"), "coca" to listOf("Zero", "2 litros"), "agua" to listOf("Com gás", "Sem gás"), "guar" to listOf("Lata", "1 litro"))
+        val lista = nomes.flatMap { (i, l) -> l.map { com.barberflow.app.cardapio.OpcaoDaCasa("$i-$it", it) } }
+        return CardapioDaCasa(listOf(Cardapio("c", "Cardápio")), cat, itens,
+            etapas = nomes.keys.map { com.barberflow.app.cardapio.Etapa("e-$it", it, com.barberflow.app.cardapio.TipoEtapa.SABORES, "sabor", com.barberflow.app.cardapio.Limite(1, 1)) },
+            opcoes = nomes.flatMap { (i, l) -> l.map { com.barberflow.app.cardapio.OpcaoDaEtapa("o-$i-$it", "e-$i", "$i-$it") } }, lista = lista)
+    }
+
+    /** Cada prato e cada opção com muitos jeitos de pedir. A mesma lista roda na versão de antes, e o que ela achava não pode sumir. */
+    @Test fun cruza() {
+        val jeitos = listOf("%", "quero %", "me vê uma %", "manda % aí", "bom dia, %", "muito boa noite, %", "opa véio, %", "e aí parceiro, manda %", "salve, % parceiro", "% parceiro", "% meu consagrado", "% de responsa", "% no grau", "% na moral",
+            "2 %", "2 % 3 #", "% e #", "% # e mais nada", "quero % e uma #", "uma % uma #", "que saudade, me vê %", "sensacional, quero mais uma %", "tava top ontem, % de novo", "amei a de ontem, manda %", "% maravilhosa", "adorei! % hoje", "% top",
+            "vcs tem %?", "tem % aí?", "% urgente", "% pra 2", "% bem caprichada", "faz um % aí mano", "bora de %", "hoje vai ser %", "faltou %", "só %", "% pra viagem", "ô meu bom, desce %", "parabéns pelo atendimento, quero %", "% a jato", "% daquele jeito")
+        val casas = listOf("treze" to cardapio(), "opcoes" to casaComOpcoes(), "marmita" to SampleRestaurante.cardapio("marmita"), "pizza" to SampleRestaurante.cardapio("pizza"))
+        for ((casa, c) in casas) {
+            val pratos = (c.itens.filter { it.ativo }.map { it.nome } + c.etapas.flatMap { e -> val item = c.itens.first { it.id == e.itemId }.nome.substringBefore(' '); c.opcoes.filter { it.etapaId == e.id }.map { o -> "$item " + c.lista.first { it.id == o.opcaoId }.nome } }).distinct().take(34)
+            for ((n, prato) in pratos.withIndex()) for (j in jeitos) for ((tela, antes) in listOf("menu" to listOf("oi"), "lista" to listOf("oi", "1"), "busca" to listOf("oi", pratos[0]))) {
+                val f = j.replace("%", prato.lowercase()).replace("#", pratos[(n + 1) % pratos.size].lowercase())
+                val r = try { val p = Papo(c); for (a in antes) p.diz(a); p.diz(f); (p.d.reply as? OrderReply.Texto)?.corpo?.replace("\n", "\u00b6") + " @carrinho=" + p.m.carrinho.size } catch (e: Throwable) { "ERRO $e" }
+                println("@@X $casa|$tela|$prato|$f|$r")
+            }
         }
     }
 }
