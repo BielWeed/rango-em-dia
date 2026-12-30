@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -51,6 +53,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -292,6 +295,10 @@ internal fun MudarPergunta(
         if (!ocupado) onPronto()
     }
 
+    val densidade = LocalDensity.current
+    val teclado = WindowInsets.ime
+    val tecladoAberto by remember(densidade, teclado) { derivedStateOf { teclado.getBottom(densidade) > 0 } }
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -299,7 +306,8 @@ internal fun MudarPergunta(
             .statusBarsPadding()
             .imePadding(),
     ) {
-        TopoFixo(
+        // Deitado e com o teclado aberto não cabem topo e lista: vale o campo em que ele escreve. Fechou o teclado, o topo volta.
+        if (!(telaBaixa() && tecladoAberto)) TopoFixo(
             titulo = tituloPergunta,
             onVoltar = { if (!ocupado) onPronto() },
             modifier = Modifier.ladosLivres(),

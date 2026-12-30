@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.sp
 private const val LETRA_MAXIMA_DO_TOPO = 1.5f
 private val FormaTitulo = RoundedCornerShape(12.dp)
 
+/** Celular deitado ou janela dividida: o que fica parado na tela encolhe, para sobrar lista. */
+@Composable
+internal fun telaBaixa(): Boolean = LocalConfiguration.current.screenHeightDp < 480
+
 /**
  * Seta e título parados no alto das telas do cardápio, como na lista de Contatos. Fica FORA da rolagem: dentro dela o topo sumia
  * quando a lista descia (o dono, 29/12/2026). Para não espremer a lista, a letra daqui cresce até 1,5x e o título tem no máximo
@@ -49,7 +53,7 @@ internal fun TopoFixo(
 ) {
     val cores = MaterialTheme.colorScheme
     val densidade = LocalDensity.current
-    val telaBaixa = LocalConfiguration.current.screenHeightDp < 480
+    val telaBaixa = telaBaixa()
     // start = 12.dp + 12.dp internos do IconButton (48.dp) alinha o ícone à margem de 24.dp.
     Row(
         modifier = modifier.fillMaxWidth().padding(start = 12.dp, end = 24.dp, top = if (telaBaixa) 0.dp else 8.dp, bottom = 4.dp),

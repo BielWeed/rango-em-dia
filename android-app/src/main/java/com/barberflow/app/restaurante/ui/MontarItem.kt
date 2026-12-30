@@ -564,7 +564,8 @@ internal fun MontarItem(
 
         BarraInferior(
             defeito = primeiroDefeito,
-            empilhar = empilhar,
+            // Deitado há largura de sobra e falta altura: os dois botões ficam lado a lado mesmo com letra grande.
+            empilhar = empilhar && !telaBaixa(),
             // Com pergunta numa lista de "vários de uma vez" o teste diria que o pedido está cheio.
             podeTestar = !ocupado && problemas.none { it.defeito == Defeito.VARIOS_COM_ETAPAS },
             podeSalvar = podeSalvar,
@@ -1229,7 +1230,7 @@ private fun BarraInferior(
             .fillMaxWidth()
             .ladosLivres()
             .safeBottomBarPadding()
-            .padding(horizontal = 24.dp, vertical = 16.dp),
+            .padding(horizontal = 24.dp, vertical = if (telaBaixa()) 8.dp else 16.dp),
     ) {
         if (defeito != null) {
             Text(

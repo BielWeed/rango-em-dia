@@ -105,8 +105,8 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
 
     private fun gerarId(): String = "id-${++proximoId}"
 
-    private fun abrirFluxo() {
-        mostrar {
+    private fun abrirFluxo(letra: Float? = null) {
+        mostrar(fontScale = letra) {
             var busy by remember { mutableStateOf(false) }
             val scope = rememberCoroutineScope()
             val inFlight = remember { AtomicBoolean(false) }
@@ -247,6 +247,24 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         entra("+ Item"); parado("O que vai cadastrar?"); rola(-100_000f)
         clicar("Marmita"); esperar("abriu") { "O que o robô pergunta" in texts() }; parado("Marmita"); rola(-100_000f)
         clicar("Tamanho"); esperar("abriu") { "Pronto" in textosDaJanelaDoTopo() }; parado("Tamanho")
+    }
+
+    /** Deitado e com a letra no máximo, os dois botões empilhados mais o topo parado quase tiravam a lista do item da tela. */
+    @Test
+    @Config(qualifiers = "w640dp-h320dp-land-xhdpi")
+    fun comOCelularDeitadoELetraGrandeAListaDoItemContinuaNaTela() {
+        semear("marmita")
+        abrirFluxo(letra = 2f)
+        fun lista() = roots().last().walk().first { it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+        esperar("achou + Item") {
+            if ("+ Item" in textosDaJanelaDoTopo()) true else { lista().config[SemanticsActions.ScrollBy].action!!.invoke(0f, 100f); settle(); false }
+        }
+        clicar("+ Item"); esperar("tipos") { "O que vai cadastrar?" in textosDaJanelaDoTopo() }
+        clicar("Marmita"); esperar("abriu o item") { "O que o robô pergunta" in texts() }
+
+        fun botao(texto: String) = nodeWithText(texto).boundsInRoot
+        assertTrue("os dois botões ficam lado a lado", botao("Salvar").left >= botao("Testar conversa").right)
+        assertTrue("sobra lista na tela: ${lista().boundsInRoot}", lista().boundsInRoot.height >= 100 * density)
     }
 
     /** Sobremesa que só sai com a comida: a casa junta ao cardápio aberto, e pode voltar atrás. */

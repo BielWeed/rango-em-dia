@@ -334,7 +334,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ctx.customer.nameConfirmed -> duvida(s, input.text, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: inicio(s, ctx, loja)
             else -> naoAnotado(s, input.text, dito, ctx, loja).let { aviso ->
                 duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) }
-                    ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true, aviso) ?: pergunta(s, ctx, aviso)
+                    ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true) ?: pergunta(s, ctx, aviso)
             }
         }
     }
@@ -1258,12 +1258,12 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     /**
      * "Que horas abre?" antes do nome, com a casa fora do horário: não há resposta pronta, e a pergunta virava "Não entendi seu nome" até
-     * chamar a casa fechada. Quem responde é o aviso de fechada, mesmo que já tenha saído, com o teto das dúvidas. [junto]: vai na mesma fala.
+     * chamar a casa fechada. Quem responde é o aviso de fechada, mesmo que já tenha saído, com o teto das dúvidas.
      */
-    private fun horaSemNome(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, boasVindas: Boolean, junto: String? = null): OrderDecision.Reply? {
+    private fun horaSemNome(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno, boasVindas: Boolean): OrderDecision.Reply? {
         val longa = escrito.trim().length > MAX_DUVIDA_CARACTERES || escrito.lines().count { it.isNotBlank() } > MAX_DUVIDA_LINHAS
         if (atende(s, loja) || longa || s.softErrorCount >= MAX_DUVIDAS || !perguntaDeHorario(dito, loja)) return null
-        val texto = listOfNotNull(TextosDaCasa.fechada(loja, guardado = false), junto).joinToString("\n\n")
+        val texto = TextosDaCasa.fechada(loja, guardado = false)
         val base = if (boasVindas) pergunta(s, ctx, texto) else s.diz("$texto\n\n${TextosDaCasa.QUAL_NOME}")
         return base.contandoDuvida(s).comAvisoDeFechada(loja)
     }
