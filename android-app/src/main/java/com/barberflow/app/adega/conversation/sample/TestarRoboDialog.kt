@@ -143,7 +143,7 @@ private fun avisoDoTeste(casa: CasaParaTestar?): String {
         else -> " Você fechou ${casa.fechadoNaMao.joinToString(" e ")}: no teste o robô vende assim mesmo."
     } + when {
         casa.faltaLigar.isEmpty() -> ""
-        else -> " Falta ligar ${casa.faltaLigar.joinToString(" e ")} em Casa: no WhatsApp o robô chama você para anotar o pedido. No teste ele vende assim mesmo."
+        else -> " Falta ligar ${casa.faltaLigar.joinToString(" e ")} em Ajustes: no WhatsApp o robô chama você para anotar o pedido. No teste ele vende assim mesmo."
     }
     val fingida = casa.fingeQueE ?: return HOUSE_TEST_NOTICE_TEXT + falta
     val local = fingida.atZone(casa.fuso)

@@ -17,8 +17,8 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.material.icons.automirrored.outlined.ReceiptLong
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Icon
@@ -50,7 +50,7 @@ enum class MainTab(val label: String) {
     PEDIDOS("Pedidos"),
     CARDAPIO("Cardápio"),
     CLIENTES("Clientes"),
-    ADEGA("Casa"),
+    ADEGA("Ajustes"),
     ;
 
     companion object {
@@ -58,18 +58,36 @@ enum class MainTab(val label: String) {
     }
 }
 
-/** Tudo que é técnico mora em Instalação; cada item abre uma tela própria. */
+/** As telas técnicas: abrem por "Não está respondendo?" ou por "Mais ajustes". */
 enum class InstallItem(val label: String) {
     ATIVACAO("Ativação"),
     FUNCIONAMENTO("Funcionamento"),
     ATUALIZACOES("Atualizações"),
     COPIA("Guardar ou mandar a loja"),
     AJUDA("Ajuda"),
+    HORA("Hora da cidade"),
+}
+
+/** As páginas da aba Ajustes. [pai]: para onde a seta volta; nula é a própria aba. */
+enum class AjusteItem(val label: String, val pai: AjusteItem? = null) {
+    HORARIO("Horário de venda"),
+    BEBIDA("Bebida alcoólica", HORARIO),
+    ENTREGA("Entrega e taxas"),
+    MINIMO("Pedido mínimo", ENTREGA),
+    RETIRADA("Retirada no local"),
+    PAGAMENTO("Formas de pagamento"),
+    MAIS("Mais ajustes"),
+    NOME("Nome do restaurante", MAIS),
+    COZINHA("WhatsApp da cozinha", MAIS),
+    ESCOLHE("Cliente que escolhe 2 itens", MAIS),
+    APLICATIVO("Aplicativo e ajuda", MAIS),
 }
 
 /** Lugar nomeado do app. Substitui o antigo índice numérico de aba: nada navega por número. */
 sealed interface Destination {
     data class Tab(val tab: MainTab) : Destination
+    data class Ajuste(val item: AjusteItem) : Destination
+    /** "Não está respondendo?": o que falta para o robô atender, e onde se resolve. */
     data object Instalacao : Destination
     data class InstalacaoItem(val item: InstallItem) : Destination
     /** Passo a passo "Deixar o robô sempre ligado"; abre pela linha da bateria no checklist da Instalação. */
@@ -82,7 +100,7 @@ internal val LocalBottomBarBlocked = staticCompositionLocalOf<MutableState<Boole
 
 /**
  * Casca do app: barra inferior com as 4 abas (só quando o destino é uma aba) e o botão voltar do Android.
- * Cada tela de aba desenha o próprio cabeçalho com [TabHeader], que traz a pílula "Instalação".
+ * Cada tela de aba desenha o próprio cabeçalho.
  * Com [backBlocked] o voltar e a troca de aba são engolidos (ex.: exportando ou restaurando dados): sair no meio não ajudaria.
  * [bottomBarBlocked] (e [LocalBottomBarBlocked]) bloqueiam apenas a troca de aba pela barra inferior, sem mexer no [BackHandler].
  */
@@ -121,7 +139,7 @@ fun AppShell(
                                     onStateChange(state.navigate(Destination.Tab(MainTab.PEDIDOS)))
                                 }
                             },
-                            // Sem a barra inferior (Instalação e guias), a própria faixa respeita a barra de gestos do aparelho.
+                            // Sem a barra inferior (páginas e guias), a própria faixa respeita a barra de gestos do aparelho.
                             modifier = if (temBarra) Modifier else Modifier.navigationBarsPadding(),
                         )
                     }
@@ -199,5 +217,5 @@ private fun MainTab.icon(): ImageVector = when (this) {
     MainTab.CLIENTES -> Icons.Outlined.Person
     MainTab.PEDIDOS -> Icons.AutoMirrored.Outlined.ReceiptLong
     MainTab.CARDAPIO -> Icons.AutoMirrored.Outlined.MenuBook
-    MainTab.ADEGA -> Icons.Outlined.Home
+    MainTab.ADEGA -> Icons.Outlined.Settings
 }

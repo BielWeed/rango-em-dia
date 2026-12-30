@@ -61,9 +61,9 @@ import java.util.concurrent.atomic.AtomicBoolean
 internal const val TITULO_DADOS_DANIFICADOS = "Os dados do aplicativo se danificaram"
 internal const val MENSAGEM_FALHA_CONCLUIR = "Não deu para concluir. Tente de novo."
 internal const val TEXTO_LIMPEZA_PENDENTE_RESTAURACAO =
-    "A cópia foi restaurada; o que mudou depois dela se perdeu. Antes de ligar o robô, confira Instalação › Ligar o robô."
+    "A cópia foi restaurada; o que mudou depois dela se perdeu. Antes de ligar o robô, confira Ajustes › Não está respondendo?."
 internal const val TEXTO_LIMPEZA_PENDENTE_ZERAR =
-    "O aplicativo começou vazio. Antes de ligar o robô, confira Instalação › Ligar o robô."
+    "O aplicativo começou vazio. Antes de ligar o robô, confira Ajustes › Não está respondendo?."
 
 private val reconciliacaoDanoMutex = Mutex()
 
@@ -467,11 +467,11 @@ internal fun DadosDanificadosTela(
                 val explicacao = if (dano.guardado) {
                     "O robô foi desligado para não responder sem o cardápio e os pedidos.\n\n" +
                         "Se você tem uma cópia salva, toque em Restaurar uma cópia: o que mudou depois dela se perde. " +
-                        "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Instalação."
+                        "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Ajustes."
                 } else {
                     "O robô foi desligado e nada foi apagado. O celular pode estar sem espaço: libere espaço antes de continuar.\n\n" +
                         "Se você tem uma cópia salva, toque em Restaurar uma cópia: o que mudou depois dela se perde. " +
-                        "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Instalação."
+                        "Se não tem, toque em Começar do zero. Depois ligue o robô de novo em Ajustes."
                 }
                 Text(
                     explicacao,

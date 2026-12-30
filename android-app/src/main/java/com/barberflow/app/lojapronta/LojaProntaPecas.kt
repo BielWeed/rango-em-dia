@@ -202,6 +202,7 @@ internal fun Linha(
     titulo: String,
     texto: String = "",
     habilitada: Boolean = true,
+    cor: Color = Color.Unspecified,
     aoTocar: (() -> Unit)? = null,
 ) {
     val toque = if (aoTocar == null) Modifier else Modifier.clickable(enabled = habilitada, role = Role.Button, onClick = aoTocar)
@@ -210,7 +211,7 @@ internal fun Linha(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text(titulo, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium)
+            Text(titulo, fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.Medium, color = cor)
             if (texto.isNotEmpty()) Text(texto, fontSize = 14.sp, lineHeight = 20.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         if (aoTocar != null) {

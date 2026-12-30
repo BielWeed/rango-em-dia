@@ -59,6 +59,7 @@ import com.barberflow.app.instalacao.InstalacaoDivider
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.safeDatabaseFlow
+import com.barberflow.app.ui.shell.AjusteItem
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
@@ -168,7 +169,7 @@ internal fun evaluateAdegaOnboarding(
                 else -> "Cadastre pelo menos um bairro e a taxa de entrega"
             },
             done = canDeliver || canPickUp,
-            target = Destination.Tab(MainTab.ADEGA),
+            target = Destination.Ajuste(if (casa.retiradaAtiva && !canDeliver) AjusteItem.RETIRADA else AjusteItem.ENTREGA),
         ),
         AdegaOnboardingStep(
             id = AdegaOnboardingStepId.STORE_AND_PAYMENT,
@@ -180,7 +181,7 @@ internal fun evaluateAdegaOnboarding(
                 else -> "Ligue uma forma de pagamento (Pix pede chave)"
             },
             done = paymentReady,
-            target = Destination.Tab(MainTab.ADEGA),
+            target = Destination.Ajuste(if (isStoreRegistered(storeSettings)) AjusteItem.PAGAMENTO else AjusteItem.NOME),
         ),
         AdegaOnboardingStep(
             id = AdegaOnboardingStepId.ENABLE_ROBOT,
@@ -192,7 +193,7 @@ internal fun evaluateAdegaOnboarding(
                 else -> "Libere o acesso e ligue o robô do WhatsApp"
             },
             done = robotOn,
-            target = if (faltaSoALoja) Destination.Tab(MainTab.ADEGA) else Destination.RoboGuia,
+            target = if (faltaSoALoja) Destination.Ajuste(AjusteItem.NOME) else Destination.RoboGuia,
         ),
     )
     return AdegaOnboardingState(steps = steps)
@@ -215,7 +216,7 @@ internal fun oQueFaltaNaCasa(
         .map { FaltaNaCasa(it.subtitle, it.target, vende = it.id == AdegaOnboardingStepId.NEIGHBORHOODS && casa.retiradaAtiva) }
     // Mesmo entregando, retirada ligada sem endereço da casa precisa avisar; a casa continua vendendo e o passo a passo não reabre.
     val faltaRetirada = if (casa.retiradaAtiva && casa.enderecoDaCasa.isBlank()) {
-        FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Tab(MainTab.ADEGA), vende = true)
+        FaltaNaCasa("Coloque o endereço da casa para quem vai retirar", Destination.Ajuste(AjusteItem.RETIRADA), vende = true)
     } else {
         null
     }

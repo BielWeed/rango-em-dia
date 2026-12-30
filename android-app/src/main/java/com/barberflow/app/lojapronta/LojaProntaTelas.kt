@@ -220,7 +220,7 @@ private fun JaTemLoja(aoSair: () -> Unit) {
         principal = Acao("Abrir o Rango em Dia", aoSair),
     ) {
         Pergunta("Este celular já tem um restaurante", "Nada mudou no aplicativo.")
-        Cartao({ Linha("Quer trocar pelo do arquivo?", "Abra Instalação, toque em Guardar ou mandar a loja e escolha Voltar para uma cópia.") })
+        Cartao({ Linha("Quer trocar pelo do arquivo?", "Em Ajustes, toque em Mais ajustes, depois em Guardar ou mandar a loja e em Voltar para uma cópia.") })
     }
 }
 

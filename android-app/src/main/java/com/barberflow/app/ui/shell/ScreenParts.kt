@@ -1,6 +1,5 @@
 package com.barberflow.app.ui.shell
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,19 +7,15 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -33,43 +28,17 @@ import com.barberflow.app.ui.AoLadoOuEmbaixo
 /** Margem lateral das telas do desenho. */
 private val ScreenMargin = 24.dp
 
-/** Pílula "Instalação" (engrenagem + texto): o único caminho para o que é técnico. */
-@Composable
-fun InstalacaoPill(onClick: () -> Unit, modifier: Modifier = Modifier, label: String = "Instalação", icon: Boolean = true) {
-    Surface(
-        onClick = onClick,
-        modifier = modifier.heightIn(min = 48.dp),
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-    ) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            if (icon) {
-                Icon(Icons.Outlined.Settings, contentDescription = null, Modifier.padding(end = 8.dp))
-            }
-            Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-        }
-    }
-}
-
 /**
- * Cabeçalho das quatro abas: sobretítulo pequeno em caixa alta, título grande e a pílula Instalação
- * no canto direito. Toda tela de aba começa por ele. Com a letra tão grande que uma palavra do título não cabe ao lado da
- * pílula, ela desce para a linha de baixo.
+ * Cabeçalho das abas: sobretítulo pequeno em caixa alta e título grande. [onOpenInstalacao] não é mais usado: o botão "Instalação"
+ * saiu do topo e tudo dele foi para Ajustes. O parâmetro fica só até as outras abas pararem de passá-lo.
  */
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun TabHeader(overline: String, title: String, onOpenInstalacao: () -> Unit, modifier: Modifier = Modifier) {
-    AoLadoOuEmbaixo(
-        principal = {
-            Column(Modifier.padding(end = 12.dp)) {
-                Text(overline.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-            }
-        },
-        lateral = { InstalacaoPill(onOpenInstalacao) },
-        modifier = modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp),
-        vaoEmbaixo = 8.dp,
-    )
+    Column(modifier.fillMaxWidth().padding(top = 16.dp, bottom = 8.dp)) {
+        Text(overline.uppercase(), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
+    }
 }
 
 /** Cabeçalho da Instalação e dos seus itens: seta de voltar + título (+ ação opcional à direita). */
