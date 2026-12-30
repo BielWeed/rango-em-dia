@@ -532,6 +532,7 @@ class OrderConversationCoordinator(
             closedNoticeDelivered = closedNoticeDelivered,
             screenUndelivered = telaPresa,
             resumoParado = restaurante && stored != null && !timedOut && resumoParado(turn, stored.state),
+            mudancaPorFazer = restaurante && stored != null && !timedOut && mudancaPorFazer(turn.conversationId, stored.state),
             // Balão que completa o anterior não é outro erro: só repassa ultimoErro quando o erro contaria no anti-laço.
             ultimoErro = turn.ultimoErro && enderecoJunto == null && numerosJuntos == null,
             menuPorLer = menu != null && !menuLido(menu, chegouEm),
@@ -963,6 +964,11 @@ class OrderConversationCoordinator(
         val chegouEm = minOf(turn.chegouEm ?: turn.now, turn.now)
         val respondeuEm = turn.enviadoEm?.takeIf { it in row.nextAttemptAt..chegouEm } ?: chegouEm
         return respondeuEm - row.nextAttemptAt >= RESUMO_PARADO_MS
+    }
+
+    private suspend fun mudancaPorFazer(conversationId: String, state: OrderConversationState): Boolean {
+        val id = state.screenOutboxId?.takeIf { fechaOPedido(state) } ?: return false
+        return db.dao().outboxMessage(id)?.takeIf { it.conversationId == conversationId }?.let { TextosDaCasa.deixouPorFazer(it.body) } == true
     }
 
     /** A pergunta original já saiu com envio certo (SENT): só aí a cópia idêntica pode manter o screenOutboxId dela. */

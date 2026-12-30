@@ -2041,6 +2041,9 @@ private val SIM = setOf("sim", "certo", "está certo", "esta certo", "isso")
 private val SO_CONCORDA = setOf("ok", "blz", "beleza")
 private val CONFIRMA_ENDERECO = setOf("ta certo", "tudo certo", "ta tudo certo", "esta tudo certo", "ok", "blz", "beleza", "isso mesmo", "certinho")
 
+/** "Ok", "sim", "certo": um sim que também quer dizer "entendi". "1" e "confirmar" só querem dizer uma coisa. */
+fun simQueTambemEEntendi(texto: String): Boolean = isVagueYes(texto) || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!') in SIM
+
 /** O que fecha o pedido no resumo: "1" de qualquer jeito, "sim", "confirmar". Mandado duas vezes, o segundo não pode virar recado para a casa. */
 fun confirmaOResumo(texto: String): Boolean =
     numeroSozinho(texto) == 1 || numeroDaCopia(texto, listOf("Confirmar")) == 1 || texto.replace(ESPACOS, " ").trim().lowercase().trimEnd('.', '!').let { it in SIM } || isClearYes(texto)
