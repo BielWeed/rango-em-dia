@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-ok-falha]
+    branches: [medir-relogio]
 permissions:
   contents: read
 concurrency:
-  group: medir-ok-falha
+  group: medir-relogio
   cancel-in-progress: true
 jobs:
   conversas:
@@ -15,18 +15,22 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: v105, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
-          - { nome: antes, sha: 66808ca57b3a73699dbb3a173e3ce65704aeab77, alvo: ':android-app:testDebugUnitTest', teste: '*.Exemplo*Test' }
-          - { nome: motor, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, alvo: ':cardapio-core:test', teste: '*' }
-          - { nome: conversa, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: antiga-velha-0, sha: 99f8e025, espera: velha, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: antiga-velha-3000, sha: 99f8e025, espera: velha, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: antiga-nova-0, sha: 99f8e025, espera: nova, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: antiga-nova-3000, sha: 99f8e025, espera: nova, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: atual-velha-0, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: velha, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: atual-velha-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: velha, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: atual-nova-0, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: nova, atraso: '0', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
+          - { nome: atual-nova-3000, sha: 4019d3e70e395e1a19fbe9affdf2cf31b02ca206, espera: nova, atraso: '3000', alvo: ':android-app:testDebugUnitTest', teste: '*.RotationSaveDefectsTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
         with: { fetch-depth: 0 }
       - name: Codigo da versao medida
         run: rm -rf android-app cardapio-core; git checkout -q ${{ matrix.sha }} -- android-app cardapio-core
-      - name: So o teste da medicao
-        run: git checkout -q $GITHUB_SHA -- android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDoOkTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploDaConversaTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploCegaTest.kt android-app/src/test/java/com/barberflow/app/adega/conversation/ExemploSaudacaoTest.kt android-app/src/test/resources/cega.txt
+      - name: Muda a espera e o atraso
+        run: python3 relogio.py ${{ matrix.espera }} ${{ matrix.atraso }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
