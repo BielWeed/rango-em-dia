@@ -1,11 +1,11 @@
 name: Conversas de mentira
 on:
   push:
-    branches: [medir-recados2]
+    branches: [medir-recados3]
 permissions:
   contents: read
 concurrency:
-  group: medir-recados2
+  group: medir-recados3
   cancel-in-progress: true
 jobs:
   conversas:
@@ -16,9 +16,8 @@ jobs:
       matrix:
         include:
           - { nome: no-ar, sha: 9c633cca4145c1c07611e67db270d47b506d5db3, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: nova, sha: b5d9c12170a140c001ed5338418d2a21f332eee4, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
-          - { nome: nova-relativo, sha: b5d9c12170a140c001ed5338418d2a21f332eee4, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.RecadoNuncaSePerdeTest' }
-          - { nome: nova-conversa, sha: b5d9c12170a140c001ed5338418d2a21f332eee4, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.adega.conversation.*' }
+          - { nome: trava, sha: b627694ffa6510e631d68c4d25689dcae2eef09b, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
+          - { nome: sempre, sha: b5d9c12170a140c001ed5338418d2a21f332eee4, tira: '', alvo: ':android-app:testDebugUnitTest', teste: '*.ExemploCegaTest.palavras' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
