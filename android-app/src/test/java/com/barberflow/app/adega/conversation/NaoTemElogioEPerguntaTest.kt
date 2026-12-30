@@ -280,7 +280,7 @@ class NaoTemElogioEPerguntaTest {
         for (antes in onde) {
             Papo(comOpcao(cardapio(), "coca", "Light")).diz(*antes, "coca light").let { assertTrue(it.fala, "Coca-Cola" in it.fala && "Não achei" !in it.fala) }
             Papo(comOpcao(cardapio(), "bife", "Arroz integral")).diz(*antes, "bife acebolado com arroz integral").let { assertTrue(it.fala, "Bife acebolado" in it.fala && "Não achei" !in it.fala) }
-            Papo(comOpcao(cardapio(), "xsalada", "Maionese light")).diz(*antes, "x-salada light").let { assertTrue(it.fala, avisouDaRestricao(it)) }
+            comOpcao(cardapio(), "xsalada", "Maionese light").let { c -> for (f in listOf("x-salada light", "x-salada light com maionese light")) Papo(c).diz(*antes, f).let { assertTrue("$f: ${it.fala}", avisouDaRestricao(it)) } }
             Papo(comOpcao(cardapio(), "xsalada", "Pão sem glúten")).diz(*antes, "x-salada sem glúten").let { assertTrue(it.fala, avisouDaRestricao(it) || it.s.step == OrderStep.HANDOFF) }
             val c = cardapio().let { it.copy(itens = it.itens + Item("cl", "beb", "Coca-Cola light 350 ml", precoCents = 600, ordem = 60) + Item("pd", "sob", "Pudim diet", precoCents = 1100, ordem = 61)) }
             Papo(c).diz(*antes, "x-bacon e coca light").let { assertTrue(it.fala, "X-Bacon" in it.fala && "Coca-Cola light" in it.fala && "Não achei" !in it.fala) }

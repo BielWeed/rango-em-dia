@@ -1007,7 +1007,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val nome = parseOrderClientName(escrito)
         if (nome != null && ' ' in procurado && !pedeEscrito(escrito) && !ehNomeDoCardapio(nome, loja)) return null
         if (nome != null && !ehNomeDoCardapio(nome, loja) && m.tipoDeAchado != TipoDeAchado.QUIS_DIZER) return null
-        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second?.lines()?.first()).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = comecaComQuantas(escrito))) }
+        return naoEntendeu(s.copy(pedido = a.pedido), ctx) { it.diz(listOfNotNull(alem?.second).joinToString("") { l -> "$l\n\n" } + TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = nome != null, emFalta = a.fala.avisos.takeIf { m.tipoDeAchado == TipoDeAchado.NO_LUGAR }.orEmpty() + listOfNotNull(semRegistro(escrito, m.achados, loja)), quantas = comecaComQuantas(escrito))) }
     }
 
     /** O prato vai para a tela, e o que a frase conta além dele vai para a casa: "uma feijoada pra minha mãe, que faz hemodiálise". `null`: não conta nada. */
@@ -1044,12 +1044,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if ('?' !in escrito && !falaDeAlergia(dito, loja.casa.cardapio) && !queixaDoQueChegou(dito, loja.casa.cardapio)) semModoDePreparo(escrito, loja.casa.cardapio)?.takeIf { podeProcurar(it, loja) }?.let { prato ->
             // "Quero 2 marmitas sem cebola" é o pedido inteiro: no papel, a casa leria 2 com 1 no carrinho. Só avisa, e o resumo lembra a frase.
             val pedidoInteiro = naoAnotado(s, escrito, dito, ctx, loja) != null
-            if (pedidoInteiro && aListaJaMostra(s, prato, ctx, loja, noMenu)) return null
-            val recado = if (pedidoInteiro) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
+            // "Feijoada sem couve pra minha mãe que faz hemodiálise": o que a frase conta além do prato vai para a casa, sempre.
+            val falta = naoTemAssim(prato, loja.casa.cardapio)
+            val contaMais = contaAlemDoPrato(falta?.resto ?: prato, loja)
+            if (pedidoInteiro && !contaMais && aListaJaMostra(s, prato, ctx, loja, noMenu)) return null
+            // "Strogonoff de carne sem arroz" que a casa não faz não vira recado no de frango.
+            val recado = if ((pedidoInteiro || falta != null) && !contaMais) null else recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first.observacao != s.pedido.observacao || it.second == TextosDaCasa.RECADO_CHEIO }
             procurarNoCardapio(recado?.first ?: s.pedido, prato, ctx.habitual, loja, noMenu)?.let { achado ->
                 val aviso = listOfNotNull(semRegistro(prato, achado.pedido.montagem.achados, loja), recado?.second ?: TextosDaCasa.NAO_ANOTEI).joinToString("\n")
                 val insiste = !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achado.pedido.montagem.achados
-                val fala = achado.avisando(aviso).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
+                val fala = (if (falta != null && achado is Andamento.Falar) achado.copy(fala = achado.fala.copy(avisos = achado.fala.avisos + aviso)) else achado.avisando(aviso)).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
                 val saida = aplicar(s, fala, ctx, loja, chegou = true)
                 if (saida.next.step == OrderStep.HANDOFF) return saida
                 return (if (recado == null && !insiste) saida.contandoDuvida(s) else saida).copy(aviso = aviso)
@@ -2745,7 +2749,7 @@ private fun acompanhaEmoji(cp: Int) = cp == 0xFE0F || cp == 0x200D || cp in 0x1F
 /** Ele conta da própria saúde ou de alguém dele: segue para a casa, e não para a busca. */
 private val FALA_DE_SI = Regex("\\b(?:sou|somos|tenho|temos|estou|to|tou|posso|podemos|pode comer|meus?|minhas?|filh[oa]s?|marido|esposa|mae|pai|gravida|bebe)\\b")
 /** "0% lactose" e "0 açúcar" valem como "zero lactose": sem isso o número escondia a restrição. */
-private val ZERO_EM_NUMERO = Regex("(?<![\\p{L}\\d.,@_-])0\\s*%?\\s*(?=(?:de )?(?:a[çc][uú]car|lactose|gl[uú]ten|[aá]lcool|gordura|leite|s[oó]dio|carne)(?!\\p{L}))", RegexOption.IGNORE_CASE)
+private val ZERO_EM_NUMERO = Regex("(?<![\\p{L}\\d.,@_-])0\\s*%?\\s*(?=(?:de )?(?:a[çc][uú]car|lactose|gl[uú]ten|[aá]lcool|gordura|leite|s[oó]dio|carne)(?![\\p{L}@]))", RegexOption.IGNORE_CASE)
 private fun zeroPorExtenso(texto: String): String = SEM_ABREVIADO.replace(ZERO_EM_NUMERO.replace(texto, "zero "), "sem ")
 /** "S/ açúcar" é "sem açúcar". "S/n" do endereço fica. */
 private val SEM_ABREVIADO = Regex("(?<![\\p{L}\\d/])s/\\s*(?=\\p{L}{3})", RegexOption.IGNORE_CASE)
