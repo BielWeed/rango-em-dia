@@ -3,7 +3,8 @@ a() { "$A" -s emulator-5580 "$@" < /dev/null; }
 sh() { a shell "$@" | tr -d '\r'; }
 D=/data/data/com.robopedidos.app
 foto() { a exec-out screencap -p > /tmp/ens/$1.png; }
-textos() { sh uiautomator dump /sdcard/u.xml > /dev/null; sh cat /sdcard/u.xml | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /; s/ index.*bounds=/ /' | cut -c1-170; }
+# A ferramenta que le a tela as vezes cai e deixaria a leitura ANTERIOR no arquivo: apaga antes e le de novo se vier sem nada.
+textos() { local i; for i in 1 2 3 4; do sh rm -f /sdcard/u.xml; sh uiautomator dump /sdcard/u.xml > /dev/null; if sh cat /sdcard/u.xml 2>/dev/null | grep -q '<node'; then break; fi; sleep 2; done; sh cat /sdcard/u.xml | grep -o 'text="[^"]\+"[^>]*bounds="[^"]*"' | sed 's/ resource-id.*bounds=/ /; s/ index.*bounds=/ /' | cut -c1-170; }
 toca() { sh uiautomator dump /sdcard/u.xml > /dev/null; B=$(sh cat /sdcard/u.xml | grep -o "text=\"$1\"[^>]*bounds=\"[^\"]*\"" | tail -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | tr '\n' ' '); set -- $B; [ -n "$4" ] || { echo "nao achei"; return; }; sh input tap $((($1+$3)/2)) $((($2+$4)/2)); }
 estado() { echo "pid $(sh pidof com.robopedidos.app)"; sh ls -la $D/databases | grep rango; sh cat $D/shared_prefs/banco_danificado.xml 2>/dev/null | grep -v "xml version"; sh dumpsys notification --noredact | grep -i "danificaram" | head -3; sh dumpsys activity activities | grep -m1 -i "topResumedActivity"; }
 # So o que e do app: nunca imprime nome de contato.
