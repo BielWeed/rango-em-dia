@@ -1,0 +1,135 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.conversation.sample.SampleRestaurante
+import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.Cardapio
+import com.barberflow.app.cardapio.CardapioDaCasa
+import com.barberflow.app.cardapio.CasaAgora
+import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Parte
+import com.barberflow.app.cardapio.TextosDaCasa
+import com.barberflow.app.cardapio.Turno
+import com.barberflow.app.cardapio.casaNoTurno
+import com.barberflow.app.messaging.MediaKind
+import java.time.Instant
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** "Opa", "e aí", "tem alguém aí?": gentileza não é produto, nome, endereço, confirmação nem erro (pedido do dono, 30/12/2026). */
+class GentilezaTest {
+    private fun cardapio(vararg emFalta: String) = CardapioDaCasa(
+        listOf(Cardapio("c", "Cardápio")),
+        listOf(Categoria("pratos", "c", "Pratos"), Categoria("lan", "c", "Lanches", ordem = 1), Categoria("por", "c", "Porções", ordem = 2), Categoria("beb", "c", "Bebidas", variosDeUmaVez = true, ordem = 3), Categoria("sob", "c", "Sobremesas", ordem = 4)),
+        listOf(
+            Item("parm", "pratos", "Parmegiana de frango", descricao = "Com arroz e fritas", precoCents = 3200, ordem = 0),
+            Item("bife", "pratos", "Bife acebolado", descricao = "Com arroz, feijão e salada", precoCents = 2800, ordem = 1),
+            Item("strog", "pratos", "Strogonoff de frango", descricao = "Com arroz e batata palha", precoCents = 2900, ordem = 2),
+            Item("lasanha", "pratos", "Lasanha de berinjela", descricao = "Prato vegetariano", precoCents = 3000, ordem = 3),
+            Item("feij", "pratos", "Feijoada completa", descricao = "Com couve, farofa e laranja", precoCents = 3500, ordem = 4),
+            Item("xsalada", "lan", "X-Salada", descricao = "Hambúrguer, queijo, alface e tomate", precoCents = 2000, ordem = 5),
+            Item("xbacon", "lan", "X-Bacon", descricao = "Hambúrguer, queijo e bacon", precoCents = 2400, ordem = 6),
+            Item("fritas", "por", "Batata frita", descricao = "Porção de 400 g", precoCents = 2200, ordem = 7),
+            Item("coca", "beb", "Coca-Cola lata 350 ml", descricao = "", precoCents = 600, ordem = 8),
+            Item("guarana", "beb", "Guaraná Antarctica 2 litros", descricao = "", precoCents = 1400, ordem = 9),
+            Item("suco", "beb", "Suco de laranja 500 ml", descricao = "", precoCents = 900, ordem = 10),
+            Item("agua", "beb", "Água sem gás", descricao = "", precoCents = 400, ordem = 11),
+            Item("pudim", "sob", "Pudim de leite", descricao = "", precoCents = 1000, ordem = 12),
+        ).map { if (it.id in emFalta) it.copy(acabou = Acabou(null)) else it },
+    )
+
+    private inner class Papo(val c: CardapioDaCasa = cardapio(), nome: String? = "Ana") {
+        val conversa = ConversaDoRestaurante { "k" }
+        var cliente = if (nome == null) AdegaTestFixture.newCustomer() else AdegaTestFixture.confirmedCustomer()
+        var s = OrderConversationState(orderKey = "k0")
+        lateinit var d: OrderDecision.Reply
+        val fala: String get() = (d.reply as OrderReply.Texto).corpo
+        val m get() = s.pedido.montagem
+
+        fun diz(vararg falas: String): Papo {
+            for (f in falas) {
+                val agora = Instant.parse("2026-12-25T12:00:00-03:00")
+                val turnos = (1..7).map { Turno("t$it", "c", it, 660, 660, 840) }
+                val loja = SampleRestaurante.loja(c, agora).copy(casa = casaNoTurno(c, turnos, CasaAgora(), agora, SampleRestaurante.FUSO))
+                val ctx = AdegaTestFixture.context(customer = cliente, now = agora.toEpochMilli()).copy(loja = loja)
+                                val r = conversa.responder(s, OrderInput(f, MediaKind.TEXT), ctx)
+                if (r !is OrderDecision.Reply) { return this }
+                d = r
+                s = d.next
+                d.effects.filterIsInstance<OrderEffect.ConfirmName>().forEach { cliente = cliente.copy(name = it.name, nameConfirmed = true) }
+            }
+            return this
+        }
+    }
+
+    /** Uma conversa parada em cada passo do pedido. */
+    private fun passos(casa: CardapioDaCasa = cardapio()): Map<String, Papo> {
+        val fotos = LinkedHashMap<String, Papo>()
+        fun foto(nome: String, p: Papo) { if (nome !in fotos) fotos[nome] = Papo(casa).also { it.s = p.s; it.cliente = p.cliente } }
+        foto("NOME", Papo(casa, null).diz("oi"))
+        foto("E_ESSE", Papo(casa).diz("oi", "feijoada"))
+        val p = Papo(casa); p.diz("oi"); foto("MENU", p); p.diz("1"); foto("LISTA", p); p.diz("feijoada", "1")
+        for (i in 1..16) {
+            val g = p.s.pedido
+            foto(if (g.parte == Parte.MONTANDO) "MONTANDO_" + g.montagem.tela else g.parte.name, p)
+            if (g.parte == Parte.RESUMO) break
+            fun num(vararg r: String) = r.firstNotNullOfOrNull { x -> p.fala.lines().firstOrNull { l -> x in l && l.startsWith("*") }?.substringAfter("*")?.substringBefore("*") }
+            p.diz(if (g.parte == Parte.ENDERECO) "Rua das Flores, 120" else num("Fechar", "Entregar", "Centro", "Está certo", "Dinheiro, sem troco", "Dinheiro") ?: "1")
+        }
+        for (n in listOf("ENDERECO", "BAIRRO", "PAGAMENTO", "RESUMO")) assertTrue("faltou $n em ${fotos.keys}", n in fotos)
+        return fotos
+    }
+
+    private fun Papo.copia(c: CardapioDaCasa = this.c) = Papo(c).also { it.s = s; it.cliente = cliente }
+
+    @Test fun aListaDaCasaIrmaSeparaGentilezaDoResto() {
+        for (f in SmallTalkCases.GREETINGS) assertEquals(f, ConversaCurta.CUMPRIMENTO, conversaCurta(f))
+        for (f in SmallTalkCases.PRESENCE) assertEquals(f, ConversaCurta.PRESENCA, conversaCurta(f))
+        for (f in SmallTalkCases.THANKS) assertEquals(f, ConversaCurta.OBRIGADO, conversaCurta(f))
+        for (f in SmallTalkCases.GOODBYES) assertEquals(f, ConversaCurta.TCHAU, conversaCurta(f))
+        for (f in SmallTalkCases.NOT_SMALL_TALK + SmallTalkCases.ADDRESSES + SmallTalkCases.PEOPLE + SmallTalkCases.WITH_ORDER.map { it.first }) assertEquals(f, null, conversaCurta(f))
+    }
+
+    @Test fun emNenhumPassoViraBuscaNomeEnderecoNemErro() {
+        for ((onde, foto) in passos()) for (f in SmallTalkCases.GREETINGS + SmallTalkCases.PRESENCE + SmallTalkCases.THANKS + SmallTalkCases.GOODBYES) {
+            val p = foto.copia().diz(f); val caso = "$onde: \"$f\" => ${p.fala}"
+            for (ruim in listOf("Não entendi", "Não achei", "quis dizer", "não sei responder", "Preciso do endereço")) assertFalse(caso, ruim in p.fala)
+            assertEquals(caso, foto.s.step, p.s.step); assertEquals(caso, foto.s.pedido, p.s.pedido); assertEquals(caso, foto.s.invalidCount, p.s.invalidCount)
+            assertTrue(caso, p.d.effects.none { it is OrderEffect.ConfirmName })
+        }
+    }
+
+    @Test fun cumprimentaEMostraAPerguntaDeNovo() {
+        val passos = passos()
+        for (onde in passos.keys) assertTrue(onde, "Oi! 👋" in passos.getValue(onde).copia().diz("e aí").fala)
+        assertTrue("Qual é o seu nome" in passos.getValue("NOME").copia().diz("opa").fala)
+        assertTrue("Rua, número" in passos.getValue("ENDERECO").copia().diz("bom dia").fala)
+        assertTrue("falar com a casa" in passos.getValue("LISTA").copia().diz("tem alguém aí?").fala)
+        assertTrue("Falta confirmar" in passos.getValue("RESUMO").copia().diz("tchau").fala)
+    }
+
+    @Test fun tresOpaSeguidosNaoChamamAtendente() {
+        for ((onde, foto) in passos()) assertEquals(onde, foto.s.step, foto.copia().diz("opa", "opa", "e aí").s.step)
+    }
+
+    @Test fun cumprimentoComPedidoSegueParaOPrato() {
+        for (onde in listOf("MENU", "LISTA")) for ((com, sem) in listOf(
+            "opa, tem feijoada?" to "tem feijoada?", "opa feijoada" to "feijoada", "bom dia, quero um pudim" to "quero um pudim", "feijoada, valeu" to "feijoada", "e aí beleza, tem x-bacon?" to "tem x-bacon?",
+        )) {
+            val foto = passos().getValue(onde); val a = foto.copia().diz(com); val b = foto.copia().diz(sem)
+            assertEquals("$onde: $com => ${a.fala}", b.m.achados, a.m.achados); assertTrue(a.m.carrinho.isEmpty())
+        }
+    }
+
+    @Test fun pratoComNomeDeCumprimentoGanha() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("opa", "lan", "Opa Burguer", precoCents = 2500, ordem = 20) + Item("salve", "lan", "Salve", precoCents = 2500, ordem = 21)) }
+        assertEquals(listOf("item:opa"), Papo(casa).diz("oi", "opa").m.achados)
+        assertEquals(listOf("item:salve"), Papo(casa).diz("oi", "salve").m.achados)
+    }
+
+    @Test fun enderecoComPalavraDeCumprimentoFicaInteiro() {
+        for (f in SmallTalkCases.ADDRESSES) { val p = passos().getValue("ENDERECO").copia().diz(f); assertTrue("$f => ${p.fala}", p.s.pedido.endereco.orEmpty().isNotEmpty()) }
+    }
+}

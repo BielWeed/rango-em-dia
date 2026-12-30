@@ -314,6 +314,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (parado && s.pedido.montagem.carrinho.isEmpty() && pagouEAbreOutro(s, dito, ctx, loja)) return outroDepoisDePagar(antes, ctx)
         // Fora de uma pergunta, quem já pediu e escreve com palavras está falando do pedido dele.
         if (s.step == OrderStep.COMPLETE || noMenu || s.step == OrderStep.START) sobreOPedido(s, dito, aberto, ctx, loja, input.text)?.let { return it }
+        gentileza(s, input.text, dito, ctx, loja)?.let { return it }
         return when {
             isApagarCommand(dito) || (noMenu && dito == "5") -> s.vai(OrderStep.LGPD_CONFIRM).diz(TextosDaCasa.APAGAR, segura = true)
             !soAzia(s, dito, cardapio) && falaDeAlergia(dito, cardapio) -> alergia(s, input.text, ctx, loja).comOPixDoOutro(input.text, ctx)
@@ -350,6 +351,35 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) }
                     ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true) ?: pergunta(s, ctx, aviso)
             }
+        }
+    }
+
+    /**
+     * "Opa", "e aí", "tem alguém aí?", "tchau": responde e mostra a pergunta de agora de novo. Não vira busca, nome, endereço nem erro, e nada
+     * muda no pedido. Prato com esse nome ganha. Tem o teto das dúvidas, para outro robô educado não virar laço.
+     */
+    private fun gentileza(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
+        val tipo = conversaCurta(escrito) ?: return null
+        if (s.softErrorCount >= MAX_DUVIDAS || soNomeDoCardapio(dito, loja)) return null
+        // Com um pedido na casa, quem chama quer saber dele: aí é gente que responde.
+        if (tipo == ConversaCurta.PRESENCA && emAndamento(ctx).isNotEmpty()) return null
+        if (tipo == ConversaCurta.OBRIGADO && s.step != OrderStep.ASK_NAME && (soAgradece(dito) || soObrigado(dito))) return null
+        val oi = when (tipo) {
+            ConversaCurta.CUMPRIMENTO -> "Oi! 👋"
+            ConversaCurta.PRESENCA -> "Oi! 👋 Estou aqui, sou o atendimento automático. Para falar com uma pessoa, mande *falar com a casa*."
+            ConversaCurta.OBRIGADO -> "Por nada! 😊"
+            ConversaCurta.TCHAU -> "Até mais! 👋"
+        }
+        return when (s.step) {
+            OrderStep.ASK_NAME -> s.diz("$oi\n\n${TextosDaCasa.QUAL_NOME}").contandoDuvida(s)
+            OrderStep.MAIN_MENU -> menu(s, ctx, loja, listOf(oi)).contandoDuvida(s)
+            // Tela que não saiu e casa que fechou têm resposta própria.
+            OrderStep.PEDIDO -> if (ctx.screenUndelivered || loja.acabou(s.pedido)) null else {
+                val tela = reexibir(s.pedido, ctx.habitual, loja)
+                val falta = FALTA_CONFIRMAR.takeIf { tipo != ConversaCurta.CUMPRIMENTO && tela is Andamento.Falar && tela.pedido.parte == Parte.RESUMO }
+                aplicar(s, tela.avisando(listOfNotNull(oi, falta).joinToString("\n")), ctx, loja).contandoDuvida(s)
+            }
+            else -> null
         }
     }
 
@@ -1171,7 +1201,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
         val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
-        val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) }
+        val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !SAUDACAO.matches(it) } && conversaCurta(escrito) == null
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
             // O troco escrito ali também: o recado ou correção de troco que vem no balão seguinte se junta a ele.
             else if (parte == Parte.OBSERVACAO) a.pedido.observacao.let { it.isNotEmpty() && it != s.pedido.observacao } || a.pedido.trocoCents != s.pedido.trocoCents ||
