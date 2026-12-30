@@ -269,7 +269,8 @@ class GentilezaTest {
             "Ta aberto? Manda um Strogonoff de frango e uma Água sem gás", "Por favor, anota uma Feijoada completa pra entrega")
         val fotos = passos(); val erros = ArrayList<String>(); var guardou = 0; var anotou = 0
         for (f in saude + comuns) {
-            val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(f)
+            // Com uma pergunta junto, a resposta sai na hora, e só o resto espera o nome.
+            val p = fotos.getValue("NOME").copia().diz(f); val menu = fotos.getValue("MENU").copia().diz(p.s.frasesAntesDoNome.singleOrNull() ?: f)
             val esperou = p.s.step == OrderStep.ASK_NAME && p.s.frasesAntesDoNome.isNotEmpty()
             if (esperou) { guardou++; if (p.s.pedido.observacao.isNotEmpty() || "Vai como recado" in p.fala || "não anotei" in p.fala) erros += "falou antes da hora: $f => ${p.fala.take(160)}" }
             if (p.s.step == OrderStep.ASK_NAME) p.diz("Ana Paula")
@@ -305,6 +306,43 @@ class GentilezaTest {
         nome.copia().diz("parmejiana", "Parmejiana").let { assertTrue(it.cliente.nameConfirmed); assertTrue(it.fala, it.m.achados.isEmpty()) }
         nome.copia().diz("Bia Pudim", "Bia Pudim").let { assertEquals("Bia Pudim", it.cliente.name); assertTrue(it.fala, it.m.achados.isEmpty()) }
         nome.copia().diz("Ana Paula").let { assertEquals("Ana Paula", it.cliente.name); assertTrue(it.m.achados.isEmpty()) }
+    }
+
+    /** Pergunta e pedido na mesma frase, antes do nome: responde a pergunta já, e dito o nome mostra o prato. */
+    @Test fun perguntaJuntoDoPedidoNoLugarDoNomeRespondeAsDuas() {
+        val nome = passos().getValue("NOME")
+        for ((f, pergunta, prato) in listOf(
+            Triple("quero uma feijoada, vou pagar no alelo", "aceita alelo?", "Feijoada"), Triple("Ta aberto? Manda um strogonoff", "Ta aberto?", "Strogonoff"),
+            Triple("me vê uma feijoada, aceita pix?", "aceita pix?", "Feijoada"),
+        )) {
+            val resposta = nome.copia().diz(pergunta).fala.removeSuffix("\n\n${TextosDaCasa.QUAL_NOME}")
+            val p = nome.copia().diz(f); assertEquals(OrderStep.ASK_NAME, p.s.step)
+            assertTrue("$f => ${p.fala} | $resposta", p.fala.startsWith(resposta) && "qual é o seu nome?" in p.fala)
+            p.diz("Ana Paula"); assertTrue("$f => ${p.fala}", prato in p.fala && resposta !in p.fala && p.m.achados.isNotEmpty() && p.m.carrinho.isEmpty())
+        }
+    }
+
+    /** "Vocês entregam no Centro? Quero uma feijoada, sou cardíaco": a resposta da casa não cala a saúde, no menu nem antes do nome. */
+    @Test fun respostaDaCasaNaoCalaASaude() {
+        val fotos = passos(); val erros = ArrayList<String>()
+        for (f in listOf("vocês entregam no Centro? quero uma feijoada, sou cardíaco", "quero uma feijoada, meu marido é renal crônico, aceita cartão?", "aceita alelo? a feijoada é pro meu pai que é cardíaco",
+            "vocês entregam no Centro? a feijoada é pra minha mãe que faz hemodiálise")) for (onde in listOf("MENU", "NOME")) {
+            val p = fotos.getValue(onde).copia().diz(f); var lido = p.fala
+            if (p.s.step == OrderStep.ASK_NAME) lido += p.diz("Ana Paula").fala
+            if (p.s.step != OrderStep.HANDOFF && f !in p.s.pedido.observacao && ("não anotei" !in lido || "falar com a casa*" !in lido) || p.m.carrinho.isNotEmpty()) erros += "$onde: $f => $lido"
+        }
+        // Só a pergunta continua só com a resposta.
+        for (f in listOf("vocês entregam no Centro?", "aceita cartão?", "aceita alelo?")) for (onde in listOf("MENU", "NOME")) fotos.getValue(onde).copia().diz(f).let { if ("não anotei" in it.fala) erros += "à toa, $onde: $f => ${it.fala}" }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
+    /** "Ana Franco" não é o "Frango assado", e "meu nome é..." não procura o próprio nome no cardápio. */
+    @Test fun sobrenomeParecidoComPratoEAceitoDePrimeira() {
+        val casa = cardapio().let { it.copy(itens = it.itens + Item("fra", "pratos", "Frango assado", precoCents = 3000, ordem = 20) + Item("cal", "pratos", "Caldo verde", precoCents = 1500, ordem = 21) + Item("fri", "pratos", "Fritas da casa", precoCents = 1500, ordem = 22) + Item("coe", "pratos", "Coelho assado", precoCents = 6000, ordem = 23)) }
+        val nome = passos(casa).getValue("NOME")
+        for (n in listOf("Ana Franco", "Ana Caldas", "Maria Freitas")) nome.copia().diz(n).let { assertTrue("$n => ${it.fala}", it.cliente.nameConfirmed); assertEquals(n, it.cliente.name) }
+        for (n in listOf("Ana Coelho", "Meu nome é Ana Coelho")) nome.copia().diz("Ana Coelho", n).let { assertEquals(it.fala, "Ana Coelho", it.cliente.name); assertTrue(it.fala, it.m.achados.isEmpty()) }
+        for (f in listOf("bora de parmegiana", "bora de parmejiana")) nome.copia().diz(f).let { assertFalse("$f => ${it.fala}", it.cliente.nameConfirmed) }
     }
 
     /** O recado que o menu anota segue no pedido, aparece no resumo mesmo com outro prato, sai quando ele quer, e quem cancela não o leva ao próximo. */

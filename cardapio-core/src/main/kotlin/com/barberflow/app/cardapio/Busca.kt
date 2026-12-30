@@ -439,7 +439,7 @@ fun naoTemAssim(escrito: String, c: CardapioDaCasa): NaoTemAssim? {
 /** Um prato da casa citado na frase. [pelaCabeca]: pela palavra que diz o que ele é ("strogonoff"), e não por uma do meio ("frango"). */
 private class PratoCitado(val onde: Int, val itens: List<Item>, val pelaCabeca: Boolean, val comXis: Boolean)
 
-private fun pratosCitados(ditas: List<String>, itens: List<Item>): List<PratoCitado> {
+private fun pratosCitados(ditas: List<String>, itens: List<Item>, letrasDoErro: Int = 6): List<PratoCitado> {
     val nomes = itens.map { i ->
         NameEntry(i.id, i.nome, if (ehRefrigerante(i.nome)) "refrigerante" else if (CITA_HAMBURGUER.containsMatchIn(normalizar(i.descricao))) "hamburguer" else "")
     }
@@ -447,7 +447,7 @@ private fun pratosCitados(ditas: List<String>, itens: List<Item>): List<PratoCit
         val prato = ditas[i]
         if (prato.length < 3 || prato in NUNCA_SOZINHA || prato in LIGACOES || prato in PALAVRAS_DE_DETALHE || prato in SO_APOIA || prato.all(Char::isDigit)) return@mapNotNull null
         val casou = findByName(prato, nomes, emptySet(), emptySet(), EQUIVALENTES, emptySet())
-        if (casou is NameMatch.None || (casou is NameMatch.Maybe && prato.length < 6)) return@mapNotNull null
+        if (casou is NameMatch.None || (casou is NameMatch.Maybe && prato.length < letrasDoErro)) return@mapNotNull null
         val ids = idsDe(casou)
         val daqui = itens.filter { it.id in ids }
         val comXis = ditas.getOrNull(i - 1).let { it == "x" || it == "xis" }
@@ -736,9 +736,9 @@ internal fun semRegistroVemComoParecido(r: ResultadoDaBusca?, escrito: String, c
         r.copy(tipo = TipoDeAchado.NO_LUGAR) else r
 private val PERGUNTA_SE_TEM = Regex("\\b(?:tem|teria|vende|vendem|fazem|faz)\\b")
 
-/** Diz um prato da casa pelo nome curto que se usa: "parmegiana" onde ela vende "Parmegiana de frango". */
-fun citaPratoDaCasa(escrito: String, c: CardapioDaCasa): Boolean =
-    pratosCitados(escrito.trim().split(ESPACOS).take(100).map(::semHifenNoNome), c.itens.filter { it.ativo }).any { it.pelaCabeca }
+/** Diz um prato da casa pelo nome curto que se usa: "parmegiana" onde ela vende "Parmegiana de frango". [letrasDoErro]: tamanho mínimo da palavra com letra trocada. */
+fun citaPratoDaCasa(escrito: String, c: CardapioDaCasa, letrasDoErro: Int = 6): Boolean =
+    pratosCitados(escrito.trim().split(ESPACOS).take(100).map(::semHifenNoNome), c.itens.filter { it.ativo }, letrasDoErro).any { it.pelaCabeca }
 
 /** O prato de que a pergunta fala, pelo nome da casa, quando é um só: "dá pra tirar o tomate do x-salada?". */
 fun pratoDaPergunta(escrito: String, c: CardapioDaCasa): String? =
