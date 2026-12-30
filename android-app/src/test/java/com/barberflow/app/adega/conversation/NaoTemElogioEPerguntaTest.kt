@@ -6,9 +6,14 @@ import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Etapa
 import com.barberflow.app.cardapio.Item
+import com.barberflow.app.cardapio.Limite
+import com.barberflow.app.cardapio.OpcaoDaCasa
+import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TipoDeAchado
+import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.casaNoTurno
@@ -245,5 +250,67 @@ class NaoTemElogioEPerguntaTest {
         // Com a lista aberta, "gostei da parmegiana" é escolha.
         Papo().diz("oi", "1", "gostei da parmegiana").let { assertTrue(it.fala, "Parmegiana de frango" in it.fala && it.m.tela == Tela.BUSCA) }
         Papo().diz("oi", "x-salada sem tomate e batata frita").let { assertTrue(it.fala, "X-Salada" in it.fala && "Batata frita" in it.fala) }
+    }
+
+    private fun avisouDaRestricao(p: Papo) = "Não achei assim" in p.fala || "do jeito que você pediu" in p.fala || "Se for alergia" in p.fala || "restrição alimentar" in p.fala
+
+    @Test fun ressalvaValeParaTodoAlimentoTambemAntesDoNome() {
+        val c = com(Item("brow", "sob", "Brownie", precoCents = 900, ordem = 50))
+        val erros = ArrayList<String>()
+        for (como in listOf("zero nozes", "zero queijo", "zero peixe", "livre de nozes", "livre de porco", "livre de gergelim", "zero corante", "zero glutem", "zero amendoim", "s/ açúcar")) for (f in listOf("quero um brownie $como", "brownie $como")) {
+            for (p in listOf(Papo(c, nome = null).diz("oi", f), Papo(c).diz("oi", f), Papo(c).diz("oi", "1", f))) {
+                val mostrou = "já mostro" in p.fala.lowercase() || (p.m.tela == Tela.BUSCA && p.m.achados.isNotEmpty())
+                if (mostrou && !avisouDaRestricao(p)) erros += "$f => ${p.fala.take(200)}"
+                assertTrue(f, p.m.carrinho.isEmpty())
+            }
+        }
+        assertEquals("", erros.joinToString("\n"))
+        // O teste não pode passar por não mostrar nada.
+        Papo(c, nome = null).diz("oi", "quero um brownie zero nozes").let { assertTrue(it.fala, "já mostro" in it.fala.lowercase() && avisouDaRestricao(it)) }
+        Papo(c).diz("oi", "quero um brownie zero nozes").let { assertTrue(it.fala, "Brownie" in it.fala && avisouDaRestricao(it)) }
+    }
+
+    /** A casa cadastrou: dizer "não achei assim" seria mentira. Mas a opção de um molho não faz o prato ser light. */
+    @Test fun opcaoCadastradaEOutroPratoNaoGanhamRessalvaAToa() {
+        fun comOpcao(base: CardapioDaCasa, item: String, opcao: String) = base.copy(
+            etapas = base.etapas + Etapa("et-$opcao", item, TipoEtapa.ESCOLHA, "Qual", Limite(1, 1)),
+            opcoes = base.opcoes + OpcaoDaEtapa("op-$opcao", "et-$opcao", "l-$opcao") + OpcaoDaEtapa("op-n-$opcao", "et-$opcao", "l-n-$opcao"),
+            lista = base.lista + OpcaoDaCasa("l-$opcao", opcao) + OpcaoDaCasa("l-n-$opcao", "Normal"),
+        )
+        for (antes in onde) {
+            Papo(comOpcao(cardapio(), "coca", "Light")).diz(*antes, "coca light").let { assertTrue(it.fala, "Coca-Cola" in it.fala && "Não achei" !in it.fala) }
+            Papo(comOpcao(cardapio(), "bife", "Arroz integral")).diz(*antes, "bife acebolado com arroz integral").let { assertTrue(it.fala, "Bife acebolado" in it.fala && "Não achei" !in it.fala) }
+            Papo(comOpcao(cardapio(), "xsalada", "Maionese light")).diz(*antes, "x-salada light").let { assertTrue(it.fala, avisouDaRestricao(it)) }
+            Papo(comOpcao(cardapio(), "xsalada", "Pão sem glúten")).diz(*antes, "x-salada sem glúten").let { assertTrue(it.fala, avisouDaRestricao(it) || it.s.step == OrderStep.HANDOFF) }
+            val c = cardapio().let { it.copy(itens = it.itens + Item("cl", "beb", "Coca-Cola light 350 ml", precoCents = 600, ordem = 60) + Item("pd", "sob", "Pudim diet", precoCents = 1100, ordem = 61)) }
+            Papo(c).diz(*antes, "x-bacon e coca light").let { assertTrue(it.fala, "X-Bacon" in it.fala && "Coca-Cola light" in it.fala && "Não achei" !in it.fala) }
+            Papo(c).diz(*antes, "suco de uva e pudim diet").let { assertTrue(it.fala, "Não achei *suco de uva*" in it.fala && "Pudim diet" in it.fala && "do jeito que você pediu" !in it.fala) }
+            // Só a coca é light: a feijoada light continua com a ressalva.
+            Papo(c).diz(*antes, "feijoada light e coca").let { assertTrue(it.fala, avisouDaRestricao(it)) }
+        }
+    }
+
+    @Test fun litroEMeioFaladoEPrecoNaoViramNaoAchei() {
+        val c = com(Item("c15", "beb", "Coca-Cola 1,5 L", precoCents = 900, ordem = 20))
+        for (antes in onde) {
+            for (f in listOf("coca 1 litro e meio", "coca 1l e meio", "coca um litro e meio", "coca de litro e meio")) Papo(c).diz(*antes, f).let { assertTrue("$f: ${it.fala}", "Coca-Cola 1,5 L" in it.fala && "Não achei" !in it.fala) }
+            for (f in listOf("coca de 10,00", "coca 6,00", "coca 14,00", "coca de R$ 6,00")) Papo().diz(*antes, f).let { assertTrue("$f: ${it.fala}", "Não achei" !in it.fala) }
+        }
+        Papo(com(Item("c2", "beb", "Coca-Cola 2 L", precoCents = 900, ordem = 20))).diz("oi", "coca 1 litro e meio").let { assertTrue(it.fala, it.fala.startsWith("Não achei *coca 1 litro e meio*")) }
+    }
+
+    @Test fun modoDePreparoComBatataFritaEComPratoQueNaoTem() {
+        for (antes in onde) {
+            for (f in listOf("parmegiana sem batata frita", "parmegiana sem tomate e sem batata frita", "parmegiana sem batatas fritas")) Papo().diz(*antes, f).let { assertTrue("$f: ${it.fala}", "Parmegiana de frango" in it.fala && "Batata frita" !in it.fala && "Não achei" !in it.fala) }
+            Papo().diz(*antes, "strogonoff de carne sem arroz").let {
+                assertTrue(it.fala, it.fala.startsWith("Não achei *strogonoff de carne*") && "Strogonoff de frango" in it.fala); assertEquals(it.fala, "", it.s.pedido.observacao)
+            }
+        }
+    }
+
+    @Test fun zeroDeOutraCoisaNaoEhSemAcucarELivreDeVale() {
+        for (nome in listOf("Brownie zero trigo", "Brownie zero ovo", "Brownie zero conservantes")) Papo(com(Item("b", "sob", nome, precoCents = 900, ordem = 50))).diz("oi", "brownie livre de açúcar").let { assertTrue("$nome: ${it.fala}", avisouDaRestricao(it)) }
+        for ((nome, f) in listOf("Brownie livre de açúcar" to "brownie zero açúcar", "Brownie zero" to "brownie sem açúcar", "Coca-Cola zero 350 ml" to "coca sem açúcar"))
+            Papo(com(Item("b", "sob", nome, precoCents = 900, ordem = 50))).diz("oi", f).let { assertTrue("$nome: ${it.fala}", nome in it.fala && "Não achei" !in it.fala) }
     }
 }

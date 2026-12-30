@@ -239,6 +239,18 @@ class GentilezaTest {
         assertEquals("", erros.joinToString("\n"))
     }
 
+    /** "Sem couve" junto da doença não pode calar a doença: o recado de saúde tem de chegar à cozinha. */
+    @Test fun semCouveNaoCalaORecadoDeSaude() {
+        val erros = ArrayList<String>()
+        for (onde in listOf("MENU", "LISTA", "E_ESSE")) for (original in CONTAM.filter { "capricha" !in it }) for (sem in listOf("sem couve", "sem tomate")) {
+            val f = original.replaceFirst("feijoada", "feijoada $sem").replaceFirst("parmegiana", "parmegiana $sem")
+            val p = passos().getValue(onde).copia().diz(f)
+            if (p.s.step != OrderStep.HANDOFF && (f !in p.s.pedido.observacao || f !in p.fala)) erros += "$onde: $f => [${p.s.pedido.observacao}] ${p.fala.take(160)}"
+            assertTrue(f, p.m.carrinho.isEmpty())
+        }
+        assertEquals("", erros.joinToString("\n"))
+    }
+
     @Test fun pedidoComumNaoViraRecado() {
         val erros = ArrayList<String>()
         for (onde in listOf("MENU", "LISTA")) for (f in listOf("quero uma feijoada", "cheguei varado de fome, bota pra descer uma parmegiana", "me vê uma fejoada", "manda um xis bacon no capricho", "tem parmegiana aí?", "uma feijoadinha por favor", "vou querer um strogonoff hoje")) {
