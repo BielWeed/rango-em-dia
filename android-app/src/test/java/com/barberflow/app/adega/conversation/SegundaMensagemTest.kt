@@ -1,0 +1,118 @@
+package com.barberflow.app.adega.conversation
+
+import com.barberflow.app.adega.data.ResultadoDaMudanca
+import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.cardapio.Item
+import com.barberflow.app.messaging.OperationalEvent
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * "Oi" e, antes de a resposta sair, "tem feijoada?": a segunda mensagem não pode ficar sem resposta (Adega e Salão tinham o defeito, 30/12/2026).
+ * Cada caso compara com a mesma frase mandada sozinha, depois de a tela chegar: o que ele leria ali tem de aparecer também na pressa.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
+class SegundaMensagemTest : RestauranteWhatsAppHarness() {
+    override val dbName: String = "segunda-mensagem.db"
+
+    private val novo = "wa:" + "c".repeat(64)
+    private var clientes = 0
+
+    private suspend fun casa() {
+        seedCasaDaPraca()
+        val mudou = RoomCasaRepository(db).mudar { cardapio, turnos ->
+            cardapio.copy(itens = cardapio.itens + listOf(
+                Item(id = "frango", categoriaId = "pratos", nome = "Parmegiana de frango", precoCents = 3_200L, ordem = 1),
+                Item(id = "carne", categoriaId = "pratos", nome = "Parmegiana de carne", precoCents = 3_600L, ordem = 2),
+                Item(id = "coca", categoriaId = "pratos", nome = "Coca-Cola lata", precoCents = 600L, ordem = 3),
+            )) to turnos
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, mudou)
+    }
+
+    /** Frase e o que o cliente precisa ler por causa dela. */
+    private val frases = mapOf(
+        "tem feijoada?" to "Feijoada completa",
+        "feijoada" to "Feijoada completa",
+        "tem fejoada?" to "Feijoada completa",
+        "quero uma feijoada completa" to "Feijoada completa",
+        "tem parmegiana?" to "Parmegiana de carne",
+        "tem lasanha?" to "Não achei",
+    )
+
+    /** Até onde a conversa foi antes da pressa, e a mensagem que abre a tela que ainda não saiu. */
+    private val antes = mapOf("menu" to (listOf<String>() to "Oi"), "lista" to (listOf("Oi") to "1"), "carrinho" to (listOf("Oi", "1") to "1"))
+
+    private suspend fun outroCliente(): String {
+        val quem = "wa:" + (++clientes).toString().padStart(64, '0')
+        seedClient(quem, "c-$clientes", "Lucas"); return quem
+    }
+
+    private suspend fun manda(quem: String, vararg eventos: OperationalEvent) = processor().process(batch(*eventos, conversationId = quem))
+
+    private suspend fun leu(quem: String, desde: Int) = fake.sent.drop(desde).filter { it.first == quem }.joinToString("\n---\n") { it.second }
+
+    private suspend fun sozinha(caminho: List<String>, abre: String, frase: String): String {
+        val quem = outroCliente(); for (f in caminho + abre) say(f, conversationId = quem)
+        val desde = fake.sent.size; say(frase, conversationId = quem); return leu(quem, desde)
+    }
+
+    private suspend fun mesmoLote(caminho: List<String>, abre: String, frase: String): String {
+        val quem = outroCliente(); for (f in caminho) say(f, conversationId = quem)
+        val desde = fake.sent.size; now += 10_000L
+        manda(quem, event(abre, time = now - 900L), event(frase, time = now - 300L)); return leu(quem, desde)
+    }
+
+    /** O robô já preparou a primeira resposta e ainda "digita": chega a segunda mensagem, e a notificação traz as duas. */
+    private suspend fun respostaNaFila(caminho: List<String>, abre: String, frase: String): String {
+        val quem = outroCliente(); for (f in caminho) say(f, conversationId = quem)
+        val desde = fake.sent.size; now += 10_000L; var vale = true
+        val primeira = event(abre, time = now)
+        processor(pacing = ReplyPacing { vale = false }, snapshotCurrent = { vale }).process(batch(primeira, conversationId = quem))
+        assertEquals("a primeira resposta ainda não saiu", desde, fake.sent.size)
+        now += 1_500L; manda(quem, primeira, event(frase, time = now)); return leu(quem, desde)
+    }
+
+    @Test
+    fun segundaMensagemRecebeResposta() = runBlocking<Unit> {
+        casa(); val perdidas = mutableListOf<String>()
+        for ((onde, caminho) in antes) for ((frase, le) in frases) {
+            val (ida, abre) = caminho; val normal = sozinha(ida, abre, frase)
+            if (le !in normal) { println("@@CONTROLE $onde | $frase | ${normal.replace("\n", " / ").take(260)}"); continue }
+            // Na tela que já mostra o prato, só o nome não prova nada: vale a primeira linha da resposta que ele leria.
+            val titulo = normal.lines().first { it.isNotBlank() }
+            for ((jeito, veio) in mapOf("mesmo lote" to mesmoLote(ida, abre, frase), "na fila" to respostaNaFila(ida, abre, frase))) {
+                val chegou = le in veio && titulo in veio
+                println("@@${if (chegou) "OK" else "PERDEU"} $onde | $jeito | $frase | quer: $titulo | veio: ${veio.replace("\n", " / ").take(260)}")
+                if (!chegou) perdidas += "$onde, $jeito: $frase"
+            }
+        }
+        assertTrue("${perdidas.size} sem resposta:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
+
+    /** Cliente que ainda não deu o nome: o pedido fica guardado, e depois do nome o robô responde. */
+    @Test
+    fun antesDoNomeOPedidoFicaGuardado() = runBlocking<Unit> {
+        casa(); val perdidas = mutableListOf<String>(); val quem = novo
+        for ((n, par) in frases.entries.flatMap { f -> listOf(false, true).map { f to it } }.withIndex()) {
+            val (frase, fila) = par; val chatNovo = quem.dropLast(2) + n.toString().padStart(2, '0'); val desde = fake.sent.size
+            bindings.observe(chatNovo, "Ana", now); bindings.resume(chatNovo, 0L); now += 10_000L
+            val primeira = event("Oi", time = now - 900L); var vale = true
+            if (fila) {
+                processor(pacing = ReplyPacing { vale = false }, snapshotCurrent = { vale }).process(batch(primeira, conversationId = chatNovo, label = "Ana")); now += 1_500L
+            }
+            processor().process(batch(primeira, event(frase.key, time = now), conversationId = chatNovo, label = "Ana"))
+            say("Ana Paula", conversationId = chatNovo, label = "Ana")
+            val veio = leu(chatNovo, desde); val chegou = frase.value in veio
+            println("@@${if (chegou) "OK" else "PERDEU"} nome | ${if (fila) "na fila" else "mesmo lote"} | ${frase.key} | veio: ${veio.replace("\n", " / ").take(420)}")
+            if (!chegou) perdidas += "nome, fila=$fila: ${frase.key}"
+        }
+        assertTrue("${perdidas.size} sem resposta:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
+}
