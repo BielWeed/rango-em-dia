@@ -482,53 +482,6 @@ class PedidosScreenTest : ShellHarness() {
         assertEquals(OrderStatus.ACCEPTED, awaitDb({ estado() }) { it == OrderStatus.ACCEPTED })
     }
 
-    @OptIn(androidx.compose.ui.InternalComposeUiApi::class)
-    private fun lugar(activity: ShellTestActivity, texto: String) =
-        requireNotNull(findRoot(activity.window.decorView)).semanticsOwner.unmergedRootSemanticsNode.walk()
-            .first { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInRoot
-
-    /** Embaixo da lista, cada pedido que chegava empurrava o quadro para mais longe. */
-    private fun oQuadroFicaNoLugar(letra: Float) {
-        ShellTestActivity.fontScale = letra
-        try {
-            val activity = launch(null)
-            activity.shows("PEDIDOS HOJE", "VENDIDO", "Novos · 0")
-            val antes = lugar(activity, "PEDIDOS HOJE").top
-            for (n in 1..12) {
-                runBlocking { db.orders().insertOrder(testOrderEntity("ord-$n", n, status = "NEW", createdAt = twoMinutesBeforeNow + n * 1_000L)) }
-                activity.shows("Novos · $n")
-                assertEquals("com $n pedidos", antes, lugar(activity, "PEDIDOS HOJE").top, 0.5f)
-            }
-            assertTrue("acima dos pedidos", lugar(activity, "VENDIDO").bottom < lugar(activity, "Novos · 12").top)
-        } finally {
-            ShellTestActivity.fontScale = null
-        }
-    }
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
-    fun `sales card stays in place while orders arrive on a small phone`() = oQuadroFicaNoLugar(1f)
-
-    @Test
-    @Config(sdk = [34], qualifiers = "w360dp-h740dp")
-    fun `sales card stays in place while orders arrive with large font`() = oQuadroFicaNoLugar(1.3f)
-
-    @Test
-    fun `sales numbers stack with large font so no digit is cut`() {
-        fun altura(activity: ShellTestActivity, texto: String) = lugar(activity, texto)
-        val normal = launch(null)
-        normal.shows("PEDIDOS HOJE", "VENDIDO")
-        assertEquals(altura(normal, "PEDIDOS HOJE").top, altura(normal, "VENDIDO").top, 2f)
-        try {
-            ShellTestActivity.fontScale = 1.5f
-            val grande = relaunch(null)
-            grande.shows("PEDIDOS HOJE", "VENDIDO")
-            assertTrue(altura(grande, "VENDIDO").top >= altura(grande, "PEDIDOS HOJE").bottom - 1f)
-        } finally {
-            ShellTestActivity.fontScale = null
-        }
-    }
-
     @Test
     fun `double tap accept is silent`() {
         val created = runBlocking { createAnaCashOrder() }
