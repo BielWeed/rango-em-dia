@@ -17,8 +17,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nome: passeio
-            sha: 88045bff2e528e1917a2f545bbc398c44449563a
+          - nome: vendas-antes
+            sha: 8fbd2d32643ac6d1b9df0e294c68cf69af795572
+          - nome: vendas-depois
+            sha: 924a23721a6d6a366a3dcbb231de9319969ff7f0
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
