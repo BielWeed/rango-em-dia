@@ -1113,7 +1113,7 @@ class ConversaDoRestauranteTest {
         val comItem = emCadaPasso().getValue("resumo")().diz("não mandaram o canudo"); assertTrue(comItem.fala, comItem.s.step == OrderStep.HANDOFF || comItem.s.pedido.observacao == "não mandaram o canudo")
     }
     @Test fun quemAchaQueConfirmouNaoConfirma() {
-        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "ok", "bora", "tá certo", "manda ver")) tenta {
+        for (fala in listOf("confirmado pode fazer", "pode preparar", "fechou então", "bora", "tá certo", "manda ver")) tenta {
             val p = ondeGuarda().getValue("resumo")().diz(fala); assertEquals("$fala | ${p.fala}", OrderStep.PEDIDO, p.s.step); assertEquals(fala, Parte.RESUMO, p.s.pedido.parte)
             assertEquals(fala, "", p.s.pedido.observacao); assertTrue("$fala | ${p.fala}", "Para confirmar, mande 1." in p.fala!!)
         }

@@ -396,8 +396,8 @@ class FechamentoTest {
 
     @Test fun simConfirmaOResumo() {
         fun noResumo() = marmitaPronta().faz("Fechar", "Entregar", "Centro", "Rua das Flores, 120", "Está certo", "Pix")
-        for (fala in listOf("sim", "Confirmo", "confirmar")) assertTrue(fala, noResumo().diz(fala).a is Andamento.Confirmado)
-        for (fala in listOf("não", "sim, mas sem cebola", "ok", "certo?")) { val c = noResumo().diz(fala); assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu) }
+        for (fala in listOf("sim", "Confirmo", "confirmar", "ok", "pode seguir", "confima", "👍🏽", "sim, pode confirmar")) assertTrue(fala, noResumo().diz(fala).a is Andamento.Confirmado)
+        for (fala in listOf("não", "sim, mas sem cebola", "certo?", "sim?", "pode ser", "acho que sim", "ok, mas troca a coca", "não confirma", "sin", "👎")) { val c = noResumo().diz(fala); assertEquals(fala, Parte.RESUMO, c.parte); assertFalse(fala, c.falar.entendeu) }
     }
 
     @Test fun troco() {
