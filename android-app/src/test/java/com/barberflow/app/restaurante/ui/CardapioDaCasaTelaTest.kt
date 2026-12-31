@@ -207,7 +207,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         mostra(
             "Fechado agora. Hoje: pedidos a partir das 18h",
             "Pizza",
-            "de R$ 28 a R$ 56",
+            "de R$\u00A028 a R$\u00A056",
             "O que acabou?",
         )
         naoMostra("Marmita do dia")

@@ -749,8 +749,8 @@ fun precoCurto(c: CardapioDaCasa, itemId: String): String {
             if (tamanhos.isEmpty() || tamanhos.all { (it.first.precoCents ?: 0L) <= 0L }) {
                 "Coloque o preço"
             } else {
-                // "300 ml 25" confunde; tamanho com número no nome leva "R$" antes do preço.
-                val moeda = if (tamanhos.any { (_, casa) -> casa.nome.any(Char::isDigit) }) "R$ " else ""
+                // "300 ml 25" confunde; tamanho com número no nome leva "R$" antes do preço, com espaço que não quebra a linha.
+                val moeda = if (tamanhos.any { (_, casa) -> casa.nome.any(Char::isDigit) }) "R$\u00A0" else ""
                 tamanhos.joinToString(" · ") { (op, casa) ->
                     val nome = limpo(casa.nome)
                     op.precoCents?.takeIf { it > 0L }?.let { "$nome $moeda${valorCurto(it)}" } ?: "$nome sem preço"
@@ -769,7 +769,7 @@ fun precoCurto(c: CardapioDaCasa, itemId: String): String {
             if (valores.isEmpty()) return "Coloque o preço"
             val min = valores.min()
             val max = valores.max()
-            if (min == max) reais(min) else "de R$ ${valorCurto(min)} a R$ ${valorCurto(max)}"
+            if (min == max) reais(min) else "de R$\u00A0${valorCurto(min)} a R$\u00A0${valorCurto(max)}"
         }
     }
 }

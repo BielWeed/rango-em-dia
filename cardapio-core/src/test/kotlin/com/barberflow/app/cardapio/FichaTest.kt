@@ -582,7 +582,7 @@ class FichaTest {
         val acaiId = acai.itens.single().id
         val comPreco = passosDoItem(acai, acaiId).filterIsInstance<PassoDaFicha.Tamanhos>().single()
             .let { p -> linhasDaFicha(acai, p).fold(acai) { c, l -> c.comPreco(acaiId, l.opcaoId!!, null, 2_500L) } }
-        assertTrue(precoCurto(comPreco, acaiId), precoCurto(comPreco, acaiId).startsWith("300 ml R$ 25 · "))
+        assertTrue(precoCurto(comPreco, acaiId), precoCurto(comPreco, acaiId).startsWith("300 ml R$\u00A025 · "))
 
         val prato = esfirras().comPreco("carne", null, null, 3_200L)
         assertEquals("R$ 32,00", precoCurto(prato, "carne"))
@@ -597,7 +597,7 @@ class FichaTest {
             .comPreco("pizza", "sab.frangoc", "tam.grande", 5_000L)
             .comPreco("pizza", "sab.portuguesa", "tam.grande", 5_200L)
             .comPreco("pizza", "sab.dacasa", "tam.grande", 5_400L)
-        assertEquals("de R$ 32 a R$ 54", precoCurto(p, "pizza"))
+        assertEquals("de R$\u00A032 a R$\u00A054", precoCurto(p, "pizza"))
 
         val todosIguais = p.copy(opcoes = p.opcoes.map { if (it.etapaId == "sab") it.copy(precoPorTamanho = mapOf("tam.broto" to 4_000L, "tam.grande" to 4_000L)) else it })
         assertEquals("R$ 40,00", precoCurto(todosIguais, "pizza"))
