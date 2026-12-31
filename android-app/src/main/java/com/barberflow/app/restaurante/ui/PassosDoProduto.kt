@@ -74,6 +74,7 @@ import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.aplicarLinhas
 import com.barberflow.app.cardapio.comNome
 import com.barberflow.app.cardapio.comQuantas
+import com.barberflow.app.cardapio.comSaborMaisCaro
 import com.barberflow.app.cardapio.comVemTudo
 import com.barberflow.app.cardapio.linhasDaFicha
 import com.barberflow.app.cardapio.opcaoSemPreco
@@ -95,6 +96,8 @@ private const val CHAVE_POS_NOME_ITEM = "item-nome"
 private const val CHAVE_POS_AVISO_GERAL = "aviso-geral"
 private const val AVISO_MEDIA_SABORES =
     "Metade de cada: o robô cobra a média. Uma de R$ 50 com uma de R$ 54 sai R$ 52."
+private const val AVISO_MAIS_CARO_SABORES =
+    "Metade de cada: o robô cobra o sabor mais caro. Uma de R$ 50 com uma de R$ 54 sai R$ 54."
 private const val AVISO_SEM_PRECO = "Sem preço: o cliente não vê. Escreva 0 se não cobra a mais."
 private val LOCALE_PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 private val NOMES_GENERICOS = setOf("outro", "item", "produto")
@@ -646,11 +649,13 @@ internal fun PassosDoProduto(
                         texto = texto,
                         linhas = linhas,
                         tamanhos = tamanhos,
-                        mostrarAvisoMedia = passo.comPreco && aceitaDoisOuMaisSabores(etapa, tamanhos),
+                        escolheComoCobrar = passo.comPreco && aceitaDoisOuMaisSabores(etapa, tamanhos),
+                        maisCaro = rascunho.itens.any { it.id == itemId && it.saborMaisCaro },
                         falta = falta,
                         empilhar = empilhar,
                         habilitado = !ocupado,
                         posicoes = posicoes,
+                        onMaisCaro = { maisCaro -> if (!ocupado) onMudar(rascunho.comSaborMaisCaro(itemId, maisCaro)) },
                         onMudarNome = ::mudarNomeLinha,
                         onMudarPreco = ::mudarPrecoLinha,
                         onTirar = ::tirarLinha,
@@ -1165,18 +1170,28 @@ private fun CorpoSabores(
     texto: TextoDoPasso,
     linhas: List<LinhaDaFicha>,
     tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
-    mostrarAvisoMedia: Boolean,
+    escolheComoCobrar: Boolean,
+    maisCaro: Boolean,
     falta: ResultadoDaFicha.Falta?,
     empilhar: Boolean,
     habilitado: Boolean,
     posicoes: RefPosicoes,
+    onMaisCaro: (Boolean) -> Unit,
     onMudarNome: (Int, String) -> Unit,
     onMudarPreco: (Int, String, Long?) -> Unit,
     onTirar: (Int) -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
     Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (mostrarAvisoMedia) {
+        if (escolheComoCobrar) {
+            Text("Com mais de um sabor, cobrar", style = MaterialTheme.typography.titleMedium, color = cores.onSurface)
+            DoisBotoes(
+                primeiro = "A média",
+                segundo = "O mais caro",
+                escolhido = if (maisCaro) 1 else 0,
+                habilitado = habilitado,
+                onEscolher = { onMaisCaro(it == 1) },
+            )
             Surface(
                 shape = FORMA_CARTAO,
                 color = cores.primaryContainer,
@@ -1184,7 +1199,7 @@ private fun CorpoSabores(
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
-                    text = AVISO_MEDIA_SABORES,
+                    text = if (maisCaro) AVISO_MAIS_CARO_SABORES else AVISO_MEDIA_SABORES,
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                     color = cores.onPrimaryContainer,
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

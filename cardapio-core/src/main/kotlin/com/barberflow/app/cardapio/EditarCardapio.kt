@@ -108,7 +108,11 @@ fun CardapioDaCasa.precoEm(itemId: String, onde: OndeFicaOPreco): CardapioDaCasa
     return copy(
         itens = itens.map { item ->
             if (item.id != itemId) item
-            else item.copy(ondeFicaOPreco = onde, precoCents = if (onde == OndeFicaOPreco.ITEM) item.precoCents else null)
+            else item.copy(
+                ondeFicaOPreco = onde,
+                precoCents = if (onde == OndeFicaOPreco.ITEM) item.precoCents else null,
+                saborMaisCaro = item.saborMaisCaro && onde == OndeFicaOPreco.SABORES,
+            )
         },
         opcoes = opcoes.map { op ->
             when (etapasDoItem[op.etapaId]?.tipo) {
@@ -125,6 +129,10 @@ fun CardapioDaCasa.precoEm(itemId: String, onde: OndeFicaOPreco): CardapioDaCasa
         },
     )
 }
+
+/** Com dois ou mais sabores, a casa cobra o mais caro ([maisCaro]) ou a média. Só muda produto com o preço nos sabores. */
+fun CardapioDaCasa.comSaborMaisCaro(itemId: String, maisCaro: Boolean): CardapioDaCasa =
+    copy(itens = itens.map { if (it.id == itemId && it.ondeFicaOPreco == OndeFicaOPreco.SABORES) it.copy(saborMaisCaro = maisCaro) else it })
 
 /** Em categoria cheia de "vários de uma vez" não copia: a cópia desligada não apareceria em tela nenhuma. */
 fun CardapioDaCasa.comCopiaDoItem(itemId: String, nome: String, novoId: () -> String): CardapioDaCasa {

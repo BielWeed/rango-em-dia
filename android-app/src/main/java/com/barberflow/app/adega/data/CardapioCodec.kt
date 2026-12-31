@@ -128,6 +128,7 @@ internal object CardapioCodec {
         .se(i.retiraveis.isNotEmpty(), "retiraveis") { objetos(i.retiraveis, ::ingrediente) }
         .se(i.ordem != 0, "ordem") { i.ordem }
         .se(!i.ativo, "ativo") { i.ativo }
+        .se(i.saborMaisCaro, "saborMaisCaro") { i.saborMaisCaro }
 
     private fun lerItem(j: JSONObject) = Item(
         id = j.texto("id"),
@@ -143,6 +144,7 @@ internal object CardapioCodec {
         retiraveis = j.listaOuVazia("retiraveis").map(::lerIngrediente),
         ordem = j.inteiroOu("ordem", 0),
         ativo = j.simOu("ativo", true),
+        saborMaisCaro = j.simOu("saborMaisCaro", false),
     )
 
     private fun etapa(e: Etapa): JSONObject = JSONObject()

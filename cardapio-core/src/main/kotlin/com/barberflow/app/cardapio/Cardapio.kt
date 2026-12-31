@@ -40,6 +40,7 @@ enum class OndeFicaOPreco { ITEM, TAMANHO, SABORES }
 
 enum class Contem { GLUTEN, LEITE, OVO, AMENDOIM, CASTANHAS, SOJA, PEIXE, CRUSTACEOS }
 
+/** [saborMaisCaro]: com dois ou mais sabores, cobra o mais caro em vez da média. Só vale com o preço em [OndeFicaOPreco.SABORES]. */
 data class Item(
     val id: String,
     val categoriaId: String,
@@ -54,9 +55,10 @@ data class Item(
     val retiraveis: List<Ingrediente> = emptyList(),
     val ordem: Int = 0,
     val ativo: Boolean = true,
+    val saborMaisCaro: Boolean = false,
 )
 
-/** SABORES são partes do mesmo item (preço pela média, quando mora neles). ESCOLHA é todo o resto: mistura, borda, adicionais. */
+/** SABORES são partes do mesmo item (preço pela média ou pelo mais caro, quando mora neles). ESCOLHA é todo o resto: mistura, borda, adicionais. */
 enum class TipoEtapa { TAMANHO, SABORES, ESCOLHA }
 
 /**

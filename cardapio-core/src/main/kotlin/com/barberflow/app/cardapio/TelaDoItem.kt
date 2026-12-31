@@ -84,8 +84,8 @@ private fun textoDaRegra(
         }
     }
     val maxEfetivo = if (tamanhos.isEmpty()) etapa.limite.max else porTamanho.maxOf { it.second.max }
-    val media = etapa.tipo == TipoEtapa.SABORES && item.ondeFicaOPreco == OndeFicaOPreco.SABORES && maxEfetivo > 1
-    return if (media) "$base · preço pela média" else base
+    val nosSabores = etapa.tipo == TipoEtapa.SABORES && item.ondeFicaOPreco == OndeFicaOPreco.SABORES && maxEfetivo > 1
+    return if (nosSabores) "$base · preço ${if (item.saborMaisCaro) "do mais caro" else "pela média"}" else base
 }
 
 private fun regraSimples(l: Limite): String = when {
@@ -334,7 +334,7 @@ private fun montarExemplo(
     val preco = (resultado as? ResultadoDaConta.Ok)?.preco ?: return null
 
     val escolha = formatarEscolhaDeExemplo(aVenda, tamanho, saboresEscolhidos, extrasEscolhidos)
-    val conta = formatarContaDeExemplo(preco, tamanhoId, saboresEscolhidos, acrescimosPositivos)
+    val conta = formatarContaDeExemplo(preco, tamanhoId, saboresEscolhidos, acrescimosPositivos, aVenda.item.saborMaisCaro)
     return ExemploDaConta(escolha, conta)
 }
 
@@ -385,20 +385,22 @@ private fun formatarContaDeExemplo(
     tamanhoId: String?,
     saboresNoPreco: List<OpcaoAVenda>,
     acrescimosPositivos: List<Long>,
+    maisCaro: Boolean,
 ): String {
     val total = reais(preco.unidadeCents)
     if (saboresNoPreco.size >= 2) {
         val parcelas = saboresNoPreco.mapNotNull { it.opcao.principalEm(tamanhoId) }
-        val media = "(${parcelas.joinToString(" + ", transform = ::semSimbolo)}) ÷ ${parcelas.size}"
+        if (maisCaro && preco.acrescimosCents == 0L) return "${parcelas.joinToString(" ou ", transform = ::semSimbolo)}, o mais caro = $total"
+        val base = if (maisCaro) semSimbolo(preco.principalCents) else "(${parcelas.joinToString(" + ", transform = ::semSimbolo)}) ÷ ${parcelas.size}"
         return if (preco.acrescimosCents == 0L) {
-            "$media = $total"
+            "$base = $total"
         } else {
             val somaExtras = if (acrescimosPositivos.isNotEmpty()) {
                 acrescimosPositivos.joinToString(" + ", transform = ::semSimbolo)
             } else {
                 semSimbolo(preco.acrescimosCents)
             }
-            "$media + $somaExtras = $total"
+            "$base + $somaExtras = $total"
         }
     }
     if (preco.acrescimosCents == 0L) return total

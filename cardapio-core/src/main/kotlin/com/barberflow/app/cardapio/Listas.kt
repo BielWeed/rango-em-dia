@@ -280,9 +280,9 @@ internal class Listas(private val casa: CasaNoTurno) {
                     if (elegiveis.size < k) continue
                     val ps = elegiveis.map { it.opcao.principalEm(tid) ?: return null }.sorted()
                     if (ps.any { it <= 0L || !Cents.isValid(it) }) return null
-                    // Com ps ordenado, a menor e a maior média inteira em k..l.max ocorrem em k (k menores e k maiores).
-                    val minBase = Cents.sum(ps.take(k)) / k
-                    val maxBase = Cents.sum(ps.takeLast(k)) / k
+                    // Com ps ordenado, o menor e o maior preço em k..l.max ocorrem em k (k menores e k maiores), na média e no mais caro.
+                    val minBase = precoDosSabores(ps.take(k), a.item.saborMaisCaro)
+                    val maxBase = precoDosSabores(ps.takeLast(k), a.item.saborMaisCaro)
                     if (minBase == maxBase) listOf(minBase) else listOf(minBase, maxBase)
                 }
             }
@@ -580,9 +580,10 @@ internal class Listas(private val casa: CasaNoTurno) {
 
     private fun ajudaDaEtapa(item: ItemAVenda, etapa: EtapaAVenda, possiveis: List<OpcaoAVenda>, limite: Limite): List<String> {
         if (limite.max < 2) return emptyList()
-        val media = etapa.etapa.tipo == TipoEtapa.SABORES && item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES
+        val nosSabores = etapa.etapa.tipo == TipoEtapa.SABORES && item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES
         val preco = when {
-            !media -> emptyList()
+            !nosSabores -> emptyList()
+            item.item.saborMaisCaro -> listOf(if (limite.max == 2) "Dois sabores: o preço é o do mais caro." else "Mais de um sabor: o preço é o do mais caro.")
             limite.max == 2 -> listOf("Dois sabores: o preço é a média dos dois.")
             else -> listOf("Mais de um sabor: o preço é a média deles.")
         }

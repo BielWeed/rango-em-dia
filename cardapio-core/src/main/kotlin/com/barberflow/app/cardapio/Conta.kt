@@ -19,7 +19,8 @@ sealed interface ResultadoDaConta {
 
 /**
  * A ÚNICA conta de preço do aplicativo (§4.2): preço principal, de um lugar só, mais a soma dos acréscimos.
- * Dois ou mais sabores: média, com o centavo quebrado arredondado para baixo, a favor do cliente.
+ * Dois ou mais sabores: o mais caro, se a casa escolheu ([Item.saborMaisCaro]); senão a média, com o centavo quebrado arredondado
+ * para baixo, a favor do cliente.
  * Confere tudo de novo: nunca devolve preço para uma escolha que o cliente não poderia ter feito.
  */
 fun calcular(item: ItemAVenda, escolhas: Escolhas): ResultadoDaConta {
@@ -57,7 +58,7 @@ fun calcular(item: ItemAVenda, escolhas: Escolhas): ResultadoDaConta {
             tipo == TipoEtapa.ESCOLHA -> acrescimos = Cents.plus(acrescimos, Cents.sum(precos.filterNotNull()))
             tipo == TipoEtapa.TAMANHO && ondeFica == OndeFicaOPreco.TAMANHO -> principal = precos.single()
             tipo == TipoEtapa.SABORES && ondeFica == OndeFicaOPreco.SABORES ->
-                principal = if (precos.any { it == null }) null else Cents.sum(precos.filterNotNull()) / precos.size
+                principal = if (precos.any { it == null }) null else precoDosSabores(precos.filterNotNull(), item.item.saborMaisCaro)
         }
     }
 
@@ -68,6 +69,9 @@ fun calcular(item: ItemAVenda, escolhas: Escolhas): ResultadoDaConta {
     val preco = PrecoDoItem(base, acrescimos)
     return if (Cents.isValid(base) && Cents.isValid(preco.unidadeCents)) ResultadoDaConta.Ok(preco) else erro(ErroDeEscolha.VALOR_ALTO)
 }
+
+/** O preço principal de quem escolheu estes sabores. [precos] nunca vem vazio. */
+internal fun precoDosSabores(precos: List<Long>, maisCaro: Boolean): Long = if (maisCaro) precos.max() else Cents.sum(precos) / precos.size
 
 /** Só o que está no que o cliente escolheu. A cebola da metade calabresa e a da outra metade são duas linhas diferentes. */
 fun retiraveis(item: ItemAVenda, escolhas: Escolhas): List<Retiravel> =

@@ -394,6 +394,23 @@ class CardapioCodecTest {
         }
     }
 
+    @Test fun saborMaisCaroSoGravaQuandoLigadoECopiaAntigaAbreNaMedia() {
+        fun pizza(maisCaro: Boolean) = CardapioDaCasa(itens = listOf(Item("p", "c", "Pizza", ondeFicaOPreco = OndeFicaOPreco.SABORES, saborMaisCaro = maisCaro)))
+        val json = CardapioCodec.encode(pizza(true), emptyList())
+        assertTrue(JSONObject(json).getJSONArray("itens").getJSONObject(0).getBoolean("saborMaisCaro"))
+        assertEquals(pizza(true) to emptyList<Turno>(), CardapioCodec.decode(json))
+
+        val antigo = CardapioCodec.encode(pizza(false), emptyList())
+        assertFalse("quem não escolheu grava como antes", antigo.contains("saborMaisCaro"))
+        assertEquals(pizza(false) to emptyList<Turno>(), CardapioCodec.decode(antigo))
+
+        for (ruim in listOf("true", 1, JSONObject.NULL)) {
+            val estragado = JSONObject(json)
+            estragado.getJSONArray("itens").getJSONObject(0).put("saborMaisCaro", ruim)
+            assertNull("saborMaisCaro inválido $ruim", CardapioCodec.decode(estragado.toString()))
+        }
+    }
+
     private fun coletarCaminhos(no: Any, atual: List<Passo>, destino: MutableList<Pair<List<Passo>, Any>>) {
         when (no) {
             is JSONObject -> for (k in no.keys().asSequence()) {

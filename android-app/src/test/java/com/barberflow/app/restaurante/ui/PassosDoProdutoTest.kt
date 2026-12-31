@@ -469,7 +469,16 @@ class PassosDoProdutoTest : ClientesHarness() {
         val aviso = "Metade de cada: o robô cobra a média. Uma de R$ 50 com uma de R$ 54 sai R$ 52."
         val passoSabores = PassoDaFicha.Sabores(etapaId = "et-sab", comPreco = true)
         abrir(rascunho = cardapioPizza(), itemId = "pizza", soUm = passoSabores)
-        mostra(aviso, "Pequena", "Grande")
+        mostra(aviso, "Com mais de um sabor, cobrar", "A média", "O mais caro", "Pequena", "Grande")
+        val precos = rascunhoEstado.opcoes
+        clicar("O mais caro")
+        assertTrue(rascunhoEstado.itens.first { it.id == "pizza" }.saborMaisCaro)
+        assertEquals("escolher como cobrar não mexe nos preços", precos, rascunhoEstado.opcoes)
+        mostra("Metade de cada: o robô cobra o sabor mais caro. Uma de R$ 50 com uma de R$ 54 sai R$ 54.")
+        naoMostra(aviso)
+        clicar("A média")
+        assertFalse(rascunhoEstado.itens.first { it.id == "pizza" }.saborMaisCaro)
+        mostra(aviso)
         fechaHarness()
 
         // Quando todos os tamanhos aceitam só 1 sabor, o aviso não aparece.
@@ -480,7 +489,7 @@ class PassosDoProdutoTest : ClientesHarness() {
             },
         )
         abrir(rascunho = pizzaUmSabor, itemId = "pizza", soUm = passoSabores)
-        naoMostra(aviso)
+        naoMostra(aviso, "A média", "O mais caro")
         mostra("Pequena", "Grande")
     }
 
