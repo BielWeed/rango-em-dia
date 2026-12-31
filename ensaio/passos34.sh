@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Segunda mensagem dentro das perguntas do prato e do fechamento (1.0.11): e respondida, nao escolhe nada e nao some.
 . /tmp/ens/comandos.sh
-r() { junto $n "$G" 25 "$@" > /tmp/ens/r.txt; cat /tmp/ens/r.txt; }
+r() { sleep 3; junto $n "$G" 25 "$@" > /tmp/ens/r.txt; cat /tmp/ens/r.txt; }
 UMA() { igual "$(robos $n)" "$(($1+1))" "saiu uma resposta so"; }
 num() { falas "$n" | grep ROBO | tail -1 | tr '/' '\n' | grep -iE "^ *\*?[0-9]+\)?\*? .*$1" | head -1 | grep -oE '[0-9]+' | head -1; }
 TERMINE="Termine este item primeiro e depois escreva de novo, que eu procuro."
-echo "=== A: tamanho e logo outro prato"; quem 240 "Tam Teste"; d "oi"; d "Vera"; X=$(num Pizzas); R=$(robos $n); r "$X" "e uma água"; UMA $R; tem "Água 500 ml" "na lista de categorias, a agua e mostrada"; nao "Subtotal" "nada no carrinho"
+echo "=== A: tamanho e logo outro prato"; quem 240 "Tam Teste"; d "oi"; d "Vera"; X=$(num Pizzas); R=$(robos $n); r "$X" "e uma água"; UMA $R; tem "qual tamanho" "a pizza abre"; tem "Ainda não anotei \"e uma água\"" "e a agua e comentada"; nao "Subtotal" "nada no carrinho"
 echo "=== B: com a pergunta lida, outro prato"; quem 241 "Lida Teste"; d "oi"; d "Beto"; e Pizzas; if ! ult | grep -q "qual tamanho"; then e Pizza; fi; tem "qual tamanho" "esta no tamanho"; d "e uma água"; tem "Ainda não anotei \"e uma água\". $TERMINE" "diz que nao anotou"; tem "qual tamanho" "repete a pergunta"; nao "Subtotal" "nada no carrinho"
 echo "=== C: tamanho e sabor na pressa"; G1=$(num Grande); R=$(robos $n); r "$G1" "e uma água"; UMA $R; tem "Ainda não anotei \"e uma água\"" "a agua e comentada"; tem "sabor" "e a pergunta do sabor vem"
 echo "=== D: recado na pressa e guardado"; quem 242 "Recado Teste"; d "oi"; d "Caio"; e Pizzas; if ! ult | grep -q "qual tamanho"; then e Pizza; fi; G1=$(num Grande); R=$(robos $n); r "$G1" "sem cebola"; UMA $R; tem "Vai como recado junto com o seu pedido: \"sem cebola\"" "ele le que foi anotado"; tem "sabor"
