@@ -17,13 +17,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - nome: cadastro-normal
+          - nome: pizza-normal
             tamanho: normal
-          - nome: cadastro-pequeno
+          - nome: pizza-pequeno
             tamanho: pequeno
     env:
-      NOVA: 8d52d57e1589fddc5d20d5d54f479b98b2ad4e4d
-      VELHA: 55aed26cd584e76cd7e2d58835a491b34dab2c6f
+      NOVA: e65e3b7d0bc19ab85e9a29ff4187643f80aa280a
+      VELHA: d21ed14f4a41a698a14d5f586abf450d2311dd7a
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
@@ -62,7 +62,7 @@ jobs:
           emulator-port: 5580
           disable-animations: true
           emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
-          script: TAMANHO=${{ matrix.tamanho }} python3 -u /tmp/ens/cadastro.py > /tmp/ens/passeio.log 2>&1
+          script: TAMANHO=${{ matrix.tamanho }} python3 -u /tmp/ens/pizza.py > /tmp/ens/passeio.log 2>&1
       - name: Guardar o log e as telas
         if: always()
         uses: actions/upload-artifact@v4
