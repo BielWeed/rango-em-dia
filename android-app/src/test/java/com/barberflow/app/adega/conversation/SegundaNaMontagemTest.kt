@@ -331,6 +331,8 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
             assertEquals(listOf("marmita" to 1), c.pedido.montagem.carrinho.map { it.itemId to it.quantidade })
             assertEquals(frase, naPressa(ateALista, frase).tem("Vai como recado", "Marmita").pedido.observacao)
         }
+        // O número que não valeu na lista continua explicado, e o recado vai.
+        naPressa(listOf("Oi", "1") to "3,4", "sem cebola").tem("Aqui é um número só.", "Vai como recado")
         // Dois recados seguidos: os dois vão.
         val dois = naPressa(ateOCarrinho, "sem cebola", "capricha no feijão").tem("sem cebola", "capricha no feijão").pedido
         assertTrue(dois.observacao, "sem cebola" in dois.observacao); assertTrue(dois.observacao, "capricha no feijão" in dois.observacao)
