@@ -183,4 +183,29 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             assertEquals("$onde: $frase", carrinho(calmo), carrinho(quem))
         }
     }
+
+    /** Dois pratos em dois balões: o primeiro não pode sumir atrás do segundo, nem o segundo atrás do primeiro. */
+    @Test
+    fun doisPratosEmDoisBaloesAparecemOsDois() = runBlocking<Unit> {
+        casa(); val perdidas = mutableListOf<String>()
+        val pares = listOf(
+            Triple("feijoada", "e uma coca", listOf("Feijoada completa", "Coca-Cola lata")),
+            Triple("quero uma feijoada", "quero uma coca também", listOf("Feijoada completa", "Coca-Cola lata")),
+            Triple("coca", "parmegiana de carne", listOf("Coca-Cola lata", "Parmegiana de carne")),
+            Triple("tem feijoada?", "tem parmegiana?", listOf("Feijoada completa", "Parmegiana de carne")),
+            Triple("feijoada", "completa", listOf("Feijoada completa")),
+            Triple("quero uma", "feijoada", listOf("Feijoada completa")),
+            Triple("feijoada", "sem cebola", listOf("Feijoada completa")),
+            Triple("feijoada", "obrigado", listOf("Feijoada completa")),
+        )
+        for ((onde, ida) in mapOf("menu" to listOf("Oi"), "lista" to listOf("Oi", "1"), "carrinho" to listOf("Oi", "1", "1"))) for ((um, dois, le) in pares) {
+            val junto = sozinha(ida.dropLast(1), ida.last(), "$um $dois")
+            for ((jeito, veio) in mapOf("mesmo lote" to mesmoLote(ida, um, dois), "na fila" to respostaNaFila(ida, um, dois))) {
+                val chegou = le.all { it in veio }
+                println("@@${if (chegou) "OK" else "PERDEU"} DOIS $onde | $jeito | $um + $dois | veio: ${veio.replace("\n", " / ").take(420)} | NUMA SO: ${junto.replace("\n", " / ").take(420)}")
+                if (!chegou) perdidas += "$onde, $jeito: $um + $dois"
+            }
+        }
+        assertTrue("${perdidas.size} perderam prato:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
 }
