@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        parte: [1]
+        parte: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v4
       - name: Versoes

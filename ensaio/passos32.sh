@@ -14,4 +14,5 @@ echo "=== B: responde pelo nome inteiro e fecha"; d "calabresa e portuguesa espe
 e "Sem borda"; tem "Subtotal" "foi ao carrinho"; ult
 echo "=== C: um nome so, e depois o numero"; quem 221 "Numero Teste"; grande Ivo; d "portuguesa"; tem "mais de uma opção com" "pergunta qual"; e "Portuguesa paulista"; tem "✓ Portuguesa paulista" "o numero escolhe"; d "calabresa"; tem "✓ Calabresa" "o nome inteiro escolhe"
 echo "=== D: o que nao tem continua dito"; quem 222 "Fora Teste"; grande Igor; d "jiló"; nao "mais de uma opção" "nao inventa parecido"; nao "✓" "nada marcado"; ult
+echo "=== E: na broto so cabe um sabor"; quem 223 "Broto Teste"; d "oi"; d "Iara"; e Pizzas; if ! ult | grep -q "qual tamanho"; then e Pizza; fi; e Broto; d "calabresa e portuguesa"; tem "Aqui é um número só" "diz que so cabe um"; nao "não está nesta lista" "nao diz que falta"; nao "✓" "nada marcado"; ult
 falhas
