@@ -1219,7 +1219,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
         if (procurado.isEmpty() || procurado.split(' ').size > 2 || !comida) return null
         // "Mais uma feijoada" logo depois de a feijoada entrar: a casa tem, e "não achei" em cima do pedido seria falso.
-        if (ctx.screenUndelivered && citaPratoDaCasa(escrito, loja.casa.cardapio)) return null
+        // "Tem feijoada vegana?" não: a vegana ela não escreveu, e isso ele precisa ler.
+        if (ctx.screenUndelivered && !procuraCaracteristica(escrito) && citaPratoDaCasa(escrito, loja.casa.cardapio)) return null
         val lista = if (noMenu) fazerPedido(s.pedido, ctx.habitual, loja) else reexibir(s.pedido, ctx.habitual, loja)
         val aviso = TextosDaCasa.naoAchei(comoEscreveu(escrito)) + if (procuraCaracteristica(escrito)) " " + TextosDaCasa.SE_FOR_ALERGIA else ""
         val tela = comOsDeAntes(s, lista.avisando(aviso), ctx, loja)

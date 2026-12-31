@@ -611,7 +611,7 @@ class OrderConversationCoordinator(
                 else semNumeroDeOutraTela(aviso, deLista = antes.pedido.parte == Parte.MONTANDO && antes.pedido.montagem.tela in TELAS_SEM_ITEM).ifBlank { null }
             }
         // Linha que a resposta de agora já traz não vai duas vezes.
-        val jaDito = Estilo.semEnfeite(outcome.reply.orEmpty())
+        val jaDito = Estilo.semEnfeite(outcome.reply.orEmpty().replace(TextosDaCasa.VEJA_O_QUE_TEMOS, ""))
         val leva = aindaVale?.lines()?.filter { it.isBlank() || Estilo.semEnfeite(it) !in jaDito }?.joinToString("\n")?.trim()?.ifEmpty { null }?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
@@ -693,7 +693,7 @@ class OrderConversationCoordinator(
         } else {
             reviewTrackedState
         }
-        val aviso = listOfNotNull(leva, outcome.aviso).joinToString("\n").takeIf { it.isNotEmpty() && outboxId != null }
+        val aviso = listOfNotNull(leva, outcome.aviso).flatMap { it.lines() }.let { l -> l.filterIndexed { i, x -> x.isBlank() || l.indexOf(x) == i } }.joinToString("\n").takeIf { it.isNotEmpty() && outboxId != null }
         val avisado = closedTrackedState.copy(avisoNaFila = aviso, avisoOutboxId = outboxId.takeIf { aviso != null })
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
