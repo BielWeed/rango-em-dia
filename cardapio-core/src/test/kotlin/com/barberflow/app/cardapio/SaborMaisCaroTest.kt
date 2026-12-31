@@ -91,10 +91,10 @@ class SaborMaisCaroTest {
     @Test fun trocarARegraComUmSaborJaMarcadoGuardaOSabor() {
         val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("2").diz("1")
         assertEquals(listOf("sab.calabresa"), c.m.marcados)
-        c.muda { it.comSaborMaisCaro("pizza", true) }.diz("2")
+        c.muda { it.comSaborMaisCaro("pizza", true) }.diz("3")
         assertTrue(c.avisos, c.avisos.contains("a conta de mais de um sabor"))
         assertEquals(listOf("sab.calabresa"), c.m.marcados)
-        c.diz("2").escolhe("Sem borda")
+        c.diz("3").escolhe("Sem borda")
         assertEquals(5_400L, c.total)
     }
 
