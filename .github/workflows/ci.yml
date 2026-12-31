@@ -51,13 +51,13 @@ jobs:
         run: ./scripts/robolectric-ci.sh
       - name: Codigo da versao no ar
         if: matrix.base != ''
-        run: git checkout ${{ matrix.base }} -- android-app/src/main cardapio-core/src/main
+        run: git checkout ${{ matrix.base }} -- android-app/src/main cardapio-core/src/main; rm -f cardapio-core/src/main/kotlin/com/barberflow/app/cardapio/OutroPrato.kt
       - name: Roda
         env:
           CONV_ENTRADA: ${{ github.workspace }}/ensaio-conversas.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.SegundaNaMontagemTest' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.MedirMontagemTest' --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
