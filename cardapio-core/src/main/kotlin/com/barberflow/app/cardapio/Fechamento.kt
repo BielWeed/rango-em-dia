@@ -1191,7 +1191,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (dito.none(Char::isLetter)) return false
         if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito)) return false
         if (loja.bairros.any { nomeSimples(it.nome) == dito }) return false
-        if (mudaOPedido(dito, loja.casa.cardapio, p.montagem.carrinho)) return true
+        if (mudaOPedido(dito, loja.casa.cardapio, p.montagem.carrinho) || soOutroPrato(escrito, p, loja)) return true
         if (VOU_PAGAR_COM.matches(dito) || MUDA_ENDERECO_OU_PAGAMENTO.containsMatchIn(dito) || QUER_DESISTIR.matches(dito)) return true
         if (trocoSemEndereco(escrito) || mencionaTrocoNoEndereco(escrito) || dito.removePrefix("e ") in SEM_TROCO_ESCRITO || PAGO_COM.matches(semPontoFinal(escrito)) || SO_TROCO.matches(semPontoFinal(escrito))) return true
         if (repartePagamento(escrito) || FALA_DO_DINHEIRO.containsMatchIn(dito) || falaDeVale(dito)) return true

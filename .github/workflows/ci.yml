@@ -15,6 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          - { nome: hoje, base: '4ef81d8040c035d21843fd2c7c6207f182dbb179' }
           - { nome: novo, base: '' }
     name: ${{ matrix.nome }}
     steps:

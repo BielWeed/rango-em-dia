@@ -838,7 +838,7 @@ class OrderConversationCoordinator(
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         // "1" e logo "tem parmegiana?": a lista que ainda não saiu dá lugar à resposta, que traz a tela junto.
-        if (state.step == OrderStep.PEDIDO && runner.falaDeUmPrato(turn.clientId, state, text, turn.now)) return true
+        if (state.step == OrderStep.PEDIDO && (runner.falaDeUmPrato(turn.clientId, state, text, turn.now) || runner.falaNaPressa(turn.clientId, state, text, turn.now))) return true
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || cancelaOFeito(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         return when (state.step) {

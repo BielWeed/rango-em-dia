@@ -364,6 +364,13 @@ class OrderTurnRunner(
         return montagem.achados.isNotEmpty() && montagem.tipoDeAchado != TipoDeAchado.TALVEZ
     }
 
+    /** "1" e logo "sem cebola", ou "e uma coca", com a pergunta do prato ou do fechamento ainda na fila: a resposta vai junto dela. Sim, não e número esperam a leitura. */
+    internal suspend fun falaNaPressa(clientId: String, state: OrderConversationState, texto: String, now: Long): Boolean {
+        if (state.step != OrderStep.PEDIDO || !perguntaQueEsperaNumero(state.pedido) || texto.none(Char::isLetter)) return false
+        if (parseMenuNumber(texto) != null || conversaCurta(texto) != null || ehCortesia(normalizeCommand(texto), comSim = true)) return false
+        return restaurante?.loja(clientId, now) != null
+    }
+
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
     internal suspend fun perguntaDaCasa(clientId: String, texto: String, now: Long): Boolean {
         if (!ehPergunta(texto) || texto.any { it.isDigit() }) return false
