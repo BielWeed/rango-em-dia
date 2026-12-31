@@ -1,7 +1,10 @@
 package com.barberflow.app.adega.conversation
 
+import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.cardapio.Etapa
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Limite
@@ -331,11 +334,46 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
             assertEquals(listOf("marmita" to 1), c.pedido.montagem.carrinho.map { it.itemId to it.quantidade })
             assertEquals(frase, naPressa(ateALista, frase).tem("Vai como recado", "Marmita").pedido.observacao)
         }
-        // O número que não valeu na lista continua explicado, e o recado vai.
-        naPressa(listOf("Oi", "1") to "3,4", "sem cebola").tem("Aqui é um número só.", "Vai como recado")
         // Dois recados seguidos: os dois vão.
         val dois = naPressa(ateOCarrinho, "sem cebola", "capricha no feijão").tem("sem cebola", "capricha no feijão").pedido
         assertTrue(dois.observacao, "sem cebola" in dois.observacao); assertTrue(dois.observacao, "capricha no feijão" in dois.observacao)
+    }
+
+    /** O recado vai em cima da resposta que ia sair, e nada do que ela dizia some. */
+    @Test
+    fun recadoNaPressaNaoApagaOQueARespostaDizia() = runBlocking<Unit> {
+        casa()
+        val lista = listOf("Oi", "1")
+        // O número que não valeu na lista continua explicado. Corrigido logo depois, a explicação velha não aparece.
+        naPressa(lista to "3,4", "sem cebola").tem("Aqui é um número só.", "Vai como recado")
+        for (frase in listOf("e uma coca", "coca", "0", "cancela")) naPressa(lista to "3,4", frase).semTer("Aqui é um número só.")
+        naPressa(lista to "9", "3").semTer("Não achei esse número", "Vai como recado")
+        naPressa(lista to "3", "frango", "sem cebola").tem("Já no pedido: 1x Coca-Cola lata.", "É esse?", "\"sem cebola\"")
+        // Dois recados: a explicação que é igual nos dois sai uma vez só.
+        val dois = naPressa(ateOCarrinho, "sem cebola", "capricha no feijão").leu
+        assertEquals(dois, 1, Regex("Ele não muda os itens").findAll(dois).count())
+    }
+
+    /** Pedido em andamento e repetir com o preço mudado: o aviso da primeira resposta continua, com o recado junto. */
+    @Test
+    fun recadoNaPressaNaoApagaOAvisoDoOutroPedidoNemOPrecoQueMudou() = runBlocking<Unit> {
+        casa(); val quem = outroCliente()
+        fun numero(nome: String) = fake.sent.last { it.first == quem }.second.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
+        suspend fun pede() { say("0", conversationId = quem); say(numero("Fazer pedido"), conversationId = quem); for (f in listOf("3", "1", "1", "Rua das Flores, 120", "1", "3", "1")) say(f, conversationId = quem) }
+        suspend fun entrega() { val p = OrderStore(db).openOrdersForClient("c-$clientes").single(); for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(p.id, st, now) is StatusChangeResult.Moved) }
+        suspend fun rapido(abre: String): String {
+            val escolha = numero(abre); val n = fake.sent.size; now += 10_000L
+            manda(quem, event(escolha, time = now - 900L), event("sem cebola", time = now - 300L))
+            return fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }.replace('\u00a0', ' ')
+        }
+        say("Oi", conversationId = quem); pede(); entrega()
+        // Só quem já recebeu um pedido pode ter outro em andamento.
+        pede(); say("0", conversationId = quem)
+        rapido("Fazer pedido").let { assertTrue(it, "Este será outro pedido, separado." in it && "\"sem cebola\"" in it) }
+        entrega()
+        RoomCasaRepository(db).mudar { c, t -> c.copy(itens = c.itens.map { if (it.id == "coca") it.copy(precoCents = 900L) else it }) to t }
+        say("0", conversationId = quem)
+        rapido("Repetir o último").let { assertTrue(it, "mudou de R$ 6,00 para R$ 9,00" in it && "\"sem cebola\"" in it) }
     }
 
     /** O que não é recado continua como era: a tela que já ia sair, uma vez só, sem anotar nada. */
