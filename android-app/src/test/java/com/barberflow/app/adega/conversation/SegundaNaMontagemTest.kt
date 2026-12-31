@@ -9,6 +9,7 @@ import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.messaging.ReplyPacing
 import com.barberflow.app.messaging.OperationalEvent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -296,8 +297,11 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         for (meio in listOf("3", "sem gelo")) {
             val quem = outroCliente(); for (f in listOf("Oi", "1", coca)) say(f, conversationId = quem)
             assertTrue(fake.sent.last { it.first == quem }.second, "quantas" in fake.sent.last { it.first == quem }.second)
-            val saiu = now; now = saiu + 5_000L
-            manda(quem, event(meio, time = saiu + 1_000L), event("2", time = saiu + 4_000L))
+            // Um segundo depois do envio ele ainda não leu: a pergunta é repetida, e a repetição ainda "digita" quando o "2" chega, já lido.
+            now += 1_000L; var vale = true; val primeira = event(meio, time = now); val desde = fake.sent.size
+            processor(pacing = ReplyPacing { vale = false }, snapshotCurrent = { vale }).process(batch(primeira, conversationId = quem))
+            assertEquals("a repetição ainda não saiu", desde, fake.sent.size)
+            now += 3_000L; manda(quem, primeira, event("2", time = now))
             val p = RoomOrderSessionStore(db).load(quem)!!.state.pedido
             assertEquals("$meio: ${fake.sent.last { it.first == quem }.second}", listOf("coca" to 2), p.montagem.carrinho.map { it.itemId to it.quantidade })
             assertEquals(if (meio == "3") "" else meio, p.observacao)
