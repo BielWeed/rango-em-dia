@@ -610,7 +610,9 @@ class OrderConversationCoordinator(
                         outcome.state.pedido.montagem.tela == antes.pedido.montagem.tela && outcome.state.pedido.montagem.mostrados == antes.pedido.montagem.mostrados)) aviso
                 else semNumeroDeOutraTela(aviso, deLista = antes.pedido.parte == Parte.MONTANDO && antes.pedido.montagem.tela in TELAS_SEM_ITEM).ifBlank { null }
             }
-        val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && Estilo.semEnfeite(it) !in Estilo.semEnfeite(outcome.reply.orEmpty()) }
+        // Linha que a resposta de agora já traz não vai duas vezes.
+        val jaDito = Estilo.semEnfeite(outcome.reply.orEmpty())
+        val leva = aindaVale?.lines()?.filter { it.isBlank() || Estilo.semEnfeite(it) !in jaDito }?.joinToString("\n")?.trim()?.ifEmpty { null }?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
         val reply = outcome.reply?.takeIf { it.isNotBlank() }?.let { r -> leva?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }?.let { r -> pixPreso?.takeIf { it !in r }?.let { TextosDaCasa.semNoticiaRepetida(it, r) }?.let { "$it\n\n$r" } ?: r }

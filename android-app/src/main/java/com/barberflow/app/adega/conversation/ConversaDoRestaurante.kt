@@ -1180,15 +1180,16 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 val aviso = listOfNotNull(semRegistro(prato, achado.pedido.montagem.achados, loja), TextosDaCasa.NAO_ANOTEI).joinToString("\n")
                 val insiste = !noMenu && s.pedido.montagem.achados.isNotEmpty() && s.pedido.montagem.achados == achado.pedido.montagem.achados
                 val fala = (if (falta != null && achado is Andamento.Falar) achado.copy(fala = achado.fala.copy(avisos = achado.fala.avisos + aviso)) else achado.avisando(aviso)).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
-                val saida = aplicar(s, comOsDeAntes(s, fala, ctx, loja), ctx, loja, chegou = true)
+                val tela = comOsDeAntes(s, fala, ctx, loja)
+                val saida = aplicar(s, tela, ctx, loja, chegou = true)
                 if (saida.next.step == OrderStep.HANDOFF) return saida
-                return (if (!insiste) saida.contandoDuvida(s) else saida).copy(aviso = aviso)
+                return (if (!insiste) saida.contandoDuvida(s) else saida).guardando(tela)
             }
         }
         // "Dá pra tirar o tomate do x-salada?", "o pudim é zero açúcar?": mostra o prato e diz que não sabe. Quem conta da própria saúde segue para a casa.
         if ('?' in escrito && !podeProcurar(escrito, loja) && perguntaAlemDoPrato(escrito, loja) && !falaDePromocao(dito, loja) && !FALA_DE_SI.containsMatchIn(dito) && !falaDeAlergia(dito, loja.casa.cardapio) && !reclama(dito) && !queixaDoQueChegou(dito, loja.casa.cardapio))
             pratoDaPergunta(escrito, loja.casa.cardapio)?.let { prato ->
-                procurarNoCardapio(s.pedido, prato, ctx.habitual, loja, noMenu)?.let { return aplicar(s, comOsDeAntes(s, it.avisando(TextosDaCasa.NAO_SEI), ctx, loja), ctx, loja, chegou = true).let { r -> if (r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = TextosDaCasa.NAO_SEI) } }
+                procurarNoCardapio(s.pedido, prato, ctx.habitual, loja, noMenu)?.let { achado -> comOsDeAntes(s, achado.avisando(TextosDaCasa.NAO_SEI), ctx, loja).let { return aplicar(s, it, ctx, loja, chegou = true).guardando(it) } }
             }
         if (!podeProcurar(escrito, loja) || reclama(dito) || queixaDoQueChegou(dito, loja.casa.cardapio)) return null
         val procurado = oQueProcura(escrito)
@@ -1212,13 +1213,23 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             // O que a casa não tem vem antes de qualquer outro aviso.
             val fala = (if (falta != null && aviso != null && achou is Andamento.Falar) achou.copy(fala = achou.fala.copy(avisos = achou.fala.avisos + aviso)) else achou.avisando(aviso)).let { if (insiste && it is Andamento.Falar) it.copy(entendeu = false) else it }
             val naoAnotou = aviso == TextosDaCasa.NAO_ANOTEI && !insiste
-            return aplicar(s, comOsDeAntes(s, fala, ctx, loja), ctx, loja, chegou = true).let { if (naoAnotou && it.next.step != OrderStep.HANDOFF) it.contandoDuvida(s) else it }.let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
+            val tela = comOsDeAntes(s, fala, ctx, loja)
+            return aplicar(s, tela, ctx, loja, chegou = true).let { if (naoAnotou && it.next.step != OrderStep.HANDOFF) it.contandoDuvida(s) else it }.guardando(tela)
         }
         val comida = procuraCaracteristica(escrito) || pedeComida(dito, loja) || citaComida(dito, loja)
         if (procurado.isEmpty() || procurado.split(' ').size > 2 || !comida) return null
+        // "Mais uma feijoada" logo depois de a feijoada entrar: a casa tem, e "não achei" em cima do pedido seria falso.
+        if (ctx.screenUndelivered && citaPratoDaCasa(escrito, loja.casa.cardapio)) return null
         val lista = if (noMenu) fazerPedido(s.pedido, ctx.habitual, loja) else reexibir(s.pedido, ctx.habitual, loja)
         val aviso = TextosDaCasa.naoAchei(comoEscreveu(escrito)) + if (procuraCaracteristica(escrito)) " " + TextosDaCasa.SE_FOR_ALERGIA else ""
-        return aplicar(s, comOsDeAntes(s, lista.avisando(aviso), ctx, loja), ctx, loja, chegou = true).contandoDuvida(s)
+        val tela = comOsDeAntes(s, lista.avisando(aviso), ctx, loja)
+        return aplicar(s, tela, ctx, loja, chegou = true).contandoDuvida(s).guardando(tela)
+    }
+
+    /** Tudo o que a procura disse em cima da tela segue com a resposta seguinte, se ele escrever antes de esta sair: "acabou" e "se for alergia" ele precisa ler. */
+    private fun OrderDecision.Reply.guardando(tela: Andamento): OrderDecision.Reply {
+        val ditos = (tela as? Andamento.Falar)?.fala?.avisos.orEmpty().joinToString("\n") { it.replace(TextosDaCasa.VEJA_O_QUE_TEMOS, "") }
+        return if (ditos.isBlank() || next.step == OrderStep.HANDOFF) this else copy(aviso = ditos)
     }
 
     /** O prato da mensagem anterior, que ele ainda não viu, continua na tela junto do de agora. */

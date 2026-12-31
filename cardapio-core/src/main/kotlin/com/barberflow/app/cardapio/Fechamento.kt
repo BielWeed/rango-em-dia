@@ -165,9 +165,15 @@ private fun juntarPratos(antes: Pedido, agora: Andamento, habitual: Habitual?, l
     if (agora !is Andamento.Falar || antes.parte != Parte.MONTANDO || a.tela != Tela.BUSCA || a.achados.isEmpty() || a.tipoDeAchado == TipoDeAchado.TALVEZ) return agora
     val n = agora.pedido.montagem
     val achou = n.tela == Tela.BUSCA
-    // Prato que não cabe sai do lado da primeira: a segunda é a última coisa que ele disse.
-    val todos = if (achou) (a.achados.filter { it !in n.achados }.take((MAX_NA_FRASE - n.achados.size).coerceAtLeast(0)) + n.achados) else a.achados
-    if (achou && todos == n.achados) return agora
+    // O que acabou entre uma mensagem e a outra é dito: senão o prato só sumiria da tela.
+    val listas = Listas(loja.casa)
+    val aVenda = listas.itensAVenda(a).map { it.item.id }.toSet()
+    fun prato(token: String) = parseSabor(token)?.first ?: token.removePrefix("item:")
+    val (ficam, acabaram) = a.achados.filter { it !in n.achados }.partition { prato(it) in aVenda }
+    val acabou = acabaram.map { listas.nomeDoItem(prato(it)) }.distinct().takeIf { it.isNotEmpty() }?.let { listOf(Avisos.acabou(it)) }.orEmpty()
+    // Sem corte: a tela tem "Ver mais", e os da primeira mensagem vêm na frente.
+    val todos = if (achou) ficam + n.achados else ficam
+    if (ficam.isEmpty()) return agora.copy(fala = agora.fala.copy(avisos = acabou + agora.fala.avisos))
     val noLugar = a.tipoDeAchado == TipoDeAchado.NO_LUGAR
     val tipo = when {
         !achou -> a.tipoDeAchado
@@ -181,8 +187,8 @@ private fun juntarPratos(antes: Pedido, agora: Andamento, habitual: Habitual?, l
     val junta = a.copy(achados = todos, tipoDeAchado = tipo, procurado = procurado, pagina = 0)
     val tela = Fechador(loja, habitual).reexibir(antes.copy(montagem = junta)) as? Andamento.Falar ?: return agora
     if (tela.pedido.montagem.tela != Tela.BUSCA) return agora
-    val faltou = listOfNotNull(TextosDaCasa.naoAchei(a.procurado).takeIf { noLugar && naoTemAssim(a.procurado, loja.casa.cardapio) != null })
-    val avisos = (faltou + agora.fala.avisos).map { it.replace(TextosDaCasa.VEJA_O_QUE_TEMOS, "") }.distinct()
+    // O que a primeira disse em cima da tela dela ("não achei", "acabou", "se for alergia") vem pelo aviso guardado de quem chamou.
+    val avisos = acabou + agora.fala.avisos.map { it.replace(TextosDaCasa.VEJA_O_QUE_TEMOS, "") }
     return tela.copy(fala = tela.fala.copy(avisos = avisos), refeita = true, entendeu = agora.entendeu)
 }
 

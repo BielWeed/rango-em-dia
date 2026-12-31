@@ -141,13 +141,16 @@ internal object Avisos {
     fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
     /** "Requeijão?": o nome com interrogação só pergunta. */
     fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
+    /** O bloco inteiro de [maisDeUma]: em outra tela, os números são de outra pergunta e o "nada foi marcado" pode já ser falso. */
+    private val MAIS_DE_UMA = Regex("Tem mais de uma opção com \"[\\s\\S]*?Nada foi marcado agora\\. Escolha pelo número\\.\\n?")
     private val QUAL_NUMERO = Regex("^(.+) é o número \\d+\\. Para escolher, mande o número\\.$")
 
     /**
      * O aviso que ficou para ir com a resposta seguinte, quando ela já traz outra tela: ali o número é de outro prato, e ele pediria errado.
      * Na lista de pratos ([deLista]), fica só que a casa tem.
      */
-    fun semNumeroDeOutraTela(aviso: String, deLista: Boolean): String = aviso.lines()
+    fun semNumeroDeOutraTela(aviso: String, deLista: Boolean): String = MAIS_DE_UMA.replace(aviso, "").lines()
+        .filter { it != TelasDoFechamento.paraConfirmar(1) }
         .mapNotNull { l -> QUAL_NUMERO.matchEntire(l)?.let { m -> "Temos *${m.groupValues[1]}*.".takeIf { deLista } } ?: l.takeIf { !QUAL_NUMERO.matches(it) } }
         .joinToString("\n")
 

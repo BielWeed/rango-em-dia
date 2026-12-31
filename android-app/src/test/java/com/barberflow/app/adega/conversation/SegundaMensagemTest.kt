@@ -2,6 +2,7 @@ package com.barberflow.app.adega.conversation
 
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.OperationalEvent
@@ -228,5 +229,49 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
         println("@@CHEGADA ${veio.replace("\n", " / ")}")
         assertTrue(veio, "Feijoada completa" in veio); assertTrue(veio, "Coca-Cola lata" in veio)
         assertEquals("nada vai ao carrinho sozinho", emptyList<Any>(), carrinho(novo))
+    }
+
+    /** "Não achei", "acabou" e "se for alergia" da primeira mensagem o cliente precisa ler, mesmo que a segunda chegue antes de ela sair. */
+    @Test
+    fun oQueAPrimeiraAvisouVaiComASegunda() = runBlocking<Unit> {
+        casa()
+        val mudou = RoomCasaRepository(db).mudar { cardapio, turnos ->
+            cardapio.copy(itens = cardapio.itens + listOf(
+                Item(id = "bife", categoriaId = "pratos", nome = "Bife acebolado", precoCents = 3_000L, ordem = 4, acabou = Acabou(null)),
+                Item(id = "laranja", categoriaId = "pratos", nome = "Suco de laranja", precoCents = 900L, ordem = 5),
+            )) to turnos
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, mudou)
+        val erros = mutableListOf<String>()
+        val casos = listOf(
+            listOf("tem opção vegana?", "feijoada") to listOf("vegana", "falar com a casa", "Feijoada completa"),
+            listOf("opção vegetariana", "quero uma feijoada") to listOf("vegetariana", "falar com a casa", "Feijoada completa"),
+            listOf("feijoada", "tem opção vegana?") to listOf("vegana", "falar com a casa", "Feijoada completa"),
+            listOf("bife acebolado", "e uma coca") to listOf("Bife acebolado", "cabou", "Coca-Cola lata"),
+            listOf("suco de maracujá", "feijoada", "coca") to listOf("suco de maracujá", "Suco de laranja", "Feijoada completa", "Coca-Cola lata"),
+            listOf("tem lasanha?", "feijoada") to listOf("Feijoada completa"),
+        )
+        for ((frases, le) in casos) for (fila in listOf(false, true)) {
+            val quem = outroCliente(); say("Oi", conversationId = quem); val desde = fake.sent.size; now += 10_000L
+            val eventos = mutableListOf<OperationalEvent>()
+            for (f in frases) { eventos += event(f, time = now); if (fila) esperando(quem, *eventos.toTypedArray()); now += 1_000L }
+            manda(quem, *eventos.toTypedArray())
+            val veio = leu(quem, desde); val falta = le.filter { it !in veio }
+            println("@@${if (falta.isEmpty()) "OK" else "PERDEU"} AVISO fila=$fila | ${frases.joinToString(" + ")} | falta $falta | veio: ${veio.replace("\n", " / ").take(600)}")
+            if (falta.isNotEmpty()) erros += "fila=$fila $frases: falta $falta"
+            val linhas = veio.lines().filter { it.isNotBlank() }; if (linhas.size != linhas.distinct().size) erros += "fila=$fila $frases: linha repetida em $veio"
+        }
+        assertTrue("${erros.size}:\n${erros.joinToString("\n")}", erros.isEmpty())
+    }
+
+    /** A feijoada entrou no pedido e a tela não saiu: dizer que não achou a feijoada em cima dela seria falso. */
+    @Test
+    fun maisUmaLogoDepoisDeEntrarNaoDizQueNaoAchou() = runBlocking<Unit> {
+        casa()
+        for (frase in listOf("só a feijoada", "mais uma feijoada", "cancela a feijoada")) {
+            val veio = mesmoLote(listOf("Oi", "1"), "feijoada", frase)
+            println("@@MAIS $frase | ${veio.replace("\n", " / ").take(400)}")
+            assertTrue("$frase: $veio", "Não achei" !in veio && "Feijoada completa" in veio)
+        }
     }
 }

@@ -758,7 +758,7 @@ private fun abreviada(palavra: String, cabecas: Collection<String>): String =
     if (palavra.length < 4) palavra else cabecas.filter { it.length > palavra.length + 1 && it.startsWith(palavra) }.distinct().singleOrNull() ?: palavra
 
 private const val MAX_PALAVRAS_DA_FRASE = 40
-internal const val MAX_NA_FRASE = 8
+private const val MAX_NA_FRASE = 8
 private val LIGACOES = setOf("e", "de", "da", "do", "das", "dos", "com", "c", "para", "pra", "pro", "p", "em", "no", "na", "nos", "nas", "a", "o", "as", "os", "ao", "aos", "q", "que", "x")
 /** Podem vir antes do nome sem dizer que é outra comida: "me vê um", "aquela", "prato de", "um belo". */
 private val SO_APOIA: Set<String> = (PALAVRAS_DE_APOIO + PALAVRAS_DE_CONVERSA.map { it.joinToString(" ") }).flatMap { it.split(' ') }.toSet() +
