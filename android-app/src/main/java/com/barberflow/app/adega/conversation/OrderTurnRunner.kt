@@ -37,6 +37,7 @@ import com.barberflow.app.cardapio.Tela
 import com.barberflow.app.cardapio.TipoDeAchado
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.podeProcurar
+import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.respostaDaCasa
 
@@ -355,6 +356,8 @@ class OrderTurnRunner(
         if (parseMenuNumber(texto) != null || conversaCurta(texto) != null) return false
         val loja = restaurante?.loja(clientId, now) ?: return false
         if (!podeProcurar(texto, loja)) return false
+        // "Feijoada" e logo "feijoada vegana": o que a casa não escreveu é dito, com ou sem "?".
+        if (procuraCaracteristica(texto)) return true
         if (ehPergunta(texto) && (state.step == OrderStep.PEDIDO || pedeEscrito(texto))) return true
         // Num pedido vazio, para o que já está no carrinho não mudar o que se acha. "É um desses?" é palpite: não vale interromper a tela por ele.
         val montagem = (procurarNoCardapio(Pedido(), texto, null, loja, noMenu = true) as? Andamento.Falar)?.pedido?.montagem ?: return false

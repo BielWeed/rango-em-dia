@@ -250,6 +250,10 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             listOf("bife acebolado", "e uma coca") to listOf("Bife acebolado", "cabou", "Coca-Cola lata"),
             listOf("suco de maracujá", "feijoada", "coca") to listOf("suco de maracujá", "Suco de laranja", "Feijoada completa", "Coca-Cola lata"),
             listOf("tem lasanha?", "feijoada") to listOf("Feijoada completa"),
+            listOf("feijoada", "tem feijoada vegana?") to listOf("Não achei", "vegana", "falar com a casa", "Feijoada completa"),
+            listOf("feijoada", "feijoada vegana") to listOf("Não achei", "vegana", "falar com a casa", "Feijoada completa"),
+            listOf("tem opção vegana?", "tem opção vegana?") to listOf("vegana", "falar com a casa"),
+            listOf("tem algo vegetariano?", "tem algo vegetariano?", "tem algo vegetariano?") to listOf("vegetariano", "falar com a casa"),
         )
         for ((frases, le) in casos) for (fila in listOf(false, true)) {
             val quem = outroCliente(); say("Oi", conversationId = quem); val desde = fake.sent.size; now += 10_000L
@@ -260,6 +264,7 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             println("@@${if (falta.isEmpty()) "OK" else "PERDEU"} AVISO fila=$fila | ${frases.joinToString(" + ")} | falta $falta | veio: ${veio.replace("\n", " / ").take(600)}")
             if (falta.isNotEmpty()) erros += "fila=$fila $frases: falta $falta"
             val linhas = veio.lines().filter { it.isNotBlank() }; if (linhas.size != linhas.distinct().size) erros += "fila=$fila $frases: linha repetida em $veio"
+            if (Regex("Não achei \\*").findAll(veio).count() > 1) erros += "fila=$fila $frases: aviso em dobro em $veio"
         }
         assertTrue("${erros.size}:\n${erros.joinToString("\n")}", erros.isEmpty())
     }
