@@ -1404,9 +1404,6 @@ internal fun podeSerORua(escrito: String): Boolean = nomeSimples(escrito).let { 
 /** "2 cocas", "e mais 2 marmitas": o número conta o prato, e não a casa. */
 private val QUANTOS_NA_FRENTE = Regex("^(?:e )?(?:mais )?\\d{1,2} (?=[a-z])")
 
-/** "Bem passado", "corta em 4", "sem sal": diz como fazer, e a cozinha precisa ler. */
-internal fun falaDePreparo(dito: String): Boolean = RECADO_DE_COZINHA.containsMatchIn(dito) || RECADO_DE_PREPARO.containsMatchIn(dito) || pedeCuidado(dito)
-
 internal fun temIndicioDeEndereco(dito: String): Boolean =
     PALAVRA_DE_ENDERECO.containsMatchIn(dito) || LUGAR_DE_ENDERECO.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)
 

@@ -57,12 +57,12 @@ class OutroPratoTest {
     }
 
     @Test
-    fun preparoSoContaForaDoNomeDoPrato() {
-        assertTrue(contaOPreparo("coca bem quente", loja))
-        assertFalse(contaOPreparo("coca também", loja))
+    fun soOPratoEOPedidoDeleNaoSaoRecado() {
         val grelhado = Fechando(casa.copy(itens = casa.itens + Item("file", "bebidas", "Frango grelhado", precoCents = 3_000))).comeca().loja
-        assertFalse(contaOPreparo("frango grelhado", grelhado))
-        assertTrue(contaOPreparo("frango grelhado bem passado", grelhado))
+        for (dito in listOf("coca também", "traz a coca", "2 cocas", "me vê uma coca por favor")) assertTrue(dito, soPedeOPrato(dito, loja))
+        assertTrue(soPedeOPrato("frango grelhado", grelhado))
+        for (dito in listOf("coca bem quente", "coca com pouco gelo", "coca com gelo por cima", "coca assada")) assertFalse(dito, soPedeOPrato(dito, loja))
+        assertFalse(soPedeOPrato("frango grelhado bem passado", grelhado))
     }
 
     @Test

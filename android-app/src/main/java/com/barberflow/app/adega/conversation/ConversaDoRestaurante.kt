@@ -29,7 +29,7 @@ import com.barberflow.app.cardapio.naoTemAssim
 import com.barberflow.app.cardapio.achaPrato
 import com.barberflow.app.cardapio.avisoDeOpcaoSemLer
 import com.barberflow.app.cardapio.avisoDeOutroPrato
-import com.barberflow.app.cardapio.contaOPreparo
+import com.barberflow.app.cardapio.soPedeOPrato
 import com.barberflow.app.cardapio.pratoDaPergunta
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.restricaoSemRegistro
@@ -177,7 +177,7 @@ import java.util.Locale
 internal class ConversaDoRestaurante(private val novaChave: () -> String) {
 
     fun responder(antes: OrderConversationState, input: OrderInput, ctx: OrderTurnContext): OrderDecision {
-        return when (val d = avisoCurtoNoNome(turno(antes, input, ctx)).let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
+        return when (val d = avisoCurtoNoNome(turno(antes, input, ctx)).let { comAEscolhaAberta(antes, it, ctx) }.let { if (it is OrderDecision.Reply) contandoParada(antes, it, input, ctx.timedOut) else it }) {
             is OrderDecision.Reply -> comANoticia(antes, comOSamu(d, input), input, ctx).let { it.copy(next = naConta(it.next, ctx).copy(convidouPix = convidouPix(it, input))) }
             is OrderDecision.GravarPedido -> d.copy(state = d.state.copy(convidouPix = false))
             else -> d
@@ -260,6 +260,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun naConta(s: OrderConversationState, ctx: OrderTurnContext): OrderConversationState {
         val oferecendo = s.step == OrderStep.ASK_NAME || s.step == OrderStep.MAIN_MENU || s.step == OrderStep.PEDIDO
         return if (!s.naConta && oferecendo && emAndamento(ctx).isEmpty() && atende(s, requireNotNull(ctx.loja))) s.copy(naConta = true) else s
+    }
+
+    /**
+     * "1", "sem gelo" e logo "3" na lista que aceita vários: o recado no meio não fecha a escolha, e o "3" ainda se junta ao "1". O recado vai junto
+     * para o pedido de antes da escolha, que é de onde ela é refeita.
+     */
+    private fun comAEscolhaAberta(antes: OrderConversationState, d: OrderDecision, ctx: OrderTurnContext): OrderDecision {
+        val balao = antes.balao ?: return d
+        if (!ctx.screenUndelivered || ctx.timedOut || d !is OrderDecision.Reply || d.next.step != OrderStep.PEDIDO || d.next.balao != null || balao.pedido.parte != Parte.MONTANDO) return d
+        fun Pedido.comORecado(de: Pedido) = copy(observacao = de.observacao, observacaoTrazida = de.observacaoTrazida, comoVeio = de.comoVeio)
+        val agora = d.next.pedido
+        return if (antes.pedido.comORecado(agora) == agora) d.copy(next = d.next.copy(balao = balao.copy(pedido = balao.pedido.comORecado(agora)))) else d
     }
 
     /** Quem copia a linha da opção e manda de volta escolheu aquela opção: daqui em diante vale o número. */
@@ -1396,10 +1408,10 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa && !(parte == Parte.MONTANDO && TROCA_DE_ITEM.containsMatchIn(dito))) avisoDeOutroPrato(escrito, s.pedido, loja) else null
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         // "Strogonoff bem passado" fala do prato e é recado: o que já ia para o papel da cozinha continua indo.
-        val vaiAoPapel = outroPrato != null && contaOPreparo(escrito, loja) && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
+        val vaiAoPapel = outroPrato != null && !soPedeOPrato(escrito, loja) && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
         val textoLivre = if (parte == Parte.ENDERECO) a.pedido.parte == Parte.CONFERE_ENDERECO else parte == Parte.MONTANDO && (s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)
         // "2 marmitas, pix" já tem resposta: ela vale mais que o aviso.
-        if (outroPrato != null && !vaiAoPapel && !(a is Andamento.Falar && a.duvida) && (textoLivre || (a is Andamento.Falar && !a.entendeu))) return responde(outroPrato)
+        if (outroPrato != null && !vaiAoPapel && resposta == null && !(a is Andamento.Falar && a.duvida) && (textoLivre || (a is Andamento.Falar && !a.entendeu))) return responde(outroPrato)
         // "Coca" com o carrinho na tela: mostra o prato e pergunta, como na lista. Só o que foi achado de verdade; o resto segue como sempre.
         if (parte == Parte.MONTANDO && s.pedido.montagem.tela == Tela.CARRINHO && s.pedido.montagem.conferencia == null && a is Andamento.Falar && !a.entendeu &&
             s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx) && achaPrato(escrito, loja)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
@@ -1468,7 +1480,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val guardou = guardar(a)
         if (guardou is Andamento.Falar && guardou != a) return guardado(guardou)
         // "Marmita mudou de R$ 22,00 para R$ 25,00" sai em cima da tela nova: se ele escrever antes, a resposta seguinte leva isso junto.
-        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && a.fala.avisos.isNotEmpty() && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.joinToString("\n")) else r }
+        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.filterNot(SO_DESTA_TELA::containsMatchIn).joinToString("\n").ifEmpty { null }) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
@@ -3183,3 +3195,6 @@ private val NEGA_ALERGIA = Regex("[\\s.,!]*(eu |a gente |aqui )?(nao (tenho|temo
 private val SO_ESTAO_AI = Regex("^(?:(?:oi|oii|oiii|oie|ola|opa|ei|alo|bom dia|boa tarde|boa noite|e ai|tudo bem|td bem|tudo bom|tudo certo|td certo|moc[ao]|pessoal|gente)[,.;!?]? ){0,3}(?:(?:vcs|voces) (?:tao|estao)|(?:tem )?alguem) ai[?!. ]*$")
 /** No menu, pedido de repetir que já traz uma mudança ("mas", "só que", "sem X", "tira X", "pra retirar", "troca"). */
 private val REPETIR_COM_MUDANCA = Regex("\\b(?:mas|so que|sem (?!(?:pressa|problemas?|duvidas?)\\b)[a-z]+|tir(?:a|ar|e) [a-z]+|(?:pra|para|p/) retirar|retirada|vou buscar|troc(?:a|ar|ue)|mud(?:a|ar|e))\\b")
+
+/** "Para mudar o pedido, mande 3", "Faltam R$ 5,00 para o mínimo", "Já está na lista": só valem com a tela em que saíram. */
+private val SO_DESTA_TELA = Regex("[Mm]and(?:e|ar) \\*?\\d|^Faltam |^Já está na lista")
