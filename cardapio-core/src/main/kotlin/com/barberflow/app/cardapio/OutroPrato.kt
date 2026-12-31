@@ -24,12 +24,22 @@ fun soOutroPrato(escrito: String, p: Pedido, loja: LojaNoTurno): Boolean {
     return achados.isNotEmpty() && (p.parte != Parte.MONTANDO || (deste !in achados && p.montagem.escolhidos.none { it.removePrefix("item:") in achados }))
 }
 
-/** "Strogonoff bem passado" fala do prato e de como fazer. "Frango grelhado", na casa que vende esse, é só o prato, e "coca também" também. */
-fun contaOPreparo(escrito: String, loja: LojaNoTurno): Boolean {
+/**
+ * "Coca também", "traz a coca": o prato e o pedido dele, sem mais nada. Qualquer outra palavra ("feijoada com pouco arroz", "strogonoff bem
+ * passado") é recado, e o que já ia para a cozinha continua indo. A lista é só a das palavras de pedir: na dúvida, a cozinha lê.
+ */
+fun soPedeOPrato(escrito: String, loja: LojaNoTurno): Boolean {
     val achados = achadosDe(escrito, loja).toSet()
-    val doPrato = loja.casa.cardapio.itens.filter { it.id in achados }.flatMap { nomeSimples(it.nome).split(' ', '-') }.toSet()
-    return falaDePreparo(nomeSimples(escrito).split(' ').filter { it !in doPrato }.joinToString(" "))
+    val doPrato = loja.casa.cardapio.itens.filter { it.id in achados }.flatMap { PALAVRA.findAll(nomeSimples(it.nome)).map { p -> p.value.removeSuffix("s") } }.toSet()
+    return doPrato.isNotEmpty() && PALAVRA.findAll(nomeSimples(escrito)).map { it.value }.all { it.length <= 1 || it.all(Char::isDigit) || it in DE_PEDIR || it.removeSuffix("s") in doPrato }
 }
+
+private val PALAVRA = Regex("[a-z0-9]+")
+private val DE_PEDIR = (
+    "um uma uns umas dois duas tres quatro cinco seis mais tambem outro outra so de da do das dos os as com quero queria quer vou querer me ve ver " +
+        "manda mandar mande traz traga trazer bota botar bote poe por ponha coloca colocar coloque adiciona adicionar acrescenta acrescentar inclui incluir pega " +
+        "favor pf pfv pra para mim ai la"
+    ).split(' ').toSet()
 
 private val DO_ITEM = setOf(Tela.QUANTAS, Tela.COMO_QUER, Tela.ETAPA, Tela.QUANTIDADE, Tela.INGREDIENTES, Tela.QUAL_ETAPA)
 private val DO_FECHAMENTO = setOf(Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO)

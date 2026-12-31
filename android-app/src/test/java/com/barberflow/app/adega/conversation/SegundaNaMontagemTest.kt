@@ -250,4 +250,35 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         naPressa(umSabor, "tem coca?").tem("Coca-Cola lata: R$", "✓ Calabresa")
         naPressa(umSabor, "e uma coca").tem("Ainda não anotei \"e uma coca\".", "✓ Calabresa")
     }
+
+    /** O que a casa já lia como recado continua recado, mesmo com nome de prato na frase. */
+    @Test
+    fun recadoComNomeDePratoContinuaIndoParaACozinha() = runBlocking<Unit> {
+        casa()
+        for (caminho in listOf(ateOPagamento, ateOResumo, ateAConferencia)) for (frase in listOf("strogonoff com pouco arroz", "strogonoff com arroz por cima", "strogonoff bem passado"))
+            for (c in listOf(comCalma(caminho, frase), naPressa(caminho, frase))) assertEquals(frase, c.tem("Vai como recado").pedido.observacao)
+    }
+
+    /** "3", "sem gelo", "6" na lista que aceita vários: o recado no meio não come a segunda escolha. */
+    @Test
+    fun recadoNoMeioNaoFechaAEscolhaDeVarios() = runBlocking<Unit> {
+        casa()
+        RoomCasaRepository(db).mudar { c, t -> c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }) to t }
+        val quem = outroCliente(); for (f in listOf("Oi", "1")) say(f, conversationId = quem)
+        val lista = fake.sent.last { it.first == quem }.second
+        fun numero(nome: String) = lista.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
+        for (meio in listOf(emptyList(), listOf("sem gelo"))) {
+            val c = naPressa(listOf("Oi", "1") to numero("Coca"), *(meio + numero("Água")).toTypedArray())
+            val m = c.pedido.montagem.toString()
+            assertTrue("$meio: ${c.leu}", "coca" in m); assertTrue("$meio: ${c.leu}", "agua" in m)
+            assertEquals(meio.joinToString(), c.pedido.observacao)
+        }
+    }
+
+    /** "Mande 3" vale no resumo. Com o menu na frente, o 3 é outra coisa. */
+    @Test
+    fun avisoComNumeroNaoVaiParaOMenu() = runBlocking<Unit> {
+        casa()
+        naPressa(ateOResumo.first + ateOResumo.second to "vou buscar, 2 marmitas", "0").semTer("mudar o pedido, mande")
+    }
 }
