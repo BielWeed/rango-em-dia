@@ -9,6 +9,7 @@ import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.OpcaoDaCasa
 import com.barberflow.app.cardapio.OpcaoDaEtapa
 import com.barberflow.app.cardapio.TipoEtapa
+import com.barberflow.app.messaging.MediaKind
 import com.barberflow.app.messaging.ReplyPacing
 import com.barberflow.app.messaging.OperationalEvent
 import kotlinx.coroutines.runBlocking
@@ -315,5 +316,53 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         val c = naPressa((ateOResumo.first + ateOResumo.second + "2") to "quero mais uma coca", "sem cebola")
         c.tem("Não anotei esse recado", "sem cebola")
         assertEquals("sem cebola", c.pedido.observacao)
+    }
+
+    private val ateOCarrinho = listOf("Oi", "1", "1") to "1"
+    private val ateALista = listOf("Oi") to "1"
+
+    /** O prato acabou de entrar e ele escreve antes de o carrinho aparecer: o recado vai com o pedido, e ele lê isso. */
+    @Test
+    fun recadoLogoQueOPratoEntraNaoSePerde() = runBlocking<Unit> {
+        casa()
+        for (frase in listOf("sem cebola", "capricha no feijão", "bem passado por favor")) {
+            val c = naPressa(ateOCarrinho, frase).tem("Vai como recado junto com o seu pedido: \"$frase\"", "Seu pedido até agora", "Marmita")
+            assertEquals(frase, c.pedido.observacao)
+            assertEquals(listOf("marmita" to 1), c.pedido.montagem.carrinho.map { it.itemId to it.quantidade })
+            assertEquals(frase, naPressa(ateALista, frase).tem("Vai como recado", "Marmita").pedido.observacao)
+        }
+        // Dois recados seguidos: os dois vão.
+        val dois = naPressa(ateOCarrinho, "sem cebola", "capricha no feijão").tem("sem cebola", "capricha no feijão").pedido
+        assertTrue(dois.observacao, "sem cebola" in dois.observacao); assertTrue(dois.observacao, "capricha no feijão" in dois.observacao)
+    }
+
+    /** O que não é recado continua como era: a tela que já ia sair, uma vez só, sem anotar nada. */
+    @Test
+    fun noCarrinhoOQueNaoERecadoContinuaIgual() = runBlocking<Unit> {
+        casa()
+        for (frase in listOf("asdfg", "obrigado", "sim", "só isso", "pode fechar", "fechar", "pix", "tira a marmita", "cancelar")) {
+            val c = naPressa(ateOCarrinho, frase).semTer("Vai como recado")
+            assertEquals("'$frase' foi à cozinha", "", c.pedido.observacao)
+        }
+        naPressa(ateOCarrinho, "coca").tem("É esse?").semTer("Vai como recado")
+    }
+
+    /** Ele apaga a segunda mensagem antes de a resposta sair: ainda recebe uma resposta, no carrinho e nas perguntas. */
+    @Test
+    fun apagarORecadoNaoDeixaSemResposta() = runBlocking<Unit> {
+        casa(); val mudos = mutableListOf<String>()
+        for ((onde, caminho) in mapOf("carrinho" to ateOCarrinho, "lista" to ateALista, "tamanho" to ateOTamanho, "pagamento" to ateOPagamento)) {
+            val quem = outroCliente(); for (f in caminho.first) say(f, conversationId = quem)
+            val desde = fake.sent.size; now += 10_000L; var vale = true
+            suspend fun esperando(vararg e: OperationalEvent) { vale = true; processor(pacing = ReplyPacing { vale = false }, snapshotCurrent = { vale }).process(batch(*e, conversationId = quem)) }
+            val um = event(caminho.second, time = now); esperando(um)
+            now += 1_500L; val dois = event("sem cebola", time = now); esperando(um, dois)
+            assertEquals("$onde: nada saiu ainda", desde, fake.sent.size)
+            now += 1_000L
+            manda(quem, um, OperationalEvent(eventKey = dois.eventKey + "-del", body = "🚫 Mensagem apagada", timestamp = dois.timestamp, own = false, media = true, mediaKind = MediaKind.DELETED, mediaFromBodyOnly = true))
+            val saiu = fake.sent.drop(desde).count { it.first == quem }
+            if (saiu != 1) mudos += "$onde: saíram $saiu"
+        }
+        assertTrue(mudos.joinToString(), mudos.isEmpty())
     }
 }

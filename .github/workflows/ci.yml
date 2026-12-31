@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: hoje, base: '3bba166daedffae33c755323bee528a21d7ea7fe' }
+          - { nome: hoje, base: 'e4a3516f775587701d518bd8905e8be1b9829a3f' }
           - { nome: novo, base: '' }
     name: ${{ matrix.nome }}
     steps:
@@ -57,7 +57,7 @@ jobs:
           CONV_ENTRADA: ${{ github.workspace }}/ensaio-conversas.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.SegundaNaMontagemTest' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.*Montagem*' --tests 'com.barberflow.app.adega.conversation.SegundaMensagemTest' --tests 'com.barberflow.app.adega.conversation.RecadoNuncaSePerdeTest' --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
