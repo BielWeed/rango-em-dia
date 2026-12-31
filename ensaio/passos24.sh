@@ -326,7 +326,7 @@ SEMAVISO="Pedido novo não toca neste celular: os avisos estão desligados."
 DESLIGADOS="Avisos desligados: pedido novo não toca"; LIGADOS="Avisos ligados: o celular toca no pedido novo"
 permissao() { sh dumpsys package $P | grep "android.permission.POST_NOTIFICATIONS: granted=" | head -1 | grep -o "granted=[a-z]*"; }
 liberada() { if sh dumpsys deviceidle whitelist | grep -q "$P"; then echo sim; else echo nao; fi; }
-instalacao() { pedidos; toca "Instalação"; sleep 4; vejo "Para o robô funcionar" "abriu a Instalação"; }
+instalacao() { pedidos; toca "Ajustes"; sleep 3; sobe; toca "Não está respondendo?"; sleep 4; vejo "Para o robô funcionar" "abriu o que falta para o robo"; }
 entra() { if vaieToca "$1"; then sleep 4; fi; }
 ambar() {
   cena "4: o que falta fazer aparece em ambar"
@@ -353,7 +353,7 @@ ambar() {
   entra "Funcionamento"; retrata ambar1-funcionamento-certo24
   tem_cor "$LIGADOS" $VERDE 100 "tudo certo: a bolinha dos avisos e verde"; sem_cor "$LIGADOS" $AMBAR "tudo certo: e nada de ambar nela"
   # A 1.0.6 trocou a caixa ambar por uma tela que pergunta antes de apagar (vista no ensaio da loja): aqui basta a linha avisar.
-  instalacao; entra "Guardar ou mandar a loja"
+  pedidos; toca "Ajustes"; sleep 3; entra "Mais ajustes"; entra "Guardar ou mandar a loja"
   if rolaate "Voltar para uma cópia"; then retrata copia24; if textos | grep -qF "Apaga o de hoje e põe o da cópia"; then echo "  [OK] a linha avisa que apaga o de hoje"; else falhou "a linha nao avisa que apaga"; fi; fi
   casa
 }
