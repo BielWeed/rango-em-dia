@@ -160,8 +160,9 @@ class PerfTelasRestantes05104Test : ClientesTelaHarness() {
             )
         }
 
-        mostraUnmerged("André Souza", "+55 34 99877-1203")
-        naoMostraUnmerged("Bruno Lima")
+        mostraUnmerged("André Souza")
+        mostra(ClientesTextos.SEM_CADASTRO_TITULO, ClientesTextos.escreveramNoWhatsApp(1))
+        naoMostraUnmerged("Bruno Lima", "+55 34 99877-1203")
 
         // itensCartao acompanha inclusão e renomeação em AppData sem staleness.
         state = state.copy(clients = listOf(andreRenomeado, bruno))

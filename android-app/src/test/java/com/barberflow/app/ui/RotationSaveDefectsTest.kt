@@ -652,7 +652,11 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.showsUnmerged(estranho, "Bruno Lima")
+            activity.showsUnmerged("Bruno Lima")
+            activity.shows("Pessoas sem cadastro")
+            activity.click("Pessoas sem cadastro")
+            repeat(2) { settle() }
+            activity.shows(estranho)
             activity.clickLinha(estranho)
             activity.click("É um cliente que já tenho")
             activity.click("Bruno Lima")
@@ -675,7 +679,13 @@ class RotationSaveDefectsTest : ShellHarness() {
 
             assertTrue(
                 "o aviso precisa aparecer na tela nova; tem: ${texts(rotated)}",
-                awaitCondition { unmergedTexts(rotated).any { it == "Bruno Lima" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+                awaitCondition { texts(rotated).any { it == "Ninguém sem cadastro" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+            )
+            rotated.onBackPressedDispatcher.onBackPressed()
+            settle()
+            assertTrue(
+                "a lista de clientes precisa mostrar Bruno Lima ao voltar; tem: ${unmergedTexts(rotated)}",
+                awaitCondition { unmergedTexts(rotated).any { it == "Bruno Lima" } },
             )
             rotated.clickLinha("Bruno Lima")
             rotated.shows("ROBÔ PARA ESTA PESSOA")

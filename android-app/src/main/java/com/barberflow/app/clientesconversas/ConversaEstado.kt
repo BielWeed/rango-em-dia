@@ -242,21 +242,28 @@ internal fun ConversaEstado.seloComVoce(): String? = when (semChaveGeral) {
 }
 
 /** O selo curto da linha na lista Todos ("Com você · volta 09:58", "Pediu atendimento", "Bloqueado"); nulo quando não foge do normal. */
-internal fun ConversaEstado.seloTodos(zone: ZoneId): String? = when (val e = semChaveGeral) {
-    is ConversaEstado.ComVoceRespondeu -> ClientesTextos.comVoceVolta(horaCurta(e.voltaEm, zone))
+internal fun ConversaEstado.seloTodos(zone: ZoneId, storeZoneLoaded: Boolean = true): String? = when (val e = semChaveGeral) {
+    is ConversaEstado.ComVoceRespondeu ->
+        if (storeZoneLoaded) ClientesTextos.comVoceVolta(horaCurta(e.voltaEm, zone)) else ClientesTextos.COM_VOCE
     ConversaEstado.ComVoceCorrigiu -> ClientesTextos.COM_VOCE
     ConversaEstado.Bloqueado, ConversaEstado.BloqueadoSemEscrever -> ClientesTextos.BLOQUEADO
     else -> e.seloComVoce()
 }
 
 /** A terceira linha em Com você: quando volta (ou por que não volta sozinho). Nulo fora de Com você. */
-internal fun ConversaEstado.linhaDeVolta(zone: ZoneId): String? = when (val e = semChaveGeral) {
-    is ConversaEstado.ComVoceRespondeu -> ClientesTextos.voltaSozinho(horaCurta(e.voltaEm, zone))
+internal fun ConversaEstado.linhaDeVolta(zone: ZoneId, storeZoneLoaded: Boolean = true): String? = when (val e = semChaveGeral) {
+    is ConversaEstado.ComVoceRespondeu -> if (storeZoneLoaded) ClientesTextos.voltaSozinho(horaCurta(e.voltaEm, zone)) else null
     ConversaEstado.ComVoceCorrigiu -> ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
-    is ConversaEstado.PediuAtendimento -> e.voltaEm?.let { ClientesTextos.voltaSozinho(horaCurta(it, zone)) }
-        ?: ClientesTextos.ESPERA_VOCE
-    is ConversaEstado.NaoEntendeu -> e.voltaEm?.let { ClientesTextos.voltaSozinho(horaCurta(it, zone)) }
-        ?: ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
+    is ConversaEstado.PediuAtendimento -> when {
+        e.voltaEm == null -> ClientesTextos.ESPERA_VOCE
+        storeZoneLoaded -> ClientesTextos.voltaSozinho(horaCurta(e.voltaEm, zone))
+        else -> null
+    }
+    is ConversaEstado.NaoEntendeu -> when {
+        e.voltaEm == null -> ClientesTextos.SO_VOLTA_QUANDO_DEVOLVER
+        storeZoneLoaded -> ClientesTextos.voltaSozinho(horaCurta(e.voltaEm, zone))
+        else -> null
+    }
     ConversaEstado.DuasConversas -> ClientesTextos.RESOLVA_EM_CORRIGIR
     else -> null
 }

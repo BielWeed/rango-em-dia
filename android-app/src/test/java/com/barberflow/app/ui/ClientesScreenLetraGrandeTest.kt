@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.barberflow.app.clientesconversas.ClientesTextos
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -86,6 +87,178 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         clicarFiltro("Com você")
         mostraUnmerged("4 CADASTRADOS")
         confereToque("com você 2x")
+    }
+
+    // ---- Pessoas sem cadastro: nada cortado, com qualquer letra, celular pequeno e deitado --------------------------------------
+
+    private fun confereSemCadastro(escala: Float, onde: String) {
+        semearSemCadastro()
+        abrirTela(escala = escala)
+        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
+        confereInteiro(textoSolto(ClientesTextos.SEM_CADASTRO_TITULO), "$onde cartão")
+        confereInteiro(textoSolto("3 escreveram no WhatsApp"), "$onde cartão")
+        abrirSemCadastro()
+        confereInteiro(textoSolto(ClientesTextos.SEM_CADASTRO_TITULO), "$onde título")
+        for (nome in listOf("Ana Paula", "Maximiliano Distribuidora", "+55 34 99102-7744")) {
+            rolarAte(nome)
+            confereInteiro(textoSolto(nome), onde)
+            val botao = nodeWithDescription("Bloquear $nome")
+            assertTrue("$onde: o botão de $nome tem ${botao.heightDp()}dp", botao.heightDp() >= 47.5f)
+            confereInteiro(unmergedTextInside("Bloquear", botao.boundsInRoot), "$onde botão de $nome")
+        }
+    }
+
+    /** A lista é preguiçosa: desce até o texto existir na árvore. */
+    private fun rolarAte(texto: String) {
+        var passos = 0
+        while (allUnmergedNodes().none { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } } && passos++ < 40) rolarLista(120f)
+        rolarLista(120f)
+        rolarLista(-20f)
+    }
+
+    private fun semearSemCadastro() = semear(
+        listOf(andre, bruno),
+        listOf(
+            conversaAndre, conversaBruno, conversa("ana", "Ana Paula", null, lastSeenAt = at("09:05")),
+            conversa("max", "Maximiliano Distribuidora", null, paused = true, pausedAt = at("08:40"), lastSeenAt = at("08:40")), estranhoDeOntem,
+        ),
+    )
+
+    @Test
+    fun `people without registration fit whole with normal and bigger letters`() = confereSemCadastro(1.15f, "360dp 1,15x")
+
+    @Test
+    fun `people without registration fit whole with 1_3x`() = confereSemCadastro(1.3f, "360dp 1,3x")
+
+    @Test
+    fun `people without registration fit whole with 2x`() = confereSemCadastro(2f, "360dp 2x")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h533dp-xhdpi")
+    fun `people without registration fit whole on a small phone`() = confereSemCadastro(1f, "320dp 1x")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h533dp-xhdpi")
+    fun `people without registration fit whole on a small phone with 2x`() = confereSemCadastro(2f, "320dp 2x")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun `people without registration fit whole lying down`() = confereSemCadastro(1f, "deitado 1x")
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun `new client button never covers the people without registration card lying down`() {
+        semearSemCadastro()
+        abrirTela(escala = 1f)
+        val botao = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE)
+        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO)
+        assertTrue("botão Novo cliente precisa de 48dp; veio ${botao.heightDp()}", botao.heightDp() >= 47.5f)
+        assertFalse(
+            "botão Novo cliente (${botao.boundsInRoot}) não pode cobrir o cartão/seta Pessoas sem cadastro (${cartao.boundsInRoot})",
+            botao.boundsInRoot.overlaps(cartao.boundsInRoot),
+        )
+        assertTrue(
+            "no deitado o Novo cliente fica acima do cartão: botão=${botao.boundsInRoot}, cartão=${cartao.boundsInRoot}",
+            botao.boundsInRoot.bottom <= cartao.boundsInRoot.top + 1f,
+        )
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun `new client button never covers the people without registration card lying down at 2x`() {
+        semearSemCadastro()
+        abrirTela(escala = 2f)
+        val botaoNoTopo = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE)
+        assertTrue("botão Novo cliente a 2x precisa de 48dp; veio ${botaoNoTopo.heightDp()}", botaoNoTopo.heightDp() >= 47.5f)
+        confereInteiro(unmergedTextInside(ClientesTextos.BOTAO_NOVO_CLIENTE, botaoNoTopo.boundsInRoot), "deitado 2x Novo cliente")
+        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
+        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO).boundsInRoot
+        val botaoAgora = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == ClientesTextos.BOTAO_NOVO_CLIENTE } }
+        }
+        if (botaoAgora != null) {
+            assertFalse(
+                "botão Novo cliente (${botaoAgora.boundsInRoot}) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
+                botaoAgora.boundsInRoot.overlaps(cartao),
+            )
+        }
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h533dp-xhdpi")
+    fun `new client button never covers the people without registration card on a small phone at 2x`() {
+        semearSemCadastro()
+        abrirTela(escala = 2f)
+        val botaoNoTopo = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE)
+        assertTrue("botão Novo cliente precisa de 48dp; veio ${botaoNoTopo.heightDp()}", botaoNoTopo.heightDp() >= 47.5f)
+        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
+        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO).boundsInRoot
+        val botaoAgora = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == ClientesTextos.BOTAO_NOVO_CLIENTE } }
+        }
+        if (botaoAgora != null) {
+            assertFalse(
+                "botão Novo cliente (${botaoAgora.boundsInRoot}) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
+                botaoAgora.boundsInRoot.overlaps(cartao),
+            )
+        }
+    }
+
+    @Test
+    fun `new client button never covers the people without registration card at 2x`() {
+        semearSemCadastro()
+        abrirTela(escala = 2f)
+        val botao = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE).boundsInRoot
+        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO).boundsInRoot
+        assertFalse(
+            "botão Novo cliente ($botao) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
+            botao.overlaps(cartao),
+        )
+    }
+
+    private fun fotosSemCadastro(sufixo: String, escala: Float?) {
+        comFoto()
+        semearSemCadastro()
+        abrirTela(escala = escala)
+        capturar("sem-cadastro-1-lista-$sufixo")
+        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
+        abrirSemCadastro()
+        capturar("sem-cadastro-2-pagina-$sufixo")
+        tocar(nodeWithDescription("Bloquear Ana Paula"), "Bloquear Ana Paula")
+        capturar("sem-cadastro-3-pergunta-$sufixo")
+    }
+
+    @Test
+    fun `foto sem cadastro letra normal`() = fotosSemCadastro("normal", null)
+
+    @Test
+    fun `foto sem cadastro letra 2x`() = fotosSemCadastro("letra-2x", 2f)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w320dp-h533dp-xhdpi")
+    fun `foto sem cadastro celular pequeno`() = fotosSemCadastro("pequeno", null)
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w800dp-h360dp-land-xhdpi")
+    fun `foto sem cadastro deitado`() = fotosSemCadastro("deitado", null)
+
+    @Test
+    fun `foto sem cadastro sem nenhum cliente`() {
+        comFoto()
+        semear(emptyList(), listOf(estranho, thiago))
+        abrirTela()
+        capturar("sem-cadastro-4-sem-cliente")
+    }
+
+    @Test
+    fun `foto sem cadastro busca`() {
+        comFoto()
+        semear(listOf(cliente("Ana Clara", "(34) 99811-2020")), listOf(conversa("ana", "Ana Paula", null, lastSeenAt = at("09:05"))))
+        abrirTela()
+        buscar("Ana")
+        capturar("sem-cadastro-5-busca")
     }
 
     // ---- As fotos do desenho (só com BF_CAPTURAS) ------------------------------------------------------------------------------

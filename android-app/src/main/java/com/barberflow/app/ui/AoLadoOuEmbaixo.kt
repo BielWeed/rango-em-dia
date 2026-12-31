@@ -22,6 +22,7 @@ internal fun AoLadoOuEmbaixo(
     modifier: Modifier = Modifier,
     larguraMinima: Int = 0,
     sempreAoLado: Boolean = false,
+    recuoEmbaixo: Dp = 0.dp,
     vaoEmbaixo: Dp = 0.dp,
 ) {
     Layout(contents = listOf(principal, lateral), modifier = modifier) { (principais, laterais), limites ->
@@ -45,7 +46,7 @@ internal fun AoLadoOuEmbaixo(
                 .coerceIn(limites.minHeight, limites.maxHeight)
             layout(largura, altura) {
                 corpo.placeRelative(0, 0)
-                lado.placeRelative(0, corpo.height + vao)
+                lado.placeRelative(recuoEmbaixo.roundToPx(), corpo.height + vao)
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -8,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.text.AnnotatedString
+import com.barberflow.app.LocalStoreZoneLoaded
 import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.contatos.ContatosFonte
 import com.barberflow.app.messaging.RobotStatus
@@ -17,6 +19,7 @@ import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.shell.Destination
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
@@ -24,6 +27,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
+import org.junit.Assert.assertNotNull
 import org.junit.Before
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
@@ -46,6 +50,9 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
     protected var pedidoComVoce by mutableStateOf(false)
     protected val pedidosAtendidos = AtomicInteger()
 
+    /** Cada aviso do celular tocado soma um: a tela fecha o que estiver aberto por cima da lista. */
+    protected var avisosTocados by mutableStateOf(0)
+
     /** A agenda do celular de mentira (T11 a T14). Nula: a tela usa a de verdade, que sem permissão nada lê. */
     internal var fonteDeContatos: ContatosFonte? = null
     internal var aoTentarDeNovo: () -> Unit = {}
@@ -59,6 +66,9 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
     /** Tirar e pôr a tela de volta é o que a troca de aba faz: a tela sai da composição e entra de novo (uma "volta à tela"). */
     protected var telaVisivel by mutableStateOf(true)
 
+    /** Se o fuso horário da loja já foi lido do banco (`LocalStoreZoneLoaded`). Falso: sem hora nem dia local. */
+    protected var fusoCarregado by mutableStateOf(true)
+
     /** O relógio da faixa Desfazer: o `delay` de verdade não anda com o Looper do Robolectric, então o teste que precisa do tempo troca por um portão. */
     protected var relogioDaFaixa: suspend (Long) -> Unit = { kotlinx.coroutines.delay(it) }
 
@@ -70,11 +80,13 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
         descartaBlocos = false
         pedidoComVoce = false
         pedidosAtendidos.set(0)
+        avisosTocados = 0
         fonteDeContatos = null
         aoTentarDeNovo = {}
         conversasFalharam = false
         pedidosAoHost = 0
         telaVisivel = true
+        fusoCarregado = true
         relogioDaFaixa = { kotlinx.coroutines.delay(it) }
     }
 
@@ -103,12 +115,20 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
     internal fun hostTela() = ScreenHost(
         busy = ocupado,
         execute = { bloco ->
-            if (!descartaBlocos) escopoTela.launch {
-                runCatching { bloco() }
-                    .onSuccess { mensagens += it }
-                    .onFailure { avisosDoTopo += it.message.orEmpty() }
-                val novos = lerDados()
-                withContext(Dispatchers.Main) { dados = novos }
+            if (!descartaBlocos) {
+                val assumiuOcupado = !ocupado
+                if (assumiuOcupado) ocupado = true
+                escopoTela.launch {
+                    try {
+                        runCatching { bloco() }
+                            .onSuccess { mensagens += it }
+                            .onFailure { avisosDoTopo += it.message.orEmpty() }
+                        val novos = lerDados()
+                        withContext(Dispatchers.Main) { dados = novos }
+                    } finally {
+                        if (assumiuOcupado) withContext(NonCancellable + Dispatchers.Main) { ocupado = false }
+                    }
+                }
             }
         },
         navigate = { destinos += it },
@@ -119,14 +139,16 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
         dados = lerDados(carregado)
         mostrar(fontScale = escala) {
             val atuais = dados
-            if (atuais != null && telaVisivel) {
-                ClientesTela(
-                    db = db, data = atuais, host = hostTela(), robot = robo, esperarAviso = { relogioDaFaixa(it) },
-                    abrirComVoce = pedidoComVoce,
-                    onComVoceAtendido = { pedidosAtendidos.incrementAndGet(); pedidoComVoce = false },
-                    fonteDeContatos = fonteDeContatos,
-                    onTentarDeNovo = { aoTentarDeNovo() },
-                )
+            CompositionLocalProvider(LocalStoreZoneLoaded provides fusoCarregado) {
+                if (atuais != null && telaVisivel) {
+                    ClientesTela(
+                        db = db, data = atuais, host = hostTela(), robot = robo, esperarAviso = { relogioDaFaixa(it) },
+                        abrirComVoce = pedidoComVoce, dismissOverlaysSeq = avisosTocados,
+                        onComVoceAtendido = { pedidosAtendidos.incrementAndGet(); pedidoComVoce = false },
+                        fonteDeContatos = fonteDeContatos,
+                        onTentarDeNovo = { aoTentarDeNovo() },
+                    )
+                }
             }
         }
     }
@@ -155,6 +177,13 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
             pedidoDe(andre.id, "10:00", "2026-11-28"), pedidoDe(bruno.id, "10:00", "2026-12-03"), pedidoDe(rodrigo.id, "10:00", "2026-10-14"),
         ),
     )
+
+    /** Toca no cartão e espera passar a trava contra o segundo toque de um toque duplo. */
+    protected fun abrirSemCadastro() {
+        clicar(ClientesTextos.SEM_CADASTRO_TITULO)
+        settle()
+        assertNotNull("a página abriu", nodeWithDescriptionOrNull("Voltar"))
+    }
 
     protected fun topo(texto: String): Float = nodeWithText(texto).boundsInRoot.top
 
