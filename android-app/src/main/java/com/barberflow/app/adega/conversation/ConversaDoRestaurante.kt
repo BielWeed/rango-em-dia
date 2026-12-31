@@ -26,6 +26,9 @@ import com.barberflow.app.cardapio.dizMaisQueOPrato
 import com.barberflow.app.cardapio.pedeEscrito
 import com.barberflow.app.cardapio.procuraCaracteristica
 import com.barberflow.app.cardapio.naoTemAssim
+import com.barberflow.app.cardapio.achaPrato
+import com.barberflow.app.cardapio.avisoDeOpcaoSemLer
+import com.barberflow.app.cardapio.avisoDeOutroPrato
 import com.barberflow.app.cardapio.pratoDaPergunta
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.restricaoSemRegistro
@@ -1356,6 +1359,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             val escolhendo = s.pedido.parte == Parte.MONTANDO && (s.pedido.montagem.tela in TELAS_SEM_ITEM || s.pedido.montagem.tela == Tela.CARRINHO)
             val falaDeComida = resposta == null && escolhendo && s.softErrorCount < MAX_DUVIDAS && dito.any(Char::isLetter) && parseMenuNumber(dito) == null && conversaCurta(escrito) == null
             if (falaDeComida && semOutroPedido(s, ctx)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
+            if (resposta == null) naPressa(s, input, dito, ctx, loja)?.let { return it }
             val diz = resposta ?: TextosDaCasa.NAO_SEI.takeIf { falaDeComida && ehPergunta(escrito) && podeProcurar(escrito, loja) }
             val tela = aplicar(s, reexibir(s.pedido, ctx.habitual, loja).avisando(diz), ctx, loja, chegou = true)
             return if (diz == null) tela else tela.contandoDuvida(s).copy(aviso = diz)
@@ -1387,7 +1391,14 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val restricaoNoEndereco = parte == Parte.ENDERECO && perguntaDeRestricaoNoEndereco(escrito)
         val recado = restricaoNoEndereco || (parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || temRestricaoNaObservacao(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito)))))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoaSemAnotar(s, escrito) else responde(resposta)
+        // "Rua das Flores" é a rua; "e uma coca" não. E na quantidade, "e duas cocas" não são duas pizzas.
+        val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa) avisoDeOutroPrato(escrito, s.pedido, loja) else null
+        if (outroPrato != null && (parte == Parte.ENDERECO || s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)) return responde(outroPrato)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
+        if (outroPrato != null && a is Andamento.Falar && !a.entendeu && !a.duvida) return responde(outroPrato)
+        // "Coca" com o carrinho na tela: mostra o prato e pergunta, como na lista. Só o que foi achado de verdade; o resto segue como sempre.
+        if (parte == Parte.MONTANDO && s.pedido.montagem.tela == Tela.CARRINHO && s.pedido.montagem.conferencia == null && a is Andamento.Falar && !a.entendeu &&
+            s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx) && achaPrato(escrito, loja)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
         if (a is Andamento.Confirmado && ctx.resumoParado) {
             // "1" de uma hora depois: ele leu uma previsão que já passou. O resumo de agora conta o tempo de novo, e o "1" seguinte fecha.
             val tela = reexibir(s.pedido, ctx.habitual, loja)
@@ -1464,6 +1475,24 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
                 (a is Andamento.Falar && a.entendeu && a.pedido.parte == Parte.RESUMO && s.pedido.pagamento == Pagamento.DINHEIRO && citaTroco(escrito) && a.fala.avisos.isEmpty())
             else respostaAberta(s.pedido, input.baloes, loja.casa.umPorVez, entendeu)
         return if (continua && r.next.step == OrderStep.PEDIDO) r.copy(next = r.next.copy(balao = BalaoAnterior(s.pedido, input.baloes, s.invalidCount))) else r
+    }
+
+    /**
+     * A pergunta do prato ou do fechamento ainda não saiu, e ele escreveu outra coisa: vale a resposta que ele leria com calma, desde que ela não
+     * escolha nada por ele. "Sem cebola" vai no recado, "e uma coca" ele lê que não foi anotada, e "frango" não marca o sabor que ele nem leu.
+     * Nunca conta como erro. `null`: só a pergunta.
+     */
+    private fun naPressa(s: OrderConversationState, input: OrderInput, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
+        val p = s.pedido
+        if (s.softErrorCount >= MAX_DUVIDAS || !perguntaQueEsperaNumero(p) || dito.none(Char::isLetter) || parseMenuNumber(dito) != null || loja.acabou(p)) return null
+        val calma = noPedido(s, input, ctx.copy(screenUndelivered = false), loja) as? OrderDecision.Reply ?: return null
+        if (calma.next.step != OrderStep.PEDIDO) return null
+        val soRecado = calma.next.pedido.copy(observacao = p.observacao) == p
+        val aviso = if (soRecado) calma.aviso else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
+        if (aviso == null) return null
+        val pedido = if (soRecado) calma.next.pedido else p
+        val r = aplicar(s.copy(pedido = pedido), reexibir(pedido, ctx.habitual, loja).avisando(aviso), ctx, loja, chegou = true, efeitos = if (soRecado) calma.effects else emptyList())
+        return if (r.next.step == OrderStep.PEDIDO) r.contandoDuvida(s).copy(aviso = aviso) else r
     }
 
     /** Nenhum pedido na casa, entregue, cancelado ou com Pix a devolver: a frase só pode ser do próximo. */
@@ -2787,6 +2816,13 @@ private fun numeroQueNaoEOpcao(escrito: String, noMenu: Boolean): Boolean {
 }
 private const val CHAMAR_A_CASA = "Para chamar a casa, mande *falar com a casa*."
 private const val MAX_PARADAS = 10
+/** As perguntas em que ele responde pelo número. Rua e observação já são texto livre, e a idade só vale depois de lida. */
+internal fun perguntaQueEsperaNumero(p: Pedido): Boolean = when (p.parte) {
+    Parte.MONTANDO -> p.montagem.tela !in TELAS_SEM_ITEM && p.montagem.tela != Tela.CARRINHO && p.montagem.tela != Tela.IDADE
+    Parte.RECEBER, Parte.BAIRRO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO -> true
+    else -> false
+}
+
 internal val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
 private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")
 /** Mensagem enorme não é saudação: "oi oi oi..." com milhares de letras estourava a pilha desta regra. */

@@ -57,6 +57,9 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         "mistura" to (listOf("Oi", "1") to "1"),
         "depoisDaMistura" to (listOf("Oi", "1", "1") to "1"),
         "depoisDoSabor" to (listOf("Oi", "1", "2", "1") to "1"),
+        "quantas" to (listOf("Oi", "1") to "3,4"),
+        "quantidade" to (listOf("Oi", "1", "3") to "3"),
+        "carrinho" to (listOf("Oi", "1") to "3"),
         "bairro" to (listOf("Oi", "1", "3") to "1"),
         "endereco" to (listOf("Oi", "1", "3", "1") to "1"),
         "confere" to (listOf("Oi", "1", "3", "1", "1") to "Rua das Flores, 120"),
@@ -64,7 +67,8 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         "resumo" to (listOf("Oi", "1", "3", "1", "1", "Rua das Flores, 120", "1") to "3"),
     )
 
-    private val frases = listOf("", "e uma coca", "coca", "tem coca?", "quero uma feijoada também", "feijoada", "tem opção vegana?", "tem lasanha?", "frango", "calabresa", "sem cebola", "obrigado")
+    private val frases = listOf("", "e uma coca", "coca", "tem coca?", "quero uma feijoada também", "feijoada", "tem opção vegana?", "tem lasanha?", "frango", "calabresa", "sem cebola", "obrigado",
+        "e duas cocas", "pizza grande", "duas", "grande", "pix", "sim", "voltar", "sin", "confima", "pixx", "capricha no feijão", "troca a coca", "tira a coca", "asdfg", "uma feijoada pra minha vó que tem gastrite")
 
     private suspend fun outroCliente(): String { val quem = "wa:" + (++clientes).toString().padStart(64, '0'); seedClient(quem, "c-$clientes", "Lucas"); return quem }
     private suspend fun manda(quem: String, vararg e: OperationalEvent) = processor().process(batch(*e, conversationId = quem))
@@ -85,6 +89,19 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
                 n = fake.sent.size; now += 10_000L; manda(quem, event(abre, time = now - 900L), event(frase, time = now - 300L))
             }
             println("@@M $onde | ${if (calma) "CALMA " else "PRESSA"} | $frase | ${desde(quem, n).take(700)} || ${guardado(quem)}")
+        }
+    }
+
+    /** Três mensagens seguidas: o aviso da segunda não pode sumir, nem levar para outra tela um número que é dela. */
+    @Test
+    fun tresMensagens() = runBlocking<Unit> {
+        casa()
+        val ultimas = listOf("e um suco", "e uma feijoada", "sem cebola", "obrigado", "2", "0", "tem coca?")
+        for ((onde, caminho) in caminhos) for (meio in listOf("e uma coca", "sem cebola", "frango")) for (fim in ultimas) {
+            val (ida, abre) = caminho; val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
+            val n = fake.sent.size; now += 10_000L
+            manda(quem, event(abre, time = now - 900L), event(meio, time = now - 600L), event(fim, time = now - 300L))
+            println("@@T $onde | $meio | $fim | ${desde(quem, n).take(700)} || ${guardado(quem)}")
         }
     }
 }

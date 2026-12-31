@@ -151,7 +151,7 @@ internal object Avisos {
      */
     fun semNumeroDeOutraTela(aviso: String, deLista: Boolean): String = MAIS_DE_UMA.replace(aviso, "").lines()
         .filter { it != TelasDoFechamento.paraConfirmar(1) }
-        .mapNotNull { l -> QUAL_NUMERO.matchEntire(l)?.let { m -> "Temos *${m.groupValues[1]}*.".takeIf { deLista } } ?: l.takeIf { !QUAL_NUMERO.matches(it) } }
+        .mapNotNull { l -> QUAL_NUMERO.matchEntire(l)?.let { m -> "Temos *${m.groupValues[1]}*.".takeIf { deLista } } ?: soOQueNaoAnotou(l).takeIf { !QUAL_NUMERO.matches(it) } }
         .joinToString("\n").trim()
 
     /** O número vai no fim da linha: no começo, pareceria uma segunda lista em cima da lista. */
