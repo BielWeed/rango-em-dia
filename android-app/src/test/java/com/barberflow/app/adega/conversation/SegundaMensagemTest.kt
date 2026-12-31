@@ -207,6 +207,11 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
                 val chegou = le.all { it in veio }
                 println("@@${if (chegou) "OK" else "PERDEU"} DOIS $onde | $jeito | $um + $dois | veio: ${veio.replace("\n", " / ").take(420)} | NUMA SO: ${junto.replace("\n", " / ").take(420)}")
                 if (!chegou) perdidas += "$onde, $jeito: $um + $dois"
+                // "Feijoada é o número 1" em cima de uma tela em que o 1 é a parmegiana faria ele pedir errado.
+                for (m in Regex("(.+) é o número (\\d+)\\.").findAll(veio)) {
+                    val (prato, numero) = m.destructured
+                    if (veio.lines().none { it.startsWith("*$numero*") && prato in it }) perdidas += "$onde, $jeito: $um + $dois: o número $numero não é $prato"
+                }
             }
         }
         assertTrue("${perdidas.size} perderam prato:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())

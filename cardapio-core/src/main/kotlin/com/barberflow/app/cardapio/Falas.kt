@@ -141,6 +141,15 @@ internal object Avisos {
     fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
     /** "Requeijão?": o nome com interrogação só pergunta. */
     fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
+    private val QUAL_NUMERO = Regex("^(.+) é o número \\d+\\. Para escolher, mande o número\\.$")
+
+    /**
+     * O aviso que ficou para ir com a resposta seguinte, quando ela já traz outra tela: ali o número é de outro prato, e ele pediria errado.
+     * Na lista de pratos ([deLista]), fica só que a casa tem.
+     */
+    fun semNumeroDeOutraTela(aviso: String, deLista: Boolean): String = aviso.lines()
+        .mapNotNull { l -> QUAL_NUMERO.matchEntire(l)?.let { m -> "Temos *${m.groupValues[1]}*.".takeIf { deLista } } ?: l.takeIf { !QUAL_NUMERO.matches(it) } }
+        .joinToString("\n")
 
     /** O número vai no fim da linha: no começo, pareceria uma segunda lista em cima da lista. */
     fun maisDeUma(duvidas: List<Pair<String, List<String>>>, certas: List<String>): String =
@@ -457,6 +466,9 @@ internal fun emLista(nomes: List<String>): String = if (nomes.size < 2) nomes.jo
 
 /** Com muitos nomes, diz os primeiros e quantos faltam. */
 internal fun emListaCurta(nomes: List<String>): String = if (nomes.size <= 6) emLista(nomes) else nomes.take(5).joinToString(", ") + " e mais ${nomes.size - 5}"
+
+/** Ver [Avisos.semNumeroDeOutraTela]. */
+fun semNumeroDeOutraTela(aviso: String, deLista: Boolean): String = Avisos.semNumeroDeOutraTela(aviso, deLista)
 
 /** "Já no pedido: 1x Feijoada completa e 2x Coca-Cola lata." */
 internal fun jaNoPedido(linhas: List<LinhaDoCarrinho>): String =
