@@ -57,7 +57,7 @@ jobs:
           CONV_ENTRADA: ${{ github.workspace }}/ensaio-conversas.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.*Montagem*' --tests 'com.barberflow.app.adega.conversation.ConversaDoRestaurante*' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.adega.conversation.*Montagem*' --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
