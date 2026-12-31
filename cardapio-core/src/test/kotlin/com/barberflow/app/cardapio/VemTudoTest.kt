@@ -285,6 +285,20 @@ class VemTudoTest {
                 .confere()
             assertEquals(nome, listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), trocado.conferido.mudancas)
         }
+        // Os dois têm sobrenome, ou o novo veio com hífen ou no plural.
+        for (nome in listOf("Feijão preto", "Feijão-preto", "Feijões pretos")) {
+            val trocado = Conversa(base.daCasa("feijao") { it.copy(nome = "Feijão carioca") }).comeca()
+                .escolhe("Marmita").escolhe("M").escolhe("Frango").escolhe("Tirar ingrediente").escolhe("Feijão carioca")
+                .muda { it.acabou("feijao").item("marmita") { i -> i.copy(retiraveis = listOf(Ingrediente("ing-novo", nome))) } }
+                .confere()
+            assertEquals(nome, listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão carioca")), trocado.conferido.mudancas)
+        }
+        // Só a palavra de ligação igual não é a mesma comida: segue sem aviso.
+        val outraComida = Conversa(base.daCasa("feijao") { it.copy(nome = "Feijão de corda") }).comeca()
+            .escolhe("Marmita").escolhe("M").escolhe("Frango").escolhe("Tirar ingrediente").escolhe("Feijão de corda")
+            .muda { it.acabou("feijao").item("marmita") { i -> i.copy(retiraveis = listOf(Ingrediente("ing-novo", "Salada de repolho"))) } }
+            .confere()
+        assertEquals(emptyList<Mudanca>(), outraComida.conferido.mudancas)
 
         // Outros avisos de "não dá para tirar" continuam intactos: cebola do bife e ingrediente próprio do item.
         val cebolaDoBife = Conversa(base).comeca()

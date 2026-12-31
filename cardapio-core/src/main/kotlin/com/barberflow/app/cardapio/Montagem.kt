@@ -1119,17 +1119,20 @@ internal class Motor(private val casa: CasaNoTurno) {
     /**
      * Só a opção de "vem tudo" tem chave "item/<opção>": se não dá mais para tirar, é porque acabou ou foi desligada, e já não vem no prato.
      * Opção apagada de vez continua avisando, e também a que ainda vem com outra chave ("Feijão" escrito no item) ou
-     * trocada por parecida ("Feijão preto", "Feijao"): calar ali mandaria o feijão a quem pediu sem. Aviso a mais não faz mal.
+     * trocada por outra com uma palavra igual ("Feijão preto" no lugar de "Feijão carioca"): calar ali mandaria o feijão a quem pediu sem. Aviso a mais não faz mal.
      */
     private fun saiuDoVemTudo(itemId: String, r: Retiravel, tiraHoje: List<Retiravel>): Boolean {
         if (!r.chave.startsWith("item/")) return false
         val tirado = palavrasDoNome(r.nome)
-        if (tiraHoje.any { h -> palavrasDoNome(h.nome).let { it.containsAll(tirado) || tirado.containsAll(it) } }) return false
+        if (tiraHoje.any { h -> palavrasDoNome(h.nome).let { it.isEmpty() || tirado.isEmpty() || it.any(tirado::contains) } }) return false
         val etapasDeEscolha = c.etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.ESCOLHA }.mapTo(HashSet()) { it.id }
         return c.opcoes.any { it.id == r.chave.substringAfter('/') && it.etapaId in etapasDeEscolha }
     }
 
-    private fun palavrasDoNome(nome: String): Set<String> = nomeSimples(limpo(nome)).split(' ').filterTo(HashSet()) { it.isNotEmpty() }
+    /** As palavras que dizem o que é, no singular: "Feijões-pretos" e "Feijão preto" dão as mesmas. "de", "com" e outras de ligação não contam. */
+    private fun palavrasDoNome(nome: String): Set<String> = semHifen(nomeSimples(limpo(nome))).split(' ')
+        .filter { it.length > 2 && it != "com" && it != "sem" }
+        .mapTo(HashSet()) { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.
