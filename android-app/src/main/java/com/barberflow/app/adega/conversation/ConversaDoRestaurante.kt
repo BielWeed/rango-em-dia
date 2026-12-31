@@ -29,6 +29,7 @@ import com.barberflow.app.cardapio.naoTemAssim
 import com.barberflow.app.cardapio.achaPrato
 import com.barberflow.app.cardapio.avisoDeOpcaoSemLer
 import com.barberflow.app.cardapio.avisoDeOutroPrato
+import com.barberflow.app.cardapio.contaOPreparo
 import com.barberflow.app.cardapio.pratoDaPergunta
 import com.barberflow.app.cardapio.procurarNoCardapio
 import com.barberflow.app.cardapio.restricaoSemRegistro
@@ -1395,7 +1396,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa && !(parte == Parte.MONTANDO && TROCA_DE_ITEM.containsMatchIn(dito))) avisoDeOutroPrato(escrito, s.pedido, loja) else null
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         // "Strogonoff bem passado" fala do prato e é recado: o que já ia para o papel da cozinha continua indo.
-        val vaiAoPapel = outroPrato != null && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
+        val vaiAoPapel = outroPrato != null && contaOPreparo(escrito, loja) && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
         val textoLivre = if (parte == Parte.ENDERECO) a.pedido.parte == Parte.CONFERE_ENDERECO else parte == Parte.MONTANDO && (s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)
         if (outroPrato != null && !vaiAoPapel && (textoLivre || (a is Andamento.Falar && !a.entendeu && !a.duvida))) return responde(outroPrato)
         // "Coca" com o carrinho na tela: mostra o prato e pergunta, como na lista. Só o que foi achado de verdade; o resto segue como sempre.
@@ -1465,7 +1466,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Ninguém entendeu a frase: ela vai no recado do pedido, e ele lê isso agora.
         val guardou = guardar(a)
         if (guardou is Andamento.Falar && guardou != a) return guardado(guardou)
-        val r = aplicar(s, a, ctx, loja)
+        // "Marmita mudou de R$ 22,00 para R$ 25,00" sai em cima da tela nova: se ele escrever antes, a resposta seguinte leva isso junto.
+        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && a.fala.avisos.isNotEmpty() && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.joinToString("\n")) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.

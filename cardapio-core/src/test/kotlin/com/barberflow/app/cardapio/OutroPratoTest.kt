@@ -55,4 +55,19 @@ class OutroPratoTest {
     fun vouBuscarComOPedidoJuntoNaoEPratoNovo() {
         for (parte in listOf(Parte.ENDERECO, Parte.PAGAMENTO, Parte.RESUMO)) assertNull(avisoDeOutroPrato("vou buscar, 2 cocas", Pedido(parte = parte), loja))
     }
+
+    @Test
+    fun preparoSoContaForaDoNomeDoPrato() {
+        assertTrue(contaOPreparo("coca bem quente", loja))
+        assertFalse(contaOPreparo("coca também", loja))
+        val grelhado = Fechando(casa.copy(itens = casa.itens + Item("file", "bebidas", "Frango grelhado", precoCents = 3_000))).comeca().loja
+        assertFalse(contaOPreparo("frango grelhado", grelhado))
+        assertTrue(contaOPreparo("frango grelhado bem passado", grelhado))
+    }
+
+    @Test
+    fun quantidadeNaFrenteNaoENumeroDaCasa() {
+        val rua = Pedido(parte = Parte.ENDERECO)
+        for (dito in listOf("2 cocas", "e 2 cocas")) assertTrue(dito, avisoDeOutroPrato(dito, rua, loja) != null)
+    }
 }

@@ -24,6 +24,13 @@ fun soOutroPrato(escrito: String, p: Pedido, loja: LojaNoTurno): Boolean {
     return achados.isNotEmpty() && (p.parte != Parte.MONTANDO || (deste !in achados && p.montagem.escolhidos.none { it.removePrefix("item:") in achados }))
 }
 
+/** "Strogonoff bem passado" fala do prato e de como fazer. "Frango grelhado", na casa que vende esse, é só o prato, e "coca também" também. */
+fun contaOPreparo(escrito: String, loja: LojaNoTurno): Boolean {
+    val achados = achadosDe(escrito, loja).toSet()
+    val doPrato = loja.casa.cardapio.itens.filter { it.id in achados }.flatMap { nomeSimples(it.nome).split(' ', '-') }.toSet()
+    return falaDePreparo(nomeSimples(escrito).split(' ').filter { it !in doPrato }.joinToString(" "))
+}
+
 private val DO_ITEM = setOf(Tela.QUANTAS, Tela.COMO_QUER, Tela.ETAPA, Tela.QUANTIDADE, Tela.INGREDIENTES, Tela.QUAL_ETAPA)
 private val DO_FECHAMENTO = setOf(Parte.RECEBER, Parte.BAIRRO, Parte.ENDERECO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO)
 
