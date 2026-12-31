@@ -1097,7 +1097,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun comOPedidoDaChegada(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderConversationState {
         if (escrito.length > MAX_ANTES_DO_NOME || !loja.recebendo || limite(ctx) != null || ehPergunta(escrito)) return s
         // "Oi, aqui é a Maria" na casa da pizza "Dona Maria" é gente se apresentando.
-        if (naoAnotado(s, escrito, dito, ctx, loja) == null && !pedeEscrito(escrito) && (SE_APRESENTA.containsMatchIn(dito) || procuradoNoLugarDoNome(s, escrito, ctx, loja) == null)) return s
+        if (naoAnotado(s, escrito, dito, ctx, loja) == null && !pedeEscrito(escrito) && (CHEGA_SE_APRESENTANDO.containsMatchIn(dito) || procuradoNoLugarDoNome(s, escrito, ctx, loja) == null)) return s
         val comNome = ctx.copy(customer = ctx.customer.copy(nameConfirmed = true), aoBuscar = {})
         val achou = procura(s.vai(OrderStep.MAIN_MENU), escrito, dito, comNome, loja, noMenu = true) ?: return s
         return if (achou.next.step == OrderStep.PEDIDO) comAFraseGuardada(s, escrito) else s
@@ -1954,7 +1954,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_DUVIDA_CARACTERES = 160
         const val MAX_DUVIDA_LINHAS = 6
         const val MAX_COPIA = 400
-        private val SE_APRESENTA = Regex("\\b(?:aqui (?:e|eh)|quem fala|me chamo|meu nome|sou (?:a|o|eu))\\b")
+        private val CHEGA_SE_APRESENTANDO = Regex("\\b(?:aqui (?:e|eh)|quem fala|me chamo|meu nome|sou (?:a|o|eu))\\b")
         const val MAX_ANTES_DO_NOME = 4_000
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."

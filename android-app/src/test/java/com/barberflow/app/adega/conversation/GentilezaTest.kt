@@ -338,6 +338,10 @@ class GentilezaTest {
         for (f in listOf("quero falar com um atendente", "quero uma parmegiana, tenho alergia a camarão")) {
             val p = Papo(nome = null).diz(f); assertEquals("$f => ${p.fala}", emptyList<String>(), p.s.frasesAntesDoNome); assertEquals(f, OrderStep.HANDOFF, p.s.step)
         }
+        // Gente se apresentando na casa que vende a "Dona Maria" não é pedido; pedir continua sendo.
+        val donaMaria = cardapio().let { c -> c.copy(itens = c.itens.map { if (it.nome.startsWith("Parmegiana")) it.copy(nome = "Dona Maria") else it }) }
+        for (f in listOf("Oi, aqui é a Maria", "meu nome é Maria", "sou a Maria")) { val p = Papo(donaMaria, null).diz(f); assertEquals("$f => ${p.fala}", emptyList<String>(), p.s.frasesAntesDoNome); assertTrue(f, p.diz("Maria").m.achados.isEmpty()) }
+        Papo(donaMaria, null).diz("Oi, sou o Davi, quero uma Dona Maria").let { p -> assertEquals(p.fala, 1, p.s.frasesAntesDoNome.size); assertTrue(p.diz("Davi Lima").m.achados.isNotEmpty()) }
         // O nome certo na segunda tentativa não perde o pedido, e "cancelar" tira.
         val errou = Papo(nome = null).diz("Oi, quero uma parmegiana", "123", "Ana Paula"); assertTrue(errou.fala, "É esse?" in errou.fala)
         val desistiu = Papo(nome = null).diz("Oi, quero uma parmegiana", "cancelar", "Ana Paula"); assertEquals(nada, desistiu.fala)

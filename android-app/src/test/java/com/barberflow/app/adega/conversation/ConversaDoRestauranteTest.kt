@@ -1187,7 +1187,7 @@ class ConversaDoRestauranteTest {
         for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("oi, sou a Ana, quero 2 marmitas", "tenho fome, quero uma marmita", "quero uma marmita pra minha filha", "já paguei, tenho o comprovante", "já paguei, não posso esperar", "já fiz o pix, sou a Ana")) tenta {
             val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao)
         }
-        for (passo in listOf("carrinho", "pagamento", "troco", "resumo")) for (fala in listOf("já fiz o pix, sou a Ana", "já paguei, não posso esperar")) tenta { chamouACasa("$passo | $fala", ondeGuarda().getValue(passo)().diz(fala)) }
+        for (passo in listOf("carrinho", "pagamento", "troco", "resumo")) for (fala in listOf("já fiz o pix, sou a Ana", "já fiz o pix, sou Ana", "já paguei, não posso esperar", "já paguei, tenho o comprovante")) tenta { chamouACasa("$passo | $fala", ondeGuarda().getValue(passo)().diz(fala)) }
         // As mesmas palavras, com restrição de verdade.
         for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("sou a Ana, tenho alergia a camarão", "sou celíaca", "não posso com pimenta")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", fala in p.s.pedido.observacao) }
     }
