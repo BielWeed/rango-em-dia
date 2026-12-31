@@ -1081,8 +1081,7 @@ private fun CartaoOpcaoPorTamanho(
             val avisoTam = if (
                 !passo.pago &&
                 cents == null &&
-                linha.opcaoId != null &&
-                opcaoSemPreco(rascunho, linha.opcaoId, tamOp.id)
+                linha.opcaoId?.let { opcaoSemPreco(rascunho, it, tamOp.id) } == true
             ) {
                 AVISO_SEM_PRECO
             } else {
