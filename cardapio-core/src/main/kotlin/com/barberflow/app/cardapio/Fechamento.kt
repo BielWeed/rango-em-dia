@@ -150,8 +150,16 @@ private fun achouOutro(p: Pedido, a: Andamento): Boolean = (a as? Andamento.Fala
 /**
  * "Quero uma feijoada" e logo "e uma coca", antes de a primeira resposta sair: ele nunca viu a feijoada, então a tela traz os pratos das duas
  * mensagens. O que a segunda não achou é dito em cima dos pratos da primeira. Só mostra: nada vai ao carrinho.
+ * Se a primeira já entrou no pedido, a tela que contaria isso também não saiu: a de agora conta, para ele não pedir de novo.
  */
 fun juntarAchados(antes: Pedido, agora: Andamento, habitual: Habitual?, loja: LojaNoTurno): Andamento {
+    val junta = juntarPratos(antes, agora, habitual, loja)
+    val noPedido = antes.montagem.carrinho
+    if (junta !is Andamento.Falar || junta.pedido.parte != Parte.MONTANDO || junta.pedido.montagem.tela == Tela.CARRINHO || noPedido.isEmpty()) return junta
+    return junta.copy(fala = junta.fala.copy(topo = listOfNotNull(junta.fala.topo, jaNoPedido(noPedido)).joinToString("\n")))
+}
+
+private fun juntarPratos(antes: Pedido, agora: Andamento, habitual: Habitual?, loja: LojaNoTurno): Andamento {
     val a = antes.montagem
     // "É um desses?" é palpite: não vale segurar.
     if (agora !is Andamento.Falar || antes.parte != Parte.MONTANDO || a.tela != Tela.BUSCA || a.achados.isEmpty() || a.tipoDeAchado == TipoDeAchado.TALVEZ) return agora

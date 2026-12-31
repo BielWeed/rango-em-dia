@@ -622,7 +622,7 @@ internal class Listas(private val casa: CasaNoTurno) {
             // Só o que acabou de entrar aparece inteiro. Sem dizer dos outros, o subtotal parece o preço dele, e a marmita, perdida.
             destaque.isNotEmpty() -> destaque.flatMap { noCarrinho(it, detalheDaLinha(it)) } + when {
                 outros.isEmpty() -> emptyList()
-                m.carrinho.size <= 3 -> listOf("", "Já no pedido: ${emLista(outros.map { "${it.quantidade}x ${limpo(it.retrato.nomeEscrito)}" })}.")
+                m.carrinho.size <= 3 -> listOf("", jaNoPedido(outros))
                 outros.size == 1 -> listOf("", "E mais 1 item que já estava no pedido.")
                 else -> listOf("", "E mais ${outros.size} itens que já estavam no pedido.")
             }

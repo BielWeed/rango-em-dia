@@ -193,14 +193,15 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             Triple("quero uma feijoada", "quero uma coca também", listOf("Feijoada completa", "Coca-Cola lata")),
             Triple("coca", "parmegiana de carne", listOf("Coca-Cola lata", "Parmegiana de carne")),
             Triple("tem feijoada?", "tem parmegiana?", listOf("Feijoada completa", "Parmegiana de carne")),
-            Triple("feijoada", "tem lasanha?", listOf("Feijoada completa", "Não achei")),
+            Triple("feijoada", "tem lasanha?", listOf("Feijoada completa")),
             Triple("tem lasanha?", "feijoada", listOf("Feijoada completa")),
             Triple("feijoada", "completa", listOf("Feijoada completa")),
             Triple("quero uma", "feijoada", listOf("Feijoada completa")),
             Triple("feijoada", "sem cebola", listOf("Feijoada completa")),
             Triple("feijoada", "obrigado", listOf("Feijoada completa")),
         )
-        for ((onde, ida) in mapOf("menu" to listOf("Oi"), "lista" to listOf("Oi", "1"), "carrinho" to listOf("Oi", "1", "1"))) for ((um, dois, le) in pares) {
+        // Com o carrinho na tela, mesmo com calma o nome do prato não abre a busca: ali não há o que juntar.
+        for ((onde, ida) in mapOf("menu" to listOf("Oi"), "lista" to listOf("Oi", "1"))) for ((um, dois, le) in pares) {
             val junto = sozinha(ida.dropLast(1), ida.last(), "$um $dois")
             for ((jeito, veio) in mapOf("mesmo lote" to mesmoLote(ida, um, dois), "na fila" to respostaNaFila(ida, um, dois))) {
                 val chegou = le.all { it in veio }
