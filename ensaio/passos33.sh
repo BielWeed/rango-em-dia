@@ -13,5 +13,7 @@ echo "=== E: agradecer nao troca a tela"; quem 233 "Grato Teste"; menu Dora; R=$
 echo "=== F: numero mandado na pressa nao escolhe"; quem 234 "Numero Teste"; menu Enzo; r "quero uma água" "1"; nao "Subtotal" "nada no carrinho"; tem "Água 500 ml" "mostra a agua para ele escolher"
 echo "=== G: alergia na segunda passa na frente"; quem 235 "Alergia Teste"; menu Fabi; r "quero uma pizza" "tenho alergia a camarão"; nao "Subtotal" "nada no carrinho"; if grep -qiE "alergia|casa" /tmp/ens/r.txt; then echo "  [OK] a alergia foi respondida"; else echo "  [FALHOU] a alergia sumiu"; fi
 echo "=== H: cliente novo, nome e outro prato"; quem 236 "Novo Teste"; d "Oi, quero uma água"; tem "nome" "pede o nome"; r "Gil" "e uma pizza"; tem "Água 500 ml" "o pedido da chegada continua"; tem "Pizza" "e o de agora tambem"; nao "Subtotal" "nada no carrinho"
-echo "=== I: o que entrou no pedido e dito"; quem 237 "Entrou Teste"; d "oi"; d "Hugo"; e Bebidas; R=$(robos $n); r "Água 500 ml" "e uma pizza"; tem "Água 500 ml" "ele sabe da agua"; ult
+echo "=== I: o que entrou no pedido e dito"; quem 237 "Entrou Teste"; d "oi"; d "Hugo"; e Marmitas Bebidas; r "água" "e uma pizza"; tem "Água 500 ml" "ele sabe da agua"; tem "Pizza" "e ve a pizza"; ult
+echo "=== J: dieta logo depois do prato"; quem 238 "Dieta Teste"; menu Iris; R=$(robos $n); r "quero uma água" "tem opção vegana?"; UMA $R; tem "Não achei *vegana*" "diz que nao achou"; tem "falar com a casa" "manda falar com a casa"; tem "Água 500 ml" "a agua continua"
+echo "=== K: dieta antes do prato"; quem 239 "Dieta Dois"; menu Joel; R=$(robos $n); r "tem opção vegana?" "quero uma pizza"; UMA $R; tem "Não achei *vegana*" "o aviso nao some"; tem "falar com a casa" "manda falar com a casa"; tem "Pizza" "e mostra a pizza"
 falhas
