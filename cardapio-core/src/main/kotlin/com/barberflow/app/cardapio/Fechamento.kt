@@ -842,6 +842,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         FIM_DE_TRECHO.findAll(dito).any { loja.falaDeRetirar(dito.substring(0, it.range.first)) && soQuantidadeEItem(dito.substring(it.range.last + 1), loja.casa.cardapio) }
     }
 
+    fun falaDeRetirada(escrito: String): Boolean = querRetirar(escrito) || retiradaComItem(escrito)
+
     /** Troca para retirada, mas nada entra no carrinho sozinho: diz por onde mudar o pedido. Casa sem retirada só explica. */
     private fun retirarSemMudarOsItens(p: Pedido): Andamento {
         if (Recebimento.RETIRADA !in jeitos) return retirar(p)
@@ -1396,6 +1398,9 @@ private val COMECA_COM_ENDERECO = Regex(
         "|(?!$NAO_INICIO_ENDERECO)(?:\\d{1,2} de [a-z]+|[a-z]+)(?: [a-z.]+){0,6},\\s*(?:n[°ºo.]?\\s*)?\\d+[a-z]?(?![a-z0-9:/])$NAO_UNIDADE_POS_NUM" +
         "|(?:\\d{1,2} de (?!(?:$NAO_TOKEN_LOGRADOURO)\\b)[a-z]+|(?!(?:$NAO_TOKEN_LOGRADOURO)\\b|bom dia\\b|boa (?:tarde|noite)\\b|nossa (?!senhora\\b))[a-z]+)(?: (?!(?:$NAO_TOKEN_LOGRADOURO)\\b)[a-z.]+){0,6}(?<!\\b(?:de|do|da|dos|das))\\s+(?:n[°ºo.]?\\s*)?\\d+[a-z]?(?![a-z0-9:/])$NAO_UNIDADE_POS_NUM)",
 )
+/** "Rua Regente Feijó, 45", "Paulista 900": com rua, complemento ou número, é o lugar, mesmo que a casa venda feijoada ou o sabor Paulista. */
+internal fun podeSerORua(escrito: String): Boolean = nomeSimples(escrito).let { d -> d.any(Char::isDigit) || temIndicioDeEndereco(d) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(d) }
+
 internal fun temIndicioDeEndereco(dito: String): Boolean =
     PALAVRA_DE_ENDERECO.containsMatchIn(dito) || LUGAR_DE_ENDERECO.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)
 

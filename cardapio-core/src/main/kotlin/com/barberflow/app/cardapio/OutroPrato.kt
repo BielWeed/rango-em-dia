@@ -20,7 +20,7 @@ fun achaPrato(escrito: String, loja: LojaNoTurno): Boolean = '?' !in escrito && 
 fun soOutroPrato(escrito: String, p: Pedido, loja: LojaNoTurno): Boolean {
     if ('?' in escrito || !Fechador(loja, null).todasConhecidas(escrito)) return false
     val achados = achadosDe(escrito, loja)
-    val deste = p.montagem.rascunho?.itemId
+    val deste = p.montagem.rascunho?.itemId ?: p.montagem.linha?.let { p.montagem.carrinho.getOrNull(it) }?.itemId
     return achados.isNotEmpty() && (p.parte != Parte.MONTANDO || (deste !in achados && p.montagem.escolhidos.none { it.removePrefix("item:") in achados }))
 }
 
@@ -33,6 +33,8 @@ fun avisoDeOutroPrato(escrito: String, p: Pedido, loja: LojaNoTurno): String? {
     return when {
         p.parte == Parte.MONTANDO && p.montagem.tela !in DO_ITEM -> null
         p.parte != Parte.MONTANDO && p.parte !in DO_FECHAMENTO -> null
+        // "Vou buscar, 2 marmitas" muda a entrega para retirada.
+        Fechador(loja, null).falaDeRetirada(escrito) || (p.parte == Parte.ENDERECO && podeSerORua(escrito)) -> null
         !soOutroPrato(escrito, p, loja) -> null
         p.parte == Parte.MONTANDO -> "$naoAnotei Termine este item primeiro e depois escreva de novo, que eu procuro."
         p.parte == Parte.RESUMO && "itens" in p.mostrados -> "$naoAnotei ${TelasDoFechamento.paraMudarOPedido(p.mostrados.indexOf("itens") + 1)}"

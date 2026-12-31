@@ -43,4 +43,16 @@ class OutroPratoTest {
         assertEquals("Ainda não anotei \"e uma coca\".", Avisos.semNumeroDeOutraTela("Ainda não anotei \"e uma coca\". Para mudar o pedido, mande 3.", deLista = false))
         assertEquals("Ainda não marquei \"frango\".", Avisos.semNumeroDeOutraTela(avisoDeOpcaoSemLer("frango"), deLista = false))
     }
+
+    @Test
+    fun ruaComNomeDeComidaERua() {
+        val rua = Pedido(parte = Parte.ENDERECO)
+        for (dito in listOf("Rua da Coca, 45", "Avenida Marmita", "Marmita 900", "casa da marmita, fundos")) assertNull(dito, avisoDeOutroPrato(dito, rua, loja))
+        assertTrue(avisoDeOutroPrato("e uma coca", rua, loja) != null)
+    }
+
+    @Test
+    fun vouBuscarComOPedidoJuntoNaoEPratoNovo() {
+        for (parte in listOf(Parte.ENDERECO, Parte.PAGAMENTO, Parte.RESUMO)) assertNull(avisoDeOutroPrato("vou buscar, 2 cocas", Pedido(parte = parte), loja))
+    }
 }

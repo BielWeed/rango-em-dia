@@ -24,6 +24,8 @@ import com.barberflow.app.cardapio.pedeSocorro
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.acaoNaObservacao
+import com.barberflow.app.cardapio.avisoDeOutroPrato
+import com.barberflow.app.cardapio.temParaOPapel
 import com.barberflow.app.cardapio.entende
 import com.barberflow.app.cardapio.foraDoEndereco
 import com.barberflow.app.cardapio.mexeNoPedido
@@ -364,11 +366,15 @@ class OrderTurnRunner(
         return montagem.achados.isNotEmpty() && montagem.tipoDeAchado != TipoDeAchado.TALVEZ
     }
 
-    /** "1" e logo "sem cebola", ou "e uma coca", com a pergunta do prato ou do fechamento ainda na fila: a resposta vai junto dela. Sim, não e número esperam a leitura. */
-    internal suspend fun falaNaPressa(clientId: String, state: OrderConversationState, texto: String, now: Long): Boolean {
+    /**
+     * "1" e logo "sem cebola", ou "e uma coca", com a pergunta do prato ou do fechamento ainda na fila: a resposta vai junto dela. Sim, não e número esperam a leitura.
+     * [leu]: a pergunta ele já leu, e na fila está a resposta ao balão anterior. Ali só passam o outro prato e o recado; "deixa eu ver" continua esperando.
+     */
+    internal suspend fun falaNaPressa(clientId: String, state: OrderConversationState, texto: String, leu: Boolean, now: Long): Boolean {
         if (state.step != OrderStep.PEDIDO || !perguntaQueEsperaNumero(state.pedido) || texto.none(Char::isLetter)) return false
         if (parseMenuNumber(texto) != null || conversaCurta(texto) != null || ehCortesia(normalizeCommand(texto), comSim = true)) return false
-        return restaurante?.loja(clientId, now) != null
+        val loja = restaurante?.loja(clientId, now) ?: return false
+        return !leu || temParaOPapel(texto, loja) || avisoDeOutroPrato(texto, state.pedido, loja) != null
     }
 
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
