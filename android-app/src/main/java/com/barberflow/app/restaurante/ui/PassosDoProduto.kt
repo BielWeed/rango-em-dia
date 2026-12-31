@@ -76,6 +76,7 @@ import com.barberflow.app.cardapio.comNome
 import com.barberflow.app.cardapio.comQuantas
 import com.barberflow.app.cardapio.comVemTudo
 import com.barberflow.app.cardapio.linhasDaFicha
+import com.barberflow.app.cardapio.opcaoSemPreco
 import com.barberflow.app.cardapio.passosDoItem
 import com.barberflow.app.cardapio.quantasDoPasso
 import com.barberflow.app.cardapio.textoDoPasso
@@ -94,6 +95,7 @@ private const val CHAVE_POS_NOME_ITEM = "item-nome"
 private const val CHAVE_POS_AVISO_GERAL = "aviso-geral"
 private const val AVISO_MEDIA_SABORES =
     "Metade de cada: o robô cobra a média. Uma de R$ 50 com uma de R$ 54 sai R$ 52."
+private const val AVISO_SEM_PRECO = "Sem preço: o cliente não vê. Escreva 0 se não cobra a mais."
 private val LOCALE_PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 private val NOMES_GENERICOS = setOf("outro", "item", "produto")
 
@@ -138,6 +140,11 @@ private val MapaIntSaver: Saver<Map<String, Int>, Any> = listSaver<Map<String, I
             }
         }
     },
+)
+
+private val ConjuntoStringSaver: Saver<Set<String>, Any> = listSaver<Set<String>, String>(
+    save = { it.toList() },
+    restore = { it.toSet() },
 )
 
 private val LinhaRemovidaSaver: Saver<LinhaRemovida?, Any> = listSaver<LinhaRemovida?, String>(
@@ -270,6 +277,9 @@ internal fun PassosDoProduto(
     var saboresPorChave by rememberSaveable(itemId, passoChave, stateSaver = MapaIntSaver) {
         mutableStateOf(saboresIniciais(rascunho, passo, linhas, quantasSabores))
     }
+    var saboresTocados by rememberSaveable(itemId, passoChave, stateSaver = ConjuntoStringSaver) {
+        mutableStateOf(emptySet<String>())
+    }
     var ultimaRemovida by rememberSaveable(itemId, passoChave, stateSaver = LinhaRemovidaSaver) {
         mutableStateOf<LinhaRemovida?>(null)
     }
@@ -277,6 +287,12 @@ internal fun PassosDoProduto(
         mutableStateOf<ResultadoDaFicha.Falta?>(null)
     }
     var erroVemTudo by rememberSaveable(itemId, passoChave) { mutableStateOf(false) }
+
+    val opcoesPorTamanho = passo is PassoDaFicha.Opcoes &&
+        !(passo.podeVirTudo && etapa?.vemTudo == true) &&
+        tamanhos.isNotEmpty() &&
+        (rascunho.opcoes.any { it.etapaId == passo.etapaId && it.ativa && it.precoPorTamanho.isNotEmpty() } ||
+            linhas.any { l -> tamanhos.any { (t, _) -> t.id in l.precos } })
 
     // Se a etapa nasceu desligada (podeNaoTer) e linhasDaFicha veio vazia, carrega ao ligar "Tenho".
     LaunchedEffect(passoChave, etapa?.ativa) {
@@ -376,7 +392,8 @@ internal fun PassosDoProduto(
             val padrao = linhas.lastOrNull()?.let { saboresPorChave[it.chave] } ?: 1
             saboresPorChave = saboresPorChave + (chaveNova to padrao)
         }
-        linhas = linhas + LinhaDaFicha(chave = chaveNova, opcaoId = null, nome = "", precos = emptyMap())
+        val precosIniciais = if (opcoesPorTamanho) tamanhos.associate { (t, _) -> t.id to null } else emptyMap()
+        linhas = linhas + LinhaDaFicha(chave = chaveNova, opcaoId = null, nome = "", precos = precosIniciais)
         if (falta?.chave.isNullOrEmpty()) falta = null
     }
 
@@ -435,7 +452,7 @@ internal fun PassosDoProduto(
             is ResultadoDaFicha.Pronto -> {
                 falta = null
                 val atualizado = if (passo is PassoDaFicha.Tamanhos && passo.saboresId != null) {
-                    aplicarSaboresPorTamanho(resultado.cardapio, passo, linhas, saboresPorChave)
+                    aplicarSaboresPorTamanho(resultado.cardapio, passo, linhas, saboresPorChave, saboresTocados)
                 } else {
                     resultado.cardapio
                 }
@@ -445,7 +462,7 @@ internal fun PassosDoProduto(
     }
 
     val mostrarLinhasOpcoes = passo !is PassoDaFicha.Opcoes || !passo.podeNaoTer || etapa?.ativa == true
-    val erroEmAlgumCampo = erroEstaEmCampoVisivel(falta, passo, linhas, tamanhos, mostrarLinhasOpcoes, etapa?.vemTudo == true)
+    val erroEmAlgumCampo = erroEstaEmCampoVisivel(falta, passo, linhas, tamanhos, mostrarLinhasOpcoes, etapa?.vemTudo == true, opcoesPorTamanho)
     val textoBotaoPrincipal = when {
         soUm != null -> "Salvar"
         ehUltimo -> rotuloSalvarProduto(if (mostrarNomeItem) nomeItem else item.nome)
@@ -547,7 +564,12 @@ internal fun PassosDoProduto(
                             posicoes = posicoes,
                             onMudarNome = ::mudarNomeLinha,
                             onMudarPreco = { i, cents -> mudarPrecoLinha(i, "", cents) },
-                            onMudarSabores = { chave, qtd -> if (!ocupado) saboresPorChave = saboresPorChave + (chave to qtd) },
+                            onMudarSabores = { chave, qtd ->
+                                if (!ocupado) {
+                                    saboresPorChave = saboresPorChave + (chave to qtd)
+                                    saboresTocados = saboresTocados + chave
+                                }
+                            },
                             onTirar = ::tirarLinha,
                         )
                     }
@@ -556,9 +578,12 @@ internal fun PassosDoProduto(
                         itemId = itemId,
                         passoChave = passoChave,
                         passo = passo,
+                        rascunho = rascunho,
                         etapa = etapa,
                         texto = texto,
                         linhas = linhas,
+                        tamanhos = tamanhos,
+                        porTamanho = opcoesPorTamanho,
                         falta = falta,
                         erroVemTudo = erroVemTudo,
                         empilhar = empilhar,
@@ -570,7 +595,15 @@ internal fun PassosDoProduto(
                                     erroVemTudo = false
                                     if (etapa.vemTudo) {
                                         falta = null
-                                        onMudar(rascunho.comVemTudo(passo.etapaId, false))
+                                        val atualizado = rascunho.comVemTudo(passo.etapaId, false)
+                                        // Em Vem tudo, linhasDaFicha veio com precos vazio: restaura preços gravados ao abrir edição.
+                                        val doNucleo = linhasDaFicha(atualizado, passo).associateBy { it.opcaoId }
+                                        if (doNucleo.values.any { it.precos.isNotEmpty() }) {
+                                            linhas = linhas.map { l ->
+                                                if (l.precos.isEmpty()) l.copy(precos = l.opcaoId?.let { doNucleo[it]?.precos }.orEmpty()) else l
+                                            }
+                                        }
+                                        onMudar(atualizado)
                                     }
                                 } else if (!etapa.vemTudo) {
                                     if (linhas.any { l -> l.precos.values.any { (it ?: 0L) > 0L } }) {
@@ -591,7 +624,7 @@ internal fun PassosDoProduto(
                             }
                         },
                         onMudarNome = ::mudarNomeLinha,
-                        onMudarPreco = { i, cents -> mudarPrecoLinha(i, "", cents) },
+                        onMudarPreco = ::mudarPrecoLinha,
                         onTirar = ::tirarLinha,
                         onAdicionar = ::adicionarLinha,
                     )
@@ -851,9 +884,12 @@ private fun CorpoOpcoes(
     itemId: String,
     passoChave: String,
     passo: PassoDaFicha.Opcoes,
+    rascunho: CardapioDaCasa,
     etapa: Etapa?,
     texto: TextoDoPasso,
     linhas: List<LinhaDaFicha>,
+    tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
+    porTamanho: Boolean,
     falta: ResultadoDaFicha.Falta?,
     erroVemTudo: Boolean,
     empilhar: Boolean,
@@ -863,7 +899,7 @@ private fun CorpoOpcoes(
     onMudarMaxOpcoes: (Int) -> Unit,
     onTerOpcoes: (Boolean) -> Unit,
     onMudarNome: (Int, String) -> Unit,
-    onMudarPreco: (Int, Long?) -> Unit,
+    onMudarPreco: (Int, String, Long?) -> Unit,
     onTirar: (Int) -> Unit,
     onAdicionar: () -> Unit,
 ) {
@@ -889,25 +925,61 @@ private fun CorpoOpcoes(
                         val erroNome = falta?.takeIf { it.chave == linha.chave && it.noNome }?.mensagem
                         val erroPreco = falta?.takeIf { it.chave == linha.chave && !it.noNome && it.tamanhoId.isNullOrEmpty() }?.mensagem
                         val nomeAlvo = linha.nome.trim().ifEmpty { texto.coluna.ifBlank { "opção" } }
-                        LinhaNomeEPreco(
-                            chavePreco = "$itemId:$passoChave:${linha.chave}",
-                            chaveLinha = linha.chave,
-                            rotuloNome = texto.coluna,
-                            valorNome = linha.nome,
-                            mostrarPreco = !vemTudo,
-                            rotuloPreco = "Valor a mais",
-                            dicaPreco = if (passo.pago) "ex.: 5,00" else "nada",
-                            valorCents = linha.precos[""],
-                            erroNome = erroNome,
-                            erroPreco = erroPreco,
-                            nomeTirar = nomeAlvo,
-                            empilhar = empilhar,
-                            habilitado = habilitado,
-                            posicoes = posicoes,
-                            onMudarNome = { onMudarNome(indiceLinha, it) },
-                            onMudarPreco = { onMudarPreco(indiceLinha, it) },
-                            onTirar = { onTirar(indiceLinha) },
-                        )
+                        if (porTamanho) {
+                            CartaoOpcaoPorTamanho(
+                                itemId = itemId,
+                                passoChave = passoChave,
+                                passo = passo,
+                                rascunho = rascunho,
+                                rotuloNome = texto.coluna,
+                                nomeAlvo = nomeAlvo,
+                                linha = linha,
+                                tamanhos = tamanhos,
+                                erroNome = erroNome,
+                                falta = falta,
+                                empilhar = empilhar,
+                                habilitado = habilitado,
+                                posicoes = posicoes,
+                                onMudarNome = { onMudarNome(indiceLinha, it) },
+                                onMudarPreco = { tamId, cents -> onMudarPreco(indiceLinha, tamId, cents) },
+                                onTirar = { onTirar(indiceLinha) },
+                            )
+                        } else {
+                            val semPreco = !passo.pago && !vemTudo && linha.precos[""] == null &&
+                                linha.opcaoId?.let { opcaoSemPreco(rascunho, it) } == true
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                LinhaNomeEPreco(
+                                    chavePreco = "$itemId:$passoChave:${linha.chave}",
+                                    chaveLinha = linha.chave,
+                                    rotuloNome = texto.coluna,
+                                    valorNome = linha.nome,
+                                    mostrarPreco = !vemTudo,
+                                    rotuloPreco = "Valor a mais",
+                                    dicaPreco = if (passo.pago) "ex.: 5,00" else "nada",
+                                    valorCents = linha.precos[""],
+                                    erroNome = erroNome,
+                                    erroPreco = erroPreco,
+                                    nomeTirar = nomeAlvo,
+                                    empilhar = empilhar,
+                                    habilitado = habilitado,
+                                    posicoes = posicoes,
+                                    onMudarNome = { onMudarNome(indiceLinha, it) },
+                                    onMudarPreco = { onMudarPreco(indiceLinha, "", it) },
+                                    onTirar = { onTirar(indiceLinha) },
+                                )
+                                if (erroPreco == null && semPreco) {
+                                    Text(
+                                        text = AVISO_SEM_PRECO,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = cores.onSurfaceVariant,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -957,6 +1029,98 @@ private fun CorpoOpcoes(
                         comCartao = false,
                         mostrarNome = false,
                     )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CartaoOpcaoPorTamanho(
+    itemId: String,
+    passoChave: String,
+    passo: PassoDaFicha.Opcoes,
+    rascunho: CardapioDaCasa,
+    rotuloNome: String,
+    nomeAlvo: String,
+    linha: LinhaDaFicha,
+    tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
+    erroNome: String?,
+    falta: ResultadoDaFicha.Falta?,
+    empilhar: Boolean,
+    habilitado: Boolean,
+    posicoes: RefPosicoes,
+    onMudarNome: (String) -> Unit,
+    onMudarPreco: (String, Long?) -> Unit,
+    onTirar: () -> Unit,
+) {
+    val cores = MaterialTheme.colorScheme
+    val dicaPreco = if (passo.pago) "ex.: 5,00" else "nada"
+    CartaoBranco(modifier = Modifier.registrarPosicao("linha:${linha.chave}", posicoes)) {
+        LinhaNomeComTirar(
+            chaveLinha = linha.chave,
+            rotulo = rotuloNome,
+            valor = linha.nome,
+            erro = erroNome,
+            nomeTirar = nomeAlvo,
+            habilitado = habilitado,
+            posicoes = posicoes,
+            onMudarNome = onMudarNome,
+            onTirar = onTirar,
+        )
+        Text(
+            text = "Valor a mais",
+            style = estiloRotuloCampo(),
+            color = cores.onSurfaceVariant,
+        )
+        val campoTamanho: @Composable (OpcaoDaEtapa, OpcaoDaCasa, Modifier) -> Unit = { tamOp, tamCasa, mod ->
+            val cents = linha.precos[tamOp.id]
+            val erroTam = falta?.takeIf {
+                it.chave == linha.chave && !it.noNome && it.tamanhoId == tamOp.id
+            }?.mensagem
+            val avisoTam = if (
+                !passo.pago &&
+                cents == null &&
+                linha.opcaoId != null &&
+                opcaoSemPreco(rascunho, linha.opcaoId, tamOp.id)
+            ) {
+                AVISO_SEM_PRECO
+            } else {
+                null
+            }
+            CampoDePreco(
+                chave = "$itemId:$passoChave:${linha.chave}:${tamOp.id}",
+                rotulo = tamCasa.nome.trim(),
+                valorCents = cents,
+                onCentavosChange = { onMudarPreco(tamOp.id, it) },
+                habilitado = habilitado,
+                modifier = mod.registrarPosicao("preco:${linha.chave}:${tamOp.id}", posicoes),
+                dica = dicaPreco,
+                erro = erroTam,
+                aviso = avisoTam,
+            )
+        }
+        if (empilhar || tamanhos.size == 1) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                tamanhos.forEach { (tamOp, tamCasa) -> campoTamanho(tamOp, tamCasa, Modifier.fillMaxWidth()) }
+            }
+        } else {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                tamanhos.chunked(2).forEach { par ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        par.forEach { (tamOp, tamCasa) -> campoTamanho(tamOp, tamCasa, Modifier.weight(1f)) }
+                        if (par.size == 1) Spacer(Modifier.weight(1f))
+                    }
                 }
             }
         }
@@ -1298,6 +1462,7 @@ private fun aplicarSaboresPorTamanho(
     passo: PassoDaFicha.Tamanhos,
     linhas: List<LinhaDaFicha>,
     saboresPorChave: Map<String, Int>,
+    saboresTocados: Set<String>,
 ): CardapioDaCasa {
     val saboresId = passo.saboresId ?: return cardapio
     val aplicadas = linhasDaFicha(cardapio, passo)
@@ -1305,6 +1470,8 @@ private fun aplicarSaboresPorTamanho(
     val porNome = aplicadas.associateBy { it.nome.trim().lowercase(LOCALE_PT_BR) }
     var atual = cardapio
     for (linha in linhas) {
+        // Só grava tamanhos novos ou cujo contador a pessoa tocou: não corta limite antigo pelo teto de hoje.
+        if (linha.opcaoId != null && linha.chave !in saboresTocados) continue
         val qtd = saboresPorChave[linha.chave] ?: continue
         val destino = linha.opcaoId?.let(porOpcaoId::get)
             ?: linha.nome.trim().lowercase(LOCALE_PT_BR).takeIf { it.isNotEmpty() }?.let(porNome::get)
@@ -1327,6 +1494,7 @@ private fun erroEstaEmCampoVisivel(
     tamanhos: List<Pair<OpcaoDaEtapa, OpcaoDaCasa>>,
     mostrarLinhasOpcoes: Boolean,
     vemTudo: Boolean,
+    opcoesPorTamanho: Boolean,
 ): Boolean {
     if (falta == null || falta.chave.isEmpty()) return false
     if (passo is PassoDaFicha.Quantas) return false
@@ -1335,7 +1503,11 @@ private fun erroEstaEmCampoVisivel(
     if (falta.noNome) return true
     return when (passo) {
         is PassoDaFicha.Tamanhos -> passo.comPreco && falta.tamanhoId.isNullOrEmpty()
-        is PassoDaFicha.Opcoes -> falta.tamanhoId.isNullOrEmpty() && !(passo.podeVirTudo && vemTudo)
+        is PassoDaFicha.Opcoes -> when {
+            passo.podeVirTudo && vemTudo -> false
+            opcoesPorTamanho -> tamanhos.any { it.first.id == falta.tamanhoId }
+            else -> falta.tamanhoId.isNullOrEmpty()
+        }
         is PassoDaFicha.Sabores -> when {
             !passo.comPreco -> false
             tamanhos.isEmpty() -> falta.tamanhoId.isNullOrEmpty()

@@ -51,6 +51,7 @@ import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.cardapio.VIRADA_MINUTO
 import com.barberflow.app.cardapio.aplicarPrecos
 import com.barberflow.app.cardapio.oQueAcabaNoItem
+import com.barberflow.app.cardapio.opcaoSemPreco
 import com.barberflow.app.cardapio.precosDoItem
 import com.barberflow.app.ui.AoLadoOuEmbaixo
 import java.time.LocalDate
@@ -60,6 +61,7 @@ private val LOCALE_PT_BR_RAPIDO: Locale = Locale.forLanguageTag("pt-BR")
 private val FormaCartaoRapido = RoundedCornerShape(16.dp)
 private val FormaBotaoAcaoRapido = RoundedCornerShape(12.dp)
 private const val ESCALA_EMPILHAR_RAPIDO = 1.3f
+private const val AVISO_SEM_PRECO = "Sem preço: o cliente não vê. Escreva 0 se não cobra a mais."
 
 private val MapaAlteracoesPrecoSaver: Saver<Map<String, Long?>, Any> = listSaver<Map<String, Long?>, String>(
     save = { mapa ->
@@ -239,6 +241,7 @@ internal fun MudarPreco(
 
                 gruposAtuais.forEachIndexed { grupoIdx, grupo ->
                     BlocoGrupoDePreco(
+                        cardapio = cardapio,
                         itemId = itemId,
                         grupoIdx = grupoIdx,
                         grupo = grupo,
@@ -271,6 +274,7 @@ internal fun MudarPreco(
 
 @Composable
 private fun BlocoGrupoDePreco(
+    cardapio: CardapioDaCasa,
     itemId: String,
     grupoIdx: Int,
     grupo: GrupoDePreco,
@@ -282,6 +286,7 @@ private fun BlocoGrupoDePreco(
 ) {
     val cores = MaterialTheme.colorScheme
     val passo = grupo.passo
+    val naoPago = passo is PassoDaFicha.Opcoes && !passo.pago
     val dicaPadrao = when (passo) {
         is PassoDaFicha.Opcoes -> if (passo.pago) "ex.: 4,00" else "ex.: 0,00"
         else -> "ex.: 22,00"
@@ -308,6 +313,7 @@ private fun BlocoGrupoDePreco(
             if (soPrecoUnico) {
                 val cents = entradas[0].value
                 val erro = falta?.takeIf { it.chave == linha.chave && it.tamanhoId.isNullOrEmpty() }?.mensagem
+                val aviso = if (naoPago && cents == null && linha.opcaoId?.let { opcaoSemPreco(cardapio, it) } == true) AVISO_SEM_PRECO else null
                 val rotulo = if (campoUnicoDoItem) "Preço" else linha.nome.trim().ifEmpty { "Preço" }
                 CampoDePreco(
                     chave = "preco-$itemId-$grupoIdx-${linha.chave}",
@@ -318,13 +324,16 @@ private fun BlocoGrupoDePreco(
                     modifier = Modifier.fillMaxWidth(),
                     dica = dicaPadrao,
                     erro = erro,
+                    aviso = aviso,
                 )
             } else {
                 CartaoPrecosPorTamanho(
+                    cardapio = cardapio,
                     itemId = itemId,
                     grupoIdx = grupoIdx,
                     linha = linha,
                     nomesDeTamanho = nomesDeTamanho,
+                    naoPago = naoPago,
                     dica = dicaPadrao,
                     falta = falta,
                     habilitado = habilitado,
@@ -338,10 +347,12 @@ private fun BlocoGrupoDePreco(
 
 @Composable
 private fun CartaoPrecosPorTamanho(
+    cardapio: CardapioDaCasa,
     itemId: String,
     grupoIdx: Int,
     linha: LinhaDaFicha,
     nomesDeTamanho: Map<String, String>,
+    naoPago: Boolean,
     dica: String,
     falta: ResultadoDaFicha.Falta?,
     habilitado: Boolean,
@@ -378,6 +389,7 @@ private fun CartaoPrecosPorTamanho(
             if (umPorLinha) {
                 for ((tamId, nomeTam, cents) in entradas) {
                     val erro = falta?.takeIf { it.chave == linha.chave && it.tamanhoId.orEmpty() == tamId }?.mensagem
+                    val aviso = if (naoPago && cents == null && linha.opcaoId?.let { opcaoSemPreco(cardapio, it, tamId) } == true) AVISO_SEM_PRECO else null
                     CampoDePreco(
                         chave = "preco-$itemId-$grupoIdx-${linha.chave}-$tamId",
                         rotulo = nomeTam,
@@ -389,6 +401,7 @@ private fun CartaoPrecosPorTamanho(
                             .semantics { contentDescription = "$nomeLinha, $nomeTam" },
                         dica = dica,
                         erro = erro,
+                        aviso = aviso,
                     )
                 }
             } else {
@@ -400,6 +413,7 @@ private fun CartaoPrecosPorTamanho(
                     ) {
                         for ((tamId, nomeTam, cents) in par) {
                             val erro = falta?.takeIf { it.chave == linha.chave && it.tamanhoId.orEmpty() == tamId }?.mensagem
+                            val aviso = if (naoPago && cents == null && linha.opcaoId?.let { opcaoSemPreco(cardapio, it, tamId) } == true) AVISO_SEM_PRECO else null
                             CampoDePreco(
                                 chave = "preco-$itemId-$grupoIdx-${linha.chave}-$tamId",
                                 rotulo = nomeTam,
@@ -411,6 +425,7 @@ private fun CartaoPrecosPorTamanho(
                                     .semantics { contentDescription = "$nomeLinha, $nomeTam" },
                                 dica = dica,
                                 erro = erro,
+                                aviso = aviso,
                             )
                         }
                         if (par.size == 1) Spacer(Modifier.weight(1f))

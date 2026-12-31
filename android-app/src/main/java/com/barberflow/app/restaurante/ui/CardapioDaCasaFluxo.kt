@@ -111,7 +111,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal const val LIMITE_RASCUNHO_SALVO: Int = 200_000
+internal const val LIMITE_RASCUNHO_SALVO: Int = 120_000
 
 private const val MSG_CONFIRA_HORARIOS = "Não consegui guardar. Confira os horários."
 private const val MSG_CONFIRA_PRECOS = "Não consegui guardar. Confira os preços."

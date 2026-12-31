@@ -30,6 +30,7 @@ import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -334,6 +335,75 @@ class MudancasRapidasTest : ClientesHarness() {
 
         val btnPronto = clickableWithText("Pronto")
         assertTrue("botão Pronto >= 48 dp; veio ${btnPronto.heightDp()}", btnPronto.heightDp() >= 47.5f)
+    }
+
+    @Test
+    fun `mudar preco avisa opcao antiga sem preco em pergunta nao paga e some ao escrever zero`() {
+        val aviso = "Sem preço: o cliente não vê. Escreva 0 se não cobra a mais."
+        val base = cardapioMarmita().let { c ->
+            c.copy(
+                opcoes = c.opcoes.map { op ->
+                    if (op.id == "op-frango") op.copy(precoCents = null, precoPorTamanho = emptyMap()) else op
+                } + OpcaoDaEtapa("op-moida", "et-carne", "c-moida", precoCents = 0L, ordem = 2),
+                lista = c.lista + OpcaoDaCasa("c-moida", "Carne moída"),
+            )
+        }
+        abrirMudarPreco(cardapio = base, itemId = "marmita")
+
+        mostra(aviso)
+        assertEquals("aviso aparece só na opção sem preço, não na com 0 gravado", 1, texts().count { it == aviso })
+        val campoFrango = campoPor("Frango")
+        val campoMoida = campoPor("Carne moída")
+        assertTrue(
+            "aviso pertence ao campo Frango",
+            campoFrango.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == aviso },
+        )
+        assertFalse(
+            "opção com 0 gravado não mostra aviso",
+            campoMoida.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == aviso },
+        )
+        val avisoNo = textoSolto(aviso)
+        assertTrue("aviso fica abaixo do topo do campo Frango", avisoNo.positionInRoot.y > campoFrango.positionInRoot.y)
+        assertTrue("aviso fica acima do campo Carne moída", avisoNo.positionInRoot.y < campoMoida.positionInRoot.y)
+
+        // Salvar sem mexer mantém null.
+        clicar("Salvar")
+        assertEquals(1, gruposSalvos.size)
+        val semMexer = (aplicarPrecos(base, "marmita", gruposSalvos.single()) as ResultadoDaFicha.Pronto).cardapio
+        assertEquals(base, semMexer)
+        assertNull(semMexer.opcoes.first { it.id == "op-frango" }.precoCents)
+        fechaHarness()
+
+        // Escrever 0 remove o aviso e grava 0L.
+        abrirMudarPreco(cardapio = base, itemId = "marmita")
+        digitar("Frango", "0")
+        naoMostra(aviso)
+        clicar("Salvar")
+        assertEquals(1, gruposSalvos.size)
+        val comZero = (aplicarPrecos(base, "marmita", gruposSalvos.single()) as ResultadoDaFicha.Pronto).cardapio
+        assertEquals(0L, comZero.opcoes.first { it.id == "op-frango" }.precoCents)
+        fechaHarness()
+
+        // Por tamanho em pergunta não paga: mostra o aviso nos tamanhos sem preço e some ao escrever 0.
+        val porTamanho = base.copy(
+            opcoes = base.opcoes.filterNot { it.id == "op-m" }.map { op ->
+                if (op.id == "op-bife") {
+                    op.copy(precoCents = null, precoPorTamanho = mapOf("op-p" to 500L, "op-g" to 800L))
+                } else {
+                    op
+                }
+            },
+        )
+        abrirMudarPreco(cardapio = porTamanho, itemId = "marmita")
+        assertEquals("aviso aparece em P e G do Frango sem preço", 2, texts().count { it == aviso })
+        digitar("Frango, P", "0")
+        assertEquals("ainda falta o G do Frango", 1, texts().count { it == aviso })
+        digitar("Frango, G", "0")
+        naoMostra(aviso)
+        clicar("Salvar")
+        assertEquals(1, gruposSalvos.size)
+        val porTamSalvo = (aplicarPrecos(porTamanho, "marmita", gruposSalvos.single()) as ResultadoDaFicha.Pronto).cardapio
+        assertEquals(mapOf("op-p" to 0L, "op-g" to 0L), porTamSalvo.opcoes.first { it.id == "op-frango" }.precoPorTamanho)
     }
 
     private fun cardapioMarmita(): CardapioDaCasa = CardapioDaCasa(

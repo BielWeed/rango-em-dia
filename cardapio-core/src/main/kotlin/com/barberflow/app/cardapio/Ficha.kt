@@ -50,10 +50,11 @@ fun novoDoQuadro(
 }
 
 private fun acompanhanteDeBebidas(c: CardapioDaCasa, cardapioId: String): Cardapio? {
-    val acompanhantes = c.cardapios.filter { it.ativo && it.tipo == TipoCardapio.ACOMPANHANTE }
-        .sortedWith(compareBy<Cardapio> { it.ordem }.thenBy { it.id })
-    return acompanhantes.firstOrNull { it.id == cardapioId }
+    val ativos = c.cardapios.filter { it.ativo }.sortedWith(compareBy<Cardapio> { it.ordem }.thenBy { it.id })
+    val acompanhantes = ativos.filter { it.tipo == TipoCardapio.ACOMPANHANTE }
+    return ativos.firstOrNull { it.id == cardapioId && (it.tipo == TipoCardapio.ACOMPANHANTE || "bebida" in nomeSimples(it.nome)) }
         ?: acompanhantes.firstOrNull { "bebida" in nomeSimples(it.nome) }
+        ?: ativos.firstOrNull { "bebida" in nomeSimples(it.nome) }
         ?: acompanhantes.firstOrNull()
 }
 
@@ -719,6 +720,21 @@ fun aplicarPrecos(c: CardapioDaCasa, itemId: String, grupos: List<GrupoDePreco>)
         }
     }
     return ResultadoDaFicha.Pronto(atual)
+}
+
+/** O preço fixo no item está faltando? R$ 0,00 vale quando uma escolha obrigatória sempre cobra. */
+fun faltaPrecoNoItem(c: CardapioDaCasa, itemId: String): Boolean {
+    val item = c.itens.firstOrNull { it.id == itemId } ?: return false
+    if (item.ondeFicaOPreco != OndeFicaOPreco.ITEM) return false
+    val etapas = c.etapas.filter { it.itemId == itemId && it.ativa }
+    return item.faltaOPreco(etapas) { id -> c.opcoes.filter { it.etapaId == id && it.ativa } }
+}
+
+/** A opção ativa está sem preço gravado (ou sem preço neste tamanho): o cliente não a vê. */
+fun opcaoSemPreco(c: CardapioDaCasa, opcaoId: String, tamanhoId: String? = null): Boolean {
+    val op = c.opcoes.firstOrNull { it.id == opcaoId && it.ativa } ?: return false
+    return if (tamanhoId.isNullOrEmpty()) op.precoCents == null && op.precoPorTamanho.isEmpty()
+    else op.acrescimoEm(tamanhoId) == null
 }
 
 fun precoCurto(c: CardapioDaCasa, itemId: String): String {

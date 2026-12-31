@@ -133,6 +133,11 @@ internal fun CadastroSimples(
         mutableStateOf<RemovidoCombo?>(null)
     }
 
+    // Base de entrada para recalcular +18 ao digitar sem travar em prefixos como "Rum" em "Rump steak".
+    val nomeAoAbrir = rememberSaveable(itemId) { item.nome }
+    val alcoolAoAbrir = rememberSaveable(itemId) { item.alcool }
+    var tocouAlcool by rememberSaveable(itemId) { mutableStateOf(false) }
+
     var erroNome by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var erroPreco by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var mudouAlgo by rememberSaveable(itemId) { mutableStateOf(false) }
@@ -151,6 +156,13 @@ internal fun CadastroSimples(
                 itens = rascunho.itens.map { atual -> if (atual.id == itemId) transformar(atual) else atual },
             ),
         )
+    }
+
+    fun atualizarNome(novoNome: String) {
+        atualizarItem { atual ->
+            if (tocouAlcool) atual.copy(nome = novoNome)
+            else atual.copy(nome = nomeAoAbrir, alcool = alcoolAoAbrir).comNome(novoNome)
+        }
     }
 
     fun atualizarCombo(novasLinhas: List<LinhaCombo>) {
@@ -184,7 +196,7 @@ internal fun CadastroSimples(
         }
         if (!valido) return
         if (item.nome != nomeLimpo) {
-            atualizarItem { it.comNome(nomeLimpo) }
+            atualizarNome(nomeLimpo)
         }
         enviandoSalvar = true
         onSalvar()
@@ -221,7 +233,7 @@ internal fun CadastroSimples(
             onMudar = { novo ->
                 nome = novo
                 erroNome = null
-                atualizarItem { it.comNome(novo.trim()) }
+                atualizarNome(novo.trim())
             },
             habilitado = !ocupado,
             erro = erroNome,
@@ -262,7 +274,10 @@ internal fun CadastroSimples(
             CartaoChaveAlcool(
                 ligado = item.alcool,
                 habilitado = !ocupado,
-                onAlternar = { ligado -> atualizarItem { it.copy(alcool = ligado) } },
+                onAlternar = { ligado ->
+                    tocouAlcool = true
+                    atualizarItem { it.copy(alcool = ligado) }
+                },
             )
         }
 

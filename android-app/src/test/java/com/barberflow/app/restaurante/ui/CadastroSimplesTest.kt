@@ -253,6 +253,65 @@ class CadastroSimplesTest : ClientesHarness() {
         assertEquals(1, voltou)
     }
 
+    @Test
+    fun `digitar letra a letra nao trava alcool em Rump steak, liga em Cerveja e respeita chave tocada`() {
+        fun digitarNomeLetraALetra(texto: String) {
+            for (i in 1..texto.length) {
+                digitar("Nome", texto.take(i))
+            }
+        }
+
+        // "Rump steak" passa por "Rum" e volta a desligar.
+        abrir(quadro = Quadro.BEBIDA)
+        digitarNomeLetraALetra("Rum")
+        assertTrue("ao passar por Rum, marca +18 temporariamente", itemAtual().alcool)
+        for (i in 4.."Rump steak".length) {
+            digitar("Nome", "Rump steak".take(i))
+        }
+        assertFalse("Rump steak termina desligado", itemAtual().alcool)
+        assertEquals(ToggleableState.Off, clickableWithText("É bebida alcoólica").config.getOrNull(SemanticsProperties.ToggleableState))
+        fechaHarness()
+
+        // "Cerveja lata" letra a letra termina ligado; tocar a chave trava a escolha da pessoa.
+        abrir(quadro = Quadro.BEBIDA)
+        digitarNomeLetraALetra("Cerveja")
+        assertTrue("Cerveja liga +18", itemAtual().alcool)
+        clicar("É bebida alcoólica")
+        assertFalse("pessoa desligou +18", itemAtual().alcool)
+        for (i in "Cerveja".length + 1.."Cerveja lata".length) {
+            digitar("Nome", "Cerveja lata".take(i))
+        }
+        assertFalse("digitar depois de tocar a chave não religa +18", itemAtual().alcool)
+        digitar("Preço", "8,00")
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertFalse("salvar respeita a chave tocada", itemAtual().alcool)
+        fechaHarness()
+
+        // "Cerveja lata" sem tocar a chave termina ligado.
+        abrir(quadro = Quadro.BEBIDA)
+        digitarNomeLetraALetra("Cerveja lata")
+        assertTrue("Cerveja lata letra a letra termina +18", itemAtual().alcool)
+        assertEquals(ToggleableState.On, clickableWithText("É bebida alcoólica").config.getOrNull(SemanticsProperties.ToggleableState))
+        fechaHarness()
+
+        // Tocar a chave para ligar antes de digitar um nome sem álcool também é respeitado.
+        abrir(quadro = Quadro.BEBIDA)
+        clicar("É bebida alcoólica")
+        assertTrue(itemAtual().alcool)
+        digitarNomeLetraALetra("Suco de laranja")
+        assertTrue("chave ligada pela pessoa não desliga ao digitar", itemAtual().alcool)
+        fechaHarness()
+
+        // Item que já era +18 ao abrir continua +18 ao trocar o nome.
+        val jaAlcoolico = cardapioComItem("Licor").let { c ->
+            c.copy(itens = c.itens.map { it.copy(alcool = true) })
+        }
+        abrir(quadro = Quadro.BEBIDA, rascunho = jaAlcoolico)
+        digitarNomeLetraALetra("Água com gás")
+        assertTrue("item que já era +18 ao abrir continua +18", itemAtual().alcool)
+    }
+
     private fun cardapioComItem(nome: String): CardapioDaCasa = CardapioDaCasa(
         cardapios = listOf(Cardapio("almoco", "Almoço", TipoCardapio.PRINCIPAL)),
         categorias = listOf(Categoria("cat", "almoco", "Pratos")),

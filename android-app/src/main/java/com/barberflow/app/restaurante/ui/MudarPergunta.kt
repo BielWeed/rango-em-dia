@@ -342,8 +342,9 @@ internal fun MudarPergunta(
             if (!etapa.ativa) {
                 item(key = "desligada", contentType = "desligada") {
                     PerguntaDesligada(
+                        vemTudo = etapa.vemTudo,
                         habilitado = !ocupado,
-                        onLigar = { mudarEtapa { it.copy(ativa = true) } },
+                        onLigar = { mudarEtapa { it.copy(ativa = true, vemTudo = false) } },
                         modifier = Modifier.padding(horizontal = MARGEM_LATERAL).padding(bottom = 12.dp),
                     )
                 }
@@ -1829,7 +1830,7 @@ private fun DialogoMaisOpcao(
 }
 
 @Composable
-private fun PerguntaDesligada(habilitado: Boolean, onLigar: () -> Unit, modifier: Modifier = Modifier) {
+private fun PerguntaDesligada(vemTudo: Boolean, habilitado: Boolean, onLigar: () -> Unit, modifier: Modifier = Modifier) {
     val cores = MaterialTheme.colorScheme
     Surface(
         shape = FORMA_CARTAO,
@@ -1839,7 +1840,7 @@ private fun PerguntaDesligada(habilitado: Boolean, onLigar: () -> Unit, modifier
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Pergunta desligada. O cliente não vê.",
+                text = if (vemTudo) "Vem tudo: o cliente recebe sem escolher." else "Pergunta desligada. O cliente não vê.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = cores.onSurface,
             )

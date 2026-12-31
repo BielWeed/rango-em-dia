@@ -557,6 +557,128 @@ class EditarProdutoTest : ClientesHarness() {
         )
     }
 
+    @Test
+    fun `editar produto aceita preco zero quando escolha obrigatoria sempre cobra e recusa sem ela`() {
+        val comObrigatoriaPaga = CardapioDaCasa(
+            cardapios = listOf(Cardapio("acais", "Açaís", TipoCardapio.PRINCIPAL, ordem = 0)),
+            categorias = listOf(Categoria("cat-acai", "acais", "Açaís", ordem = 0)),
+            itens = listOf(
+                Item(
+                    id = "acai",
+                    categoriaId = "cat-acai",
+                    nome = "Monte seu açaí",
+                    ondeFicaOPreco = OndeFicaOPreco.ITEM,
+                    precoCents = 0L,
+                    ordem = 0,
+                ),
+            ),
+            etapas = listOf(Etapa("et-copo", "acai", TipoEtapa.ESCOLHA, "copo", Limite(1, 1), ordem = 0)),
+            opcoes = listOf(
+                OpcaoDaEtapa("op-300", "et-copo", "c-300", precoCents = 1_200L, ordem = 0),
+                OpcaoDaEtapa("op-500", "et-copo", "c-500", precoCents = 1_600L, ordem = 1),
+            ),
+            lista = listOf(OpcaoDaCasa("c-300", "300 ml"), OpcaoDaCasa("c-500", "500 ml")),
+        )
+        abrirEditar(rascunho = comObrigatoriaPaga, itemId = "acai")
+        clicar("Salvar")
+        assertEquals("item a 0 com escolha obrigatória paga deve salvar", 1, salvou)
+        naoMostra("Falta o preço.")
+        fechaHarness()
+
+        val parmegianaZero = cardapioParmegiana().let { c ->
+            c.copy(itens = c.itens.map { it.copy(precoCents = 0L) })
+        }
+        abrirEditar(rascunho = parmegianaZero, itemId = "parmegiana")
+        clicar("Salvar")
+        assertEquals("item a 0 sem escolha obrigatória paga continua recusado", 0, salvou)
+        mostra("Falta o preço.")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    fun `completar produto recusa alergia marcada como sim sem nada escolhido e rola ate a pergunta`() {
+        // Quem não respondeu continua podendo salvar como não informado.
+        abrirCompletar()
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(emptySet<Contem>(), rascunhoEstado.itens.single().contem)
+        fechaHarness()
+
+        // "Sim" sem nada marcado recusa, mostra "Marque o que tem." embaixo da pergunta e rola até lá.
+        abrirCompletar()
+        clicar("Sim")
+        repeat(3) { runCatching { rolarLista(600f) } }
+        val scrollAntes = allNodes()
+            .first { it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue("tela precisa estar rolada antes de salvar", scrollAntes > 0f)
+
+        clicar("Salvar")
+        settle()
+        assertEquals("Sim sem nada marcado não pode salvar", 0, salvou)
+        mostra("Marque o que tem.")
+        val scrollDepois = allNodes()
+            .first { it.config.contains(SemanticsActions.ScrollBy) && it.config.contains(SemanticsProperties.VerticalScrollAxisRange) }
+            .config[SemanticsProperties.VerticalScrollAxisRange].value()
+        assertTrue("tela precisa rolar de volta até a pergunta ($scrollDepois < $scrollAntes)", scrollDepois < scrollAntes)
+
+        val pergunta = textoSolto("Tem algo que dá alergia?")
+        val aviso = textoSolto("Marque o que tem.")
+        assertTrue("pergunta voltou à vista", pergunta.positionInRoot.y >= 0f)
+        assertTrue(
+            "aviso fica embaixo da pergunta",
+            aviso.positionInRoot.y >= pergunta.positionInRoot.y + pergunta.size.height - 1f,
+        )
+
+        // Marcar uma alergia limpa o aviso e permite salvar.
+        clicar("Ovo")
+        naoMostra("Marque o que tem.")
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(setOf(Contem.OVO), rascunhoEstado.itens.single().contem)
+        fechaHarness()
+
+        // Trocar para "Não" também limpa o aviso e salva sem alergia.
+        abrirCompletar()
+        clicar("Sim")
+        clicar("Salvar")
+        assertEquals(0, salvou)
+        mostra("Marque o que tem.")
+        clicar("Não")
+        naoMostra("Marque o que tem.")
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(emptySet<Contem>(), rascunhoEstado.itens.single().contem)
+    }
+
+    @Test
+    fun `editar produto recalcula alcool a partir da abertura ao digitar letra a letra`() {
+        fun digitarNomeLetraALetra(texto: String) {
+            for (i in 1..texto.length) {
+                digitar("Nome", texto.take(i))
+            }
+        }
+
+        abrirEditar()
+        digitarNomeLetraALetra("Rum")
+        assertTrue("ao passar por Rum, marca temporariamente +18", rascunhoEstado.itens.single().alcool)
+        for (i in 4.."Rump steak".length) {
+            digitar("Nome", "Rump steak".take(i))
+        }
+        assertFalse("Rump steak volta a desligar +18", rascunhoEstado.itens.single().alcool)
+
+        digitarNomeLetraALetra("Cerveja lata")
+        assertTrue("Cerveja lata letra a letra termina +18", rascunhoEstado.itens.single().alcool)
+        fechaHarness()
+
+        val jaAlcoolico = cardapioParmegiana().let { c ->
+            c.copy(itens = c.itens.map { it.copy(nome = "Licor", alcool = true) })
+        }
+        abrirEditar(rascunho = jaAlcoolico, itemId = "parmegiana")
+        digitarNomeLetraALetra("Suco de uva")
+        assertTrue("item que já era +18 ao abrir continua +18", rascunhoEstado.itens.single().alcool)
+    }
+
     private fun cardapioParmegiana(): CardapioDaCasa = CardapioDaCasa(
         cardapios = listOf(Cardapio("pratos", "Pratos", TipoCardapio.PRINCIPAL, ordem = 0)),
         categorias = listOf(Categoria("cat-pratos", "pratos", "Pratos", ordem = 0)),

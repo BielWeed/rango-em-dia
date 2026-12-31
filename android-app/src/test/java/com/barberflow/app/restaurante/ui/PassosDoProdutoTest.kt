@@ -32,6 +32,8 @@ import com.barberflow.app.ui.ClientesHarness
 import com.barberflow.app.ui.FreshSandboxRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -820,6 +822,295 @@ class PassosDoProdutoTest : ClientesHarness() {
             confereInteiro(campo, "$largura $esperado")
         }
     }
+
+    @Test
+    fun opcoesPorTamanhoCriaEditaValidaBordaEPreservaAoSalvarSemMexer() {
+        val passoCarnes = PassoDaFicha.Opcoes(
+            etapaId = "et-carne",
+            pago = false,
+            podeVirTudo = false,
+            podeNaoTer = false,
+        )
+
+        // (d) Abrir e salvar sem mexer devolve o cardápio igual.
+        val inicial = cardapioMarmitaPorTamanho()
+        abrir(rascunho = inicial, itemId = "marmita", soUm = passoCarnes)
+        mostra("Valor a mais", "P", "G", "nada")
+        assertEquals("5,00", valorDoCampo(camposPorRotulo("P")[0]))
+        assertEquals("8,00", valorDoCampo(camposPorRotulo("G")[0]))
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals("salvar sem mexer mantém o cardápio igual", inicial, rascunhoEstado)
+        assertTrue(mudancas.isEmpty())
+        fechaHarness()
+
+        // (b) Picanha +5/+8 aparece preenchida; mudar P para 10,00 grava 10/8.
+        abrir(rascunho = inicial, itemId = "marmita", soUm = passoCarnes)
+        assertEquals("5,00", valorDoCampo(camposPorRotulo("P")[0]))
+        assertEquals("8,00", valorDoCampo(camposPorRotulo("G")[0]))
+        digitarPorRotulo("P", "10,00", indice = 0)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val picanhaSalva = rascunhoEstado.opcoes.first { it.id == "op-picanha" }
+        assertNull(picanhaSalva.precoCents)
+        assertEquals(mapOf("op-p" to 1_000L, "op-g" to 800L), picanhaSalva.precoPorTamanho)
+        fechaHarness()
+
+        // (a) Carne nova com 8,00 no P e 9,00 no G é gravada com esses valores; tirar a última antiga não troca o modo.
+        val soPicanha = inicial.copy(opcoes = inicial.opcoes.filterNot { it.id == "op-frango" })
+        abrir(rascunho = soPicanha, itemId = "marmita", soUm = passoCarnes)
+        clicar("+ Outra carne")
+        digitarPorRotulo("Carne", "Alcatra", indice = 1)
+        digitarPorRotulo("P", "8,00", indice = 1)
+        digitarPorRotulo("G", "9,00", indice = 1)
+        clicarTirar("Picanha")
+        assertEquals("8,00", valorDoCampo(camposPorRotulo("P").single()))
+        assertEquals("9,00", valorDoCampo(camposPorRotulo("G").single()))
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val opAlcatra = rascunhoEstado.opcoes.first { op ->
+            op.etapaId == "et-carne" && rascunhoEstado.lista.first { it.id == op.opcaoDaCasaId }.nome == "Alcatra"
+        }
+        assertNull(opAlcatra.precoCents)
+        assertEquals(mapOf("op-p" to 800L, "op-g" to 900L), opAlcatra.precoPorTamanho)
+        fechaHarness()
+
+        // (c) Borda paga por tamanho: borda nova sem valor de um tamanho mostra erro no campo certo, e preenchida salva.
+        val pizzaBordaPorTam = cardapioPizza().let { p ->
+            p.copy(
+                etapas = p.etapas.map { if (it.id == "et-borda") it.copy(ativa = true) else it },
+                opcoes = p.opcoes.map { op ->
+                    if (op.id == "op-catupiry") {
+                        op.copy(precoCents = null, precoPorTamanho = mapOf("op-peq" to 500L, "op-grd" to 800L))
+                    } else {
+                        op
+                    }
+                },
+            )
+        }
+        val passoBorda = PassoDaFicha.Opcoes(
+            etapaId = "et-borda",
+            pago = true,
+            podeVirTudo = false,
+            podeNaoTer = true,
+        )
+        abrir(rascunho = pizzaBordaPorTam, itemId = "pizza", soUm = passoBorda)
+        assertEquals("5,00", valorDoCampo(camposPorRotulo("Pequena")[0]))
+        assertEquals("8,00", valorDoCampo(camposPorRotulo("Grande")[0]))
+        clicar("+ Outra borda")
+        mostra("ex.: 5,00")
+        digitarPorRotulo("Borda", "Cheddar", indice = 1)
+        digitarPorRotulo("Pequena", "6,00", indice = 1)
+        clicar("Salvar")
+
+        val msgErro = "Quanto você cobra a mais por Cheddar (Grande)? Se não cobra, escreva 0."
+        assertEquals("sem o valor da Grande não salva", 0, salvou)
+        mostra(msgErro)
+        assertEquals("erro aparece só no campo certo, sem duplicar no aviso geral", 1, texts().count { it == msgErro })
+        val campoPequenaNova = camposPorRotulo("Pequena")[1]
+        val campoGrandeNova = camposPorRotulo("Grande")[1]
+        assertTrue(
+            "erro pertence ao campo Grande",
+            campoGrandeNova.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == msgErro },
+        )
+        assertFalse(
+            "erro não vai para o campo Pequena",
+            campoPequenaNova.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == msgErro },
+        )
+        val erroNo = textoSolto(msgErro)
+        assertTrue("erro fica abaixo do topo do campo Grande", erroNo.positionInRoot.y > campoGrandeNova.positionInRoot.y)
+        assertTrue("erro fica na coluna do campo Grande", erroNo.positionInRoot.x >= campoGrandeNova.positionInRoot.x - 2f)
+
+        digitarPorRotulo("Grande", "9,00", indice = 1)
+        naoMostra(msgErro)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val opCheddar = rascunhoEstado.opcoes.first { op ->
+            op.etapaId == "et-borda" && rascunhoEstado.lista.first { it.id == op.opcaoDaCasaId }.nome == "Cheddar"
+        }
+        assertNull(opCheddar.precoCents)
+        assertEquals(mapOf("op-peq" to 600L, "op-grd" to 900L), opCheddar.precoPorTamanho)
+    }
+
+    @Test
+    fun vemTudoRecusaQuandoHaValorPorTamanhoMaiorQueZeroELiberaAoLimpar() {
+        val base = cardapioMarmitaPorTamanho().let { c ->
+            c.copy(
+                etapas = c.etapas + Etapa("et-acomp", "marmita", TipoEtapa.ESCOLHA, "acompanhamentos", Limite(0, 2), ordem = 2),
+                opcoes = c.opcoes + listOf(
+                    OpcaoDaEtapa("op-arroz", "et-acomp", "c-arroz", precoCents = 0L, ordem = 0),
+                    OpcaoDaEtapa(
+                        id = "op-ovo",
+                        etapaId = "et-acomp",
+                        opcaoDaCasaId = "c-ovo",
+                        precoCents = null,
+                        precoPorTamanho = mapOf("op-p" to 0L, "op-g" to 300L),
+                        ordem = 1,
+                    ),
+                ),
+                lista = c.lista + listOf(OpcaoDaCasa("c-arroz", "Arroz"), OpcaoDaCasa("c-ovo", "Ovo")),
+            )
+        }
+        val passoAcomp = PassoDaFicha.Opcoes(
+            etapaId = "et-acomp",
+            pago = false,
+            podeVirTudo = true,
+            podeNaoTer = false,
+        )
+        abrir(rascunho = base, itemId = "marmita", soUm = passoAcomp)
+
+        assertEquals("3,00", valorDoCampo(camposPorRotulo("G")[1]))
+        clicar("Vem tudo")
+        assertFalse("não liga Vem tudo com valor > 0 por tamanho", rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo)
+        mostra("Tire o valor a mais para usar Vem tudo.")
+
+        digitarPorRotulo("G", "", indice = 1)
+        naoMostra("Tire o valor a mais para usar Vem tudo.")
+        clicar("Vem tudo")
+        assertTrue("sem valor > 0 por tamanho libera Vem tudo", rascunhoEstado.etapas.first { it.id == "et-acomp" }.vemTudo)
+    }
+
+    @Test
+    fun tamanhosNaoCortaLimiteDeSaboresNaoTocadoEGravaSoTocadosENovos() {
+        val pizzaTresSabores = cardapioPizza().let { p ->
+            p.copy(
+                itens = p.itens.map { it.copy(ondeFicaOPreco = OndeFicaOPreco.TAMANHO) },
+                etapas = p.etapas.map { e ->
+                    if (e.id == "et-sab") {
+                        e.copy(limitePorTamanho = mapOf("op-peq" to Limite(1, 1), "op-grd" to Limite(1, 4)))
+                    } else {
+                        e
+                    }
+                },
+                opcoes = p.opcoes.map { op ->
+                    when (op.id) {
+                        "op-peq" -> op.copy(precoCents = 3_000L)
+                        "op-grd" -> op.copy(precoCents = 5_000L)
+                        else -> op
+                    }
+                } + OpcaoDaEtapa("op-portuguesa", "et-sab", "c-portuguesa", ordem = 2),
+                lista = p.lista + OpcaoDaCasa("c-portuguesa", "Portuguesa"),
+            )
+        }
+        val passoTamanhos = PassoDaFicha.Tamanhos(etapaId = "et-tam", comPreco = true, saboresId = "et-sab")
+
+        // Mudar só o preço da Pequena não corta o limite "até 4" da Grande para 3.
+        abrir(rascunho = pizzaTresSabores, itemId = "pizza", soUm = passoTamanhos)
+        digitarPorRotulo("Preço", "35,00", indice = 0)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(3_500L, rascunhoEstado.opcoes.first { it.id == "op-peq" }.precoCents)
+        val sabDepoisPreco = rascunhoEstado.etapas.first { it.id == "et-sab" }
+        assertEquals("limite da Grande não tocado continua até 4", Limite(1, 4), sabDepoisPreco.limitePorTamanho["op-grd"])
+        assertEquals("limite da Pequena não tocado continua 1", Limite(1, 1), sabDepoisPreco.limitePorTamanho["op-peq"])
+        val aposPreco = rascunhoEstado
+        fechaHarness()
+
+        // Tocar o contador da Pequena e criar um tamanho novo grava os dois sem cortar a Grande.
+        abrir(rascunho = aposPreco, itemId = "pizza", soUm = passoTamanhos)
+        clicarContador("Pequena", aumentar = true)
+        clicar("+ Outro tamanho")
+        digitarPorRotulo("Tamanho", "Família", indice = 2)
+        digitarPorRotulo("Preço", "65,00", indice = 2)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val sabFinal = rascunhoEstado.etapas.first { it.id == "et-sab" }
+        assertEquals("Pequena tocada grava 2 sabores", Limite(1, 2), sabFinal.limitePorTamanho["op-peq"])
+        assertEquals("Grande não tocada segue com 4 sabores", Limite(1, 4), sabFinal.limitePorTamanho["op-grd"])
+        val idFamilia = rascunhoEstado.opcoes.first { op ->
+            op.etapaId == "et-tam" && rascunhoEstado.lista.first { it.id == op.opcaoDaCasaId }.nome == "Família"
+        }.id
+        assertNotNull("tamanho novo recebe limite de sabores", sabFinal.limitePorTamanho[idFamilia])
+        assertEquals(3, sabFinal.limitePorTamanho[idFamilia]?.max)
+    }
+
+    @Test
+    fun opcaoAntigaSemPrecoEmPerguntaNaoPagaMostraAvisoESomeAoEscreverZero() {
+        val aviso = "Sem preço: o cliente não vê. Escreva 0 se não cobra a mais."
+        val passoCarnes = PassoDaFicha.Opcoes(
+            etapaId = "et-carne",
+            pago = false,
+            podeVirTudo = false,
+            podeNaoTer = false,
+        )
+
+        // Preço único: Frango sem preço (null) mostra o aviso; Carne moída e Bife com 0L não mostram.
+        val comAntigaSemPreco = cardapioMarmita().let { c ->
+            c.copy(
+                opcoes = c.opcoes.map { if (it.id == "op-frango") it.copy(precoCents = null, precoPorTamanho = emptyMap()) else it },
+            )
+        }
+        abrir(rascunho = comAntigaSemPreco, itemId = "marmita", soUm = passoCarnes)
+        mostra(aviso)
+        assertEquals("aviso aparece só na opção sem preço, nunca nas com 0 gravado", 1, texts().count { it == aviso })
+        val precoFrango = camposPorRotulo("Valor a mais")[0]
+        val nomeMoida = camposPorRotulo("Carne")[1]
+        val avisoNo = textoSolto(aviso)
+        assertTrue("aviso fica abaixo do campo do Frango", avisoNo.positionInRoot.y >= precoFrango.positionInRoot.y + precoFrango.size.height - 1f)
+        assertTrue("aviso fica acima da próxima opção", avisoNo.positionInRoot.y < nomeMoida.positionInRoot.y)
+
+        // Salvar sem mexer mantém null.
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(comAntigaSemPreco, rascunhoEstado)
+        assertNull(rascunhoEstado.opcoes.first { it.id == "op-frango" }.precoCents)
+        fechaHarness()
+
+        // Escrever 0 remove o aviso e grava 0L.
+        abrir(rascunho = comAntigaSemPreco, itemId = "marmita", soUm = passoCarnes)
+        digitarPorRotulo("Valor a mais", "0", indice = 0)
+        naoMostra(aviso)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        assertEquals(0L, rascunhoEstado.opcoes.first { it.id == "op-frango" }.precoCents)
+        fechaHarness()
+
+        // Por tamanho: Frango sem preço mostra aviso nos tamanhos P e G; escrever 0 nos dois some o aviso e grava 0L.
+        val porTamSemPreco = cardapioMarmitaPorTamanho().let { c ->
+            c.copy(
+                opcoes = c.opcoes.map { if (it.id == "op-frango") it.copy(precoCents = null, precoPorTamanho = emptyMap()) else it },
+            )
+        }
+        abrir(rascunho = porTamSemPreco, itemId = "marmita", soUm = passoCarnes)
+        assertEquals("aviso aparece em P e G do Frango", 2, texts().count { it == aviso })
+        digitarPorRotulo("P", "0", indice = 1)
+        assertEquals("ainda falta o G do Frango", 1, texts().count { it == aviso })
+        digitarPorRotulo("G", "0", indice = 1)
+        naoMostra(aviso)
+        clicar("Salvar")
+        assertEquals(1, salvou)
+        val frangoSalvo = rascunhoEstado.opcoes.first { it.id == "op-frango" }
+        assertEquals(mapOf("op-p" to 0L, "op-g" to 0L), frangoSalvo.precoPorTamanho)
+    }
+
+    private fun cardapioMarmitaPorTamanho(): CardapioDaCasa = CardapioDaCasa(
+        cardapios = listOf(Cardapio("c1", "Marmitas", TipoCardapio.PRINCIPAL, ordem = 0)),
+        categorias = listOf(Categoria("cat1", "c1", "Marmitas", ordem = 0)),
+        itens = listOf(Item("marmita", "cat1", "Marmita", ondeFicaOPreco = OndeFicaOPreco.TAMANHO, ordem = 0)),
+        etapas = listOf(
+            Etapa("et-tam", "marmita", TipoEtapa.TAMANHO, "tamanho", Limite(1, 1), ordem = 0),
+            Etapa("et-carne", "marmita", TipoEtapa.ESCOLHA, "carne", Limite(1, 1), ordem = 1),
+        ),
+        opcoes = listOf(
+            OpcaoDaEtapa("op-p", "et-tam", "c-p", precoCents = 1_800L, ordem = 0),
+            OpcaoDaEtapa("op-g", "et-tam", "c-g", precoCents = 2_600L, ordem = 1),
+            OpcaoDaEtapa(
+                id = "op-picanha",
+                etapaId = "et-carne",
+                opcaoDaCasaId = "c-picanha",
+                precoCents = null,
+                precoPorTamanho = mapOf("op-p" to 500L, "op-g" to 800L),
+                ordem = 0,
+            ),
+            OpcaoDaEtapa("op-frango", "et-carne", "c-frango", precoCents = 0L, ordem = 1),
+        ),
+        lista = listOf(
+            OpcaoDaCasa("c-p", "P"),
+            OpcaoDaCasa("c-g", "G"),
+            OpcaoDaCasa("c-picanha", "Picanha"),
+            OpcaoDaCasa("c-frango", "Frango"),
+        ),
+    )
 
     private fun cardapioBase(): CardapioDaCasa = CardapioDaCasa(
         cardapios = listOf(Cardapio("c1", "Almoço", TipoCardapio.PRINCIPAL, ordem = 0)),

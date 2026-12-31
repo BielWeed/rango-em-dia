@@ -642,4 +642,118 @@ class FichaTest {
         assertEquals(emptyList<LinhaDaOpcao>(), oQueAcabaNoItem(esfirras(), "carne", SEXTA))
         assertEquals(emptyList<LinhaDaOpcao>(), oQueAcabaNoItem(esfirras(), "nao-existe", SEXTA))
     }
+
+    @Test fun bebidaSegueOrdemDeDestinoComBebidasPrincipalEAberto() {
+        val base = CardapioDaCasa(
+            cardapios = listOf(
+                Cardapio("alm", "Almoço", TipoCardapio.PRINCIPAL, ordem = 0),
+                Cardapio("sob", "Sobremesas", TipoCardapio.ACOMPANHANTE, ordem = 1),
+                Cardapio("beb-p", "Bebidas da noite", TipoCardapio.PRINCIPAL, ordem = 2),
+                Cardapio("beb-a", "Bebidas geladas", TipoCardapio.ACOMPANHANTE, ordem = 3),
+            ),
+            categorias = listOf(
+                Categoria("cat-alm", "alm", "Pratos", ordem = 0),
+                Categoria("cat-sob", "sob", "Sobremesas", ordem = 1),
+                Categoria("cat-beb-p", "beb-p", "Bebidas", ordem = 2),
+                Categoria("cat-beb-a", "beb-a", "Bebidas", ordem = 3),
+            ),
+        )
+        fun cardapioDoItem(c: CardapioDaCasa, itemId: String): String {
+            val catId = c.itens.single { it.id == itemId }.categoriaId
+            return c.categorias.single { it.id == catId }.cardapioId
+        }
+
+        // (1) Aberto é ACOMPANHANTE ativo (mesmo sem "bebida" no nome) -> vai nele.
+        assertEquals("Sobremesas", cardapioDoQuadro(base, "sob", Quadro.BEBIDA))
+        val (emSob, idSob) = novoDoQuadro(base, "sob", Quadro.BEBIDA, novoId = ids("s"))
+        assertEquals("sob", cardapioDoItem(emSob, idSob))
+        assertEquals(base.cardapios.size, emSob.cardapios.size)
+
+        // (1) Aberto é PRINCIPAL ativo com "bebida" no nome -> vai nele, mesmo havendo acompanhante "Bebidas".
+        assertEquals("Bebidas da noite", cardapioDoQuadro(base, "beb-p", Quadro.BEBIDA))
+        val (emBebP, idBebP) = novoDoQuadro(base, "beb-p", Quadro.BEBIDA, novoId = ids("bp"))
+        assertEquals("beb-p", cardapioDoItem(emBebP, idBebP))
+
+        // (2) Aberto é PRINCIPAL sem "bebida" -> prefere ACOMPANHANTE ativo com "bebida" antes do PRINCIPAL com "bebida".
+        assertEquals("Bebidas geladas", cardapioDoQuadro(base, "alm", Quadro.BEBIDA))
+        val (emBebA, idBebA) = novoDoQuadro(base, "alm", Quadro.BEBIDA, novoId = ids("ba"))
+        assertEquals("beb-a", cardapioDoItem(emBebA, idBebA))
+
+        // (3) Sem ACOMPANHANTE com "bebida", prefere PRINCIPAL ativo com "bebida" antes de ACOMPANHANTE sem "bebida", sem criar outro.
+        val soBebidasPrincipal = base.copy(
+            cardapios = base.cardapios.filterNot { it.id == "beb-a" },
+            categorias = base.categorias.filterNot { it.cardapioId == "beb-a" },
+        )
+        assertEquals("Bebidas da noite", cardapioDoQuadro(soBebidasPrincipal, "alm", Quadro.BEBIDA))
+        val (emPrincipal, idPrincipal) = novoDoQuadro(soBebidasPrincipal, "alm", Quadro.BEBIDA, novoId = ids("pr"))
+        assertEquals("beb-p", cardapioDoItem(emPrincipal, idPrincipal))
+        assertEquals(soBebidasPrincipal.cardapios.size, emPrincipal.cardapios.size)
+        assertEquals(emptyList<Problema>(), conferir(emPrincipal))
+
+        // (4) Sem cardápio ativo com "bebida" (inativo é ignorado) -> vai ao primeiro ACOMPANHANTE ativo.
+        val bebidasDesligadas = base.copy(
+            cardapios = base.cardapios.map { if (it.id == "beb-p" || it.id == "beb-a") it.copy(ativo = false) else it },
+        )
+        assertEquals("Sobremesas", cardapioDoQuadro(bebidasDesligadas, "alm", Quadro.BEBIDA))
+        val (noPrimeiroAcomp, idAcomp) = novoDoQuadro(bebidasDesligadas, "alm", Quadro.BEBIDA, novoId = ids("ac"))
+        assertEquals("sob", cardapioDoItem(noPrimeiroAcomp, idAcomp))
+        assertEquals(bebidasDesligadas.cardapios.size, noPrimeiroAcomp.cardapios.size)
+    }
+
+    @Test fun faltaPrecoNoItemAceitaZeroComEscolhaObrigatoriaPaga() {
+        val base = CardapioDaCasa(
+            cardapios = listOf(Cardapio("c", "Lanches")),
+            categorias = listOf(Categoria("cat", "c", "Lanches")),
+            itens = listOf(Item("it", "cat", "Monte seu açaí", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 0L)),
+            etapas = listOf(Etapa("et", "it", TipoEtapa.ESCOLHA, "copo", Limite(1, 1))),
+            opcoes = listOf(
+                OpcaoDaEtapa("o1", "et", "c1", precoCents = 1_200L, ordem = 0),
+                OpcaoDaEtapa("o2", "et", "c2", precoCents = 1_600L, ordem = 1),
+            ),
+            lista = listOf(OpcaoDaCasa("c1", "300 ml"), OpcaoDaCasa("c2", "500 ml")),
+        )
+
+        // Item a 0 com escolha obrigatória toda paga: válido.
+        assertFalse(faltaPrecoNoItem(base, "it"))
+        // Item sem preço (null): falta preço mesmo com escolha paga.
+        assertTrue(faltaPrecoNoItem(base.item("it") { it.copy(precoCents = null) }, "it"))
+        // Item a 0 com etapa opcional: falta preço.
+        assertTrue(faltaPrecoNoItem(base.etapa("et") { it.copy(limite = Limite(0, 1)) }, "it"))
+        // Item a 0 com opção grátis na obrigatória: falta preço.
+        assertTrue(faltaPrecoNoItem(base.opcao("o1") { it.copy(precoCents = 0L) }, "it"))
+        // Item a 0 sem nenhuma etapa: falta preço.
+        assertTrue(faltaPrecoNoItem(base.copy(etapas = emptyList(), opcoes = emptyList()), "it"))
+        // Item a 0 com obrigatória paga por tamanho (todos > 0): válido.
+        val porTamanho = base.copy(
+            opcoes = base.opcoes.map { it.copy(precoCents = null, precoPorTamanho = mapOf("t1" to 1_200L)) },
+        )
+        assertFalse(faltaPrecoNoItem(porTamanho, "it"))
+        // Item com preço positivo, item por tamanho e item inexistente: não falta preço no item.
+        assertFalse(faltaPrecoNoItem(base.item("it") { it.copy(precoCents = 1_500L) }, "it"))
+        assertFalse(faltaPrecoNoItem(marmita(), "marmita"))
+        assertFalse(faltaPrecoNoItem(base, "nao-existe"))
+    }
+
+    @Test fun opcaoSemPrecoReconheceUnicoEPorTamanho() {
+        val base = marmita().copy(
+            opcoes = marmita().opcoes.map { op ->
+                when (op.id) {
+                    "mis.frango" -> op.copy(precoCents = null, precoPorTamanho = emptyMap())
+                    "mis.bife" -> op.copy(precoCents = null, precoPorTamanho = mapOf("tam.p" to 500L))
+                    "aco.arroz" -> op.copy(precoCents = 0L)
+                    "aco.feijao" -> op.copy(precoCents = null, ativa = false)
+                    else -> op
+                }
+            },
+        )
+        assertTrue(opcaoSemPreco(base, "mis.frango"))
+        assertTrue(opcaoSemPreco(base, "mis.frango", "tam.p"))
+        assertFalse(opcaoSemPreco(base, "aco.arroz"))
+        assertFalse(opcaoSemPreco(base, "aco.arroz", "tam.p"))
+        assertFalse(opcaoSemPreco(base, "mis.bife"))
+        assertFalse(opcaoSemPreco(base, "mis.bife", "tam.p"))
+        assertTrue(opcaoSemPreco(base, "mis.bife", "tam.g"))
+        assertFalse(opcaoSemPreco(base, "aco.feijao"))
+        assertFalse(opcaoSemPreco(base, "nao-existe"))
+    }
 }

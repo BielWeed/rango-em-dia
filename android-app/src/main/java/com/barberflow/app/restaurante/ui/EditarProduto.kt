@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -75,6 +76,7 @@ import com.barberflow.app.cardapio.comEtapa
 import com.barberflow.app.cardapio.comNome
 import com.barberflow.app.cardapio.comPreco
 import com.barberflow.app.cardapio.conferir
+import com.barberflow.app.cardapio.faltaPrecoNoItem
 import com.barberflow.app.cardapio.linhasDaFicha
 import com.barberflow.app.cardapio.mensagemDoProblema
 import com.barberflow.app.cardapio.passosDoItem
@@ -296,6 +298,10 @@ internal fun EditarProduto(
     }
     val subtituloCompletar = remember(rascunho, item) { resumoCompletar(rascunho, item) }
 
+    // Base de entrada para recalcular +18 ao digitar sem travar em prefixos como "Rum" em "Rump steak".
+    val nomeAoAbrir = rememberSaveable(itemId) { item.nome }
+    val alcoolAoAbrir = rememberSaveable(itemId) { item.alcool }
+
     var erroNome by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var erroPreco by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var erroGeral by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
@@ -327,7 +333,7 @@ internal fun EditarProduto(
             erroNome = "Coloque um nome."
             return
         }
-        if (item.ondeFicaOPreco == OndeFicaOPreco.ITEM && (item.precoCents ?: 0L) <= 0L) {
+        if (faltaPrecoNoItem(rascunho, itemId)) {
             erroPreco = "Falta o preço."
             return
         }
@@ -372,7 +378,7 @@ internal fun EditarProduto(
                         erroNome = null
                         erroGeral = null
                         val limpo = safeTake(valor.replace('\n', ' ').replace('\r', ' '), MAX_NOME_PRODUTO)
-                        atualizarItem { it.comNome(limpo) }
+                        atualizarItem { it.copy(nome = nomeAoAbrir, alcool = alcoolAoAbrir).comNome(limpo) }
                     },
                     habilitado = !ocupado,
                     modifier = Modifier.fillMaxWidth(),
@@ -596,6 +602,13 @@ internal fun CompletarProduto(
     var avisoUltimoDia by rememberSaveable(itemId) { mutableStateOf(false) }
     var alcool by rememberSaveable(itemId) { mutableStateOf(item.alcool) }
 
+    var erroAlergia by rememberSaveable(itemId) { mutableStateOf(false) }
+    var erroAlergiaSeq by remember { mutableIntStateOf(0) }
+    val scrollState = rememberScrollState()
+    LaunchedEffect(erroAlergiaSeq) {
+        if (erroAlergiaSeq > 0) scrollState.animateScrollTo(0)
+    }
+
     var erroGeral by rememberSaveable(itemId) { mutableStateOf<String?>(null) }
     var confirmarSaida by rememberSaveable(itemId) { mutableStateOf(false) }
     var enviandoSalvar by remember { mutableStateOf(false) }
@@ -639,6 +652,13 @@ internal fun CompletarProduto(
 
     fun tentarSalvar() {
         if (ocupado || enviandoSalvar) return
+
+        if (alergiaAberta && contemEditado.isEmpty()) {
+            erroAlergia = true
+            erroAlergiaSeq += 1
+            return
+        }
+        erroAlergia = false
 
         // 1. Validar retiraveis (linhas em branco somem; nome repetido trava no campo).
         val vistosRet = HashSet<String>()
@@ -779,6 +799,7 @@ internal fun CompletarProduto(
             botao = "Salvar",
             ocupado = ocupado,
             onBotao = ::tentarSalvar,
+            scrollState = scrollState,
         ) {
             BackHandler(enabled = true) { tentarVoltar() }
 
@@ -820,11 +841,22 @@ internal fun CompletarProduto(
                                 alergiaAberta = false
                                 disseQueNaoTem = true
                                 contemEditado = emptySet()
+                                erroAlergia = false
                             } else {
                                 alergiaAberta = true
                             }
                         },
                     )
+                    if (erroAlergia) {
+                        Text(
+                            text = "Marque o que tem.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = cores.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Assertive },
+                        )
+                    }
                     if (alergiaAberta) {
                         Surface(
                             shape = FormaCartaoEditar,
@@ -851,6 +883,7 @@ internal fun CompletarProduto(
                                                 role = Role.Checkbox,
                                                 onValueChange = {
                                                     contemEditado = if (marcado) contemEditado - alvo else contemEditado + alvo
+                                                    erroAlergia = false
                                                 },
                                             )
                                             .padding(horizontal = 8.dp, vertical = 10.dp),

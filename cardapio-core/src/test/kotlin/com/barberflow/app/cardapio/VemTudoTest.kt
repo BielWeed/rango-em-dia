@@ -249,4 +249,43 @@ class VemTudoTest {
         assertEquals("Vem com arroz, feijão, macarrão, salada e farofa", aVenda.item.descricao)
         assertEquals(listOf("tamanho", "mistura"), aVenda.etapas.map { it.etapa.nome })
     }
+
+    @Test fun feijaoAcabadoOuDesligadoEmVemTudoNaoAvisaNaoDaParaTirar() {
+        val base = marmita().comVemTudo("aco", true)
+        fun marmitaSemFeijao() = Conversa(base).comeca()
+            .escolhe("Marmita").escolhe("M").escolhe("Frango")
+            .escolhe("Tirar ingrediente").escolhe("Feijão")
+
+        // Acabou hoje: já não vem, então confirmar não avisa "não dá mais para tirar".
+        val acabado = marmitaSemFeijao().muda { it.acabou("feijao") }.confere()
+        assertEquals(emptyList<Mudanca>(), acabado.conferido.mudancas)
+        assertTrue(acabado.carrinho.single().sem.isEmpty())
+        assertEquals(2_200L, acabado.total)
+
+        // Desligou a opção na etapa vem tudo: também não avisa.
+        val desligado = marmitaSemFeijao().muda { it.opcao("aco.feijao") { o -> o.copy(ativa = false) } }.confere()
+        assertEquals(emptyList<Mudanca>(), desligado.conferido.mudancas)
+        assertTrue(desligado.carrinho.single().sem.isEmpty())
+
+        // Apagou a opção de vez: não dá para saber se o feijão ainda vem de outro jeito, então o cliente fica sabendo.
+        val removido = marmitaSemFeijao().muda { it.semOpcao("aco.feijao") }.confere()
+        assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), removido.conferido.mudancas)
+        assertTrue(removido.carrinho.single().sem.isEmpty())
+
+        // Outros avisos de "não dá para tirar" continuam intactos: cebola do bife e ingrediente próprio do item.
+        val cebolaDoBife = Conversa(base).comeca()
+            .escolhe("Marmita").escolhe("M").escolhe("Bife")
+            .escolhe("Tirar ingrediente").escolhe("Cebola")
+            .muda { it.daCasa("bife") { o -> o.copy(retiraveis = emptyList()) } }
+            .confere()
+        assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Cebola")), cebolaDoBife.conferido.mudancas)
+
+        val comTomate = base.item("marmita") { it.copy(retiraveis = listOf(Ingrediente("ing-tomate", "Tomate"))) }
+        val tomateDoItem = Conversa(comTomate).comeca()
+            .escolhe("Marmita").escolhe("M").escolhe("Frango")
+            .escolhe("Tirar ingrediente").escolhe("Tomate")
+            .muda { it.item("marmita") { i -> i.copy(retiraveis = emptyList()) } }
+            .confere()
+        assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Tomate")), tomateDoItem.conferido.mudancas)
+    }
 }

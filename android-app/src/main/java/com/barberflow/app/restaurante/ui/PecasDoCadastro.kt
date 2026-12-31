@@ -2,6 +2,7 @@ package com.barberflow.app.restaurante.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -169,6 +170,7 @@ internal fun CampoDePreco(
     modifier: Modifier = Modifier,
     dica: String? = null,
     erro: String? = null,
+    aviso: String? = null,
     mostrarRotulo: Boolean = true,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -233,12 +235,12 @@ internal fun CampoDePreco(
             singleLine = true,
             enabled = habilitado,
             isError = erro != null,
-            supportingText = erro?.let { msg ->
+            supportingText = (erro ?: aviso)?.let { msg ->
                 {
                     Text(
                         text = msg,
-                        color = cores.error,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Assertive },
+                        color = if (erro != null) cores.error else cores.onSurfaceVariant,
+                        modifier = if (erro != null) Modifier.semantics { liveRegion = LiveRegionMode.Assertive } else Modifier,
                     )
                 }
             },
@@ -695,6 +697,7 @@ internal fun TelaDeCadastro(
     botao: String,
     ocupado: Boolean,
     onBotao: () -> Unit,
+    scrollState: ScrollState = rememberScrollState(),
     conteudo: @Composable ColumnScope.() -> Unit,
 ) {
     val cores = MaterialTheme.colorScheme
@@ -726,7 +729,7 @@ internal fun TelaDeCadastro(
                 .weight(1f)
                 .fillMaxWidth()
                 .ladosLivres()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(start = MargemLateral, end = MargemLateral, top = 8.dp, bottom = 24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = conteudo,

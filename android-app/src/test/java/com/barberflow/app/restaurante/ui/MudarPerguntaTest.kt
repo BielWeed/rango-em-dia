@@ -656,6 +656,40 @@ class MudarPerguntaTest : ClientesHarness() {
         )
     }
 
+    @Test
+    fun `etapa desligada com vem tudo mostra aviso certo e ligar tira vem tudo`() {
+        val comVemTudo = cardapioMarmita().let { c ->
+            c.copy(
+                etapas = c.etapas.map { if (it.id == "et-m-aco") it.copy(ativa = false, vemTudo = true) else it },
+            )
+        }
+        abrir(rascunho = comVemTudo, etapaId = "et-m-aco")
+
+        mostra("Vem tudo: o cliente recebe sem escolher.", "Ligar pergunta")
+        naoMostra("Pergunta desligada. O cliente não vê.")
+
+        clicar("Ligar pergunta")
+        val ligada = rascunhoEstado.etapas.first { it.id == "et-m-aco" }
+        assertTrue("ligar ativa a etapa", ligada.ativa)
+        assertFalse("ligar tira vemTudo", ligada.vemTudo)
+        naoMostra("Vem tudo: o cliente recebe sem escolher.", "Ligar pergunta")
+        fechaHarness()
+
+        val desligadaSemVemTudo = cardapioMarmita().let { c ->
+            c.copy(
+                etapas = c.etapas.map { if (it.id == "et-m-aco") it.copy(ativa = false, vemTudo = false) else it },
+            )
+        }
+        abrir(rascunho = desligadaSemVemTudo, etapaId = "et-m-aco")
+        mostra("Pergunta desligada. O cliente não vê.", "Ligar pergunta")
+        naoMostra("Vem tudo: o cliente recebe sem escolher.")
+
+        clicar("Ligar pergunta")
+        val religada = rascunhoEstado.etapas.first { it.id == "et-m-aco" }
+        assertTrue(religada.ativa)
+        assertFalse(religada.vemTudo)
+    }
+
     private fun cardapioPizza(): CardapioDaCasa = CardapioDaCasa(
         cardapios = listOf(Cardapio("pizzas", "Pizzas", TipoCardapio.PRINCIPAL, ordem = 0)),
         categorias = listOf(Categoria("cat-pizzas", "pizzas", "Pizzas", ordem = 0)),

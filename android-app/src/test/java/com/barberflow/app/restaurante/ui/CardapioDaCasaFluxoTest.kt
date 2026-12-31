@@ -1465,16 +1465,18 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
                     id = UUID.randomUUID().toString(),
                     categoriaId = "cat-1",
                     nome = "Item número $i com nome comprido para encher o rascunho",
-                    descricao = "Descrição longa do item $i para ultrapassar o limite de duzentos mil caracteres no Bundle do Android.",
+                    descricao = "Descrição longa do item $i para ultrapassar o limite de cento e vinte mil caracteres no Bundle do Android.",
                     precoCents = 2_000L,
                     ordem = i,
                 )
             },
         )
+        assertEquals(120_000, LIMITE_RASCUNHO_SALVO)
         assertTrue(CardapioCodec.encode(grande, emptyList()).length > LIMITE_RASCUNHO_SALVO)
         val salvo = codificarRascunhoParaBundle(grande)
         assertNotNull("1.500 itens cabem comprimidos", salvo)
-        assertEquals(grande, CardapioCodec.decode(jsonDoRascunhoSalvo(salvo!!))?.first)
+        assertTrue("rascunho comprimido respeita o limite de 120.000", salvo!!.length <= LIMITE_RASCUNHO_SALVO)
+        assertEquals(grande, CardapioCodec.decode(jsonDoRascunhoSalvo(salvo))?.first)
     }
 
     private fun cardapioComDoisItens(): CardapioDaCasa = CardapioDaCasa(
