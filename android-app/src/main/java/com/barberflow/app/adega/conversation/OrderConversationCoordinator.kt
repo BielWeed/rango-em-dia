@@ -459,7 +459,8 @@ class OrderConversationCoordinator(
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val espera = !juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)
-            naPressa = espera && restaurante && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
+            // A chave Pix que está para sair vai sozinha, para ele copiar: nada toma o lugar dela.
+            naPressa = espera && restaurante && pendingPrompt.body.let { b -> b.any(Char::isWhitespace) && b.any(Char::isLetter) } && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
             if (espera && !naPressa) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -599,9 +600,21 @@ class OrderConversationCoordinator(
         // logo atrás não a cala. A chave Pix continua sozinha na mensagem dela, para ele copiar.
         val comDeixei = pendingPrompt?.body?.let { if (TextosDaCasa.DEIXEI in it || ' ' !in it || it.none(Char::isLetter)) it else "$it\n\n${TextosDaCasa.DEIXEI}" }
             ?.takeIf { saida.naBandeja || (saida.reply == null && TextosDaCasa.DEIXEI in pendingPrompt?.body.orEmpty() && saida.step == stored?.state?.step) }
+        // "1" e logo "sem cebola", na lista ou no carrinho: a resposta que ia sair continua inteira ("mudou de preço", "este será outro pedido", "já no
+        // pedido"), e o recado vai em cima dela. Só quando nada além do recado mudou: aí a tela que está na fila é a de agora.
+        val recadoEmCima = saida.aviso?.takeIf {
+            naPressa && stored != null && pendingPrompt != null && ondeSoORecadoVale(stored.state.pedido) && saida.step == stored.state.step && saida.menuRebuilt &&
+                (!perguntaPresa || stored.state.screenOutboxId == pendingPrompt.id) &&
+                saida.state.pedido.copy(observacao = stored.state.pedido.observacao, observacaoTrazida = stored.state.pedido.observacaoTrazida, comoVeio = stored.state.pedido.comoVeio) == stored.state.pedido
+        }?.let { recado ->
+            // "Ele não muda os itens nem o preço..." do recado anterior não vai duas vezes.
+            val linhas = recado.lines().map(Estilo::semEnfeite).filter { it.isNotEmpty() }.toSet()
+            saida.copy(reply = recado + "\n\n" + pendingPrompt!!.body.lines().filter { Estilo.semEnfeite(it) !in linhas || it.isBlank() }.joinToString("\n").trim(), aviso = listOfNotNull(avisoPreso, recado).joinToString("\n"))
+        }
         val outcome = when {
             ficaOMenu -> saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso)
             comDeixei != null -> saida.copy(reply = comDeixei, aviso = avisoPreso)
+            recadoEmCima != null -> recadoEmCima
             else -> saida
         }
 
