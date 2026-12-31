@@ -57,7 +57,7 @@ def abre_com(nome):
     if m: print(sh(f'am start -W -a android.intent.action.VIEW -t application/octet-stream -d content://media/external/downloads/{m[-1]} --grant-read-uri-permission')); time.sleep(5)
 def ate_copias():
     if acha('Guardar ou mandar a loja') or acha('Mandar a loja para outra pessoa'): return
-    toca('Instalação', exato=False)
+    toca('Ajustes'); toca('Mais ajustes'); time.sleep(1)
     for _ in range(8):
         if acha('Guardar ou mandar a loja'): break
         desce()
