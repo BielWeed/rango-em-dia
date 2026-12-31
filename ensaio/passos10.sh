@@ -31,8 +31,9 @@ foto ativar-1-digitado
 if sh dumpsys input_method | grep -q "mInputShown=true"; then echo "teclado aberto"; sh input keyevent 4; sleep 2; else echo "sem teclado"; fi
 for i in 1 2 3 4 5; do if textos | grep -q 'text="Ativar"'; then break; fi; sh input swipe 540 1500 540 800 300; sleep 2; done
 foto ativar-2-antes; toca "Ativar"; sleep 6; foto ativar-3-depois; echo "depois de ativar:"; textos | cut -c1-150 | head -12
-abre; tp "Instalação"; sleep 3; tp "Ligar o robô"; sleep 3; toca "Aceito"; sleep 2; sh input swipe 540 1700 540 500 200; sleep 1; toca "Ligar o robô agora"; sleep 4; abre
-if nos 10 | grep -q "Robô parado"; then toca "Instalação"; sleep 3; sh input swipe 540 1700 540 900 200; sleep 1; toca "Robô ligado"; sleep 4; abre; fi
+# Ate a 1.0.6 o robo liga em Instalacao; da 1.0.7 em diante, em Ajustes, "Nao esta respondendo?".
+abre; if textos | grep -q 'text="Ajustes"'; then toca "Ajustes"; sleep 3; tp "Não está respondendo?"; else tp "Instalação"; fi; sleep 3; tp "Ligar o robô"; sleep 3; toca "Aceito"; sleep 2; sh input swipe 540 1700 540 500 200; sleep 1; toca "Ligar o robô agora"; sleep 4; abre
+if nos 10 | grep -q "Robô parado"; then if textos | grep -q 'text="Ajustes"'; then toca "Ajustes"; sleep 3; toca "Robô responde os clientes"; else toca "Instalação"; sleep 3; sh input swipe 540 1700 540 900 200; sleep 1; toca "Robô ligado"; fi; sleep 4; abre; fi
 nos 10 | grep -o "Robô [a-z]*" | head -1; if nos 10 | grep -q "Robô parado"; then echo "PAROU: robo nao ligou"; nos 20; exit 1; fi
 G="Nina Teste"; n=61; e() { esc $n "$G" "$@"; }; d() { echo "  > $1"; diz $n "$G" "$1" | cut -c10-1100; }
 d "oi"; d "Nina"; e Marmitas Lanches Burger
