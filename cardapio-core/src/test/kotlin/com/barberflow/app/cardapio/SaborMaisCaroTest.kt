@@ -81,6 +81,23 @@ class SaborMaisCaroTest {
         assertFalse(c.avisos, c.avisos.contains("A casa mudou"))
     }
 
+    @Test fun saborQueAcabaNaoViraContaQueMudou() {
+        val c = Conversa(cara().acabou("portuguesa").acabou("dacasa")).comeca().escolhe("Pizza").diz("2")
+        c.muda { it.acabou("frangoc") }.diz("1 2")
+        assertTrue(c.avisos, c.avisos.contains("Acabou agora: Frango com catupiry"))
+        assertFalse(c.avisos, c.avisos.contains("a conta de mais de um sabor"))
+    }
+
+    @Test fun trocarARegraComUmSaborJaMarcadoGuardaOSabor() {
+        val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("2").diz("1")
+        assertEquals(listOf("sab.calabresa"), c.m.marcados)
+        c.muda { it.comSaborMaisCaro("pizza", true) }.diz("2")
+        assertTrue(c.avisos, c.avisos.contains("a conta de mais de um sabor"))
+        assertEquals(listOf("sab.calabresa"), c.m.marcados)
+        c.diz("2").escolhe("Sem borda")
+        assertEquals(5_400L, c.total)
+    }
+
     @Test fun precoDoSaborERegraMudandoJuntosDizemOPrecoNovo() {
         val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("2")
         c.muda { k -> k.comSaborMaisCaro("pizza", true).let { n -> n.copy(opcoes = n.opcoes.map { if (it.id == "sab.calabresa") it.copy(precoPorTamanho = it.precoPorTamanho.mapValues { 4_900L }) else it }) } }.diz("1 3")

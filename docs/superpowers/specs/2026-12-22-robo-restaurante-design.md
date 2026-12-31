@@ -103,7 +103,7 @@ fiscal, conferência automática de Pix, contagem de estoque, taxa por quilômet
 **Regras**
 1. Um item tem no máximo um Tamanho, e ele vem primeiro. No máximo uma etapa de Sabores.
 2. **Conta do item** = preço principal + soma dos acréscimos. O preço principal vem de **um lugar só**: do item, do tamanho
-   ou da **média** dos sabores naquele tamanho. A tela não deixa preencher em dois lugares, para nunca cobrar duas vezes.
+   ou da **média** dos sabores naquele tamanho (ou do mais caro, se a casa escolher: regra 4). A tela não deixa preencher em dois lugares, para nunca cobrar duas vezes.
    Centavo quebrado da média é arredondado para baixo, a favor do cliente. Uma única função faz essa conta em todo lugar.
 3. Item só aparece para o cliente quando o preço principal está preenchido em todos os tamanhos e sabores à venda.
 4. Sabores: a casa define o máximo por tamanho e pode marcar sabor que "não mistura". A cobrança começa pela

@@ -38,6 +38,9 @@ data class EtapaAVenda(val etapa: Etapa, val opcoes: List<OpcaoAVenda>) {
 
     internal fun daParaCumprir(tamanhoId: String?): Boolean = cabem(tamanhoId) >= regra(tamanhoId).min
 
+    /** A casa deixa juntar mais de um neste tamanho, mesmo que agora só haja um à venda. */
+    fun aceitaVarios(tamanhoId: String?): Boolean = regra(tamanhoId).max > 1
+
     private fun regra(tamanhoId: String?): Limite = tamanhoId?.let { etapa.limitePorTamanho[it] } ?: etapa.limite
 
     /** Quantas opções cabem numa resposta só. Sabor que "não mistura" só vai sozinho. */

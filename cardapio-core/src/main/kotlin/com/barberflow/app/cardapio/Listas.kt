@@ -508,11 +508,12 @@ internal class Listas(private val casa: CasaNoTurno) {
         val limite = limite(etapa, tamanhoId, possiveis)
         val marcados = m.marcados.toSet()
         // A numeração não muda enquanto ele escolhe: quem olha a primeira lista e manda 1, 2 e 4 recebe exatamente esses três.
-        val maisCaro = limite.max > 1 && contaDosSabores(item, etapa) && item.item.saborMaisCaro
+        // Pela regra da casa, e não pelo que sobrou à venda: sabor que acaba não é a conta que mudou.
+        val maisCaro = etapa.aceitaVarios(tamanhoId) && contaDosSabores(item, etapa) && item.item.saborMaisCaro
         // No tamanho o robô acrescenta "até 2 misturas" depois do nome; no sabor e no adicional, o nome é o da casa, inteiro.
         val opcoes = possiveis.map {
             val daCasa = limpo(it.nome).takeIf { _ -> etapa.etapa.tipo != TipoEtapa.TAMANHO }
-            Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo, daCasa, maisCaro = maisCaro)
+            Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo, daCasa, maisCaro = maisCaro && !it.opcao.naoMistura)
         }
         val nenhum = saida(marcados.size, limite.min, semEscolha(etapa.etapa.nome, limite.max))
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
