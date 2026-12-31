@@ -1480,7 +1480,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val guardou = guardar(a)
         if (guardou is Andamento.Falar && guardou != a) return guardado(guardou)
         // "Marmita mudou de R$ 22,00 para R$ 25,00" sai em cima da tela nova: se ele escrever antes, a resposta seguinte leva isso junto.
-        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.filterNot(SO_DESTA_TELA::containsMatchIn).joinToString("\n").ifEmpty { null }) else r }
+        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.mapNotNull(::foraDestaTela).joinToString("\n").ifEmpty { null }) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
@@ -3196,5 +3196,8 @@ private val SO_ESTAO_AI = Regex("^(?:(?:oi|oii|oiii|oie|ola|opa|ei|alo|bom dia|b
 /** No menu, pedido de repetir que já traz uma mudança ("mas", "só que", "sem X", "tira X", "pra retirar", "troca"). */
 private val REPETIR_COM_MUDANCA = Regex("\\b(?:mas|so que|sem (?!(?:pressa|problemas?|duvidas?)\\b)[a-z]+|tir(?:a|ar|e) [a-z]+|(?:pra|para|p/) retirar|retirada|vou buscar|troc(?:a|ar|ue)|mud(?:a|ar|e))\\b")
 
-/** "Para mudar o pedido, mande 3", "Faltam R$ 5,00 para o mínimo", "Já está na lista": só valem com a tela em que saíram. */
-private val SO_DESTA_TELA = Regex("[Mm]and(?:e|ar) \\*?\\d|^Faltam |^Já está na lista")
+/** O que, num aviso, só vale com a tela em que ele saiu: "Para mudar o pedido, mande 3." sai, e "Não anotei esse recado." fica. */
+private fun foraDestaTela(aviso: String): String? =
+    COM_NUMERO.replace(aviso, "").trim().takeUnless { it.isEmpty() || SO_DESTA_TELA.containsMatchIn(it) }
+private val COM_NUMERO = Regex("(?:^|(?<=[.!?])\\s+)(?:Para|Se) [^.!?]*\\b[Mm]ande \\*?\\d[^.!?]*[.!?]")
+private val SO_DESTA_TELA = Regex("\\b[Mm]and(?:e|ar) \\*?\\d|^Faltam |^Já está na lista|^Os itens não mudaram")
