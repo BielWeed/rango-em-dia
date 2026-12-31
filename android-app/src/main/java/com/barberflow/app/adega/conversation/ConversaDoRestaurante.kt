@@ -1398,7 +1398,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // "Strogonoff bem passado" fala do prato e é recado: o que já ia para o papel da cozinha continua indo.
         val vaiAoPapel = outroPrato != null && contaOPreparo(escrito, loja) && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
         val textoLivre = if (parte == Parte.ENDERECO) a.pedido.parte == Parte.CONFERE_ENDERECO else parte == Parte.MONTANDO && (s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)
-        if (outroPrato != null && !vaiAoPapel && (textoLivre || (a is Andamento.Falar && !a.entendeu && !a.duvida))) return responde(outroPrato)
+        // "2 marmitas, pix" já tem resposta: ela vale mais que o aviso.
+        if (outroPrato != null && !vaiAoPapel && !(a is Andamento.Falar && a.duvida) && (textoLivre || (a is Andamento.Falar && !a.entendeu))) return responde(outroPrato)
         // "Coca" com o carrinho na tela: mostra o prato e pergunta, como na lista. Só o que foi achado de verdade; o resto segue como sempre.
         if (parte == Parte.MONTANDO && s.pedido.montagem.tela == Tela.CARRINHO && s.pedido.montagem.conferencia == null && a is Andamento.Falar && !a.entendeu &&
             s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx) && achaPrato(escrito, loja)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
