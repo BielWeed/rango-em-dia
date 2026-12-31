@@ -1066,11 +1066,12 @@ internal class Motor(private val casa: CasaNoTurno) {
         val nomes = linha.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }
         if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(listas.nomeNoAviso(linha), perdidas.map { nomes[it].orEmpty() })
         val restam = Escolhas(porEtapa)
-        val aindaTira = retiraveis(item, restam).map { it.chave }.toSet()
+        val tiraHoje = retiraveis(item, restam)
+        val aindaTira = tiraHoje.map { it.chave }.toSet()
         val escolhidas = porEtapa.values.flatten().toSet() + "item"
         // Ingrediente de opção que saiu vai embora com ela; o que continua no prato e não dá mais para tirar precisa ser dito.
         // Opção de etapa "vem tudo" que acabou ou foi desligada já não vem no prato: não avisa nada.
-        linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira && !veioDeVemTudo(item.item.id, it) }
+        linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira && !saiuDoVemTudo(item.item.id, it, tiraHoje) }
             .forEach { mudancas += Mudanca.NaoDaParaTirar(listas.nomeNoAviso(linha), it.nome) }
         return Achado(restam.copy(semIngredientes = linha.escolhas.semIngredientes), refazer, mudancas)
     }
@@ -1081,7 +1082,7 @@ internal class Motor(private val casa: CasaNoTurno) {
         // "Frango" que virou "Carne de porco" com o mesmo id é outra comida: o cliente precisa ver antes de confirmar.
         val ignorarSem = if (antes == null) emptySet() else {
             val aindaTira = nova.retrato.retiraveis.map { it.chave }.toSet()
-            antes.sem.filter { it.chave !in aindaTira && veioDeVemTudo(antes.itemId, it) }.mapTo(HashSet()) { it.chave }
+            antes.sem.filter { it.chave !in aindaTira && saiuDoVemTudo(antes.itemId, it, nova.retrato.retiraveis) }.mapTo(HashSet()) { it.chave }
         }
         val mesma = mesmasEscolhas && nomesDe(antes!!, ignorarSem) == nomesDe(nova)
         // Com escolhas diferentes, a queda se explica pelo que saiu. Pagar mais nunca passa calado.
@@ -1115,9 +1116,13 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun nomesDe(l: LinhaDoCarrinho, ignorarSem: Set<String> = emptySet()) =
         Triple(l.retrato.nome, l.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }, l.sem.filterNot { it.chave in ignorarSem }.associate { it.chave to it.nome })
 
-    /** Só a opção de "vem tudo" tem chave "item/<opção>": se não dá mais para tirar, é porque acabou ou foi desligada, e já não vem no prato. Opção apagada de vez continua avisando. */
-    private fun veioDeVemTudo(itemId: String, r: Retiravel): Boolean {
+    /**
+     * Só a opção de "vem tudo" tem chave "item/<opção>": se não dá mais para tirar, é porque acabou ou foi desligada, e já não vem no prato.
+     * Opção apagada de vez continua avisando, e também a que ainda vem com outra chave (a casa escreveu "Feijão" no item): calar ali mandaria o feijão a quem pediu sem.
+     */
+    private fun saiuDoVemTudo(itemId: String, r: Retiravel, tiraHoje: List<Retiravel>): Boolean {
         if (!r.chave.startsWith("item/")) return false
+        if (tiraHoje.any { limpo(it.nome).equals(limpo(r.nome), ignoreCase = true) }) return false
         val etapasDeEscolha = c.etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.ESCOLHA }.mapTo(HashSet()) { it.id }
         return c.opcoes.any { it.id == r.chave.substringAfter('/') && it.etapaId in etapasDeEscolha }
     }

@@ -272,6 +272,12 @@ class VemTudoTest {
         assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), removido.conferido.mudancas)
         assertTrue(removido.carrinho.single().sem.isEmpty())
 
+        // A casa escreveu "Feijão" no item: ele continua vindo, com outra chave, e o "sem feijão" não pode sumir calado.
+        val aindaVem = marmitaSemFeijao()
+            .muda { it.item("marmita") { i -> i.copy(retiraveis = listOf(Ingrediente("ing-feijao", " feijão "))) } }
+            .confere()
+        assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), aindaVem.conferido.mudancas)
+
         // Outros avisos de "não dá para tirar" continuam intactos: cebola do bife e ingrediente próprio do item.
         val cebolaDoBife = Conversa(base).comeca()
             .escolhe("Marmita").escolhe("M").escolhe("Bife")
