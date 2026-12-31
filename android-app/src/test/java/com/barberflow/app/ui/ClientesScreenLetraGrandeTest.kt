@@ -171,18 +171,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         val botaoNoTopo = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE)
         assertTrue("botão Novo cliente a 2x precisa de 48dp; veio ${botaoNoTopo.heightDp()}", botaoNoTopo.heightDp() >= 47.5f)
         confereInteiro(unmergedTextInside(ClientesTextos.BOTAO_NOVO_CLIENTE, botaoNoTopo.boundsInRoot), "deitado 2x Novo cliente")
-        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
-        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO).boundsInRoot
-        val botaoAgora = allNodes().firstOrNull { no ->
-            no.config.contains(SemanticsActions.OnClick) &&
-                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == ClientesTextos.BOTAO_NOVO_CLIENTE } }
-        }
-        if (botaoAgora != null) {
-            assertFalse(
-                "botão Novo cliente (${botaoAgora.boundsInRoot}) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
-                botaoAgora.boundsInRoot.overlaps(cartao),
-            )
-        }
+        conferirQueNuncaCobre()
     }
 
     @Test
@@ -192,18 +181,7 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
         abrirTela(escala = 2f)
         val botaoNoTopo = clickableWithText(ClientesTextos.BOTAO_NOVO_CLIENTE)
         assertTrue("botão Novo cliente precisa de 48dp; veio ${botaoNoTopo.heightDp()}", botaoNoTopo.heightDp() >= 47.5f)
-        rolarAte(ClientesTextos.SEM_CADASTRO_TITULO)
-        val cartao = clickableWithText(ClientesTextos.SEM_CADASTRO_TITULO).boundsInRoot
-        val botaoAgora = allNodes().firstOrNull { no ->
-            no.config.contains(SemanticsActions.OnClick) &&
-                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == ClientesTextos.BOTAO_NOVO_CLIENTE } }
-        }
-        if (botaoAgora != null) {
-            assertFalse(
-                "botão Novo cliente (${botaoAgora.boundsInRoot}) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
-                botaoAgora.boundsInRoot.overlaps(cartao),
-            )
-        }
+        conferirQueNuncaCobre()
     }
 
     @Test
@@ -216,6 +194,25 @@ class ClientesScreenLetraGrandeTest : ClientesTelaHarness() {
             "botão Novo cliente ($botao) não pode cobrir o cartão/seta Pessoas sem cadastro ($cartao)",
             botao.overlaps(cartao),
         )
+    }
+
+    /** Desce a lista aos poucos e confere cada parada: botão que flutua fica sempre na tela e cobriria o cartão em alguma delas. */
+    private fun conferirQueNuncaCobre() {
+        fun tocavel(texto: String) = allNodes().firstOrNull { no ->
+            no.config.contains(SemanticsActions.OnClick) &&
+                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }
+        }?.boundsInRoot
+        var paradasComCartao = 0
+        repeat(30) {
+            val cartao = tocavel(ClientesTextos.SEM_CADASTRO_TITULO)
+            if (cartao != null && cartao.height > 0f) {
+                paradasComCartao++
+                val botao = tocavel(ClientesTextos.BOTAO_NOVO_CLIENTE)
+                if (botao != null) assertFalse("botão Novo cliente ($botao) não pode cobrir o cartão Pessoas sem cadastro ($cartao)", botao.overlaps(cartao))
+            }
+            rolarLista(60f)
+        }
+        assertTrue("o cartão apareceu em $paradasComCartao paradas", paradasComCartao >= 2)
     }
 
     private fun fotosSemCadastro(sufixo: String, escala: Float?) {

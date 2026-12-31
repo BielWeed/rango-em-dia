@@ -343,6 +343,42 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
     }
 
     @Test
+    fun `turning the phone while the block is being saved still blocks only that person`() {
+        semear(listOf(andre), listOf(conversaAndre, ana, joao))
+        abrirTela()
+        abrirSemCadastro()
+        val entrou = CountDownLatch(1)
+        val soltar = CountDownLatch(1)
+        val segura = thread { db.runInTransaction { entrou.countDown(); soltar.await(20, TimeUnit.SECONDS) } }
+        try {
+            assertTrue(entrou.await(10, TimeUnit.SECONDS))
+            bloquearNaPagina("Ana Paula")
+            assertTrue("ainda gravando", ocupado)
+            girar()
+        } finally {
+            soltar.countDown()
+            segura.join(10_000)
+        }
+        esperar("bloqueou") { binding(ana.conversationId)?.blocked == true && !ocupado }
+        assertFalse(binding(joao.conversationId)!!.blocked)
+        assertFalse(binding(conversaAndre.conversationId)!!.blocked)
+    }
+
+    @Test
+    fun `two quick taps on confirm block once and show no error`() {
+        semear(listOf(andre), listOf(conversaAndre, ana, joao))
+        abrirTela()
+        abrirSemCadastro()
+        tocar(nodeWithDescription("Bloquear Ana Paula"), "Bloquear Ana Paula")
+        val confirmar = clickableWithText("Bloquear").config[SemanticsActions.OnClick].action!!
+        confirmar.invoke()
+        confirmar.invoke()
+        esperar("bloqueou") { binding(ana.conversationId)?.blocked == true && texts().contains("Ana Paula bloqueado.") && !ocupado }
+        assertFalse(binding(joao.conversationId)!!.blocked)
+        assertEquals(emptyList<String>(), mensagens.toList())
+    }
+
+    @Test
     fun `the person who becomes a client with the question open takes the question away`() {
         semear(listOf(andre), listOf(conversaAndre, ana))
         abrirTela()
@@ -438,5 +474,20 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         mostraUnmerged("Ana Clara", "Ana Paula")
         assertTrue(topoDaLinha("Ana Clara") < topo("Pessoas sem cadastro"))
         assertTrue(topo("Pessoas sem cadastro") < topoDaLinha("Ana Paula"))
+    }
+
+    @Test
+    fun `search waits for the clients before saying who has no registration`() {
+        semear(listOf(andre), listOf(conversaAndre, ana))
+        abrirTela()
+        buscar("André")
+        mostraUnmerged("André Souza")
+        // As conversas chegaram e os clientes ainda não: a do André fica sem dono por um instante.
+        dados = lerDados().copy(clients = emptyList(), clientsLoaded = false)
+        settle()
+        naoMostraUnmerged("Pessoas sem cadastro")
+        dados = lerDados()
+        settle()
+        mostraUnmerged("André Souza")
     }
 }

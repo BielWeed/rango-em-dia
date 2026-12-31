@@ -1020,7 +1020,7 @@ private fun ClientesTelaContent(
             confirmar = ClientesTextos.BOTAO_BLOQUEAR,
             destrutiva = true,
             ocupado = hostOrExecBusy,
-            podeConfirmar = data.messagingBindingsLoaded,
+            podeConfirmar = semCadastroConhecido,
             onConfirmar = {
                 if (isBusyNow()) return@ConfirmacaoPilula
                 bloquearChave = null
