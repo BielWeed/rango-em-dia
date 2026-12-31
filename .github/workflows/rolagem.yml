@@ -22,8 +22,8 @@ jobs:
           - nome: cadastro-pequeno
             tamanho: pequeno
     env:
-      NOVA: 84e7a2c0948262dec0249b5304c497fa6e61acb8
-      VELHA: b6119a5d55bdb7089a57dd22949dc13d322583cd
+      NOVA: 08cf0092ac5fff2c69dd9247ea5efe8487d67a68
+      VELHA: 55aed26cd584e76cd7e2d58835a491b34dab2c6f
     steps:
       - uses: actions/checkout@v4
       - name: Codigo
