@@ -260,6 +260,8 @@ private fun PessoaSemCadastroLinha(
         },
         modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp, top = 4.dp),
         larguraMinima = minimo,
+        // Com letra maior o Selo mede a si mesmo (BoxWithConstraints); a maior palavra do nome já está em `minimo`.
+        soLarguraMinima = true,
         recuoEmbaixo = 14.dp,
         vaoEmbaixo = 0.dp,
     )

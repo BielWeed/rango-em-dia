@@ -407,7 +407,8 @@ class ClientesScreenTest : ClientesTelaHarness() {
         esperar("a tela voltou para Todos") { texts().contains("Buscar por nome ou telefone") }
         mostra("Pessoas sem cadastro", "1 escreveu no WhatsApp")
         naoMostraUnmerged("+55 34 98811-0022")
-        naoMostra("Ninguém bloqueado", "Bloquear dos contatos")
+        mostra("Nenhum cliente ainda")
+        naoMostra("Ninguém bloqueado")
         assertNull("os filtros sumiram porque não há o que filtrar", nodeWithDescriptionOrNull("Todos"))
     }
 
