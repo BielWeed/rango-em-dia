@@ -287,6 +287,47 @@ class GentilezaTest {
         assertTrue("$guardou", guardou > 100); assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
     }
 
+    /** "Oi, quero uma parmegiana" na PRIMEIRA mensagem: dito o nome, vem a resposta do menu, sem nada no carrinho e sem virar recado. */
+    @Test fun oPedidoDaPrimeiraMensagemVoltaDepoisDoNome() {
+        val saude = requireNotNull(javaClass.getResourceAsStream("/saude-de-fora.txt")).bufferedReader().readLines().filter { it.isNotBlank() }
+        val pedidos = listOf("Oi, quero uma parmegiana", "quero duas parmegianas", "boa noite, me vê uma feijoada", "Oi! Quero uma pizza de calabresa", "opa, desce uma coca", "oi\nquero um strogonoff",
+            "me vê uma parmegiana, meu marido é renal crônico", "quero uma feijoada sem couve")
+        val erros = ArrayList<String>(); var guardou = 0
+        for (f in pedidos + saude) {
+            val chegou = Papo(nome = null).diz(f); val antes = chegou.fala
+            if (chegou.s.step != OrderStep.ASK_NAME) continue
+            if (chegou.s.frasesAntesDoNome.isEmpty()) { if (f in pedidos) erros += "não guardou: $f => ${antes.takeLast(120)}"; continue }
+            guardou++
+            if (!antes.trimEnd().endsWith(TextosDaCasa.QUAL_NOME)) erros += "não pediu o nome: $f => ${antes.takeLast(120)}"
+            if (chegou.s.pedido.observacao.isNotEmpty() || chegou.m.carrinho.isNotEmpty()) erros += "anotou antes da hora: $f"
+            chegou.diz("Ana Paula"); val menu = Papo().diz("oi", f)
+            if (chegou.s.step != menu.s.step || chegou.m.achados != menu.m.achados) erros += "$f => ${chegou.fala.take(200)} X ${menu.fala.take(200)}"
+            if (chegou.m.carrinho.isNotEmpty() || chegou.s.pedido.observacao.isNotEmpty() || "Vai como recado" in chegou.fala) erros += "virou pedido ou recado: $f => ${chegou.fala.take(200)}"
+            if (chegou.s.frasesAntesDoNome.isNotEmpty() || chegou.cliente.name != "Ana Paula") erros += "ficou guardada: $f"
+        }
+        println("@@R primeira mensagem: guardou $guardou de ${pedidos.size + saude.size}")
+        assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
+        val p = Papo(nome = null).diz("Oi, quero uma parmegiana", "Ana Paula")
+        assertTrue(p.fala, p.fala.startsWith(TextosDaCasa.prazer("Ana Paula")) && "É esse?" in p.fala && "Parmegiana" in p.fala)
+        p.diz("0"); assertFalse(p.fala, "Prazer" in p.fala || "É esse?" in p.fala)
+    }
+
+    /** O que não é pedido na chegada continua como era: a lista de sempre depois do nome, ou a casa chamada. */
+    @Test fun chegadaSemPedidoSegueComoAntes() {
+        val nada = Papo(nome = null).diz("oi", "Ana Paula").fala
+        for (f in listOf("oi", "boa noite", "tudo bem?", "Oi, tem parmegiana?", "quanto custa a parmegiana?", "Oi, aqui é a Marta", "quero fazer um pedido", "adorei a parmegiana de ontem")) {
+            val p = Papo(nome = null).diz(f)
+            assertEquals("$f => ${p.fala}", emptyList<String>(), p.s.frasesAntesDoNome); assertEquals(f, OrderStep.ASK_NAME, p.s.step)
+            assertEquals(f, nada, p.diz("Ana Paula").fala)
+        }
+        for (f in listOf("quero falar com um atendente", "quero uma parmegiana, tenho alergia a camarão")) {
+            val p = Papo(nome = null).diz(f); assertEquals("$f => ${p.fala}", emptyList<String>(), p.s.frasesAntesDoNome); assertEquals(f, OrderStep.HANDOFF, p.s.step)
+        }
+        // O nome certo na segunda tentativa não perde o pedido, e "cancelar" tira.
+        val errou = Papo(nome = null).diz("Oi, quero uma parmegiana", "123", "Ana Paula"); assertTrue(errou.fala, "É esse?" in errou.fala)
+        val desistiu = Papo(nome = null).diz("Oi, quero uma parmegiana", "cancelar", "Ana Paula"); assertEquals(nada, desistiu.fala)
+    }
+
     /** Repetir ou errar o nome não perde nem dobra a frase; o nome que parece prato continua nome; e a conversa gravada no meio volta igual. */
     @Test fun aFraseDeAntesDoNomeNaoSeRepeteNemSePerde() {
         val f = "me vê uma parmegiana, meu marido é renal crônico"; val nome = passos().getValue("NOME")

@@ -452,7 +452,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
             ctx.customer.nameConfirmed -> duvida(s, input.text, dito, loja)?.let { duvidaFechada(s, it, ctx, loja) } ?: inicio(s, ctx, loja)
             else -> naoAnotado(s, input.text, dito, ctx, loja).let { aviso ->
                 duvida(s, input.text, dito, loja)?.let { duvidaSemNome(s, listOfNotNull(it, aviso).joinToString("\n"), ctx, loja, boasVindas = true) }
-                    ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true) ?: pergunta(s, ctx, aviso)
+                    ?: horaSemNome(s, input.text, dito, ctx, loja, boasVindas = true) ?: pergunta(comOPedidoDaChegada(s, input.text, dito, ctx, loja), ctx, aviso)
             }
         }
     }
@@ -1087,6 +1087,18 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
     private fun comAFraseGuardada(s: OrderConversationState, escrito: String): OrderConversationState =
         if (s.frasesAntesDoNome.any { normalizeCommand(it) == normalizeCommand(escrito) } || s.frasesAntesDoNome.sumOf { it.length } + escrito.length > MAX_ANTES_DO_NOME) s
         else s.copy(frasesAntesDoNome = s.frasesAntesDoNome + escrito)
+
+    /**
+     * "Oi, quero um pastel de carne" já na primeira mensagem: o nome vem antes, e o pastel espera por ele como o que é escrito no lugar do nome.
+     * Só o que a procura do menu responderia com o cardápio aberto. Pergunta, cumprimento e elogio seguem como sempre, e nada vai ao carrinho.
+     */
+    private fun comOPedidoDaChegada(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderConversationState {
+        if (!loja.recebendo || limite(ctx) != null || ehPergunta(escrito)) return s
+        if (naoAnotado(s, escrito, dito, ctx, loja) == null && !pedeEscrito(escrito) && procuradoNoLugarDoNome(s, escrito, ctx, loja) == null) return s
+        val comNome = ctx.copy(customer = ctx.customer.copy(nameConfirmed = true), aoBuscar = {})
+        val achou = procura(s.vai(OrderStep.MAIN_MENU), escrito, dito, comNome, loja, noMenu = true) ?: return s
+        return if (achou.next.step == OrderStep.PEDIDO) comAFraseGuardada(s, escrito) else s
+    }
 
     private fun falaDaComidaOuDaSaude(escrito: String, dito: String, loja: LojaNoTurno): Boolean =
         citaComida(dito, loja) || citaPratoDaCasa(escrito, loja.casa.cardapio) || contaSaudeOuRestricao(dito)
