@@ -362,10 +362,27 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         esperar("bloqueou") { binding(ana.conversationId)?.blocked == true && !ocupado }
         assertFalse(binding(joao.conversationId)!!.blocked)
         assertFalse(binding(conversaAndre.conversationId)!!.blocked)
+        assertEquals("a faixa Desfazer não existe mais: o aviso diz como desbloquear", listOf(ClientesTextos.bloqueadoSemDesfazerAviso("Ana Paula")), mensagens.toList())
+    }
+
+    @Test
+    fun `while the clients are still being read the question waits, and cancel still works`() {
+        semear(listOf(andre), listOf(conversaAndre, ana))
+        abrirTela()
+        abrirSemCadastro()
+        tocar(nodeWithDescription("Bloquear Ana Paula"), "Bloquear Ana Paula")
+        dados = lerDados().copy(clients = emptyList(), clientsLoaded = false)
+        settle()
+        mostra("Bloquear Ana Paula?")
+        assertFalse("sem os clientes lidos não dá para confirmar", clickableWithText("Bloquear").isEnabled())
+        clicar("Cancelar")
+        naoMostra("Bloquear Ana Paula?")
+        assertFalse(binding(ana.conversationId)!!.blocked)
     }
 
     @Test
     fun `two quick taps on confirm block once and show no error`() {
+        hostDeVerdade = true
         semear(listOf(andre), listOf(conversaAndre, ana, joao))
         abrirTela()
         abrirSemCadastro()
@@ -377,6 +394,7 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         assertFalse(binding(joao.conversationId)!!.blocked)
         // Uma gravação só, e sem aviso no topo (vazio): quem fala é a faixa Desfazer.
         assertEquals(listOf(""), mensagens.toList())
+        assertEquals("o segundo toque não vira erro", emptyList<String>(), avisosDoTopo.toList())
     }
 
     @Test

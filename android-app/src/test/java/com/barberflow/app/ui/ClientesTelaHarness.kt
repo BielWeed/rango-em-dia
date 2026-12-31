@@ -30,6 +30,7 @@ import org.junit.After
 import org.junit.Assert.assertNotNull
 import org.junit.Before
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -45,6 +46,10 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
 
     /** Liga o que o host de verdade faz quando já há outra gravação em andamento: o bloco é jogado fora em silêncio. */
     protected var descartaBlocos = false
+
+    /** Usa o [operationalExecute] do aplicativo no lugar do host de mentira: vale a trava de verdade contra o segundo toque. */
+    protected var hostDeVerdade = false
+    private val gravacaoEmAndamento = AtomicBoolean(false)
 
     /** O pedido "abrir em Com você" que a navegação guarda ([com.barberflow.app.ui.shell.AppNavigationState.clientesComVoce]). A tela o atende UMA vez e avisa; o aplicativo então apaga o pedido, como aqui. */
     protected var pedidoComVoce by mutableStateOf(false)
@@ -115,7 +120,17 @@ abstract class ClientesTelaHarness : ClientesSheetHarness() {
     internal fun hostTela() = ScreenHost(
         busy = ocupado,
         execute = { bloco ->
-            if (!descartaBlocos) {
+            if (hostDeVerdade) {
+                operationalExecute(
+                    scope = CoroutineScope(escopoTela.coroutineContext + Dispatchers.Main),
+                    onBusyChange = { ocupado = it },
+                    onFeedback = { texto, tipo ->
+                        if (tipo == FeedbackKind.SUCCESS) mensagens += texto else avisosDoTopo += texto
+                        dados = lerDados()
+                    },
+                    inFlight = gravacaoEmAndamento,
+                )(bloco)
+            } else if (!descartaBlocos) {
                 val assumiuOcupado = !ocupado
                 if (assumiuOcupado) ocupado = true
                 escopoTela.launch {
