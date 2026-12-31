@@ -278,6 +278,14 @@ class VemTudoTest {
             .confere()
         assertEquals(listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), aindaVem.conferido.mudancas)
 
+        // O feijão acabou e a casa pôs outro no lugar, com nome parecido: na dúvida, avisa.
+        for (nome in listOf("Feijão preto", "Feijao")) {
+            val trocado = marmitaSemFeijao()
+                .muda { it.acabou("feijao").item("marmita") { i -> i.copy(retiraveis = listOf(Ingrediente("ing-novo", nome))) } }
+                .confere()
+            assertEquals(nome, listOf(Mudanca.NaoDaParaTirar("Marmita M", "Feijão")), trocado.conferido.mudancas)
+        }
+
         // Outros avisos de "não dá para tirar" continuam intactos: cebola do bife e ingrediente próprio do item.
         val cebolaDoBife = Conversa(base).comeca()
             .escolhe("Marmita").escolhe("M").escolhe("Bife")
