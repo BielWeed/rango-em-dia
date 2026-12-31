@@ -508,7 +508,7 @@ class OrderConversationCoordinator(
         // continua com resposta. Só a tela comum: confirmação, comprovante, aviso da casa e pergunta do nome têm chave própria.
         val linhaDaTela = pendingPrompt?.takeIf {
             restaurante && stored != null && !timedOut && turn.mediaKind == MediaKind.TEXT && it.deduplicationKey == it.id && enderecoJunto == null && numerosJuntos == null &&
-                (stored.state.step == OrderStep.MAIN_MENU || stored.state.step == OrderStep.PEDIDO) && runner.falaDeUmPrato(turn.clientId, stored.state, turn.body, turn.now)
+                (stored.state.step == OrderStep.MAIN_MENU || stored.state.step == OrderStep.PEDIDO) && (naPressa || runner.falaDeUmPrato(turn.clientId, stored.state, turn.body, turn.now))
         }
         dao.cancelSupersededOutbox(turn.conversationId)
         val baseStored = when {

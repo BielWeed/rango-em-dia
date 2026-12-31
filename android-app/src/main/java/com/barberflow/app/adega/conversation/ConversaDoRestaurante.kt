@@ -1501,12 +1501,15 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      */
     private fun naPressa(s: OrderConversationState, input: OrderInput, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderDecision.Reply? {
         val p = s.pedido
-        if (s.softErrorCount >= MAX_DUVIDAS || !perguntaQueEsperaNumero(p) || dito.none(Char::isLetter) || parseMenuNumber(dito) != null || loja.acabou(p)) return null
+        val lista = ondeSoORecadoVale(p)
+        if (!(perguntaQueEsperaNumero(p) || lista) || dito.none(Char::isLetter) || parseMenuNumber(dito) != null || loja.acabou(p)) return null
         val calma = noPedido(s, input, ctx.copy(screenUndelivered = false), loja) as? OrderDecision.Reply ?: return null
         if (calma.next.step != OrderStep.PEDIDO) return null
         val soRecado = calma.next.pedido.copy(observacao = p.observacao, observacaoTrazida = p.observacaoTrazida, comoVeio = p.comoVeio) == p
         val aviso = if (soRecado) calma.aviso ?: TextosDaCasa.NAO_SEI.takeIf { ehPergunta(input.text) } else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
-        if (aviso == null) return null
+        // Recado guardado nunca some, nem depois de muitas dúvidas. Na lista e no carrinho, só ele: o resto espera a tela, como sempre.
+        val guardou = soRecado && calma.next.pedido.observacao != p.observacao
+        if (aviso == null || (!guardou && (lista || s.softErrorCount >= MAX_DUVIDAS))) return null
         val pedido = if (soRecado) calma.next.pedido else p
         val r = aplicar(s.copy(pedido = pedido), reexibir(pedido, ctx.habitual, loja).avisando(aviso), ctx, loja, chegou = true, efeitos = if (soRecado) calma.effects else emptyList())
         return if (r.next.step == OrderStep.PEDIDO) r.contandoDuvida(s).copy(aviso = aviso) else r
@@ -2839,6 +2842,9 @@ internal fun perguntaQueEsperaNumero(p: Pedido): Boolean = when (p.parte) {
     Parte.RECEBER, Parte.BAIRRO, Parte.CONFERE_ENDERECO, Parte.PAGAMENTO, Parte.TROCO, Parte.RESUMO -> true
     else -> false
 }
+
+/** As listas e o carrinho. Ali o prato escrito na pressa já é procurado; o recado ("sem cebola" logo que o prato entrou) também não pode sumir. */
+internal fun ondeSoORecadoVale(p: Pedido): Boolean = p.parte == Parte.MONTANDO && (p.montagem.tela in TELAS_SEM_ITEM || p.montagem.tela == Tela.CARRINHO)
 
 internal val TELAS_SEM_ITEM = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS, Tela.BUSCA)
 private val TROCA_DE_ITEM = Regex("\\btro(?:car?|cando|que)\\b|\\bem vez d|\\bno lugar d|\\b(?:muda|mudar|mude|substitu\\w+) .*\\b(?:por|pel[oa]s?|pra|para)\\b")

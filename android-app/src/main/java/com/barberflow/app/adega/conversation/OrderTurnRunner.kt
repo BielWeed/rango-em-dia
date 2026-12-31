@@ -372,10 +372,12 @@ class OrderTurnRunner(
      * [leu]: a pergunta ele já leu, e na fila está a resposta ao balão anterior. Ali só passam pergunta, recado e outro prato; "asdfg" continua esperando.
      */
     internal suspend fun falaNaPressa(clientId: String, state: OrderConversationState, texto: String, leu: Boolean, now: Long): Boolean {
-        if (state.step != OrderStep.PEDIDO || !perguntaQueEsperaNumero(state.pedido) || texto.none(Char::isLetter)) return false
+        val lista = ondeSoORecadoVale(state.pedido)
+        if (state.step != OrderStep.PEDIDO || !(perguntaQueEsperaNumero(state.pedido) || lista) || texto.none(Char::isLetter)) return false
         if (parseMenuNumber(texto) != null || conversaCurta(texto) != null || ehCortesia(normalizeCommand(texto), comSim = true)) return false
         val loja = restaurante?.loja(clientId, now) ?: return false
-        return !leu || ehPergunta(texto) || temParaOPapel(texto, loja) || recadoDoMenu(state.pedido, texto, loja)?.let { it.first != state.pedido } == true || avisoDeOutroPrato(texto, state.pedido, loja) != null
+        val recado = temParaOPapel(texto, loja) || recadoDoMenu(state.pedido, texto, loja)?.let { it.first != state.pedido } == true
+        return recado || !lista && (!leu || ehPergunta(texto) || avisoDeOutroPrato(texto, state.pedido, loja) != null)
     }
 
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
