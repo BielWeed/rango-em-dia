@@ -14,7 +14,7 @@ toca "O que mais vem"; sleep 3; rolaate "Vem tudo"; toca "Vem tudo"; sleep 2; fo
 if textos | grep -q "Editar marmita"; then toca "Salvar"; sleep 4; fi; textos | cut -c1-120 | head -12; igual "$(tudo)" 1 "ficou gravado"
 echo "=== C: o cliente le o que vem e nao escolhe acompanhamento"; ANTES=$(npd); quem 181 "Vera Teste"; d "oi"; d "Vera"; e Marmitas Marmitas; tem "Vem com arroz, feijão" "o cliente le o que vem"
 e "Marmita" "M, "; e Frango; nao "acompanhamentos" "nao pergunta acompanhamento"; tem "Seu pedido até agora" "vai direto para o carrinho"
-echo "=== D: sem feijao"; e "Tirar ingrediente"; tem "Feijão" "da para tirar o feijao"; e "Feijão"; tem "SEM feijão" "o carrinho diz SEM feijao"
-e "Fechar pedido" Entregar Centro; d "Rua da Marmita, 28"; e "Está certo" "Dinheiro, sem troco"; tem "SEM feijão" "o resumo diz SEM feijao"; e Confirmar; igual "$(npd)" "$((ANTES+1))" "gravou um pedido"
+echo "=== D: sem feijao"; e "Tirar ingrediente"; tem "Feijão" "da para tirar o feijao"; e "Feijão"; tem "SEM feijão" "anotou sem feijao"; e "Pronto"; tem "Seu pedido até agora" "voltou para o carrinho"; tem "SEM feijão" "o carrinho diz SEM feijao"
+e "Fechar pedido" Entregar Centro; d "Rua da Marmita, 28"; e "Está certo" "Dinheiro, sem troco"; tem "Confirmar" "chegou ao resumo"; tem "SEM feijão" "o resumo diz SEM feijao"; e Confirmar; igual "$(npd)" "$((ANTES+1))" "gravou um pedido"
 echo "=== E: a casa le no pedido"; abre; rolaate "Vera"; foto vemtudo-3; toca "Vera[^\"]*"; sleep 4; textos | cut -c1-150 | head -24; vejo "SEM feijão" "a cozinha ve SEM feijao"; foto vemtudo-4; sh input keyevent 4; sleep 2
 falhas
