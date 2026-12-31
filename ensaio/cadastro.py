@@ -28,7 +28,9 @@ def topo():
 def acha(alvo, rolar=True):
     for _ in range(14 if rolar else 1):
         r = [n for n in nos() if re.fullmatch(alvo, n["t"]) or re.fullmatch(alvo, n["d"])]
-        if r: return r[-1]
+        if r:
+            if rolar and r[-1]["b"][3] - r[-1]["b"][1] < 60: arrasta(.6, .45); r = [n for n in nos() if re.fullmatch(alvo, n["t"]) or re.fullmatch(alvo, n["d"])] or r
+            return r[-1]
         if rolar: arrasta(.7, .45)
 def aperta(alvo, rolar=True):
     n = acha(alvo, rolar)
@@ -131,4 +133,37 @@ if n:
     else: falha("sem Editar da Marmita")
 fim, jf, _ = lebanco("f.db"); v = {i["id"]: i for i in json.loads(ja)["itens"]}; w = {i["id"]: i for i in json.loads(jf)["itens"]}
 log("itens antes", len(v), "no fim", len(w), "| sumiram:", [v[k]["nome"] for k in v if k not in w], "| mudaram:", [v[k]["nome"] for k in v if k in w and v[k] != w[k]])
+# Valor a mais por tamanho: a casa ja tinha 5/6/8 no Frango; muda o primeiro e cria uma carne nova.
+def edita_porta():
+    n = acha("Mudar preço de Marmita"); e = [m for m in nos() if m["t"] == "Editar ›" and n and m["b"][1] < n["b"][1]]
+    if e: toque(e[-1]); return True
+    falha("por tamanho: sem Editar da Marmita"); return False
+c = json.loads(jf); lista = {o["id"]: o["nome"] for o in c["lista"]}; etapas = {e["id"]: e for e in c["etapas"]}
+fr = next(o for o in c["opcoes"] if lista[o["opcaoDaCasaId"]] == "Frango grelhado"); dono = etapas[fr["etapaId"]]["itemId"]
+tams = sorted((o for o in c["opcoes"] if etapas[o["etapaId"]]["itemId"] == dono and etapas[o["etapaId"]]["tipo"] == "TAMANHO"), key=lambda o: o.get("ordem", 0))
+fr.pop("precoCents", None); fr["precoPorTamanho"] = {t["id"]: v for t, v in zip(tams, (500, 600, 800))}
+k = sqlite3.connect(S+"f.db"); k.execute("update restaurante set cardapioJson=?", (json.dumps(c, ensure_ascii=False),)); k.commit(); k.execute("pragma wal_checkpoint(truncate)"); k.execute("pragma journal_mode=delete"); k.close()
+sh(f"am force-stop {P}; rm -f {BANCO}-wal {BANCO}-shm"); adb("push", S+"f.db", BANCO); sh(f"chown {u}:{u} {BANCO}; restorecon {BANCO}")
+cardapio()
+if edita_porta() and aperta("Carnes"):
+    fotos("carnes-por-tamanho"); campo = next((n for n in nos() if n["t"].startswith("5,00")), None)
+    if not campo: falha("por tamanho: o 5,00 guardado nao aparece: " + str(tudo()))
+    else:
+        toque(campo); sh("input keyevent 123"); sh("input keyevent 67 67 67 67 67 67"); sh("input text 7"); time.sleep(1); teclado(); foto("carnes-mudou-P")
+        aperta(r"\+ Outra carne"); time.sleep(1); teclado()
+        for _ in range(3): arrasta(.7, .45)
+        vaz = [n for n in nos() if n["c"] == "EditText" and not re.search(r"\w", n["t"].replace("R$", ""))]
+        if vaz: toque(vaz[0]); sh("input text Costela"); time.sleep(1); teclado()
+        else: falha("por tamanho: campo do nome novo nao achado")
+        for i, val in enumerate(("9", "10", "12")):
+            nadas = [n for n in nos() if n["t"] == "nada"]
+            if len(nadas) < 3 - i: falha(f"por tamanho: faltou campo {i} da carne nova"); break
+            toque(nadas[len(nadas) - (3 - i)]); sh(f"input text {val}"); time.sleep(1); teclado()
+        foto("carnes-nova-por-tamanho"); aperta("Salvar", False); time.sleep(2); foto("carnes-depois-de-salvar"); aperta("Salvar.*", False); time.sleep(3); foto("editar-depois-de-salvar")
+    _, jg, _ = lebanco("g.db"); g = json.loads(jg); nomes = {o["id"]: o["nome"] for o in g["lista"]}
+    vals = {nomes[o["opcaoDaCasaId"]]: [o.get("precoPorTamanho", {}).get(t["id"]) for t in tams] for o in g["opcoes"] if o["etapaId"] == fr["etapaId"]}
+    log("POR TAMANHO gravado:", vals)
+    if vals.get("Frango grelhado") != [700, 600, 800] or vals.get("Costela") != [900, 1000, 1200]: falha("por tamanho: gravou diferente do digitado")
+    cardapio()
+    if aperta("Mudar preço de Marmita"): fotos("mudar-preco-por-tamanho")
 log("queda do app:", sh("logcat -d -b crash")[-1500:] or "nenhuma"); log("######## FIM falhas=", len(falhas), falhas)

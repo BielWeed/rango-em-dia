@@ -12,7 +12,7 @@ jobs:
   rolagem:
     name: ${{ matrix.nome }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -22,7 +22,7 @@ jobs:
           - nome: cadastro-pequeno
             tamanho: pequeno
     env:
-      NOVA: 08cf0092ac5fff2c69dd9247ea5efe8487d67a68
+      NOVA: 8d52d57e1589fddc5d20d5d54f479b98b2ad4e4d
       VELHA: 55aed26cd584e76cd7e2d58835a491b34dab2c6f
     steps:
       - uses: actions/checkout@v4
