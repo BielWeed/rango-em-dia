@@ -81,7 +81,7 @@ class ShellInteractionTest : ShellHarness() {
     @Test fun `without activation every tab still leads to the code and to turning the robot on`() {
         val marmitas = com.barberflow.app.adega.conversation.sample.SampleRestaurante.cardapio("marmita")
         kotlinx.coroutines.runBlocking { com.barberflow.app.adega.data.RoomCasaRepository(db).mudar { _, _ -> marmitas to emptyList() } }
-        for ((aba, sinal) in listOf(MainTab.PEDIDOS to "Pedidos", MainTab.CARDAPIO to "+ Adicionar", MainTab.CLIENTES to "Nenhum cliente ainda")) {
+        for ((aba, sinal) in listOf(MainTab.PEDIDOS to "Pedidos", MainTab.CARDAPIO to "+ Novo cardápio", MainTab.CLIENTES to "Nenhum cliente ainda")) {
             val activity = relaunch(AppNavigationState().navigate(Destination.Tab(aba)))
             activity.shows(sinal, "Ajustes")
             activity.doesNotShow("Instalação")
