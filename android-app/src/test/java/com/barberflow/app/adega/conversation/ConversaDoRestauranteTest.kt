@@ -2669,6 +2669,27 @@ class ConversaDoRestauranteTest {
         assertFalse(escolheu.fala, aviso in escolheu.fala!!); assertTrue(escolheu.s.pedido.montagem.rascunho != null || escolheu.s.pedido.montagem.carrinho.isNotEmpty())
     }
 
+    /** Casa que só tem duas Portuguesas: a pergunta chega ao cliente, a pizza dele não anda e a casa só é chamada depois do teto das dúvidas. */
+    @Test fun saborQueServeParaDoisPerguntaQualNaConversa() {
+        val base = SampleRestaurante.cardapio("pizza")
+        val duas = base.copy(lista = base.lista.map { when (it.nome) { "Portuguesa" -> it.copy(nome = "Portuguesa especial"); "Muçarela" -> it.copy(nome = "Portuguesa paulista"); else -> it } })
+        for (fala in listOf("portuguesa", "calabresa e portuguesa")) {
+            val p = Papo("12:00", duas).diz("oi", "1", "1"); if (p.s.pedido.montagem.tela != Tela.ETAPA) p.diz("1")
+            p.diz("grande"); assertTrue(p.fala, "Portuguesa paulista" in p.fala!!)
+            val etapa = p.s.pedido.montagem.etapaId
+            p.diz(fala)
+            assertTrue(p.fala, "Tem mais de uma opção com \"portuguesa\":" in p.fala!!)
+            assertTrue(p.fala, "Portuguesa especial · R$ 56,00: número " in p.fala!! && "Portuguesa paulista · R$ 48,00: número " in p.fala!!)
+            assertFalse(p.fala, "não está nesta lista" in p.fala!!)
+            assertEquals(etapa, p.s.pedido.montagem.etapaId); assertTrue(p.s.pedido.montagem.marcados.isEmpty()); assertEquals("", p.s.pedido.observacao)
+            assertEquals("a pergunta de volta não é erro", 0, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
+            p.diz("portuguesa especial"); assertEquals(1, p.s.pedido.montagem.marcados.size)
+            // Insistir sempre no mesmo nome não prende ninguém: passado o teto, a casa é chamada.
+            repeat(ConversaDoRestaurante.MAX_DUVIDAS + 4) { if (p.s.step == OrderStep.PEDIDO) p.diz("portuguesa") }
+            assertEquals(OrderStep.HANDOFF, p.s.step)
+        }
+    }
+
     @Test fun fraseComPedidoNaCasaOuCasaFechadaSegueComoAntes() {
         val aviso = TextosDaCasa.NAO_ANOTEI
         for (passo in OrderStep.entries.filter { it in setOf(OrderStep.START, OrderStep.MAIN_MENU, OrderStep.COMPLETE) }) {

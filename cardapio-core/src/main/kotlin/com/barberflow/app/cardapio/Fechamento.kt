@@ -408,6 +408,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         if (p.parte in PARTES_QUE_OUVEM_A_RETIRADA && retiradaComItem(escritoNaLista)) return retirarSemMudarOsItens(p)
         if (p.parte == Parte.MONTANDO) perguntaDeOpcao(p, ditos)?.let { return it }
         val baloes = peloNome(p, ditos)
+        if (p.parte == Parte.MONTANDO && baloes == ditos) nomeDeMaisDeUma(p, ditos)?.let { return naoEntendi(p, it, duvida = true) }
         if (p.parte == Parte.MONTANDO) return ensinaACasa(daMontagem(p, responder(p.montagem, baloes, loja.casa)), ditos)
         if (lerEscolhas(baloes, 1, Limite(1, 1)) == Resposta.Menu) return daMontagem(p, Passo.MenuPrincipal(p.montagem.semPendencia()))
         val escrito = baloes.joinToString(" ").replace(ESPACOS, " ").trim()
@@ -841,13 +842,49 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         return listOf(numeros.joinToString(" "))
     }
 
+    /**
+     * "Portuguesa" onde só há a especial e a paulista: mostra as duas com o preço e o número, e nada é marcado. `null`: algum pedaço não é nome
+     * desta pergunta, ou nenhum serve para mais de uma, e a mensagem segue como veio. Só o que [peloNome] não escolheu chega aqui.
+     */
+    private fun nomeDeMaisDeUma(p: Pedido, ditos: List<String>): String? {
+        val m = p.montagem
+        val balao = ditos.singleOrNull()?.trim() ?: return null
+        if (m.tela != Tela.ETAPA || balao.none(Char::isLetter) || riscado(balao) || terminaEmPergunta(balao) || MAIS in m.mostrados || ANTES in m.mostrados) return null
+        val tela = telaDeAgora(p) ?: return null
+        val nomes = nomesDaLista(tela.second)
+        fun opcao(i: Int) = tela.first.getOrNull(i)?.startsWith("opcao:") == true
+        /** O nome dito e as opções que começam por ele. */
+        fun parecidas(pedaco: String): Pair<String, List<Int>>? {
+            val semVerbo = nomeSimples(pedaco).replace(QUERO, "")
+            return listOf(nomeSimples(pedaco), semVerbo, semVerbo.replace(ARTIGO, "")).map(::comoSeDiz).distinct().filter { it.length >= 3 }
+                .firstNotNullOfOrNull { dito -> nomes.indices.filter { opcao(it) && (nomes[it] == dito || nomes[it].startsWith("$dito ")) }.takeIf { it.size > 1 }?.let { dito to it } }
+        }
+        val partes = if (parecidas(balao) != null) listOf(balao) else balao.split(SEPARA_NOMES).map(String::trim)
+        val certas = mutableListOf<Int>(); val duvidas = mutableListOf<Pair<String, List<Int>>>()
+        for (parte in partes) {
+            if (parte.isEmpty() || temNegacaoNoPedaco(parte, naRetirada = false)) return null
+            val certa = doNome(p, parte, tela)?.toIntOrNull()?.minus(1)
+            if (certa != null) { if (!opcao(certa)) return null; certas += certa } else duvidas += parecidas(parte) ?: return null
+        }
+        if (duvidas.isEmpty() || certas.distinct().size != certas.size || duvidas.distinct().size != duvidas.size) return null
+        // Mais nomes do que cabem: vale o aviso de quantos dá para escolher, e não uma lista que não caberia.
+        val novas = certas.count { tela.first[it].substringAfter(':') !in m.marcados } + duvidas.size
+        if (partes.size > 1 && novas + m.marcados.size > m.limite.max) return null
+        fun linha(i: Int) = "${Estilo.comPreco(tela.second.opcoes[i].texto.lineSequence().first().removeSuffix(" ✓"))}: número ${i + 1}"
+        return Avisos.maisDeUma(duvidas.map { (dito, quais) -> dito to quais.map(::linha) }, certas.map(::linha))
+    }
+
+    /**
+     * O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
+     * do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
+     */
+    private fun nomesDaLista(fala: Fala): List<String> = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
+
     private fun doNome(p: Pedido, balao: String, telaAtual: Pair<List<String>, Fala>? = null): String? {
         val escrito = nomeSimples(balao)
         if (escrito.none { it.isLetter() } || riscado(balao) || p.parte in SO_NUMERO || (p.parte == Parte.MONTANDO && p.montagem.tela == Tela.IDADE)) return null
         val (_, fala) = telaAtual ?: telaDeAgora(p) ?: return null
-        // O nome que a casa cadastrou vale inteiro: "calabresa" não é a "Calabresa, cebola e azeitona". Só onde o robô acrescenta algo depois
-        // do nome ("G, até 2 misturas", bairro e taxa, "Dinheiro, sem troco") ele acaba na vírgula.
-        val nomes = fala.opcoes.map { comoSeDiz(it.nome ?: it.texto.substringBefore(", ").removeSuffix(SO_SOZINHO).removeSuffix(" ✓")) }
+        val nomes = nomesDaLista(fala)
         val temOutraPagina = (if (p.parte == Parte.MONTANDO) p.montagem.mostrados else p.mostrados).any { it == MAIS || it == ANTES }
         if (p.parte == Parte.MONTANDO && confirmandoOAchado(p.montagem)) return when (escrito) {
             "nao" -> p.montagem.mostrados.indexOf(VOLTAR).takeIf { it >= 0 }?.let { "${it + 1}" }
