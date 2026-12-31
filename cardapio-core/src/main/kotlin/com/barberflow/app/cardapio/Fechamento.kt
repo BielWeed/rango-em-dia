@@ -147,6 +147,37 @@ private fun achouOutro(p: Pedido, a: Andamento): Boolean = (a as? Andamento.Fala
     it?.tela == Tela.BUSCA && it.tipoDeAchado != TipoDeAchado.TALVEZ && it.achados != p.montagem.achados
 }
 
+/**
+ * "Quero uma feijoada" e logo "e uma coca", antes de a primeira resposta sair: ele nunca viu a feijoada, então a tela traz os pratos das duas
+ * mensagens. O que a segunda não achou é dito em cima dos pratos da primeira. Só mostra: nada vai ao carrinho.
+ */
+fun juntarAchados(antes: Pedido, agora: Andamento, habitual: Habitual?, loja: LojaNoTurno): Andamento {
+    val a = antes.montagem
+    // "É um desses?" é palpite: não vale segurar.
+    if (agora !is Andamento.Falar || antes.parte != Parte.MONTANDO || a.tela != Tela.BUSCA || a.achados.isEmpty() || a.tipoDeAchado == TipoDeAchado.TALVEZ) return agora
+    val n = agora.pedido.montagem
+    val achou = n.tela == Tela.BUSCA
+    // Prato que não cabe sai do lado da primeira: a segunda é a última coisa que ele disse.
+    val todos = if (achou) (a.achados.filter { it !in n.achados }.take((MAX_NA_FRASE - n.achados.size).coerceAtLeast(0)) + n.achados) else a.achados
+    if (achou && todos == n.achados) return agora
+    val noLugar = a.tipoDeAchado == TipoDeAchado.NO_LUGAR
+    val tipo = when {
+        !achou -> a.tipoDeAchado
+        n.tipoDeAchado == TipoDeAchado.TALVEZ -> TipoDeAchado.TALVEZ
+        // O que veio no lugar do que ele queria não pode parecer que serve.
+        noLugar || n.tipoDeAchado == TipoDeAchado.NO_LUGAR -> TipoDeAchado.NO_LUGAR
+        else -> TipoDeAchado.VARIOS
+    }
+    // O cuidado com alergia e dieta vale se qualquer uma das duas perguntou por isso.
+    val procurado = if (!achou || ehBuscaAlimentar(a.procurado)) a.procurado else n.procurado
+    val junta = a.copy(achados = todos, tipoDeAchado = tipo, procurado = procurado, pagina = 0)
+    val tela = Fechador(loja, habitual).reexibir(antes.copy(montagem = junta)) as? Andamento.Falar ?: return agora
+    if (tela.pedido.montagem.tela != Tela.BUSCA) return agora
+    val faltou = listOfNotNull(TextosDaCasa.naoAchei(a.procurado).takeIf { noLugar && naoTemAssim(a.procurado, loja.casa.cardapio) != null })
+    val avisos = (faltou + agora.fala.avisos).map { it.replace(TextosDaCasa.VEJA_O_QUE_TEMOS, "") }.distinct()
+    return tela.copy(fala = tela.fala.copy(avisos = avisos), refeita = true, entendeu = agora.entendeu)
+}
+
 private val TELAS_DE_PROCURA = setOf(Tela.INICIO, Tela.CATEGORIAS, Tela.ITENS, Tela.VARIOS)
 
 fun estaProcurando(p: Pedido): Boolean = p.parte == Parte.MONTANDO && p.montagem.conferencia == null &&

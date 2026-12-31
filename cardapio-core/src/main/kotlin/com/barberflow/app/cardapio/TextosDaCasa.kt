@@ -67,7 +67,8 @@ object TextosDaCasa {
     fun semOla(fala: String, nome: String): String = if (fala.startsWith(ola(nome))) fala.removePrefix(ola(nome)).trimStart('\n') else fala
 
     const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
-    fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
+    fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio.$VEJA_O_QUE_TEMOS"
+    const val VEJA_O_QUE_TEMOS = " Veja o que temos:"
     /** A frase fica guardada e é respondida assim que ele disser o nome. */
     const val JA_VEJO = "Já vejo o que você escreveu. Antes, qual é o seu nome?"
     /** [podeSerNome]: "Dona Maria" também é gente, e quem repete é aceito. "Marmita" nunca é, e a promessa seria falsa. */

@@ -193,6 +193,8 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             Triple("quero uma feijoada", "quero uma coca também", listOf("Feijoada completa", "Coca-Cola lata")),
             Triple("coca", "parmegiana de carne", listOf("Coca-Cola lata", "Parmegiana de carne")),
             Triple("tem feijoada?", "tem parmegiana?", listOf("Feijoada completa", "Parmegiana de carne")),
+            Triple("feijoada", "tem lasanha?", listOf("Feijoada completa", "Não achei")),
+            Triple("tem lasanha?", "feijoada", listOf("Feijoada completa")),
             Triple("feijoada", "completa", listOf("Feijoada completa")),
             Triple("quero uma", "feijoada", listOf("Feijoada completa")),
             Triple("feijoada", "sem cebola", listOf("Feijoada completa")),
@@ -207,5 +209,18 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             }
         }
         assertTrue("${perdidas.size} perderam prato:\n${perdidas.joinToString("\n")}", perdidas.isEmpty())
+    }
+
+    /** Cliente novo: o pedido lembrado da primeira mensagem ainda não saiu, e o prato dito logo depois do nome vem junto dele. */
+    @Test
+    fun oPedidoDaChegadaNaoSomeComOutroPratoDepoisDoNome() = runBlocking<Unit> {
+        casa(); bindings.observe(novo, "Ana", now); bindings.resume(novo, 0L); now += 10_000L
+        val desde = fake.sent.size
+        manda(novo, event("Oi, quero uma feijoada", time = now)); now += 20_000L
+        manda(novo, event("Ana Paula", time = now - 900L), event("e uma coca", time = now - 300L))
+        val veio = leu(novo, desde)
+        println("@@CHEGADA ${veio.replace("\n", " / ")}")
+        assertTrue(veio, "Feijoada completa" in veio); assertTrue(veio, "Coca-Cola lata" in veio)
+        assertEquals("nada vai ao carrinho sozinho", emptyList<Any>(), carrinho(novo))
     }
 }
