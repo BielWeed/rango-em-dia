@@ -1399,7 +1399,13 @@ private val COMECA_COM_ENDERECO = Regex(
         "|(?:\\d{1,2} de (?!(?:$NAO_TOKEN_LOGRADOURO)\\b)[a-z]+|(?!(?:$NAO_TOKEN_LOGRADOURO)\\b|bom dia\\b|boa (?:tarde|noite)\\b|nossa (?!senhora\\b))[a-z]+)(?: (?!(?:$NAO_TOKEN_LOGRADOURO)\\b)[a-z.]+){0,6}(?<!\\b(?:de|do|da|dos|das))\\s+(?:n[°ºo.]?\\s*)?\\d+[a-z]?(?![a-z0-9:/])$NAO_UNIDADE_POS_NUM)",
 )
 /** "Rua Regente Feijó, 45", "Paulista 900": com rua, complemento ou número, é o lugar, mesmo que a casa venda feijoada ou o sabor Paulista. */
-internal fun podeSerORua(escrito: String): Boolean = nomeSimples(escrito).let { d -> d.any(Char::isDigit) || temIndicioDeEndereco(d) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(d) }
+internal fun podeSerORua(escrito: String): Boolean = nomeSimples(escrito).let { d -> QUANTOS_NA_FRENTE.replace(d, "").any(Char::isDigit) || temIndicioDeEndereco(d) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(d) }
+
+/** "2 cocas", "e mais 2 marmitas": o número conta o prato, e não a casa. */
+private val QUANTOS_NA_FRENTE = Regex("^(?:e )?(?:mais )?\\d{1,2} (?=[a-z])")
+
+/** "Bem passado", "corta em 4", "sem sal": diz como fazer, e a cozinha precisa ler. */
+internal fun falaDePreparo(dito: String): Boolean = RECADO_DE_COZINHA.containsMatchIn(dito) || RECADO_DE_PREPARO.containsMatchIn(dito) || pedeCuidado(dito)
 
 internal fun temIndicioDeEndereco(dito: String): Boolean =
     PALAVRA_DE_ENDERECO.containsMatchIn(dito) || LUGAR_DE_ENDERECO.containsMatchIn(dito) || COMECA_COM_ENDERECO.containsMatchIn(dito)

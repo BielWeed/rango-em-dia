@@ -201,11 +201,53 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         c.tem("\"sem cebola\"", "\"e uma coca\"", "qual tamanho?")
         assertEquals("sem cebola", comRecado.pedido.observacao)
         assertTrue(comRecado.invalidCount <= 1)
+        // O número da pergunta que ele já leu continua escolhendo, e o recado não se perde.
+        val (_, escolheu) = rajada("asdfg", "sem cebola", "1")
+        assertEquals("sem cebola", escolheu.pedido.observacao)
+        assertEquals(listOf("t-g"), escolheu.pedido.montagem.rascunho!!.escolhas.porEtapa["tam"])
     }
 
     @Test
     fun quantidadeDoMesmoPratoNaoEPratoNovo() = runBlocking<Unit> {
         casa()
         comCalma(ateAQuantidade, "2 cocas").semTer("Ainda não anotei \"2 cocas\"")
+    }
+
+    @Test
+    fun pratoPuroNaoViraRecadoNemRua() = runBlocking<Unit> {
+        casa()
+        val ateARua = listOf("Oi", "1", "3", "1") to "1"
+        for (caminho in listOf(ateOTamanho, ateOPagamento, ateOResumo, ateAConferencia)) for (frase in listOf("coca também", "traz a coca", "bota coca"))
+            for (c in listOf(comCalma(caminho, frase), naPressa(caminho, frase))) {
+                c.semTer("Vai como recado")
+                assertEquals("'$frase' foi à cozinha", "", c.pedido.observacao)
+            }
+        for (frase in listOf("coca também", "2 cocas")) {
+            val c = comCalma(ateARua, frase).tem("Ainda não anotei \"$frase\"")
+            assertEquals("", c.pedido.observacao)
+        }
+    }
+
+    /** A casa muda o preço depois de ele escolher: ao fechar ele lê, mesmo que escreva antes de a tela sair. */
+    @Test
+    fun precoQueMudouNaoSomeNaPressa() = runBlocking<Unit> {
+        casa()
+        val quem = outroCliente(); for (f in listOf("Oi", "1", "3")) say(f, conversationId = quem)
+        RoomCasaRepository(db).mudar { c, t -> c.copy(itens = c.itens.map { if (it.id == "coca") it.copy(precoCents = 900L) else it }) to t }
+        val n = fake.sent.size; now += 10_000L
+        manda(quem, event("1", time = now - 900L), event("sem gelo", time = now - 300L))
+        val leu = fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }.replace('\u00a0', ' ')
+        assertTrue(leu, "mudou de R$ 6,00 para R$ 9,00" in leu)
+        assertTrue(leu, "\"sem gelo\"" in leu)
+    }
+
+    /** O primeiro sabor já foi marcado e a mesma pergunta continua: recado e dúvida também são respondidos. */
+    @Test
+    fun depoisDoPrimeiroSaborRecadoEDuvidaNaoSomem() = runBlocking<Unit> {
+        casa()
+        val umSabor = listOf("Oi", "1", "2", "1") to "1"
+        assertEquals("capricha no feijão", naPressa(umSabor, "capricha no feijão").tem("Vai como recado", "✓ Calabresa").pedido.observacao)
+        naPressa(umSabor, "tem coca?").tem("Coca-Cola lata: R$", "✓ Calabresa")
+        naPressa(umSabor, "e uma coca").tem("Ainda não anotei \"e uma coca\".", "✓ Calabresa")
     }
 }

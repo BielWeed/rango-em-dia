@@ -703,6 +703,8 @@ class OrderConversationCoordinator(
         val finalState = when {
             // A chave tomou o lugar de uma pergunta que ainda não tinha saído: ela volta antes de qualquer número valer.
             soAChave && pendingPrompt != null && outcome.step != OrderStep.HANDOFF -> avisado.copy(screenOutboxId = stored?.state?.screenOutboxId ?: SCREEN_UNSENT)
+            // "Sem cebola" em cima da resposta que ainda ia sair, com a pergunta já lida: é a mesma pergunta, e o número dela continua valendo.
+            naPressa && !perguntaPresa && outcome.menuRebuilt && outcome.mesmaTela && stored != null -> avisado.copy(screenOutboxId = stored.state.screenOutboxId)
             // Restaurante: tela repetida igual com a original já enviada (SENT) mantém a original, para não reiniciar os 2 s nem prender na cópia.
             restaurante && !timedOut && outcome.menuRebuilt && outcome.mesmaTela && stored != null && !fechaOPedido(stored.state) &&
                 perguntaOriginalEnviada(turn.conversationId, stored.state) ->
