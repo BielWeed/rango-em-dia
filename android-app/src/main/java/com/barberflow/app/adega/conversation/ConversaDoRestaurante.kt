@@ -1393,9 +1393,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoaSemAnotar(s, escrito) else responde(resposta)
         // "Rua das Flores" é a rua; "e uma coca" não. E na quantidade, "e duas cocas" não são duas pizzas.
         val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa && !(parte == Parte.MONTANDO && TROCA_DE_ITEM.containsMatchIn(dito))) avisoDeOutroPrato(escrito, s.pedido, loja) else null
-        if (outroPrato != null && (parte == Parte.ENDERECO || s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)) return responde(outroPrato)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
-        if (outroPrato != null && a is Andamento.Falar && !a.entendeu && !a.duvida) return responde(outroPrato)
+        // "Strogonoff bem passado" fala do prato e é recado: o que já ia para o papel da cozinha continua indo.
+        val vaiAoPapel = outroPrato != null && a is Andamento.Falar && guardarAFrase(s.pedido, a, input.baloes, ctx.habitual, loja).pedido.observacao != s.pedido.observacao
+        val textoLivre = if (parte == Parte.ENDERECO) a.pedido.parte == Parte.CONFERE_ENDERECO else parte == Parte.MONTANDO && (s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)
+        if (outroPrato != null && !vaiAoPapel && (textoLivre || (a is Andamento.Falar && !a.entendeu && !a.duvida))) return responde(outroPrato)
         // "Coca" com o carrinho na tela: mostra o prato e pergunta, como na lista. Só o que foi achado de verdade; o resto segue como sempre.
         if (parte == Parte.MONTANDO && s.pedido.montagem.tela == Tela.CARRINHO && s.pedido.montagem.conferencia == null && a is Andamento.Falar && !a.entendeu &&
             s.softErrorCount < MAX_DUVIDAS && semOutroPedido(s, ctx) && achaPrato(escrito, loja)) procura(s, escrito, dito, ctx, loja, noMenu = true)?.let { return it }
@@ -1487,7 +1489,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.softErrorCount >= MAX_DUVIDAS || !perguntaQueEsperaNumero(p) || dito.none(Char::isLetter) || parseMenuNumber(dito) != null || loja.acabou(p)) return null
         val calma = noPedido(s, input, ctx.copy(screenUndelivered = false), loja) as? OrderDecision.Reply ?: return null
         if (calma.next.step != OrderStep.PEDIDO) return null
-        val soRecado = calma.next.pedido.copy(observacao = p.observacao) == p
+        val soRecado = calma.next.pedido.copy(observacao = p.observacao, observacaoTrazida = p.observacaoTrazida, comoVeio = p.comoVeio) == p
         val aviso = if (soRecado) calma.aviso ?: TextosDaCasa.NAO_SEI.takeIf { ehPergunta(input.text) } else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
         if (aviso == null) return null
         val pedido = if (soRecado) calma.next.pedido else p

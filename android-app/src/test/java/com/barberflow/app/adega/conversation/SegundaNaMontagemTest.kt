@@ -34,6 +34,9 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
                     Item("marmita", "pratos", "Marmita", precoCents = 2_200L, ordem = 1),
                     Item("pizza", "pratos", "Pizza", ondeFicaOPreco = OndeFicaOPreco.SABORES, ordem = 2),
                     Item("coca", "pratos", "Coca-Cola lata", precoCents = 600L, ordem = 3),
+                    Item("strogonoff", "pratos", "Strogonoff", precoCents = 3_300L, ordem = 5),
+                    Item("agua", "pratos", "Água", precoCents = 400L, ordem = 6),
+                    Item("paulista", "pratos", "Paulista", precoCents = 2_900L, ordem = 7),
                 ) + c.itens.map { it.copy(ordem = 4) },
                 etapas = listOf(
                     Etapa("mistura", "marmita", TipoEtapa.ESCOLHA, "mistura", Limite(1, 1)),
@@ -88,7 +91,7 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     fun outroPratoNaPerguntaDoItemEDitoComPressaECalma() = runBlocking<Unit> {
         casa()
         for ((caminho, pergunta) in listOf(ateOTamanho to "qual tamanho?", ateOSabor to "sabores", ateAMistura to "escolha 1 mistura", ateAQuantidade to "Coca-Cola lata")) for (frase in listOf("coca", "e uma coca", "e duas cocas", "quero uma feijoada também")) {
-            if (caminho === ateAQuantidade && "coca" !in frase) continue
+            if (caminho === ateAQuantidade && "coca" in frase) continue
             for (c in listOf(naPressa(caminho, frase), comCalma(caminho, frase))) {
                 c.tem("Ainda não anotei \"$frase\". Termine este item primeiro e depois escreva de novo, que eu procuro.", pergunta)
                 assertEquals("", c.pedido.observacao)
@@ -160,5 +163,49 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         naPressa(ateOBairro, "e uma coca", "obrigado").tem("\"e uma coca\"", "Qual é o seu bairro?")
         naPressa(ateOResumo, "e uma coca", "0").tem("Ainda não anotei \"e uma coca\".", "Fazer pedido").semTer("mande 3")
         naPressa(ateOSabor, "frango", "0").tem("Ainda não marquei \"frango\".").semTer("Escolha pelo número:")
+    }
+
+    @Test
+    fun ruaComNomeDeComidaContinuaSendoRua() = runBlocking<Unit> {
+        casa()
+        val ateARua = listOf("Oi", "1", "3", "1") to "1"
+        for (rua in listOf("Rua Regente Feijó, 45", "Rua Água Marinha, 45", "Avenida Paulista, 900", "Paulista 900", "Rua do Strogonoff")) {
+            assertEquals(rua, comCalma(ateARua, rua).tem("Confira o endereço").pedido.endereco)
+        }
+        for (frase in listOf("e uma coca", "strogonoff")) comCalma(ateARua, frase).tem("Ainda não anotei \"$frase\".", "Rua, número")
+    }
+
+    @Test
+    fun preparoComONomeDoPratoContinuaNoRecado() = runBlocking<Unit> {
+        casa()
+        for (caminho in listOf(ateOPagamento, ateOResumo, ateAConferencia)) for (c in listOf(comCalma(caminho, "strogonoff bem passado"), naPressa(caminho, "strogonoff bem passado"))) {
+            assertEquals("strogonoff bem passado", c.tem("Vai como recado").pedido.observacao)
+        }
+    }
+
+    /** A pergunta ele já leu; o que está na fila é a resposta ao primeiro balão. */
+    @Test
+    fun rajadaDepoisDeLerContaUmErroSo() = runBlocking<Unit> {
+        casa()
+        suspend fun rajada(vararg frases: String): Pair<Conversa, OrderConversationState> {
+            val quem = outroCliente(); for (f in listOf("Oi", "1", "2")) say(f, conversationId = quem)
+            val n = fake.sent.size; now += 10_000L
+            manda(quem, *frases.mapIndexed { i, f -> event(f, time = now - 300L * (frases.size - i)) }.toTypedArray())
+            val s = RoomOrderSessionStore(db).load(quem)!!.state
+            return Conversa(fake.sent.drop(n).filter { it.first == quem }.joinToString("\n---\n") { it.second }, s.pedido) to s
+        }
+        val (_, solta) = rajada("deixa eu ver", "já te falo", "asdfg")
+        assertEquals(OrderStep.PEDIDO, solta.step)
+        assertTrue("contou ${solta.invalidCount}", solta.invalidCount <= 1)
+        val (c, comRecado) = rajada("asdfg", "sem cebola", "e uma coca")
+        c.tem("\"sem cebola\"", "\"e uma coca\"", "qual tamanho?")
+        assertEquals("sem cebola", comRecado.pedido.observacao)
+        assertTrue(comRecado.invalidCount <= 1)
+    }
+
+    @Test
+    fun quantidadeDoMesmoPratoNaoEPratoNovo() = runBlocking<Unit> {
+        casa()
+        comCalma(ateAQuantidade, "2 cocas").semTer("Ainda não anotei \"2 cocas\"")
     }
 }

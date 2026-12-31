@@ -296,6 +296,8 @@ class OrderConversationCoordinator(
 
         var enderecoJunto: String? = null
         var foraDoEndereco = false
+        // Fala dita antes de a pergunta, ou a resposta ao balão anterior, sair: é respondida sem escolher nada e sem contar erro.
+        var naPressa = false
         var numerosJuntos: BalaoAnterior? = null
         var comecaDeNovo = false
 
@@ -456,7 +458,9 @@ class OrderConversationCoordinator(
             // (3) Entrada de texto não efetiva para o passo atual (incluindo opções numéricas de
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
-            if (!juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)) {
+            val espera = !juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)
+            naPressa = espera && restaurante && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
+            if (espera && !naPressa) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
                     reply = null,
@@ -487,7 +491,7 @@ class OrderConversationCoordinator(
                     .any { it.id == id && it.mayHaveArrived() }
             }
         // Pergunta que não saiu (ou tela, na adega): o que ele mandou responde à tela velha. Balão que completa o anterior não responde a ela.
-        val telaPresa = if (restaurante) perguntaPresa && enderecoJunto == null && numerosJuntos == null && !foraDoEndereco else screen != Screen.REACHED
+        val telaPresa = if (restaurante) naPressa || perguntaPresa && enderecoJunto == null && numerosJuntos == null && !foraDoEndereco else screen != Screen.REACHED
         // "Oi" e logo "2": conferido antes de cancelar a fila (abaixo).
         val chegouEm = minOf(turn.chegouEm ?: turn.now, turn.now)
         val menu = if (restaurante && stored != null && !timedOut && stored.state.step == OrderStep.MAIN_MENU && turn.mediaKind == MediaKind.TEXT) ultimoMenu(turn.conversationId) else null
@@ -838,7 +842,7 @@ class OrderConversationCoordinator(
         // "Av 7" e logo "obrigada": a rua ainda falta, e o agradecimento não é ela.
         if (state.step == OrderStep.PEDIDO && state.pedido.parte == Parte.ENDERECO && ehCortesia(normalized)) return false
         // "1" e logo "tem parmegiana?": a lista que ainda não saiu dá lugar à resposta, que traz a tela junto.
-        if (state.step == OrderStep.PEDIDO && (runner.falaDeUmPrato(turn.clientId, state, text, turn.now) || runner.falaNaPressa(turn.clientId, state, text, turn.now))) return true
+        if (state.step == OrderStep.PEDIDO && runner.falaDeUmPrato(turn.clientId, state, text, turn.now)) return true
         if (state.step == OrderStep.PEDIDO) return desiste(normalized) || cancelaOFeito(normalized) || queixaDeOutroPedido(normalized) || (rebuiltReached && runner.entendeNoPedido(turn.clientId, state.pedido, text, turn.now))
         val choice = parseMenuNumber(text)
         return when (state.step) {
