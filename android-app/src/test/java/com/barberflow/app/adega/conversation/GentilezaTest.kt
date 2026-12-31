@@ -303,13 +303,28 @@ class GentilezaTest {
             chegou.diz("Ana Paula"); val menu = Papo().diz("oi", f)
             if (chegou.s.step != menu.s.step || chegou.m.achados != menu.m.achados) erros += "$f => ${chegou.fala.take(200)} X ${menu.fala.take(200)}"
             if (chegou.m.carrinho.isNotEmpty() || chegou.s.pedido.observacao.isNotEmpty() || "Vai como recado" in chegou.fala) erros += "virou pedido ou recado: $f => ${chegou.fala.take(200)}"
+            if (menu.s.pedido.observacao.isNotEmpty() && (TextosDaCasa.SE_FOR_ALERGIA !in chegou.fala || TextosDaCasa.NAO_ANOTEI !in chegou.fala)) erros += "calou o recado: $f => ${chegou.fala.take(300)}"
             if (chegou.s.frasesAntesDoNome.isNotEmpty() || chegou.cliente.name != "Ana Paula") erros += "ficou guardada: $f"
         }
+        assertTrue("$guardou", guardou >= pedidos.size)
         println("@@R primeira mensagem: guardou $guardou de ${pedidos.size + saude.size}")
         assertEquals("${erros.size}", "", erros.take(20).joinToString("\n"))
         val p = Papo(nome = null).diz("Oi, quero uma parmegiana", "Ana Paula")
         assertTrue(p.fala, p.fala.startsWith(TextosDaCasa.prazer("Ana Paula")) && "É esse?" in p.fala && "Parmegiana" in p.fala)
         p.diz("0"); assertFalse(p.fala, "Prazer" in p.fala || "É esse?" in p.fala)
+    }
+
+    /** Repetir o pedido ao ouvir "qual é o seu nome?" não vira cadastro com nome de prato, e o pedido não some. */
+    @Test fun repetirOPedidoDaChegadaNaoViraNome() {
+        for (f in listOf("parmejiana", "parmegiana", "bora de parmegiana", "desce uma feijoada completa", "Oi, quero uma parmegiana", "quero uma parmegiana")) {
+            val p = Papo(nome = null).diz(f, f)
+            assertEquals("$f => ${p.fala}", OrderStep.ASK_NAME, p.s.step); assertFalse("$f virou ${p.cliente.name}", p.cliente.nameConfirmed)
+            assertEquals(f, p.s, OrderStateCodec.decode(OrderStateCodec.encode(p.s)) { "outra" })
+            p.diz("Ana Paula"); assertEquals(f, "Ana Paula", p.cliente.name)
+            assertEquals("$f => ${p.fala}", Papo().diz("oi", f).m.achados, p.m.achados); assertTrue("$f => ${p.fala}", p.m.achados.isNotEmpty() && p.m.carrinho.isEmpty())
+        }
+        val outra = Papo(nome = null).diz("Oi, quero uma parmegiana", "uma parmegiana", "Ana Paula"); assertTrue(outra.fala, "Parmegiana" in outra.fala && outra.m.achados.isNotEmpty())
+        val enorme = Papo(nome = null).diz("quero uma parmegiana " + "bem quente ".repeat(500)); assertEquals(emptyList<String>(), enorme.s.frasesAntesDoNome)
     }
 
     /** O que não é pedido na chegada continua como era: a lista de sempre depois do nome, ou a casa chamada. */

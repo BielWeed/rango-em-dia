@@ -1059,9 +1059,11 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (s.frasesAntesDoNome.isNotEmpty() && desiste(dito)) return s.copy(frasesAntesDoNome = emptyList()).diz(TextosDaCasa.QUAL_NOME)
         // "Parmegiana" antes do nome só adianta as telas: guarda a frase, pede o nome e responde como se ele a escrevesse no menu.
         val guardada = if (atende) comAFraseGuardada(s, escrito) else s
-        if (guardada != s && s.invalidCount == 0) procuradoNoLugarDoNome(s, escrito, ctx, loja)?.let { fala -> return naoEntendeu(guardada, ctx) { it.diz(fala) } }
+        // Também quando ela já esperava desde a chegada: quem repete o pedido ao ouvir "qual é o seu nome?" não se chama "Parmejiana".
+        val espera = atende && guardada.frasesAntesDoNome.any { normalizeCommand(it) == dito }
+        if (espera && s.invalidCount == 0) procuradoNoLugarDoNome(s, escrito, ctx, loja)?.let { fala -> return naoEntendeu(guardada, ctx) { it.diz(fala) } }
         // "Bora de parmegiana" não é nome: o prato vem no meio da frase. Quem se chama assim repete, e é aceito.
-        if (guardada != s && s.invalidCount == 0 && ' ' in escrito.trim() && parseOrderClientName(escrito)?.let { !ehNomeDoCardapio(it, loja) } == true && citaPratoDaCasa(escrito.trim().substringAfter(' '), loja.casa.cardapio))
+        if (espera && s.invalidCount == 0 && ' ' in escrito.trim() && parseOrderClientName(escrito)?.let { !ehNomeDoCardapio(it, loja) } == true && citaPratoDaCasa(escrito.trim().substringAfter(' '), loja.casa.cardapio))
             return naoEntendeu(guardada, ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = true)) }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
         val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
@@ -1093,8 +1095,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
      * Só o que a procura do menu responderia com o cardápio aberto. Pergunta, cumprimento e elogio seguem como sempre, e nada vai ao carrinho.
      */
     private fun comOPedidoDaChegada(s: OrderConversationState, escrito: String, dito: String, ctx: OrderTurnContext, loja: LojaNoTurno): OrderConversationState {
-        if (!loja.recebendo || limite(ctx) != null || ehPergunta(escrito)) return s
-        if (naoAnotado(s, escrito, dito, ctx, loja) == null && !pedeEscrito(escrito) && procuradoNoLugarDoNome(s, escrito, ctx, loja) == null) return s
+        if (escrito.length > MAX_ANTES_DO_NOME || !loja.recebendo || limite(ctx) != null || ehPergunta(escrito)) return s
+        // "Oi, aqui é a Maria" na casa da pizza "Dona Maria" é gente se apresentando.
+        if (naoAnotado(s, escrito, dito, ctx, loja) == null && !pedeEscrito(escrito) && (SE_APRESENTA.containsMatchIn(dito) || procuradoNoLugarDoNome(s, escrito, ctx, loja) == null)) return s
         val comNome = ctx.copy(customer = ctx.customer.copy(nameConfirmed = true), aoBuscar = {})
         val achou = procura(s.vai(OrderStep.MAIN_MENU), escrito, dito, comNome, loja, noMenu = true) ?: return s
         return if (achou.next.step == OrderStep.PEDIDO) comAFraseGuardada(s, escrito) else s
@@ -1951,6 +1954,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         const val MAX_DUVIDA_CARACTERES = 160
         const val MAX_DUVIDA_LINHAS = 6
         const val MAX_COPIA = 400
+        private val SE_APRESENTA = Regex("\\b(?:aqui (?:e|eh)|quem fala|me chamo|meu nome|sou (?:a|o|eu))\\b")
         const val MAX_ANTES_DO_NOME = 4_000
         const val NAO_ENTENDI_O_MENU = "Não entendi. Responda só com o número."
         const val CONTINUE = "Para continuar, responda à última pergunta."
