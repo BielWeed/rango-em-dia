@@ -81,6 +81,10 @@ data class OrderTurnContext(
     val ultimoErro: Boolean = false,
     /** Restaurante: há pouco ele leu [com.barberflow.app.cardapio.TextosDaCasa.DEIXEI]. Quem insiste quer ser lido. */
     val leuQueDeixei: Boolean = false,
+    /** Restaurante: responde como se não houvesse a procura do prato escrito. Só a trava do recado usa. */
+    val semBusca: Boolean = false,
+    /** Restaurante: chamada quando quem respondeu foi a procura do prato escrito. Só a trava do recado usa. */
+    val aoBuscar: () -> Unit = {},
 ) {
     val habitual: Habitual? get() = ultimo?.habitual
 }

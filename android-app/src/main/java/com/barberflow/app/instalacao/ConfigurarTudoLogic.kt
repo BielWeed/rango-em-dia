@@ -58,4 +58,4 @@ fun nomeEtapaInstalacao(etapa: EtapaInstalacao): String = when (etapa) {
 /** Rótulo do botão final de cada tela quando ela termina: leva à próxima etapa ou volta à Instalação. */
 fun rotuloBotaoFinal(proxima: EtapaInstalacao?): String =
     if (proxima != null) "Próximo passo: ${nomeEtapaInstalacao(proxima)}"
-    else "Voltar para a Instalação"
+    else "Voltar"

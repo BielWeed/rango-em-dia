@@ -574,7 +574,7 @@ internal class OrderAlerts(
         return parou
     }
 
-    private fun ensureChannel() {
+    internal fun ensureChannel() {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH).apply {

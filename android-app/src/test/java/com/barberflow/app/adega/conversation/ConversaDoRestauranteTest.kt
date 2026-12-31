@@ -1187,7 +1187,7 @@ class ConversaDoRestauranteTest {
         for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("oi, sou a Ana, quero 2 marmitas", "tenho fome, quero uma marmita", "quero uma marmita pra minha filha", "já paguei, tenho o comprovante", "já paguei, não posso esperar", "já fiz o pix, sou a Ana")) tenta {
             val p = abre().diz(fala); assertEquals("$passo | $fala | ${p.fala}", "", p.s.pedido.observacao)
         }
-        for (passo in listOf("carrinho", "pagamento", "troco", "resumo")) for (fala in listOf("já fiz o pix, sou a Ana", "já paguei, não posso esperar")) tenta { chamouACasa("$passo | $fala", ondeGuarda().getValue(passo)().diz(fala)) }
+        for (passo in listOf("carrinho", "pagamento", "troco", "resumo")) for (fala in listOf("já fiz o pix, sou a Ana", "já fiz o pix, sou Ana", "já paguei, não posso esperar", "já paguei, tenho o comprovante")) tenta { chamouACasa("$passo | $fala", ondeGuarda().getValue(passo)().diz(fala)) }
         // As mesmas palavras, com restrição de verdade.
         for ((passo, abre) in quemPedeEPassos()) for (fala in listOf("sou a Ana, tenho alergia a camarão", "sou celíaca", "não posso com pimenta")) tenta { val p = abre().diz(fala); assertTrue("$passo | $fala | ${p.fala}", fala in p.s.pedido.observacao) }
     }
@@ -1251,6 +1251,20 @@ class ConversaDoRestauranteTest {
         // Duas horas parado, com e sem item no carrinho.
         for (parado in listOf(noResumoDaEntrega().diz(fala), Papo("13:50").diz("oi", fala))) { assertEquals(fala, parado.s.pedido.observacao); parado.venceu = true; parado.diz("oi"); assertEquals("", parado.s.pedido.observacao) }
         assertEquals("ele pode tirar", "", noResumoDaEntrega().diz(fala, "2", "1").s.pedido.observacao)
+    }
+
+    /** O pedido escrito no lugar do nome vai só neste pedido: quem some, cancela ou volta depois não o encontra de novo. */
+    @Test fun oQueFoiEscritoAntesDoNomeNaoSobraParaOutroPedido() {
+        val f = "quero uma marmita sem cebola"
+        fun antes() = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", f).also { assertEquals(it.fala, listOf(f), it.s.frasesAntesDoNome); assertEquals("", it.s.pedido.observacao) }
+        val nada = Papo("12:00", cliente = AdegaTestFixture.newCustomer()).diz("oi", "Ana Paula")
+        val some = antes(); some.venceu = true; some.diz("oi"); some.venceu = false
+        assertEquals(some.fala, emptyList<String>(), some.s.frasesAntesDoNome); assertEquals(nada.fala, some.diz("Ana Paula").fala)
+        val cancela = antes().diz("cancelar"); assertEquals(cancela.fala, emptyList<String>(), cancela.s.frasesAntesDoNome); assertEquals(nada.fala, cancela.diz("Ana Paula").fala)
+        val errou = antes().diz("123", "Ana Paula"); assertTrue("errar o nome não perde a frase: ${errou.fala}", "Marmita" in errou.fala!! && errou.fala != nada.fala)
+        val p = antes().diz("Ana Paula"); assertEquals(emptyList<String>(), p.s.frasesAntesDoNome)
+        assertEquals("daqui em diante é o pedido de quem escreveu no menu", Papo("12:00").diz("oi", f).s.pedido, p.s.pedido)
+        val depois = Papo("12:00").apply { s = p.s.copy(step = OrderStep.COMPLETE) }.diz("oi"); assertEquals(depois.fala, "", depois.s.pedido.observacao); assertEquals(emptyList<String>(), depois.s.frasesAntesDoNome)
     }
 
     /** O "1" que chega antes do resumo com a observação sair não confirma. */
@@ -2616,7 +2630,7 @@ class ConversaDoRestauranteTest {
         assertEquals("$aviso\n\n$lista", Papo("12:00").diz("oi", frase).fala)
         // Cliente novo: o aviso vai nas boas-vindas, e não volta depois do nome.
         val novo = Papo("12:00", cliente = AdegaTestFixture.confirmedCustomer().copy(nameConfirmed = false)).diz(frase)
-        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso in novo.fala!! && "*Qual é o seu nome?*" in novo.fala!!)
+        assertEquals(OrderStep.ASK_NAME, novo.s.step); assertTrue(novo.fala, aviso !in novo.fala!! && novo.fala!!.endsWith("${TextosDaCasa.NAO_ANOTEI_CURTO} *Qual é o seu nome?*"))
         novo.diz("Ana Paula"); assertEquals(OrderStep.PEDIDO, novo.s.step); assertFalse(novo.fala, aviso in novo.fala!!)
         // Sem quantidade, "sem", "com", vírgula nem frase comprida, tudo como antes.
         for (fala in listOf("marmita", "tem marmita?")) Papo("12:00").diz("oi", fala).let { assertTrue(it.fala, "É esse?" in it.fala!!); assertFalse(it.fala, aviso in it.fala!!) }
@@ -2653,6 +2667,28 @@ class ConversaDoRestauranteTest {
         val composto = base.copy(itens = base.itens + base.itens.first().copy(id = "cc", nome = "Calabresa com catupiry", ondeFicaOPreco = OndeFicaOPreco.ITEM, precoCents = 1_000))
         val escolheu = Papo("12:00", composto).diz("oi", "1", "calabresa com catupiry")
         assertFalse(escolheu.fala, aviso in escolheu.fala!!); assertTrue(escolheu.s.pedido.montagem.rascunho != null || escolheu.s.pedido.montagem.carrinho.isNotEmpty())
+    }
+
+    /** Casa que só tem duas Portuguesas: a pergunta chega ao cliente, a pizza dele não anda e a casa só é chamada depois do teto das dúvidas. */
+    @Test fun saborQueServeParaDoisPerguntaQualNaConversa() {
+        val base = SampleRestaurante.cardapio("pizza")
+        val duas = base.copy(lista = base.lista.map { when (it.nome) { "Portuguesa" -> it.copy(nome = "Portuguesa especial"); "Muçarela" -> it.copy(nome = "Portuguesa paulista"); else -> it } })
+        for (fala in listOf("portuguesa", "calabresa e portuguesa")) {
+            val p = Papo("12:00", duas).diz("oi", "1", "1"); if (p.s.pedido.montagem.tela != Tela.ETAPA) p.diz("1")
+            p.diz("grande"); assertTrue(p.fala, "Portuguesa paulista" in p.fala!!)
+            val etapa = p.s.pedido.montagem.etapaId
+            p.diz(fala)
+            assertTrue(p.fala, "Tem mais de uma opção com \"portuguesa\":" in p.fala!!)
+            assertTrue(p.fala, "Portuguesa especial · R$ 56,00: número " in p.fala!! && "Portuguesa paulista · R$ 48,00: número " in p.fala!!)
+            assertFalse(p.fala, "não está nesta lista" in p.fala!!)
+            assertEquals(etapa, p.s.pedido.montagem.etapaId); assertTrue(p.s.pedido.montagem.marcados.isEmpty()); assertEquals("", p.s.pedido.observacao)
+            assertEquals("a pergunta de volta não é erro", 0, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
+            p.diz("portuguesa especial"); assertEquals(1, p.s.pedido.montagem.marcados.size)
+            // Insistir sempre no mesmo nome não prende ninguém: passado o teto, a casa é chamada.
+            repeat(5) { p.diz("portuguesa") }; assertEquals(OrderStep.PEDIDO, p.s.step); assertEquals(0, p.s.invalidCount)
+            repeat(4) { if (p.s.step == OrderStep.PEDIDO) p.diz("portuguesa") }
+            assertEquals(OrderStep.HANDOFF, p.s.step)
+        }
     }
 
     @Test fun fraseComPedidoNaCasaOuCasaFechadaSegueComoAntes() {

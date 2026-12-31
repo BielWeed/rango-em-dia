@@ -61,7 +61,7 @@ import java.io.File
 import java.time.Instant
 import kotlin.math.abs
 
-private const val FINAL_BUTTON_LABEL = "Voltar para a Instalação"
+private const val FINAL_BUTTON_LABEL = "Voltar"
 private const val TEST_BANNER_TEXT = "Aviso de teste visível"
 private const val TEST_BANNER_TAG = "test_feedback_banner_05114"
 

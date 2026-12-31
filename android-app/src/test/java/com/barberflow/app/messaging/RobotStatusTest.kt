@@ -287,7 +287,7 @@ class RobotStatusTest {
             "Confira a data do celular. Se a data estiver certa, fale com a gente para continuar.",
             motivo(off.copy(paidExpired = true, expiredByUnconfirmedClock = true)),
         )
-        assertEquals("Falta ativar este aparelho na Instalação.", motivo(off))
+        assertEquals("Falta ativar este aparelho.", motivo(off))
     }
 
     // ---- plano pago com prazo na tela inicial ----

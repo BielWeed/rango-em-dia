@@ -492,7 +492,7 @@ fun HealthPanel(
             },
             modifier = Modifier.heightIn(min = 48.dp),
         ) { Text("Conferir configurações de bateria") }
-        Text("O arquivo de suporte contém versões, permissões e contagens. Não contém nomes, telefones, mensagens, identificadores ou tokens. Ele é diferente da exportação completa de dados, em Instalação › Cópia de segurança.")
+        Text("O arquivo de suporte contém versões, permissões e contagens. Não contém nomes, telefones, mensagens, identificadores ou tokens. Ele é diferente da exportação completa de dados, em Mais ajustes › Guardar ou mandar a loja.")
         Button(
             enabled = !busyEffective,
             onClick = {

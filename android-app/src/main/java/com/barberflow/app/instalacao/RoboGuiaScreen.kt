@@ -164,7 +164,7 @@ internal var roboGuiaAntesDeLigarHook: () -> Unit = {}
 fun RoboGuiaScreen(
     db: AppDatabase,
     onBack: () -> Unit,
-    /** Leva à aba Casa, onde se escreve o nome da casa. */
+    /** Leva à página de Ajustes onde se escreve o nome da casa. */
     onCadastrarLoja: () -> Unit,
     etapasPendentes: List<EtapaInstalacao>? = emptyList(),
     onProximo: ((EtapaInstalacao) -> Unit)? = null,

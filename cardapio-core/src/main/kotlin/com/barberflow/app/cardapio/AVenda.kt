@@ -38,6 +38,9 @@ data class EtapaAVenda(val etapa: Etapa, val opcoes: List<OpcaoAVenda>) {
 
     internal fun daParaCumprir(tamanhoId: String?): Boolean = cabem(tamanhoId) >= regra(tamanhoId).min
 
+    /** A casa deixa juntar mais de um neste tamanho, mesmo que agora só haja um à venda. */
+    fun aceitaVarios(tamanhoId: String?): Boolean = regra(tamanhoId).max > 1
+
     private fun regra(tamanhoId: String?): Limite = tamanhoId?.let { etapa.limitePorTamanho[it] } ?: etapa.limite
 
     /** Quantas opções cabem numa resposta só. Sabor que "não mistura" só vai sozinho. */
@@ -94,7 +97,7 @@ fun situacao(c: CardapioDaCasa, itemId: String, dia: LocalDate): Situacao {
         }
         listOf(doTamanho.copy(opcoes = tamanhos)) + outras
     }
-    val aVenda = ItemAVenda(item, prontas)
+    val aVenda = ItemAVenda(itemComVemTudo(c, item, prontas, dia), prontas)
     return semPrecoPrincipal(aVenda)?.let { sumiu(MotivoSumiu.SEM_PRECO, it) } ?: Situacao.AVenda(aVenda)
 }
 
@@ -119,17 +122,74 @@ private fun etapasDeHoje(c: CardapioDaCasa, itemId: String, dia: LocalDate): Lis
     val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
     return c.etapas.filter { it.itemId == itemId }.filter { it.ativa }
         .sortedWith(compareBy<Etapa> { it.tipo != TipoEtapa.TAMANHO }.thenBy { it.ordem }.thenBy { it.id })
-        .map { etapa ->
-            val opcoes = opcoesPorEtapa[etapa.id].orEmpty()
-                .mapNotNull { opcao -> lista[opcao.opcaoDaCasaId]?.let { OpcaoAVenda(opcao, it) } }
-                .filter { dia in it.casa.dias }
-                .filter { it.casa.acabou?.valeEm(dia) != true }
-                .sortedWith(compareBy<OpcaoAVenda> { it.opcao.ordem }.thenBy(porNome) { it.nome }.thenBy { it.id })
-                // Os grupos (Tradicionais, Especiais) ficam juntos, na ordem em que o primeiro de cada um aparece.
-                .groupBy { it.opcao.grupo }.values.flatten()
-            EtapaAVenda(etapa, opcoes)
-        }
+        .map { etapa -> EtapaAVenda(etapa, opcoesDeHoje(opcoesPorEtapa, lista, etapa.id, dia)) }
 }
+
+private fun opcoesDeHoje(
+    opcoesPorEtapa: Map<String, List<OpcaoDaEtapa>>,
+    lista: Map<String, OpcaoDaCasa>,
+    etapaId: String,
+    dia: LocalDate,
+): List<OpcaoAVenda> = opcoesPorEtapa[etapaId].orEmpty()
+    .mapNotNull { opcao -> lista[opcao.opcaoDaCasaId]?.let { OpcaoAVenda(opcao, it) } }
+    .filter { dia in it.casa.dias }
+    .filter { it.casa.acabou?.valeEm(dia) != true }
+    .sortedWith(compareBy<OpcaoAVenda> { it.opcao.ordem }.thenBy(porNome) { it.nome }.thenBy { it.id })
+    // Os grupos (Tradicionais, Especiais) ficam juntos, na ordem em que o primeiro de cada um aparece.
+    .groupBy { it.opcao.grupo }.values.flatten()
+
+/**
+ * Etapas "vem tudo" não são perguntadas: o que está disponível hoje e sem acréscimo entra em "Vem com ..." na descrição,
+ * nos retiráveis (sem repetir nome) e na marca de álcool do item à venda. Nada disso é gravado.
+ */
+private fun itemComVemTudo(c: CardapioDaCasa, item: Item, prontas: List<EtapaAVenda>, dia: LocalDate): Item {
+    val etapasVemTudo = c.etapas.filter { it.itemId == item.id && it.ehVemTudo }
+        .sortedWith(compareBy<Etapa> { it.ordem }.thenBy { it.id })
+    if (etapasVemTudo.isEmpty()) return item
+
+    val tamanhosIds = prontas.firstOrNull { it.etapa.tipo == TipoEtapa.TAMANHO }?.opcoes?.map { it.id } ?: listOf(null)
+    val lista = c.lista.associateBy { it.id }
+    val opcoesPorEtapa = c.opcoes.filter { it.ativa }.groupBy { it.etapaId }
+    val doVemTudo = etapasVemTudo.flatMap { opcoesDeHoje(opcoesPorEtapa, lista, it.id, dia) }
+        .filter { gratisEm(it.opcao, tamanhosIds) }
+    if (doVemTudo.isEmpty()) return item
+
+    val nomes = doVemTudo.map { minuscula(limpo(it.nome)) }.filter { it.isNotEmpty() }.distinctBy { it.lowercase() }
+    val descricao = if (nomes.isEmpty()) {
+        item.descricao
+    } else {
+        val vemCom = "Vem com ${emLista(nomes)}"
+        val base = item.descricao.trim()
+        when {
+            base.isEmpty() -> vemCom
+            base.last() in ".!?" -> "$base $vemCom"
+            else -> "$base. $vemCom"
+        }
+    }
+
+    val nomesJa = item.retiraveis.mapTo(HashSet()) { limpo(it.nome).lowercase() }
+    val idsJa = item.retiraveis.mapTo(HashSet()) { it.id }
+    val novosRetiraveis = buildList {
+        for (op in doVemTudo) {
+            val chave = limpo(op.nome).lowercase()
+            if (chave.isNotEmpty() && chave !in nomesJa && op.id !in idsJa) {
+                nomesJa += chave
+                idsJa += op.id
+                add(Ingrediente(op.id, op.nome))
+            }
+        }
+    }
+
+    return item.copy(
+        descricao = descricao,
+        retiraveis = item.retiraveis + novosRetiraveis,
+        alcool = item.alcool || doVemTudo.any { it.casa.alcool },
+    )
+}
+
+/** Opção de "vem tudo" precisa ser gratuita (R$ 0,00) em todos os tamanhos disponíveis: nada pago ou sem preço sai de graça. */
+private fun gratisEm(op: OpcaoDaEtapa, tamanhos: List<String?>): Boolean =
+    tamanhos.all { op.acrescimoEm(it) == 0L } && (op.precoCents ?: 0L) == 0L && op.precoPorTamanho.values.all { it == 0L }
 
 /**
  * Nome da peça à venda cujo preço principal ninguém preencheu; `null` = está tudo preenchido. Item, tamanho ou sabor a R$ 0,00

@@ -68,10 +68,11 @@ object TextosDaCasa {
 
     const val OU_ESCREVA = "Ou só escreva o que você quer, que eu procuro no cardápio."
     fun naoAchei(procurado: String) = "Não achei *${limpo(procurado)}* no cardápio. Veja o que temos:"
+    /** A frase fica guardada e é respondida assim que ele disser o nome. */
+    const val JA_VEJO = "Já vejo o que você escreveu. Antes, qual é o seu nome?"
     /** [podeSerNome]: "Dona Maria" também é gente, e quem repete é aceito. "Marmita" nunca é, e a promessa seria falsa. */
-    fun nomePrimeiro(procurado: String, podeSerNome: Boolean, emFalta: List<String> = emptyList(), quantas: Boolean = false) =
-        (if (emFalta.isEmpty()) "Entendi *${limpo(procurado)}*, e já mostro." else "${emFalta.joinToString("\n")} Já mostro o que temos.") +
-            (if (quantas) " A quantidade ainda não anotei: você escolhe depois." else "") + " Antes, qual é o seu nome?" +
+    fun nomePrimeiro(procurado: String, podeSerNome: Boolean) =
+        "Já procuro *${limpo(procurado)}* no cardápio. Antes, qual é o seu nome?" +
         if (podeSerNome) "\n\nSe *${limpo(procurado)}* é o seu nome, mande de novo." else ""
 
     /** Vale também com o recado já salvo: não diz o que mudou, só que vale o que está escrito. */
@@ -157,12 +158,26 @@ object TextosDaCasa {
     /** No lugar do "Não entendi" quando ele escreveu uma frase: quem contou uma alergia que o robô não reconheceu precisa saber como falar dela. */
     const val RECADO_OU_ALERGIA = "Não entendi. Se é um recado ou alergia, mande *falar com a casa*."
 
+    /** Junto do pedido do nome, que costuma ser a primeira resposta que ele lê: uma linha só. */
+    const val NAO_ANOTEI_CURTO = "Ainda não anotei. Alergia ou saúde? Mande *falar com a casa*."
+
     /** Depois do aviso da tela que já ensina outra coisa: o recado no resumo e o bairro que não está na lista. */
     const val SE_FOR_ALERGIA = "Se for alergia, mande *falar com a casa*."
 
     /** A frase que o robô não entendeu e guardou. Nunca diz que a casa já leu: quem tem alergia ainda precisa falar com ela. */
-    fun vaiComoRecado(frase: String): String = "Vai como recado junto com o seu pedido: \"${limpo(frase)}\"\n" +
-        "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
+    const val VAI_COMO_RECADO = "Vai como recado junto com o seu pedido:"
+    fun vaiComoRecado(frase: String): String = "$VAI_COMO_RECADO \"${limpo(frase)}\"\n" +
+        RECADO_NAO_MUDA
+
+    private const val RECADO_NAO_MUDA = "Ele não muda os itens nem o preço. Se for alergia ou precisar de resposta, mande *falar com a casa*."
+
+    /** A mesma tela sem prometer recado: no lugar de "vai como recado", ele lê que não foi anotado e como avisar a casa. */
+    fun semPrometerRecado(fala: String): String {
+        val aviso = "$NAO_ANOTEI\n$SE_FOR_ALERGIA"
+        val de = fala.indexOf(VAI_COMO_RECADO); val ate = if (de < 0) -1 else fala.indexOf(RECADO_NAO_MUDA, de)
+        if (ate < 0) return if (SE_FOR_ALERGIA in fala) fala else "$aviso\n\n$fala"
+        return fala.take(de) + aviso + fala.drop(ate + RECADO_NAO_MUDA.length).removePrefix("\n$FALTA_PEDIR")
+    }
 
     /** A mesma frase escrita no lugar do endereço: já está guardada, qualquer que seja a resposta à conferência. */
     const val ERA_RECADO = "Se era um recado, ele já vai com o pedido. Mande 2 e escreva o endereço."
@@ -172,6 +187,12 @@ object TextosDaCasa {
     /** Na conferência do endereço que não parece endereço. */
     const val NAO_PARECE_ENDERECO = "Se isto é um recado ou alergia, mande *falar com a casa*."
 
+    /** A mensagem inteira foi elogio. */
+    const val QUE_BOM = "Que bom que você gostou!"
+    /** Junto de "Não achei *suco de uva*": o outro prato da mesma frase também não está como ele pediu. */
+    const val O_RESTO_TAMBEM_NAO = "O que mostro aqui também não está no cardápio do jeito que você pediu. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
+    /** O prato existe, mas a casa não escreveu a restrição que ele pediu. */
+    const val CARDAPIO_NAO_DIZ = "Não achei assim no cardápio. Se for alergia, dieta ou restrição, mande *falar com a casa* antes de pedir."
     /** No lugar do "Não entendi" quando ele fez uma pergunta que o robô não sabe. */
     const val NAO_SEI = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o número."
     const val NAO_SEI_ENDERECO = "Essa eu não sei responder. Para perguntar à casa, mande *falar com a casa*. Para seguir, mande o endereço."

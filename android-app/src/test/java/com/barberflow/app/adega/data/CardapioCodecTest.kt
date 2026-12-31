@@ -43,6 +43,14 @@ class CardapioCodecTest {
     private fun volta(c: CardapioDaCasa, turnos: List<Turno> = emptyList()): Pair<CardapioDaCasa, List<Turno>>? =
         CardapioCodec.decode(CardapioCodec.encode(c, turnos))
 
+    /** Arquivo de outro aplicativo: o leitor do Android desce uma chamada por colchete e estoura a pilha, que não é Exception. */
+    @Test fun listaDentroDeListaSemFimNaoDerrubaOAplicativo() {
+        val fundo = 100_000
+        val texto = """{"v":1,"itens":""" + "[".repeat(fundo) + "]".repeat(fundo) + "}"
+        assertTrue("o teste precisa estourar a pilha", runCatching { JSONObject(texto) }.exceptionOrNull() is StackOverflowError)
+        assertNull(CardapioCodec.decode(texto))
+    }
+
     /** Retrato com TODOS os campos de TODAS as classes diferentes do padrão. */
     private fun retratoCompleto(): Pair<CardapioDaCasa, List<Turno>> {
         val cardapio = CardapioDaCasa(
@@ -93,6 +101,7 @@ class CardapioCodecTest {
                     limitePorTamanho = mapOf("tamG" to Limite(1, 3)),
                     ordem = 5,
                     ativa = false,
+                    vemTudo = true,
                 ),
             ),
             opcoes = listOf(
@@ -353,6 +362,53 @@ class CardapioCodecTest {
         val (cardapio, turnos) = retratoCompleto()
         val comExtra = JSONObject(CardapioCodec.encode(cardapio, turnos)).put("campoDeAmanha", 1)
         assertEquals(cardapio to turnos, CardapioCodec.decode(comExtra.toString()))
+    }
+
+    @Test fun vemTudoSoGravaQuandoVerdadeiroEAusenteLeFalso() {
+        val comVemTudo = CardapioDaCasa(
+            etapas = listOf(
+                Etapa("e1", "i1", TipoEtapa.ESCOLHA, "acompanhamentos", Limite(0, 3), ativa = false, vemTudo = true),
+                Etapa("e2", "i1", TipoEtapa.ESCOLHA, "mistura", Limite(1, 1)),
+            ),
+        )
+        val json = CardapioCodec.encode(comVemTudo, emptyList())
+        assertEquals(comVemTudo to emptyList<Turno>(), CardapioCodec.decode(json))
+
+        val etapasJson = JSONObject(json).getJSONArray("etapas")
+        assertTrue(etapasJson.getJSONObject(0).getBoolean("vemTudo"))
+        assertFalse(etapasJson.getJSONObject(0).getBoolean("ativa"))
+        assertFalse(etapasJson.getJSONObject(1).has("vemTudo"))
+
+        // JSON antigo sem o campo vemTudo volta igual com vemTudo = false e regrava sem o campo.
+        val antigo = """{"v":1,"etapas":[{"id":"e2","itemId":"i1","tipo":"ESCOLHA","nome":"mistura","limite":{"min":1,"max":1}}]}"""
+        val esperadoAntigo = CardapioDaCasa(
+            etapas = listOf(Etapa("e2", "i1", TipoEtapa.ESCOLHA, "mistura", Limite(1, 1))),
+        )
+        assertEquals(esperadoAntigo to emptyList<Turno>(), CardapioCodec.decode(antigo))
+        assertEquals(antigo, CardapioCodec.encode(esperadoAntigo, emptyList()))
+
+        for (ruim in listOf("true", 1, JSONObject.NULL)) {
+            val estragado = JSONObject(json)
+            estragado.getJSONArray("etapas").getJSONObject(0).put("vemTudo", ruim)
+            assertNull("vemTudo inválido $ruim", CardapioCodec.decode(estragado.toString()))
+        }
+    }
+
+    @Test fun saborMaisCaroSoGravaQuandoLigadoECopiaAntigaAbreNaMedia() {
+        fun pizza(maisCaro: Boolean) = CardapioDaCasa(itens = listOf(Item("p", "c", "Pizza", ondeFicaOPreco = OndeFicaOPreco.SABORES, saborMaisCaro = maisCaro)))
+        val json = CardapioCodec.encode(pizza(true), emptyList())
+        assertTrue(JSONObject(json).getJSONArray("itens").getJSONObject(0).getBoolean("saborMaisCaro"))
+        assertEquals(pizza(true) to emptyList<Turno>(), CardapioCodec.decode(json))
+
+        val antigo = CardapioCodec.encode(pizza(false), emptyList())
+        assertFalse("quem não escolheu grava como antes", antigo.contains("saborMaisCaro"))
+        assertEquals(pizza(false) to emptyList<Turno>(), CardapioCodec.decode(antigo))
+
+        for (ruim in listOf("true", 1, JSONObject.NULL)) {
+            val estragado = JSONObject(json)
+            estragado.getJSONArray("itens").getJSONObject(0).put("saborMaisCaro", ruim)
+            assertNull("saborMaisCaro inválido $ruim", CardapioCodec.decode(estragado.toString()))
+        }
     }
 
     private fun coletarCaminhos(no: Any, atual: List<Passo>, destino: MutableList<Pair<List<Passo>, Any>>) {

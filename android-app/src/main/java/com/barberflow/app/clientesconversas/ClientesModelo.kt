@@ -80,19 +80,14 @@ internal data class ClientesModelo(
     val comVoce: Int?,
     val bloqueados: Int?,
     val mostraFiltros: Boolean,
-    /** Só em Todos: quem escreveu e não é cliente, do mais recente para o mais antigo (D3), já filtrado pela busca. */
+    /** Só em Todos: as pessoas sem cadastro, da mais recente para a mais antiga (D3), já filtradas pela busca. */
     val queEscreveram: List<ClienteLinhaModelo>,
-    /** "Ver todos que escreveram (N)": só quando há mais de um (D6). */
-    val verTodos: String?,
     /** As linhas do filtro escolhido (em Todos: os clientes; os que escreveram ficam em [queEscreveram]). */
     val linhas: List<ClienteLinhaModelo>,
     val vazio: VazioClientes?,
     /** "2 resultados em Todos": só com busca (com `erro`, não em Com você). */
     val resultados: String?,
-) {
-    /** O que o cartão "Escreveram e não são clientes" mostra fechado: só o mais recente. */
-    val queEscreveramNoResumo: List<ClienteLinhaModelo> get() = queEscreveram.take(1)
-}
+)
 
 /**
  * O cadastro provisório do robô (criado na primeira mensagem, nome ainda não confirmado) que tem conversa conta como
@@ -139,7 +134,7 @@ internal class PessoaBase(
     val bloqueado: Boolean,
     val marcador: Boolean,
     val iniciais: String?,
-    /** Telefone, origem ou "Escreveu… · não é cliente": o que a segunda linha diz quando não foge do normal. */
+    /** Telefone, origem ou "Escreveu…": o que a segunda linha diz quando não foge do normal. */
     val basico: String,
     /** "Pedido 28 nov" (só cliente com pedido). */
     val dataPedido: String?,
@@ -181,7 +176,7 @@ internal class PessoaEstatica(
     val marcador: Boolean,
     val iniciais: String?,
     val basicoFixo: String?,
-    val dataPedido: String?,
+    val ultimoPedidoDia: LocalDate?,
     val lastSeenAt: Long,
     val ultimaConversaDia: LocalDate?,
     val ultimaConversaHora: String?,
@@ -219,6 +214,7 @@ internal class IndiceClientes internal constructor(
     private val totalBloqueados: Int,
     private val erro: Boolean,
     private val zone: ZoneId,
+    private val storeZoneLoaded: Boolean,
     private val bindings: List<MessagingBindingEntity>,
     private val sessaoPorConversa: Map<String, ConversationSessionEntity>,
     private val compartilhados: Set<String>,
@@ -263,6 +259,7 @@ internal class IndiceClientes internal constructor(
         }
 
         val today = diaDe(now, zone)
+        val todayPedido = if (storeZoneLoaded) CashierDay.businessDate(now, zone) else today
         var totalComVoce = 0
 
         val todasAsPessoas = Array(todasEstaticas.size) { i ->
@@ -277,8 +274,12 @@ internal class IndiceClientes internal constructor(
             }
             if (!e.bloqueado && estado.estaComVoce) totalComVoce++
 
-            val basico = e.basicoFixo ?: ClientesTextos.escreveuNaoECliente(
-                quandoEscreveuComDiaPrecomputado(e.lastSeenAt, now, e.ultimaConversaDia, today),
+            val basico = e.basicoFixo ?: ClientesTextos.escreveu(
+                if (storeZoneLoaded) {
+                    quandoEscreveuComDiaPrecomputado(e.lastSeenAt, now, e.ultimaConversaDia, today)
+                } else {
+                    quandoEscreveuSemFuso(e.lastSeenAt, now)
+                },
             )
             PessoaBase(
                 chave = e.chave,
@@ -291,8 +292,16 @@ internal class IndiceClientes internal constructor(
                 marcador = e.marcador,
                 iniciais = e.iniciais,
                 basico = basico,
-                dataPedido = e.dataPedido,
-                dataConversa = dataDaConversaPrecomputada(e.ultimaConversaDia, e.ultimaConversaHora, today),
+                dataPedido = if (storeZoneLoaded) {
+                    e.ultimoPedidoDia?.let { ClientesTextos.pedido(formatDiaMesCurto(it, todayPedido.year)) }
+                } else {
+                    null
+                },
+                dataConversa = if (storeZoneLoaded) {
+                    dataDaConversaPrecomputada(e.ultimaConversaDia, e.ultimaConversaHora, today)
+                } else {
+                    null
+                },
                 buscaNormalizada = e.buscaNormalizada,
                 buscaPhoneKeys = e.buscaPhoneKeys,
                 clienteNomeNormalizado = e.clienteNomeNormalizado,
@@ -310,6 +319,7 @@ internal class IndiceClientes internal constructor(
             totalBloqueados = totalBloqueados,
             erro = erro,
             zone = zone,
+            storeZoneLoaded = storeZoneLoaded,
             todasAsPessoas = todasAsPessoas,
             todosClientesIndices = todosClientesIndices,
             queEscreveramIndices = queEscreveramIndices,
@@ -331,6 +341,7 @@ internal class ClientesBase internal constructor(
     private val totalBloqueados: Int,
     private val erro: Boolean,
     private val zone: ZoneId,
+    private val storeZoneLoaded: Boolean,
     private val todasAsPessoas: Array<PessoaBase>,
     private val todosClientesIndices: IntArray,
     private val queEscreveramIndices: IntArray,
@@ -358,7 +369,7 @@ internal class ClientesBase internal constructor(
         for (idx in indices) {
             val pessoa = todasAsPessoas[idx]
             if (!buscando || pessoa.casaBusca(consulta, digitQuery)) {
-                result += pessoa.paraLinha(filtro, zone)
+                result += pessoa.paraLinha(filtro, zone, storeZoneLoaded)
             }
         }
         return result
@@ -393,7 +404,8 @@ internal class ClientesBase internal constructor(
             }
         }
 
-        val semLinhas = linhas.isEmpty() && queEscreveram.isEmpty()
+        // Sem busca, quem não tem cadastro fica no cartão próprio: a lista de Todos é só de clientes e pode estar vazia com gente lá.
+        val semLinhas = linhas.isEmpty() && (queEscreveram.isEmpty() || !buscando)
         val vazio = when {
             erro -> VazioClientes.ERRO
             !semLinhas -> null
@@ -410,9 +422,9 @@ internal class ClientesBase internal constructor(
             atendendoAgora = atendendoAgora,
             comVoce = if (erro) null else totalComVoce,
             bloqueados = if (erro) null else totalBloqueados,
-            mostraFiltros = erro || cadastrados > 0 || totalBloqueados > 0,
+            // Com alguém esperando o dono os filtros ficam mesmo sem nenhum cliente: Com você é onde essa pessoa aparece.
+            mostraFiltros = erro || cadastrados > 0 || totalBloqueados > 0 || totalComVoce > 0,
             queEscreveram = queEscreveram,
-            verTodos = if (queEscreveram.size > 1) ClientesTextos.verTodosQueEscreveram(queEscreveram.size) else null,
             linhas = linhas,
             vazio = vazio,
             // Com você depende das conversas: sem a leitura delas, "0 resultados" afirmaria um vazio que ninguém conferiu.
@@ -435,6 +447,7 @@ internal fun prepararIndiceClientes(
     sessions: List<ConversationSessionEntity>,
     zone: ZoneId,
     erro: Boolean = false,
+    storeZoneLoaded: Boolean = true,
 ): IndiceClientes {
     // O cliente apagado pela LGPD sai da lista e das contas (como `visibleClients` na tela de sempre).
     val clientePorId = visibleClients(clients).associateBy { it.id }
@@ -518,7 +531,7 @@ internal fun prepararIndiceClientes(
 
     for (c in clientesDaLista) {
         val conversas = doCliente[c.id].orEmpty()
-        val estatica = pessoaClienteEstatica(c, conversas, collator, zone)
+        val estatica = pessoaClienteEstatica(c, conversas, collator, zone, storeZoneLoaded)
         val idx = todasEstaticas.size
         todasEstaticas += estatica
         indiceCliente += idx
@@ -570,6 +583,7 @@ internal fun prepararIndiceClientes(
         totalBloqueados = bloqueadosIndices.size,
         erro = erro,
         zone = zone,
+        storeZoneLoaded = storeZoneLoaded,
         bindings = bindings,
         sessaoPorConversa = sessaoPorConversa,
         compartilhados = compartilhados,
@@ -597,12 +611,14 @@ internal fun prepararClientesBase(
     now: Long,
     zone: ZoneId,
     erro: Boolean = false,
+    storeZoneLoaded: Boolean = true,
 ): ClientesBase = prepararIndiceClientes(
     clients = clients,
     bindings = bindings,
     sessions = sessions,
     zone = zone,
     erro = erro,
+    storeZoneLoaded = storeZoneLoaded,
 ).paraInstante(now)
 
 /** Atalho conveniente para chamadas únicas; a tela reusa [prepararIndiceClientes] para filtrar, buscar e atualizar o relógio sem recomputar tudo. */
@@ -615,6 +631,7 @@ internal fun montarClientes(
     filtro: FiltroClientes = FiltroClientes.TODOS,
     busca: String = "",
     erro: Boolean = false,
+    storeZoneLoaded: Boolean = true,
 ): ClientesModelo = prepararClientesBase(
     clients = clients,
     bindings = bindings,
@@ -622,6 +639,7 @@ internal fun montarClientes(
     now = now,
     zone = zone,
     erro = erro,
+    storeZoneLoaded = storeZoneLoaded,
 ).montar(filtro = filtro, busca = busca)
 
 private fun nomeDoFiltro(filtro: FiltroClientes): String = when (filtro) {
@@ -635,6 +653,7 @@ private fun pessoaClienteEstatica(
     conversas: List<MessagingBindingEntity>,
     collator: Collator,
     zone: ZoneId,
+    storeZoneLoaded: Boolean,
 ): PessoaEstatica {
     val ativas = conversas.filter { !it.blocked }
     val estadoFixo: ConversaEstado?
@@ -658,8 +677,8 @@ private fun pessoaClienteEstatica(
     }
     val ids = ativas.map { it.conversationId } + conversas.filter { it.blocked }.map { it.conversationId }
     val telefone = formatPhone(cliente.phone)
-    // O último pedido que o robô gravou no cliente (`lastOrderAt`), que é o que a tela de sempre já mostra. Sem pedido: sem data.
-    val pedido = cliente.lastOrderAt?.takeIf { it > 0L }?.let { ClientesTextos.pedido(formatDiaMesCurto(CashierDay.businessDate(it, zone))) }
+    // O último pedido que o robô gravou no cliente (`lastOrderAt`), que é o que a tela de sempre já mostra. Sem pedido ou sem fuso: sem data.
+    val ultimoPedidoDia = if (storeZoneLoaded) cliente.lastOrderAt?.takeIf { it > 0L }?.let { CashierDay.businessDate(it, zone) } else null
     val maisRecente = ativas.maxOfOrNull { it.lastSeenAt } ?: 0L
     val diaHora = decomporInstante(maisRecente, zone)
     val nome = sanitizarNomeCliente(cliente.name)
@@ -676,7 +695,7 @@ private fun pessoaClienteEstatica(
         marcador = marcador,
         iniciais = nameInitials(nome),
         basicoFixo = telefone.ifEmpty { origemTexto(cliente.source) },
-        dataPedido = pedido,
+        ultimoPedidoDia = ultimoPedidoDia,
         lastSeenAt = maisRecente,
         ultimaConversaDia = diaHora?.first,
         ultimaConversaHora = diaHora?.second,
@@ -715,7 +734,7 @@ private fun pessoaSemCadastroEstatica(
         // O marcador tem nome (o do contato): vira avatar com iniciais. Quem escreveu e não é cliente: ícone de pessoa.
         iniciais = if (marcador) nameInitials(nome) else null,
         basicoFixo = if (marcador) ClientesTextos.ORIGEM_CONTATOS else null,
-        dataPedido = null,
+        ultimoPedidoDia = null,
         lastSeenAt = binding.lastSeenAt,
         ultimaConversaDia = diaHora?.first,
         ultimaConversaHora = diaHora?.second,
@@ -746,7 +765,7 @@ private fun origemTexto(source: String?): String = when (decodeOrigem(source)) {
 }
 
 /** O layout da linha em cada filtro (as telas 01, 02 e 03). */
-private fun PessoaBase.paraLinha(filtro: FiltroClientes, zone: ZoneId): ClienteLinhaModelo {
+private fun PessoaBase.paraLinha(filtro: FiltroClientes, zone: ZoneId, storeZoneLoaded: Boolean): ClienteLinhaModelo {
     val segunda: String?
     val icone: ConversaIcone?
     val terceira: String?
@@ -754,22 +773,24 @@ private fun PessoaBase.paraLinha(filtro: FiltroClientes, zone: ZoneId): ClienteL
     val hoje: Boolean
     when (filtro) {
         FiltroClientes.TODOS -> {
-            val selo = estado.seloTodos(zone)
+            val selo = estado.seloTodos(zone, storeZoneLoaded)
             segunda = selo ?: basico
             icone = if (selo != null) estado.icone else null
-            terceira = null
-            data = if (naoECliente) dataConversa else dataPedido
+            // Sem cadastro, o estado especial ("Pediu atendimento") não esconde quando a pessoa escreveu.
+            terceira = basico.takeIf { naoECliente && selo != null }
+            data = if (naoECliente) null else dataPedido
             hoje = false
         }
         FiltroClientes.COM_VOCE -> {
             segunda = estado.seloComVoce() ?: basico
             icone = estado.icone
-            terceira = estado.linhaDeVolta(zone)
+            terceira = estado.linhaDeVolta(zone, storeZoneLoaded)
             data = dataConversa
             hoje = false
         }
         FiltroClientes.BLOQUEADOS -> {
-            segunda = basico
+            // Aqui os dois se misturam: quem escreveu sem ser cliente diz isso.
+            segunda = if (naoECliente && !marcador) ClientesTextos.semCadastro(basico) else basico
             icone = null
             terceira = null
             // Quem escreveu e foi bloqueado não mostra a hora (tela 03); o cliente mostra o último pedido.
@@ -788,8 +809,11 @@ private fun diaDe(epochMs: Long, zone: ZoneId): LocalDate = Instant.ofEpochMilli
 
 private val MESES_CURTOS = listOf("jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez")
 
-/** Data curta em pt-BR sem ponto no mês ("28 nov", "3 dez"), sem depender do idioma do celular. */
-internal fun formatDiaMesCurto(data: LocalDate): String = "${data.dayOfMonth} ${MESES_CURTOS[data.monthValue - 1]}"
+/** Data curta em pt-BR sem ponto no mês ("28 nov", "3 dez", ou "15 dez 2025" se for de outro ano), sem depender do idioma do celular. */
+internal fun formatDiaMesCurto(data: LocalDate, anoAtual: Int? = null): String {
+    val base = "${data.dayOfMonth} ${MESES_CURTOS[data.monthValue - 1]}"
+    return if (anoAtual != null && data.year != anoAtual) "$base ${data.year}" else base
+}
 
 private fun decomporInstante(epochMs: Long, zone: ZoneId): Pair<LocalDate, String>? {
     if (epochMs <= 0L) return null
@@ -803,8 +827,18 @@ private fun dataDaConversaPrecomputada(dia: LocalDate?, hora: String?, hoje: Loc
     return when (dia) {
         hoje -> hora
         hoje.minusDays(1) -> ONTEM
-        else -> formatDiaMesCurto(dia)
+        else -> formatDiaMesCurto(dia, hoje.year)
     }
+}
+
+/** Sem o fuso da loja carregado, só o que não depende do dia local (minutos); acima de 1 h fica "antes". */
+internal fun quandoEscreveuSemFuso(epochMs: Long, now: Long): String {
+    if (epochMs <= 0L) return "antes"
+    if (now <= epochMs) return "agora"
+    val diff = now - epochMs
+    if (diff < MINUTO_MS) return "agora"
+    if (diff < HORA_MS) return "há ${diff / MINUTO_MS} min"
+    return "antes"
 }
 
 private fun quandoEscreveuComDiaPrecomputado(epochMs: Long, now: Long, dia: LocalDate?, hoje: LocalDate): String {
@@ -818,11 +852,11 @@ private fun quandoEscreveuComDiaPrecomputado(epochMs: Long, now: Long, dia: Loca
     return when (dia) {
         hoje -> "há ${diff / HORA_MS} h"
         hoje.minusDays(1) -> "ontem"
-        else -> "em ${formatDiaMesCurto(dia)}"
+        else -> formatDiaMesCurto(dia, hoje.year)
     }
 }
 
-/** "agora", "há 5 min", "há 2 h", "ontem" ou "em 28 nov" (ou "antes", se a conversa não tem hora): completa "Escreveu … · não é cliente". */
+/** "agora", "há 5 min", "há 2 h", "ontem" ou "28 nov" (ou "antes", se a conversa não tem hora): completa "Escreveu …". */
 internal fun quandoEscreveu(epochMs: Long, now: Long, zone: ZoneId): String {
     // Conversa de verdade sempre tem hora; sem ela (dado antigo), não inventa um horário.
     if (epochMs <= 0L) return "antes"
@@ -836,6 +870,6 @@ internal fun quandoEscreveu(epochMs: Long, now: Long, zone: ZoneId): String {
     return when (dia) {
         hoje -> "há ${diff / HORA_MS} h"
         hoje.minusDays(1) -> "ontem"
-        else -> "em ${formatDiaMesCurto(dia)}"
+        else -> formatDiaMesCurto(dia, hoje.year)
     }
 }

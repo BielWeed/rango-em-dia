@@ -210,7 +210,7 @@ internal fun robotHeaderStatus(
             !consent && !permission -> "Termine o passo a passo “Ligar o robô”."
             !permission -> "Falta liberar as notificações no passo a passo."
             !consent -> "Falta aceitar o termo no passo a passo “Ligar o robô”."
-            !licensed -> licenseEndedText ?: "Falta ativar este aparelho na Instalação."
+            !licensed -> licenseEndedText ?: "Falta ativar este aparelho."
             !whatsappBusinessInstalled -> "Instale o WhatsApp Business para o robô responder."
             else -> UNREGISTERED_STORE_WARNING
         }

@@ -147,7 +147,7 @@ class ConfigurarTudoLogicTest {
         assertEquals("Próximo passo: ativar o aparelho", rotuloBotaoFinal(EtapaInstalacao.ATIVACAO))
         assertEquals("Próximo passo: ligar o robô", rotuloBotaoFinal(EtapaInstalacao.ROBO))
         assertEquals("Próximo passo: liberar a bateria", rotuloBotaoFinal(EtapaInstalacao.BATERIA))
-        assertEquals("Voltar para a Instalação", rotuloBotaoFinal(null))
+        assertEquals("Voltar", rotuloBotaoFinal(null))
     }
 
     @Test

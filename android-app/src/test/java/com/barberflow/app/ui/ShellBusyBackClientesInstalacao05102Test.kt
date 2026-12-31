@@ -11,7 +11,6 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.InternalComposeUiApi
 import androidx.compose.ui.node.RootForTest
@@ -25,7 +24,6 @@ import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.AppStartup
 import com.barberflow.app.MainActivity
 import com.barberflow.app.OperationalApp
-import com.barberflow.app.rememberOperationalExecutionState
 import com.barberflow.app.activation.ActivationController
 import com.barberflow.app.activation.ActivationResult
 import com.barberflow.app.activation.ActivationRuntime
@@ -43,11 +41,8 @@ import com.barberflow.app.data.AppDatabase
 import com.barberflow.app.data.ClientEntity
 import com.barberflow.app.messaging.KeepAlive
 import com.barberflow.app.messaging.MessagingSettings
-import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.RobotWatchdog
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
-import com.barberflow.app.screens.ClientesTela
-import com.barberflow.app.screens.ScreenHost
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
 import com.barberflow.app.ui.shell.InstallItem
@@ -69,7 +64,6 @@ import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.time.Duration
-import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -88,6 +82,8 @@ class ShellBusyBack05102TestActivity : ComponentActivity() {
 @RunWith(FreshSandboxRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h900dp-xhdpi")
 class ShellBusyBackClientesInstalacao05102Test {
+    private val CHAVE_DO_ROBO = "Robô responde os clientes"
+
     private val context: Context get() = ApplicationProvider.getApplicationContext()
     private val originalRebinder = AppStartup.listenerRebinder
     private val originalKeepAliveEnabled = KeepAlive.enabled
@@ -323,17 +319,6 @@ class ShellBusyBackClientesInstalacao05102Test {
         settle(activity)
     }
 
-    private fun clickByDescription(activity: ComponentActivity, description: String) {
-        val node = roots(activity).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
-            node.config.contains(SemanticsActions.OnClick) &&
-                node.walk().any { child ->
-                    child.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().contains(description)
-                }
-        } ?: error("nenhum controle '$description' na tela; tem: ${texts(activity)}")
-        check(node.config[SemanticsActions.OnClick].action!!.invoke()) { "controle '$description' recusou o toque" }
-        settle(activity)
-    }
-
     private fun setText(activity: ComponentActivity, label: String, value: String) {
         val node = roots(activity).asReversed().flatMap { it.walk().toList() }.firstOrNull { node ->
             node.config.contains(SemanticsActions.SetText) &&
@@ -358,7 +343,7 @@ class ShellBusyBackClientesInstalacao05102Test {
     private fun SemanticsNode.isEnabled(): Boolean = !config.contains(SemanticsProperties.Disabled)
 
     @Test(timeout = 30_000)
-    fun `ClientesScreen alternarRobo survives rotation during ligarRobo and delivers feedback`() {
+    fun `turning the robot on in Ajustes survives rotation during ligarRobo and delivers feedback`() {
         val database = openInMemoryDb()
         prepareRobotReady(database, paused = true)
 
@@ -374,13 +359,13 @@ class ShellBusyBackClientesInstalacao05102Test {
         val hostController = launchHost {
             OperationalApp(
                 db = database,
-                initialState = AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)),
+                initialState = AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)),
             )
         }
-        shows(hostController.get(), ClientesTextos.ROBO_DESLIGADO)
+        shows(hostController.get(), CHAVE_DO_ROBO, "Desligado")
 
         try {
-            clickByDescription(hostController.get(), ClientesTextos.DESCRICAO_CHAVE)
+            click(hostController.get(), CHAVE_DO_ROBO)
             assertTrue("ligarRobo deve entrar em KeepAlive.starter", starterEntered.await(10, TimeUnit.SECONDS))
 
             // Gira a tela com ligarRobo em andamento: finishDespiteRotation + appContext preservam escrita e feedback.
@@ -402,82 +387,7 @@ class ShellBusyBackClientesInstalacao05102Test {
     }
 
     @Test(timeout = 30_000)
-    fun `ClientesTela alternarRobo survives rotation while suspended in activation initialize`() {
-        val database = openInMemoryDb()
-        val (keys, validToken) = prepareRobotReady(database, paused = true)
-        val deviceId = DeviceCode.deviceIdFor("0123456789abcdef", context.packageName)
-
-        val readEntered = CountDownLatch(1)
-        val releaseRead = CountDownLatch(1)
-        val blockingStore = object : ActivationStore {
-            override fun read(): String? {
-                readEntered.countDown()
-                check(releaseRead.await(15, TimeUnit.SECONDS)) { "releaseRead expirou" }
-                return validToken
-            }
-
-            override fun write(value: String) = Unit
-            override fun clear() = Unit
-        }
-        ActivationRuntime.setForTest(
-            ActivationController(blockingStore, keys.verifier, { deviceId }, MemoryClockStore()),
-        )
-
-        val deliveredFeedback = CopyOnWriteArrayList<String>()
-        val hostController = launchHost {
-            val scope = rememberCoroutineScope()
-            val execState = rememberOperationalExecutionState()
-            val execute = operationalExecute(
-                scope = scope,
-                onBusyChange = execState::onBusyChange,
-                onFeedback = { message, _ -> deliveredFeedback += message },
-                inFlight = execState.inFlight,
-            )
-            ClientesTela(
-                db = database,
-                data = fakeAppData(),
-                host = ScreenHost(
-                    busy = execState.busy,
-                    execute = execute,
-                    navigate = {},
-                ),
-                robot = RobotStatus(
-                    licensed = true,
-                    notificationPermission = true,
-                    listenerConnected = true,
-                    operationalConsent = true,
-                    paused = true,
-                    storeRegistered = true,
-                ),
-            )
-        }
-        shows(hostController.get(), ClientesTextos.ROBO_DESLIGADO)
-
-        try {
-            clickByDescription(hostController.get(), ClientesTextos.DESCRICAO_CHAVE)
-            assertTrue("ligarRobo deve suspender em activation.initialize()", readEntered.await(10, TimeUnit.SECONDS))
-
-            // Rotação cancela o scope da composição anterior; finishDespiteRotation impede cancelamento do ligarRobo.
-            hostController.recreate()
-            val recreated = hostController.get()
-            settle(recreated)
-
-            releaseRead.countDown()
-
-            awaitCondition(recreated, "feedback de ligarRobo deve ser entregue após rotação") {
-                deliveredFeedback.contains("Robô ligado.")
-            }
-            assertFalse(
-                "ligarRobo suspenso em initialize() deve concluir setPausedByOwner(false) após rotação",
-                MessagingSettings(context).paused,
-            )
-        } finally {
-            releaseRead.countDown()
-        }
-    }
-
-    @Test(timeout = 30_000)
-    fun `openTabIntent CLIENTES while on CLIENTES closes detail, edit, confirm dialog (reopen+rotate stays open) and contacts flow`() {
+    fun `openTabIntent CLIENTES while on CLIENTES closes detail, edit and contacts flow`() {
         val started = Robolectric.buildActivity(MainActivity::class.java).setup()
         controller = started
         val activity = started.get()
@@ -508,36 +418,19 @@ class ShellBusyBackClientesInstalacao05102Test {
             settle(activity)
             doesNotShow(activity, "Editar cliente", "Salvar cliente")
 
-            // 3) ConfirmarDesligarDialogo do RoboGeralCard fecha ao receber openTabIntent(CLIENTES);
-            //    reabrir o diálogo e girar a tela NÃO pode fechá-lo.
-            clickByDescription(activity, ClientesTextos.DESCRICAO_CHAVE)
-            shows(activity, ClientesTextos.DESLIGAR_TITULO)
+            // 3) ContatosFluxo aberto fecha via fecharParaNotificacao() ao receber openTabIntent(CLIENTES).
+            click(activity, ClientesTextos.LINK_TRAZER_DOS_CONTATOS)
+            shows(activity, ContatosTextos.TRAZER_TITULO)
             started.newIntent(MainActivity.openTabIntent(context, MainTab.CLIENTES))
             settle(activity)
-            doesNotShow(activity, ClientesTextos.DESLIGAR_TITULO)
-
-            clickByDescription(activity, ClientesTextos.DESCRICAO_CHAVE)
-            shows(activity, ClientesTextos.DESLIGAR_TITULO)
-            started.recreate()
-            val recreated = started.get()
-            settle(recreated)
-            shows(recreated, ClientesTextos.DESLIGAR_TITULO)
-            click(recreated, ClientesTextos.CANCELAR)
-            doesNotShow(recreated, ClientesTextos.DESLIGAR_TITULO)
-
-            // 4) ContatosFluxo aberto fecha via fecharParaNotificacao() ao receber openTabIntent(CLIENTES).
-            click(recreated, ClientesTextos.LINK_TRAZER_DOS_CONTATOS)
-            shows(recreated, ContatosTextos.TRAZER_TITULO)
-            started.newIntent(MainActivity.openTabIntent(context, MainTab.CLIENTES))
-            settle(recreated)
-            doesNotShow(recreated, ContatosTextos.TRAZER_TITULO)
+            doesNotShow(activity, ContatosTextos.TRAZER_TITULO)
         } finally {
             runBlocking { mainDb.clientesDao().deleteClient("c1") }
         }
     }
 
     @Test(timeout = 30_000)
-    fun `openTabIntent CLIENTES coming from PEDIDOS closes saved Clientes overlays and keeps reopened dialog across rotation`() {
+    fun `openTabIntent CLIENTES coming from PEDIDOS closes saved Clientes overlays and keeps a reopened one across rotation`() {
         val started = Robolectric.buildActivity(MainActivity::class.java).setup()
         controller = started
         val activity = started.get()
@@ -552,29 +445,29 @@ class ShellBusyBackClientesInstalacao05102Test {
             shows(activity, ClientesTextos.ROBO_LIGADO)
             showsUnmerged(activity, "Maria")
 
-            // Abre o diálogo de confirmação e sai para PEDIDOS deixando o estado salvo no SaveableStateProvider da aba.
-            clickByDescription(activity, ClientesTextos.DESCRICAO_CHAVE)
-            shows(activity, ClientesTextos.DESLIGAR_TITULO)
+            // Abre a ficha da pessoa e sai para PEDIDOS deixando o estado salvo no SaveableStateProvider da aba.
+            clickLinha(activity, "Maria")
+            shows(activity, "Editar")
 
             started.newIntent(MainActivity.openTabIntent(context, MainTab.PEDIDOS))
             settle(activity)
             shows(activity, "Pedidos")
-            doesNotShow(activity, ClientesTextos.DESLIGAR_TITULO)
+            doesNotShow(activity, "Editar")
 
-            // Voltar a CLIENTES via notificação precisa fechar o diálogo restaurado da aba.
+            // Voltar a CLIENTES via notificação precisa fechar a ficha restaurada da aba.
             started.newIntent(MainActivity.openTabIntent(context, MainTab.CLIENTES))
             settle(activity)
             shows(activity, ClientesTextos.ROBO_LIGADO)
             showsUnmerged(activity, "Maria")
-            doesNotShow(activity, ClientesTextos.DESLIGAR_TITULO)
+            doesNotShow(activity, "Editar")
 
-            // Reabrir o diálogo depois disso e girar a tela deve mantê-lo aberto.
-            clickByDescription(activity, ClientesTextos.DESCRICAO_CHAVE)
-            shows(activity, ClientesTextos.DESLIGAR_TITULO)
+            // Reabrir a ficha depois disso e girar a tela deve mantê-la aberta.
+            clickLinha(activity, "Maria")
+            shows(activity, "Editar")
             started.recreate()
             val recreated = started.get()
             settle(recreated)
-            shows(recreated, ClientesTextos.DESLIGAR_TITULO)
+            shows(recreated, "Editar")
         } finally {
             runBlocking { mainDb.clientesDao().deleteClient("c1") }
         }

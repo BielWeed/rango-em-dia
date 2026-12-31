@@ -141,7 +141,7 @@ class ClientesSearchPerfAndSanitize05101Test {
         assertEquals("Cliente", nomesPorId["c3"])
         assertNull(nomesPorId["c4"])
 
-        // Regra preservada de 8168e9f0a: sem cadastrados nem bloqueados, mostraFiltros continua false mesmo com comVoce > 0.
+        // Com alguém sem cadastro esperando o dono, mostraFiltros fica true (Com você é onde ela aparece); sem ninguém esperando, false.
         val soNaoClienteComVoce = MessagingBindingEntity(
             conversationId = "wa:s1",
             displayLabel = "João",
@@ -150,14 +150,23 @@ class ClientesSearchPerfAndSanitize05101Test {
             lastSeenAt = now - 5 * 60_000L,
             pausedAt = now - 5 * 60_000L,
         )
-        val semCadastrados = prepararIndiceClientes(
+        val semCadastradosComVoce = prepararIndiceClientes(
             clients = emptyList(),
             bindings = listOf(soNaoClienteComVoce),
             sessions = emptyList(),
             zone = zone,
         ).paraInstante(now).montar(FiltroClientes.TODOS)
-        assertEquals(1, semCadastrados.comVoce)
-        assertFalse("sem cadastrados/bloqueados, mostraFiltros deve continuar false", semCadastrados.mostraFiltros)
+        assertEquals(1, semCadastradosComVoce.comVoce)
+        assertTrue("com pessoa esperando o dono, mostraFiltros deve ser true", semCadastradosComVoce.mostraFiltros)
+
+        val semCadastradosNormal = prepararIndiceClientes(
+            clients = emptyList(),
+            bindings = listOf(soNaoClienteComVoce.copy(paused = false, pausedAt = 0L)),
+            sessions = emptyList(),
+            zone = zone,
+        ).paraInstante(now).montar(FiltroClientes.TODOS)
+        assertEquals(0, semCadastradosNormal.comVoce)
+        assertFalse("sem cadastrados, bloqueados nem comVoce, mostraFiltros continua false", semCadastradosNormal.mostraFiltros)
     }
 
     @Test
@@ -200,13 +209,16 @@ class ClientesSearchPerfAndSanitize05101Test {
         assertEquals(1, mMeio.comVoce)
         assertEquals(2, mMeio.atendendoAgora)
 
-        // Depois da meia-noite (00:07): data da conversa vira "Ontem" e janela de 30 min expira para Ana/Bruno.
+        // Depois da meia-noite (00:07): janela de 30 min expira para Ana/Bruno; sem cadastro em Todos mostra "há 29 min" e depois de 1 h vira "ontem".
         val tMadrugada = ms("2026-12-21T00:07:00")
         assertNull(indice.proximoFimDePausaMs(tMadrugada))
         val mDepois = indice.paraInstante(tMadrugada).montar(FiltroClientes.TODOS)
         assertEquals(0, mDepois.comVoce)
         assertEquals(1, mDepois.atendendoAgora)
-        assertEquals("Ontem", mDepois.queEscreveram.single().data)
+        assertNull(mDepois.queEscreveram.single().data)
+        assertEquals("Escreveu há 29 min", mDepois.queEscreveram.single().segundaLinha)
+        val mUmaHoraDepois = indice.paraInstante(ms("2026-12-21T01:07:00")).montar(FiltroClientes.TODOS)
+        assertEquals("Escreveu ontem", mUmaHoraDepois.queEscreveram.single().segundaLinha)
 
         // calcularDelayProximoTick respeita mínimo 1s, padrão 30s e ausência de overflow.
         assertEquals(30_000L, calcularDelayProximoTick(1_000L, null))

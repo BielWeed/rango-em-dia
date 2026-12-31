@@ -847,7 +847,7 @@ class InstalacaoLogicTest {
     @Test
     fun `store without a name is never active and always allows pausing`() {
         val semLoja = activeRobot.copy(storeRegistered = false)
-        val adega = Destination.Tab(com.barberflow.app.ui.shell.MainTab.ADEGA)
+        val adega = Destination.Ajuste(com.barberflow.app.ui.shell.AjusteItem.NOME)
         assertFalse(semLoja.isActive)
 
         val resumo = summarizeInstallation(semLoja, cleanOutbox, batteryRestricted = false)

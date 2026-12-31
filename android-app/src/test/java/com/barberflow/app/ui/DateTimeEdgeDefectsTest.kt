@@ -126,7 +126,7 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)))
-            activity.shows("Último aviso do robô", "Atual: Acre", warning, "14/06 às 21:30")
+            activity.shows("Último aviso do robô", warning, "14/06 às 21:30")
             activity.doesNotShow("15/06 às 02:30")
 
             activity.click("Ferramentas de suporte")
@@ -137,9 +137,7 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
             activity.doesNotShow("15/06 às 02:30")
 
             // Trocar o fuso da barbearia para Fernando de Noronha deve atualizar ambos juntos.
-            activity.click("Fernando de Noronha")
-            activity.click("Salvar horário")
-            activity.shows("Atual: Fernando de Noronha")
+            runBlocking { db.dao().saveSettings(BotSettingsEntity(timezone = "America/Noronha")) }
             awaitCondition("esperava '15/06 às 00:30' em ambos os cartões após trocar o fuso") {
                 texts(activity).count { it == "15/06 às 00:30" } == 2
             }
@@ -168,13 +166,13 @@ class DateTimeEdgeDefectsTest : ShellHarness() {
             // Controle São Paulo x Fortaleza (mesmo horário agora, UTC-3): não avisa.
             TimeZone.setDefault(TimeZone.getTimeZone("America/Fortaleza"))
             val fortalezaActivity = relaunch(AppNavigationState().navigate(Destination.Instalacao))
-            fortalezaActivity.shows("Funcionamento", "Diagnóstico e fuso horário")
+            fortalezaActivity.shows("Funcionamento", "Diagnóstico deste celular")
             fortalezaActivity.doesNotShow(mismatchText)
 
             // Controle celular fora do Brasil (Nova York): não avisa.
             TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
             val foreignActivity = relaunch(AppNavigationState().navigate(Destination.Instalacao))
-            foreignActivity.shows("Funcionamento", "Diagnóstico e fuso horário")
+            foreignActivity.shows("Funcionamento", "Diagnóstico deste celular")
             foreignActivity.doesNotShow(mismatchText)
         } finally {
             TimeZone.setDefault(previousTimeZone)

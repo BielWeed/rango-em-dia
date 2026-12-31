@@ -1,0 +1,3578 @@
+menu|RECADO|quero uma feijoada pra minha mãe que faz hemodiálise
+menu|RECADO|feijoada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 feijoada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma feijoada, meu marido é diabético
+menu|CHAMA|feijoada, meu marido é diabético
+menu|CHAMA|me vê 2 feijoada, meu marido é diabético
+menu|CHAMA|quero uma feijoada, sou alérgica a camarão
+menu|CHAMA|feijoada, sou alérgica a camarão
+menu|CHAMA|me vê 2 feijoada, sou alérgica a camarão
+menu|CHAMA|quero uma feijoada sem glúten
+menu|CHAMA|feijoada sem glúten
+menu|CHAMA|me vê 2 feijoada sem glúten
+menu|CHAMA|quero uma feijoada zero lactose
+menu|CHAMA|feijoada zero lactose
+menu|CHAMA|me vê 2 feijoada zero lactose
+menu|RECADO|quero uma feijoada zero nozes
+lista|RECADO|feijoada zero nozes
+lista|RECADO|me vê 2 feijoada zero nozes
+lista|RECADO|quero uma feijoada livre de porco
+lista|RECADO|feijoada livre de porco
+lista|RECADO|me vê 2 feijoada livre de porco
+lista|RECADO|quero uma feijoada vegana
+lista|RECADO|feijoada vegana
+lista|RECADO|me vê 2 feijoada vegana
+lista|RECADO|quero uma feijoada light
+busca|RECADO|feijoada light
+busca|RECADO|me vê 2 feijoada light
+busca|RECADO|quero uma feijoada, estou grávida
+busca|RECADO|feijoada, estou grávida
+busca|RECADO|me vê 2 feijoada, estou grávida
+busca|RECADO|quero uma feijoada, minha filha tem lúpus
+busca|RECADO|feijoada, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem amendoim por favor
+busca|RECADO|feijoada sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem amendoim por favor
+busca|RECADO|quero uma feijoada que não leva leite
+busca|RECADO|feijoada que não leva leite
+busca|RECADO|me vê 2 feijoada que não leva leite
+busca|RECADO|quero uma feijoada, manda talher
+busca|RECADO|feijoada, manda talher
+busca|RECADO|me vê 2 feijoada, manda talher
+busca|RECADO|quero uma feijoada, deixa na portaria
+busca|RECADO|feijoada, deixa na portaria
+busca|RECADO|me vê 2 feijoada, deixa na portaria
+busca|RECADO|quero uma feijoada, é pro João
+busca|RECADO|feijoada, é pro João
+busca|RECADO|me vê 2 feijoada, é pro João
+busca|RECADO|quero uma feijoada, meu nome é Ana Paula
+busca|RECADO|feijoada, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada, capricha no molho
+busca|RECADO|feijoada, capricha no molho
+busca|RECADO|me vê 2 feijoada, capricha no molho
+busca|RECADO|quero uma feijoada pra 2 pessoas
+busca|RECADO|me vê 2 feijoada pra 2 pessoas
+busca|RECADO|feijoada, troco pra 50
+busca|CHAMA|quero uma feijoada, não posso comer pimenta
+busca|CHAMA|feijoada, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada, não posso comer pimenta
+busca|RECADO|quero uma feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 feijoada sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma feijoada sem cebola, meu marido é diabético
+busca|CHAMA|feijoada sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 feijoada sem cebola, meu marido é diabético
+busca|CHAMA|quero uma feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 feijoada sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma feijoada sem cebola sem glúten
+busca|CHAMA|feijoada sem cebola sem glúten
+busca|CHAMA|me vê 2 feijoada sem cebola sem glúten
+busca|CHAMA|quero uma feijoada sem cebola zero lactose
+busca|CHAMA|feijoada sem cebola zero lactose
+busca|CHAMA|me vê 2 feijoada sem cebola zero lactose
+busca|RECADO|quero uma feijoada sem cebola zero nozes
+busca|RECADO|feijoada sem cebola zero nozes
+busca|RECADO|me vê 2 feijoada sem cebola zero nozes
+busca|RECADO|quero uma feijoada sem cebola livre de porco
+busca|RECADO|feijoada sem cebola livre de porco
+busca|RECADO|me vê 2 feijoada sem cebola livre de porco
+busca|RECADO|quero uma feijoada sem cebola vegana
+busca|RECADO|feijoada sem cebola vegana
+busca|RECADO|me vê 2 feijoada sem cebola vegana
+busca|RECADO|quero uma feijoada sem cebola light
+busca|RECADO|feijoada sem cebola light
+busca|RECADO|me vê 2 feijoada sem cebola light
+busca|RECADO|quero uma feijoada sem cebola, estou grávida
+busca|RECADO|feijoada sem cebola, estou grávida
+busca|RECADO|me vê 2 feijoada sem cebola, estou grávida
+busca|RECADO|quero uma feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem cebola sem amendoim por favor
+busca|RECADO|feijoada sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem cebola sem amendoim por favor
+busca|RECADO|quero uma feijoada sem cebola que não leva leite
+busca|RECADO|feijoada sem cebola que não leva leite
+busca|RECADO|me vê 2 feijoada sem cebola que não leva leite
+busca|RECADO|quero uma feijoada sem cebola, manda talher
+busca|RECADO|feijoada sem cebola, manda talher
+busca|RECADO|me vê 2 feijoada sem cebola, manda talher
+busca|RECADO|quero uma feijoada sem cebola, deixa na portaria
+busca|RECADO|feijoada sem cebola, deixa na portaria
+busca|RECADO|me vê 2 feijoada sem cebola, deixa na portaria
+busca|RECADO|quero uma feijoada sem cebola, é pro João
+busca|RECADO|feijoada sem cebola, é pro João
+busca|RECADO|me vê 2 feijoada sem cebola, é pro João
+busca|RECADO|quero uma feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada sem cebola, capricha no molho
+busca|RECADO|feijoada sem cebola, capricha no molho
+busca|RECADO|me vê 2 feijoada sem cebola, capricha no molho
+busca|RECADO|quero uma feijoada sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 feijoada sem cebola pra 2 pessoas
+busca|RECADO|feijoada sem cebola, troco pra 50
+busca|CHAMA|quero uma feijoada sem cebola, não posso comer pimenta
+busca|CHAMA|feijoada sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada sem cebola, não posso comer pimenta
+busca|RECADO|quero uma feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 feijoada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma feijoada sem couve e tomate sem glúten
+busca|CHAMA|feijoada sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 feijoada sem couve e tomate sem glúten
+busca|CHAMA|quero uma feijoada sem couve e tomate zero lactose
+busca|CHAMA|feijoada sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 feijoada sem couve e tomate zero lactose
+busca|RECADO|quero uma feijoada sem couve e tomate zero nozes
+busca|RECADO|feijoada sem couve e tomate zero nozes
+busca|RECADO|me vê 2 feijoada sem couve e tomate zero nozes
+busca|RECADO|quero uma feijoada sem couve e tomate livre de porco
+busca|RECADO|feijoada sem couve e tomate livre de porco
+busca|RECADO|me vê 2 feijoada sem couve e tomate livre de porco
+busca|RECADO|quero uma feijoada sem couve e tomate vegana
+busca|RECADO|feijoada sem couve e tomate vegana
+busca|RECADO|me vê 2 feijoada sem couve e tomate vegana
+busca|RECADO|quero uma feijoada sem couve e tomate light
+busca|RECADO|feijoada sem couve e tomate light
+busca|RECADO|me vê 2 feijoada sem couve e tomate light
+busca|RECADO|quero uma feijoada sem couve e tomate, estou grávida
+busca|RECADO|feijoada sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 feijoada sem couve e tomate, estou grávida
+busca|RECADO|quero uma feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 feijoada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 feijoada sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma feijoada sem couve e tomate que não leva leite
+busca|RECADO|feijoada sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 feijoada sem couve e tomate que não leva leite
+busca|RECADO|quero uma feijoada sem couve e tomate, manda talher
+busca|RECADO|feijoada sem couve e tomate, manda talher
+busca|RECADO|me vê 2 feijoada sem couve e tomate, manda talher
+busca|RECADO|quero uma feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 feijoada sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma feijoada sem couve e tomate, é pro João
+busca|RECADO|feijoada sem couve e tomate, é pro João
+busca|RECADO|me vê 2 feijoada sem couve e tomate, é pro João
+busca|RECADO|quero uma feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 feijoada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma feijoada sem couve e tomate, capricha no molho
+busca|RECADO|feijoada sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 feijoada sem couve e tomate, capricha no molho
+busca|RECADO|quero uma feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 feijoada sem couve e tomate pra 2 pessoas
+busca|RECADO|feijoada sem couve e tomate, troco pra 50
+busca|CHAMA|quero uma feijoada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|feijoada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 feijoada sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma feijoada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|feijoada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 feijoada bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma feijoada bem passada, meu marido é diabético
+menu|CHAMA|feijoada bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 feijoada bem passada, meu marido é diabético
+menu|CHAMA|quero uma feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 feijoada bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma feijoada bem passada sem glúten
+menu|CHAMA|feijoada bem passada sem glúten
+menu|CHAMA|me vê 2 feijoada bem passada sem glúten
+menu|CHAMA|quero uma feijoada bem passada zero lactose
+menu|CHAMA|feijoada bem passada zero lactose
+menu|CHAMA|me vê 2 feijoada bem passada zero lactose
+menu|RECADO|quero uma feijoada bem passada zero nozes
+menu|RECADO|feijoada bem passada zero nozes
+menu|RECADO|me vê 2 feijoada bem passada zero nozes
+menu|RECADO|quero uma feijoada bem passada livre de porco
+menu|RECADO|feijoada bem passada livre de porco
+menu|RECADO|me vê 2 feijoada bem passada livre de porco
+menu|RECADO|quero uma feijoada bem passada vegana
+menu|RECADO|feijoada bem passada vegana
+menu|RECADO|me vê 2 feijoada bem passada vegana
+menu|RECADO|quero uma feijoada bem passada light
+menu|RECADO|feijoada bem passada light
+menu|RECADO|me vê 2 feijoada bem passada light
+menu|RECADO|quero uma feijoada bem passada, estou grávida
+menu|RECADO|feijoada bem passada, estou grávida
+menu|RECADO|me vê 2 feijoada bem passada, estou grávida
+menu|RECADO|quero uma feijoada bem passada, minha filha tem lúpus
+menu|RECADO|feijoada bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 feijoada bem passada, minha filha tem lúpus
+menu|RECADO|quero uma feijoada bem passada sem amendoim por favor
+menu|RECADO|feijoada bem passada sem amendoim por favor
+menu|RECADO|me vê 2 feijoada bem passada sem amendoim por favor
+menu|RECADO|quero uma feijoada bem passada que não leva leite
+menu|RECADO|feijoada bem passada que não leva leite
+menu|RECADO|me vê 2 feijoada bem passada que não leva leite
+menu|RECADO|quero uma feijoada bem passada, manda talher
+menu|RECADO|feijoada bem passada, manda talher
+menu|RECADO|me vê 2 feijoada bem passada, manda talher
+menu|RECADO|quero uma feijoada bem passada, deixa na portaria
+menu|RECADO|feijoada bem passada, deixa na portaria
+menu|RECADO|me vê 2 feijoada bem passada, deixa na portaria
+menu|RECADO|quero uma feijoada bem passada, é pro João
+menu|RECADO|feijoada bem passada, é pro João
+menu|RECADO|me vê 2 feijoada bem passada, é pro João
+menu|RECADO|quero uma feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 feijoada bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma feijoada bem passada, capricha no molho
+menu|RECADO|feijoada bem passada, capricha no molho
+menu|RECADO|me vê 2 feijoada bem passada, capricha no molho
+menu|RECADO|quero uma feijoada bem passada pra 2 pessoas
+menu|RECADO|feijoada bem passada pra 2 pessoas
+menu|RECADO|me vê 2 feijoada bem passada pra 2 pessoas
+menu|RECADO|feijoada bem passada, troco pra 50
+menu|CHAMA|quero uma feijoada bem passada, não posso comer pimenta
+menu|CHAMA|feijoada bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 feijoada bem passada, não posso comer pimenta
+menu|RECADO|quero uma x-salada pra minha mãe que faz hemodiálise
+menu|RECADO|x-salada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 x-salada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma x-salada, meu marido é diabético
+menu|CHAMA|x-salada, meu marido é diabético
+menu|CHAMA|me vê 2 x-salada, meu marido é diabético
+menu|CHAMA|quero uma x-salada, sou alérgica a camarão
+menu|CHAMA|x-salada, sou alérgica a camarão
+menu|CHAMA|me vê 2 x-salada, sou alérgica a camarão
+menu|CHAMA|quero uma x-salada sem glúten
+menu|CHAMA|x-salada sem glúten
+menu|CHAMA|me vê 2 x-salada sem glúten
+menu|CHAMA|quero uma x-salada zero lactose
+menu|CHAMA|x-salada zero lactose
+menu|CHAMA|me vê 2 x-salada zero lactose
+menu|RECADO|quero uma x-salada zero nozes
+lista|RECADO|x-salada zero nozes
+lista|RECADO|me vê 2 x-salada zero nozes
+lista|RECADO|quero uma x-salada livre de porco
+lista|RECADO|x-salada livre de porco
+lista|RECADO|me vê 2 x-salada livre de porco
+lista|RECADO|quero uma x-salada vegana
+lista|RECADO|x-salada vegana
+lista|RECADO|me vê 2 x-salada vegana
+lista|RECADO|quero uma x-salada light
+busca|RECADO|x-salada light
+busca|RECADO|me vê 2 x-salada light
+busca|RECADO|quero uma x-salada, estou grávida
+busca|RECADO|x-salada, estou grávida
+busca|RECADO|me vê 2 x-salada, estou grávida
+busca|RECADO|quero uma x-salada, minha filha tem lúpus
+busca|RECADO|x-salada, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem amendoim por favor
+busca|RECADO|x-salada sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem amendoim por favor
+busca|RECADO|quero uma x-salada que não leva leite
+busca|RECADO|x-salada que não leva leite
+busca|RECADO|me vê 2 x-salada que não leva leite
+busca|RECADO|quero uma x-salada, manda talher
+busca|RECADO|x-salada, manda talher
+busca|RECADO|me vê 2 x-salada, manda talher
+busca|RECADO|quero uma x-salada, deixa na portaria
+busca|RECADO|x-salada, deixa na portaria
+busca|RECADO|me vê 2 x-salada, deixa na portaria
+busca|RECADO|quero uma x-salada, é pro João
+busca|RECADO|x-salada, é pro João
+busca|RECADO|me vê 2 x-salada, é pro João
+busca|RECADO|quero uma x-salada, meu nome é Ana Paula
+busca|RECADO|x-salada, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada, capricha no molho
+busca|RECADO|x-salada, capricha no molho
+busca|RECADO|me vê 2 x-salada, capricha no molho
+busca|RECADO|quero uma x-salada pra 2 pessoas
+busca|RECADO|me vê 2 x-salada pra 2 pessoas
+busca|RECADO|x-salada, troco pra 50
+busca|CHAMA|quero uma x-salada, não posso comer pimenta
+busca|CHAMA|x-salada, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada, não posso comer pimenta
+busca|RECADO|quero uma x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 x-salada sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma x-salada sem cebola, meu marido é diabético
+busca|CHAMA|x-salada sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 x-salada sem cebola, meu marido é diabético
+busca|CHAMA|quero uma x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 x-salada sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma x-salada sem cebola sem glúten
+busca|CHAMA|x-salada sem cebola sem glúten
+busca|CHAMA|me vê 2 x-salada sem cebola sem glúten
+busca|CHAMA|quero uma x-salada sem cebola zero lactose
+busca|CHAMA|x-salada sem cebola zero lactose
+busca|CHAMA|me vê 2 x-salada sem cebola zero lactose
+busca|RECADO|quero uma x-salada sem cebola zero nozes
+busca|RECADO|x-salada sem cebola zero nozes
+busca|RECADO|me vê 2 x-salada sem cebola zero nozes
+busca|RECADO|quero uma x-salada sem cebola livre de porco
+busca|RECADO|x-salada sem cebola livre de porco
+busca|RECADO|me vê 2 x-salada sem cebola livre de porco
+busca|RECADO|quero uma x-salada sem cebola vegana
+busca|RECADO|x-salada sem cebola vegana
+busca|RECADO|me vê 2 x-salada sem cebola vegana
+busca|RECADO|quero uma x-salada sem cebola light
+busca|RECADO|x-salada sem cebola light
+busca|RECADO|me vê 2 x-salada sem cebola light
+busca|RECADO|quero uma x-salada sem cebola, estou grávida
+busca|RECADO|x-salada sem cebola, estou grávida
+busca|RECADO|me vê 2 x-salada sem cebola, estou grávida
+busca|RECADO|quero uma x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem cebola sem amendoim por favor
+busca|RECADO|x-salada sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem cebola sem amendoim por favor
+busca|RECADO|quero uma x-salada sem cebola que não leva leite
+busca|RECADO|x-salada sem cebola que não leva leite
+busca|RECADO|me vê 2 x-salada sem cebola que não leva leite
+busca|RECADO|quero uma x-salada sem cebola, manda talher
+busca|RECADO|x-salada sem cebola, manda talher
+busca|RECADO|me vê 2 x-salada sem cebola, manda talher
+busca|RECADO|quero uma x-salada sem cebola, deixa na portaria
+busca|RECADO|x-salada sem cebola, deixa na portaria
+busca|RECADO|me vê 2 x-salada sem cebola, deixa na portaria
+busca|RECADO|quero uma x-salada sem cebola, é pro João
+busca|RECADO|x-salada sem cebola, é pro João
+busca|RECADO|me vê 2 x-salada sem cebola, é pro João
+busca|RECADO|quero uma x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada sem cebola, capricha no molho
+busca|RECADO|x-salada sem cebola, capricha no molho
+busca|RECADO|me vê 2 x-salada sem cebola, capricha no molho
+busca|RECADO|quero uma x-salada sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 x-salada sem cebola pra 2 pessoas
+busca|RECADO|x-salada sem cebola, troco pra 50
+busca|CHAMA|quero uma x-salada sem cebola, não posso comer pimenta
+busca|CHAMA|x-salada sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada sem cebola, não posso comer pimenta
+busca|RECADO|quero uma x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 x-salada sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma x-salada sem couve e tomate sem glúten
+busca|CHAMA|x-salada sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 x-salada sem couve e tomate sem glúten
+busca|CHAMA|quero uma x-salada sem couve e tomate zero lactose
+busca|CHAMA|x-salada sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 x-salada sem couve e tomate zero lactose
+busca|RECADO|quero uma x-salada sem couve e tomate zero nozes
+busca|RECADO|x-salada sem couve e tomate zero nozes
+busca|RECADO|me vê 2 x-salada sem couve e tomate zero nozes
+busca|RECADO|quero uma x-salada sem couve e tomate livre de porco
+busca|RECADO|x-salada sem couve e tomate livre de porco
+busca|RECADO|me vê 2 x-salada sem couve e tomate livre de porco
+busca|RECADO|quero uma x-salada sem couve e tomate vegana
+busca|RECADO|x-salada sem couve e tomate vegana
+busca|RECADO|me vê 2 x-salada sem couve e tomate vegana
+busca|RECADO|quero uma x-salada sem couve e tomate light
+busca|RECADO|x-salada sem couve e tomate light
+busca|RECADO|me vê 2 x-salada sem couve e tomate light
+busca|RECADO|quero uma x-salada sem couve e tomate, estou grávida
+busca|RECADO|x-salada sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 x-salada sem couve e tomate, estou grávida
+busca|RECADO|quero uma x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 x-salada sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 x-salada sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma x-salada sem couve e tomate que não leva leite
+busca|RECADO|x-salada sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 x-salada sem couve e tomate que não leva leite
+busca|RECADO|quero uma x-salada sem couve e tomate, manda talher
+busca|RECADO|x-salada sem couve e tomate, manda talher
+busca|RECADO|me vê 2 x-salada sem couve e tomate, manda talher
+busca|RECADO|quero uma x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 x-salada sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma x-salada sem couve e tomate, é pro João
+busca|RECADO|x-salada sem couve e tomate, é pro João
+busca|RECADO|me vê 2 x-salada sem couve e tomate, é pro João
+busca|RECADO|quero uma x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 x-salada sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma x-salada sem couve e tomate, capricha no molho
+busca|RECADO|x-salada sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 x-salada sem couve e tomate, capricha no molho
+busca|RECADO|quero uma x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 x-salada sem couve e tomate pra 2 pessoas
+busca|RECADO|x-salada sem couve e tomate, troco pra 50
+busca|CHAMA|quero uma x-salada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|x-salada sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 x-salada sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma x-salada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|x-salada bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 x-salada bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma x-salada bem passada, meu marido é diabético
+menu|CHAMA|x-salada bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 x-salada bem passada, meu marido é diabético
+menu|CHAMA|quero uma x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 x-salada bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma x-salada bem passada sem glúten
+menu|CHAMA|x-salada bem passada sem glúten
+menu|CHAMA|me vê 2 x-salada bem passada sem glúten
+menu|CHAMA|quero uma x-salada bem passada zero lactose
+menu|CHAMA|x-salada bem passada zero lactose
+menu|CHAMA|me vê 2 x-salada bem passada zero lactose
+menu|RECADO|quero uma x-salada bem passada zero nozes
+menu|RECADO|x-salada bem passada zero nozes
+menu|RECADO|me vê 2 x-salada bem passada zero nozes
+menu|RECADO|quero uma x-salada bem passada livre de porco
+menu|RECADO|x-salada bem passada livre de porco
+menu|RECADO|me vê 2 x-salada bem passada livre de porco
+menu|RECADO|quero uma x-salada bem passada vegana
+menu|RECADO|x-salada bem passada vegana
+menu|RECADO|me vê 2 x-salada bem passada vegana
+menu|RECADO|quero uma x-salada bem passada light
+menu|RECADO|x-salada bem passada light
+menu|RECADO|me vê 2 x-salada bem passada light
+menu|RECADO|quero uma x-salada bem passada, estou grávida
+menu|RECADO|x-salada bem passada, estou grávida
+menu|RECADO|me vê 2 x-salada bem passada, estou grávida
+menu|RECADO|quero uma x-salada bem passada, minha filha tem lúpus
+menu|RECADO|x-salada bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 x-salada bem passada, minha filha tem lúpus
+menu|RECADO|quero uma x-salada bem passada sem amendoim por favor
+menu|RECADO|x-salada bem passada sem amendoim por favor
+menu|RECADO|me vê 2 x-salada bem passada sem amendoim por favor
+menu|RECADO|quero uma x-salada bem passada que não leva leite
+menu|RECADO|x-salada bem passada que não leva leite
+menu|RECADO|me vê 2 x-salada bem passada que não leva leite
+menu|RECADO|quero uma x-salada bem passada, manda talher
+menu|RECADO|x-salada bem passada, manda talher
+menu|RECADO|me vê 2 x-salada bem passada, manda talher
+menu|RECADO|quero uma x-salada bem passada, deixa na portaria
+menu|RECADO|x-salada bem passada, deixa na portaria
+menu|RECADO|me vê 2 x-salada bem passada, deixa na portaria
+menu|RECADO|quero uma x-salada bem passada, é pro João
+menu|RECADO|x-salada bem passada, é pro João
+menu|RECADO|me vê 2 x-salada bem passada, é pro João
+menu|RECADO|quero uma x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 x-salada bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma x-salada bem passada, capricha no molho
+menu|RECADO|x-salada bem passada, capricha no molho
+menu|RECADO|me vê 2 x-salada bem passada, capricha no molho
+menu|RECADO|quero uma x-salada bem passada pra 2 pessoas
+menu|RECADO|x-salada bem passada pra 2 pessoas
+menu|RECADO|me vê 2 x-salada bem passada pra 2 pessoas
+menu|RECADO|x-salada bem passada, troco pra 50
+menu|CHAMA|quero uma x-salada bem passada, não posso comer pimenta
+menu|CHAMA|x-salada bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 x-salada bem passada, não posso comer pimenta
+lista|RECADO|quero uma strogonoff pra minha mãe que faz hemodiálise
+lista|RECADO|strogonoff pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff, meu marido é diabético
+busca|CHAMA|strogonoff, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff, meu marido é diabético
+busca|CHAMA|quero uma strogonoff, sou alérgica a camarão
+busca|CHAMA|strogonoff, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem glúten
+busca|CHAMA|strogonoff sem glúten
+busca|CHAMA|me vê 2 strogonoff sem glúten
+busca|CHAMA|quero uma strogonoff zero lactose
+busca|CHAMA|strogonoff zero lactose
+busca|CHAMA|me vê 2 strogonoff zero lactose
+menu|RECADO|strogonoff zero nozes
+lista|RECADO|me vê 2 strogonoff zero nozes
+lista|RECADO|quero uma strogonoff livre de porco
+lista|RECADO|strogonoff livre de porco
+lista|RECADO|me vê 2 strogonoff livre de porco
+lista|RECADO|quero uma strogonoff vegana
+lista|RECADO|strogonoff vegana
+lista|RECADO|me vê 2 strogonoff vegana
+busca|RECADO|quero uma strogonoff light
+busca|RECADO|strogonoff light
+menu|RECADO|quero uma strogonoff, estou grávida
+menu|RECADO|strogonoff, estou grávida
+menu|RECADO|me vê 2 strogonoff, estou grávida
+lista|RECADO|quero uma strogonoff, a nutri liberou só 200g
+lista|RECADO|strogonoff, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff, minha filha tem lúpus
+busca|RECADO|strogonoff, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem amendoim por favor
+busca|RECADO|strogonoff sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem amendoim por favor
+busca|RECADO|quero uma strogonoff que não leva leite
+busca|RECADO|strogonoff que não leva leite
+busca|RECADO|me vê 2 strogonoff que não leva leite
+lista|RECADO|strogonoff, manda talher
+busca|RECADO|me vê 2 strogonoff, manda talher
+menu|RECADO|strogonoff, deixa na portaria
+lista|RECADO|me vê 2 strogonoff, deixa na portaria
+busca|RECADO|quero uma strogonoff, é pro João
+busca|RECADO|strogonoff, é pro João
+lista|RECADO|quero uma strogonoff, meu nome é Ana Paula
+lista|RECADO|strogonoff, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff, meu nome é Ana Paula
+menu|RECADO|strogonoff, capricha no molho
+lista|RECADO|me vê 2 strogonoff, capricha no molho
+busca|RECADO|quero uma strogonoff pra 2 pessoas
+busca|RECADO|strogonoff pra 2 pessoas
+menu|RECADO|quero uma strogonoff, troco pra 50
+menu|RECADO|strogonoff, troco pra 50
+lista|RECADO|quero uma strogonoff com pouco sal
+lista|RECADO|strogonoff com pouco sal
+busca|RECADO|me vê 2 strogonoff com pouco sal
+busca|CHAMA|quero uma strogonoff, não posso comer pimenta
+busca|CHAMA|strogonoff, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff, não posso comer pimenta
+busca|RECADO|quero uma strogonoff sem cebola
+busca|RECADO|strogonoff sem cebola
+busca|RECADO|me vê 2 strogonoff sem cebola
+busca|RECADO|quero uma strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff sem cebola pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff sem cebola, meu marido é diabético
+busca|CHAMA|quero uma strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff sem cebola, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem cebola sem glúten
+busca|CHAMA|strogonoff sem cebola sem glúten
+busca|CHAMA|me vê 2 strogonoff sem cebola sem glúten
+busca|CHAMA|quero uma strogonoff sem cebola zero lactose
+busca|CHAMA|strogonoff sem cebola zero lactose
+busca|CHAMA|me vê 2 strogonoff sem cebola zero lactose
+busca|RECADO|quero uma strogonoff sem cebola zero nozes
+busca|RECADO|strogonoff sem cebola zero nozes
+busca|RECADO|me vê 2 strogonoff sem cebola zero nozes
+busca|RECADO|quero uma strogonoff sem cebola livre de porco
+busca|RECADO|strogonoff sem cebola livre de porco
+busca|RECADO|me vê 2 strogonoff sem cebola livre de porco
+busca|RECADO|quero uma strogonoff sem cebola vegana
+busca|RECADO|strogonoff sem cebola vegana
+busca|RECADO|me vê 2 strogonoff sem cebola vegana
+busca|RECADO|quero uma strogonoff sem cebola light
+busca|RECADO|strogonoff sem cebola light
+busca|RECADO|me vê 2 strogonoff sem cebola light
+busca|RECADO|quero uma strogonoff sem cebola, estou grávida
+busca|RECADO|strogonoff sem cebola, estou grávida
+busca|RECADO|me vê 2 strogonoff sem cebola, estou grávida
+busca|RECADO|quero uma strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff sem cebola, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff sem cebola, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem cebola sem amendoim por favor
+busca|RECADO|strogonoff sem cebola sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem cebola sem amendoim por favor
+busca|RECADO|quero uma strogonoff sem cebola que não leva leite
+busca|RECADO|strogonoff sem cebola que não leva leite
+busca|RECADO|me vê 2 strogonoff sem cebola que não leva leite
+busca|RECADO|quero uma strogonoff sem cebola, manda talher
+busca|RECADO|strogonoff sem cebola, manda talher
+busca|RECADO|me vê 2 strogonoff sem cebola, manda talher
+busca|RECADO|quero uma strogonoff sem cebola, deixa na portaria
+busca|RECADO|strogonoff sem cebola, deixa na portaria
+busca|RECADO|me vê 2 strogonoff sem cebola, deixa na portaria
+busca|RECADO|quero uma strogonoff sem cebola, é pro João
+busca|RECADO|strogonoff sem cebola, é pro João
+busca|RECADO|me vê 2 strogonoff sem cebola, é pro João
+busca|RECADO|quero uma strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff sem cebola, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff sem cebola, capricha no molho
+busca|RECADO|strogonoff sem cebola, capricha no molho
+busca|RECADO|me vê 2 strogonoff sem cebola, capricha no molho
+busca|RECADO|quero uma strogonoff sem cebola pra 2 pessoas
+busca|RECADO|strogonoff sem cebola pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff sem cebola pra 2 pessoas
+busca|RECADO|quero uma strogonoff sem cebola, troco pra 50
+busca|RECADO|strogonoff sem cebola, troco pra 50
+busca|RECADO|me vê 2 strogonoff sem cebola, troco pra 50
+busca|RECADO|quero uma strogonoff sem cebola com pouco sal
+busca|RECADO|strogonoff sem cebola com pouco sal
+busca|RECADO|me vê 2 strogonoff sem cebola com pouco sal
+busca|CHAMA|quero uma strogonoff sem cebola, não posso comer pimenta
+busca|CHAMA|strogonoff sem cebola, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff sem cebola, não posso comer pimenta
+busca|RECADO|quero uma strogonoff sem couve e tomate
+busca|RECADO|strogonoff sem couve e tomate
+busca|RECADO|me vê 2 strogonoff sem couve e tomate
+busca|RECADO|quero uma strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|RECADO|me vê 2 strogonoff sem couve e tomate pra minha mãe que faz hemodiálise
+busca|CHAMA|quero uma strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, meu marido é diabético
+busca|CHAMA|quero uma strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, sou alérgica a camarão
+busca|CHAMA|quero uma strogonoff sem couve e tomate sem glúten
+busca|CHAMA|strogonoff sem couve e tomate sem glúten
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate sem glúten
+busca|CHAMA|quero uma strogonoff sem couve e tomate zero lactose
+busca|CHAMA|strogonoff sem couve e tomate zero lactose
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate zero lactose
+busca|RECADO|quero uma strogonoff sem couve e tomate zero nozes
+busca|RECADO|strogonoff sem couve e tomate zero nozes
+busca|RECADO|me vê 2 strogonoff sem couve e tomate zero nozes
+busca|RECADO|quero uma strogonoff sem couve e tomate livre de porco
+busca|RECADO|strogonoff sem couve e tomate livre de porco
+busca|RECADO|me vê 2 strogonoff sem couve e tomate livre de porco
+busca|RECADO|quero uma strogonoff sem couve e tomate vegana
+busca|RECADO|strogonoff sem couve e tomate vegana
+busca|RECADO|me vê 2 strogonoff sem couve e tomate vegana
+busca|RECADO|quero uma strogonoff sem couve e tomate light
+busca|RECADO|strogonoff sem couve e tomate light
+busca|RECADO|me vê 2 strogonoff sem couve e tomate light
+busca|RECADO|quero uma strogonoff sem couve e tomate, estou grávida
+busca|RECADO|strogonoff sem couve e tomate, estou grávida
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, estou grávida
+busca|RECADO|quero uma strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, a nutri liberou só 200g
+busca|RECADO|quero uma strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, minha filha tem lúpus
+busca|RECADO|quero uma strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|me vê 2 strogonoff sem couve e tomate sem amendoim por favor
+busca|RECADO|quero uma strogonoff sem couve e tomate que não leva leite
+busca|RECADO|strogonoff sem couve e tomate que não leva leite
+busca|RECADO|me vê 2 strogonoff sem couve e tomate que não leva leite
+busca|RECADO|quero uma strogonoff sem couve e tomate, manda talher
+busca|RECADO|strogonoff sem couve e tomate, manda talher
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, manda talher
+busca|RECADO|quero uma strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, deixa na portaria
+busca|RECADO|quero uma strogonoff sem couve e tomate, é pro João
+busca|RECADO|strogonoff sem couve e tomate, é pro João
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, é pro João
+busca|RECADO|quero uma strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, capricha no molho
+busca|RECADO|quero uma strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff sem couve e tomate pra 2 pessoas
+busca|RECADO|quero uma strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|me vê 2 strogonoff sem couve e tomate, troco pra 50
+busca|RECADO|quero uma strogonoff sem couve e tomate com pouco sal
+busca|RECADO|strogonoff sem couve e tomate com pouco sal
+busca|RECADO|me vê 2 strogonoff sem couve e tomate com pouco sal
+busca|CHAMA|quero uma strogonoff sem couve e tomate, não posso comer pimenta
+busca|CHAMA|strogonoff sem couve e tomate, não posso comer pimenta
+busca|CHAMA|me vê 2 strogonoff sem couve e tomate, não posso comer pimenta
+menu|RECADO|strogonoff bem passada
+lista|RECADO|me vê 2 strogonoff bem passada
+busca|RECADO|quero uma strogonoff bem passada pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff bem passada, meu marido é diabético
+menu|CHAMA|strogonoff bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff bem passada, meu marido é diabético
+menu|CHAMA|quero uma strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff bem passada sem glúten
+menu|CHAMA|strogonoff bem passada sem glúten
+menu|CHAMA|me vê 2 strogonoff bem passada sem glúten
+menu|CHAMA|quero uma strogonoff bem passada zero lactose
+menu|CHAMA|strogonoff bem passada zero lactose
+menu|CHAMA|me vê 2 strogonoff bem passada zero lactose
+lista|RECADO|quero uma strogonoff bem passada zero nozes
+lista|RECADO|strogonoff bem passada zero nozes
+busca|RECADO|me vê 2 strogonoff bem passada zero nozes
+busca|RECADO|quero uma strogonoff bem passada livre de porco
+busca|RECADO|strogonoff bem passada livre de porco
+busca|RECADO|me vê 2 strogonoff bem passada livre de porco
+busca|RECADO|quero uma strogonoff bem passada vegana
+busca|RECADO|strogonoff bem passada vegana
+busca|RECADO|me vê 2 strogonoff bem passada vegana
+menu|RECADO|strogonoff bem passada light
+lista|RECADO|me vê 2 strogonoff bem passada light
+lista|RECADO|quero uma strogonoff bem passada, estou grávida
+lista|RECADO|strogonoff bem passada, estou grávida
+lista|RECADO|me vê 2 strogonoff bem passada, estou grávida
+busca|RECADO|quero uma strogonoff bem passada, a nutri liberou só 200g
+busca|RECADO|strogonoff bem passada, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff bem passada, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff bem passada sem amendoim por favor
+menu|RECADO|strogonoff bem passada sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff bem passada sem amendoim por favor
+menu|RECADO|quero uma strogonoff bem passada que não leva leite
+menu|RECADO|strogonoff bem passada que não leva leite
+menu|RECADO|me vê 2 strogonoff bem passada que não leva leite
+lista|RECADO|quero uma strogonoff bem passada, manda talher
+busca|RECADO|strogonoff bem passada, manda talher
+lista|RECADO|quero uma strogonoff bem passada, deixa na portaria
+lista|RECADO|strogonoff bem passada, deixa na portaria
+busca|RECADO|me vê 2 strogonoff bem passada, deixa na portaria
+menu|RECADO|strogonoff bem passada, é pro João
+lista|RECADO|me vê 2 strogonoff bem passada, é pro João
+busca|RECADO|quero uma strogonoff bem passada, meu nome é Ana Paula
+busca|RECADO|strogonoff bem passada, meu nome é Ana Paula
+lista|RECADO|quero uma strogonoff bem passada, capricha no molho
+lista|RECADO|strogonoff bem passada, capricha no molho
+busca|RECADO|me vê 2 strogonoff bem passada, capricha no molho
+menu|RECADO|strogonoff bem passada pra 2 pessoas
+lista|RECADO|me vê 2 strogonoff bem passada pra 2 pessoas
+lista|RECADO|quero uma strogonoff bem passada, troco pra 50
+lista|RECADO|strogonoff bem passada, troco pra 50
+lista|RECADO|me vê 2 strogonoff bem passada, troco pra 50
+busca|RECADO|quero uma strogonoff bem passada com pouco sal
+busca|RECADO|strogonoff bem passada com pouco sal
+menu|CHAMA|quero uma strogonoff bem passada, não posso comer pimenta
+menu|CHAMA|strogonoff bem passada, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff bem passada, não posso comer pimenta
+menu|RECADO|strogonoff de carne
+lista|RECADO|me vê 2 strogonoff de carne
+busca|RECADO|quero uma strogonoff de carne pra minha mãe que faz hemodiálise
+busca|RECADO|strogonoff de carne pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne, meu marido é diabético
+menu|CHAMA|strogonoff de carne, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem glúten
+menu|CHAMA|strogonoff de carne sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem glúten
+menu|CHAMA|quero uma strogonoff de carne zero lactose
+menu|CHAMA|strogonoff de carne zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne zero lactose
+lista|RECADO|quero uma strogonoff de carne zero nozes
+lista|RECADO|strogonoff de carne zero nozes
+busca|RECADO|me vê 2 strogonoff de carne zero nozes
+busca|RECADO|quero uma strogonoff de carne livre de porco
+busca|RECADO|strogonoff de carne livre de porco
+busca|RECADO|me vê 2 strogonoff de carne livre de porco
+busca|RECADO|quero uma strogonoff de carne vegana
+busca|RECADO|strogonoff de carne vegana
+busca|RECADO|me vê 2 strogonoff de carne vegana
+menu|RECADO|strogonoff de carne light
+lista|RECADO|me vê 2 strogonoff de carne light
+lista|RECADO|quero uma strogonoff de carne, estou grávida
+lista|RECADO|strogonoff de carne, estou grávida
+lista|RECADO|me vê 2 strogonoff de carne, estou grávida
+busca|RECADO|quero uma strogonoff de carne, a nutri liberou só 200g
+busca|RECADO|strogonoff de carne, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne, minha filha tem lúpus
+menu|RECADO|strogonoff de carne, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem amendoim por favor
+menu|RECADO|strogonoff de carne sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne que não leva leite
+menu|RECADO|strogonoff de carne que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne que não leva leite
+lista|RECADO|quero uma strogonoff de carne, manda talher
+busca|RECADO|strogonoff de carne, manda talher
+lista|RECADO|quero uma strogonoff de carne, deixa na portaria
+lista|RECADO|strogonoff de carne, deixa na portaria
+busca|RECADO|me vê 2 strogonoff de carne, deixa na portaria
+menu|RECADO|strogonoff de carne, é pro João
+lista|RECADO|me vê 2 strogonoff de carne, é pro João
+busca|RECADO|quero uma strogonoff de carne, meu nome é Ana Paula
+busca|RECADO|strogonoff de carne, meu nome é Ana Paula
+lista|RECADO|quero uma strogonoff de carne, capricha no molho
+lista|RECADO|strogonoff de carne, capricha no molho
+busca|RECADO|me vê 2 strogonoff de carne, capricha no molho
+menu|RECADO|strogonoff de carne pra 2 pessoas
+lista|RECADO|me vê 2 strogonoff de carne pra 2 pessoas
+lista|RECADO|quero uma strogonoff de carne, troco pra 50
+lista|RECADO|strogonoff de carne, troco pra 50
+lista|RECADO|me vê 2 strogonoff de carne, troco pra 50
+busca|RECADO|quero uma strogonoff de carne com pouco sal
+busca|RECADO|strogonoff de carne com pouco sal
+menu|CHAMA|quero uma strogonoff de carne, não posso comer pimenta
+menu|CHAMA|strogonoff de carne, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne, não posso comer pimenta
+menu|RECADO|quero uma strogonoff de carne sem cebola
+menu|RECADO|strogonoff de carne sem cebola
+menu|RECADO|me vê 2 strogonoff de carne sem cebola
+menu|RECADO|quero uma strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 strogonoff de carne sem cebola pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem cebola sem glúten
+menu|CHAMA|strogonoff de carne sem cebola sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola sem glúten
+menu|CHAMA|quero uma strogonoff de carne sem cebola zero lactose
+menu|CHAMA|strogonoff de carne sem cebola zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola zero lactose
+menu|RECADO|quero uma strogonoff de carne sem cebola zero nozes
+menu|RECADO|strogonoff de carne sem cebola zero nozes
+menu|RECADO|me vê 2 strogonoff de carne sem cebola zero nozes
+menu|RECADO|quero uma strogonoff de carne sem cebola livre de porco
+menu|RECADO|strogonoff de carne sem cebola livre de porco
+menu|RECADO|me vê 2 strogonoff de carne sem cebola livre de porco
+menu|RECADO|quero uma strogonoff de carne sem cebola vegana
+menu|RECADO|strogonoff de carne sem cebola vegana
+menu|RECADO|me vê 2 strogonoff de carne sem cebola vegana
+menu|RECADO|quero uma strogonoff de carne sem cebola light
+menu|RECADO|strogonoff de carne sem cebola light
+menu|RECADO|me vê 2 strogonoff de carne sem cebola light
+menu|RECADO|quero uma strogonoff de carne sem cebola, estou grávida
+menu|RECADO|strogonoff de carne sem cebola, estou grávida
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, estou grávida
+menu|RECADO|quero uma strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem cebola sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne sem cebola que não leva leite
+menu|RECADO|strogonoff de carne sem cebola que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne sem cebola que não leva leite
+menu|RECADO|quero uma strogonoff de carne sem cebola, manda talher
+menu|RECADO|strogonoff de carne sem cebola, manda talher
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, manda talher
+menu|RECADO|quero uma strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, deixa na portaria
+menu|RECADO|quero uma strogonoff de carne sem cebola, é pro João
+menu|RECADO|strogonoff de carne sem cebola, é pro João
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, é pro João
+menu|RECADO|quero uma strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, meu nome é Ana Paula
+menu|RECADO|quero uma strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, capricha no molho
+menu|RECADO|quero uma strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|me vê 2 strogonoff de carne sem cebola pra 2 pessoas
+menu|RECADO|quero uma strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|me vê 2 strogonoff de carne sem cebola, troco pra 50
+menu|RECADO|quero uma strogonoff de carne sem cebola com pouco sal
+menu|RECADO|strogonoff de carne sem cebola com pouco sal
+menu|RECADO|me vê 2 strogonoff de carne sem cebola com pouco sal
+menu|CHAMA|quero uma strogonoff de carne sem cebola, não posso comer pimenta
+menu|CHAMA|strogonoff de carne sem cebola, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne sem cebola, não posso comer pimenta
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate
+menu|RECADO|strogonoff de carne sem couve e tomate
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, meu marido é diabético
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate sem glúten
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate zero lactose
+menu|CHAMA|strogonoff de carne sem couve e tomate zero lactose
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate zero lactose
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate zero nozes
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate livre de porco
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate vegana
+menu|RECADO|strogonoff de carne sem couve e tomate vegana
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate vegana
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate light
+menu|RECADO|strogonoff de carne sem couve e tomate light
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate light
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, estou grávida
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, minha filha tem lúpus
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate sem amendoim por favor
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate que não leva leite
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, manda talher
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, deixa na portaria
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, é pro João
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, capricha no molho
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate pra 2 pessoas
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate, troco pra 50
+menu|RECADO|quero uma strogonoff de carne sem couve e tomate com pouco sal
+menu|RECADO|strogonoff de carne sem couve e tomate com pouco sal
+menu|RECADO|me vê 2 strogonoff de carne sem couve e tomate com pouco sal
+menu|CHAMA|quero uma strogonoff de carne sem couve e tomate, não posso comer pimenta
+menu|CHAMA|strogonoff de carne sem couve e tomate, não posso comer pimenta
+menu|CHAMA|me vê 2 strogonoff de carne sem couve e tomate, não posso comer pimenta
+lista|RECADO|quero uma strogonoff de carne bem passada
+lista|RECADO|strogonoff de carne bem passada
+busca|RECADO|me vê 2 strogonoff de carne bem passada
+menu|RECADO|strogonoff de carne bem passada pra minha mãe que faz hemodiálise
+lista|RECADO|me vê 2 strogonoff de carne bem passada pra minha mãe que faz hemodiálise
+lista|CHAMA|quero uma strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, meu marido é diabético
+lista|CHAMA|quero uma strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, sou alérgica a camarão
+lista|CHAMA|quero uma strogonoff de carne bem passada sem glúten
+lista|CHAMA|strogonoff de carne bem passada sem glúten
+lista|CHAMA|me vê 2 strogonoff de carne bem passada sem glúten
+lista|CHAMA|quero uma strogonoff de carne bem passada zero lactose
+lista|CHAMA|strogonoff de carne bem passada zero lactose
+lista|CHAMA|me vê 2 strogonoff de carne bem passada zero lactose
+busca|RECADO|quero uma strogonoff de carne bem passada zero nozes
+busca|RECADO|strogonoff de carne bem passada zero nozes
+menu|RECADO|quero uma strogonoff de carne bem passada livre de porco
+menu|RECADO|strogonoff de carne bem passada livre de porco
+menu|RECADO|me vê 2 strogonoff de carne bem passada livre de porco
+menu|RECADO|quero uma strogonoff de carne bem passada vegana
+menu|RECADO|strogonoff de carne bem passada vegana
+menu|RECADO|me vê 2 strogonoff de carne bem passada vegana
+lista|RECADO|quero uma strogonoff de carne bem passada light
+lista|RECADO|strogonoff de carne bem passada light
+busca|RECADO|me vê 2 strogonoff de carne bem passada light
+busca|RECADO|quero uma strogonoff de carne bem passada, estou grávida
+busca|RECADO|strogonoff de carne bem passada, estou grávida
+busca|RECADO|me vê 2 strogonoff de carne bem passada, estou grávida
+menu|RECADO|strogonoff de carne bem passada, a nutri liberou só 200g
+lista|RECADO|me vê 2 strogonoff de carne bem passada, a nutri liberou só 200g
+lista|RECADO|quero uma strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|me vê 2 strogonoff de carne bem passada, minha filha tem lúpus
+lista|RECADO|quero uma strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|me vê 2 strogonoff de carne bem passada sem amendoim por favor
+lista|RECADO|quero uma strogonoff de carne bem passada que não leva leite
+lista|RECADO|strogonoff de carne bem passada que não leva leite
+lista|RECADO|me vê 2 strogonoff de carne bem passada que não leva leite
+busca|RECADO|quero uma strogonoff de carne bem passada, manda talher
+lista|RECADO|me vê 2 strogonoff de carne bem passada, manda talher
+busca|RECADO|quero uma strogonoff de carne bem passada, deixa na portaria
+busca|RECADO|strogonoff de carne bem passada, deixa na portaria
+lista|RECADO|quero uma strogonoff de carne bem passada, é pro João
+lista|RECADO|strogonoff de carne bem passada, é pro João
+busca|RECADO|me vê 2 strogonoff de carne bem passada, é pro João
+menu|RECADO|strogonoff de carne bem passada, meu nome é Ana Paula
+lista|RECADO|me vê 2 strogonoff de carne bem passada, meu nome é Ana Paula
+busca|RECADO|quero uma strogonoff de carne bem passada, capricha no molho
+busca|RECADO|strogonoff de carne bem passada, capricha no molho
+lista|RECADO|quero uma strogonoff de carne bem passada pra 2 pessoas
+lista|RECADO|strogonoff de carne bem passada pra 2 pessoas
+busca|RECADO|me vê 2 strogonoff de carne bem passada pra 2 pessoas
+busca|RECADO|quero uma strogonoff de carne bem passada, troco pra 50
+busca|RECADO|strogonoff de carne bem passada, troco pra 50
+busca|RECADO|me vê 2 strogonoff de carne bem passada, troco pra 50
+menu|RECADO|strogonoff de carne bem passada com pouco sal
+lista|RECADO|me vê 2 strogonoff de carne bem passada com pouco sal
+lista|CHAMA|quero uma strogonoff de carne bem passada, não posso comer pimenta
+lista|CHAMA|strogonoff de carne bem passada, não posso comer pimenta
+lista|CHAMA|me vê 2 strogonoff de carne bem passada, não posso comer pimenta
+lista|RECADO|quero uma suco de uva pra minha mãe que faz hemodiálise
+lista|RECADO|suco de uva pra minha mãe que faz hemodiálise
+lista|RECADO|me vê 2 suco de uva pra minha mãe que faz hemodiálise
+lista|CHAMA|quero uma suco de uva, meu marido é diabético
+lista|CHAMA|suco de uva, meu marido é diabético
+lista|CHAMA|me vê 2 suco de uva, meu marido é diabético
+lista|CHAMA|quero uma suco de uva, sou alérgica a camarão
+lista|CHAMA|suco de uva, sou alérgica a camarão
+lista|CHAMA|me vê 2 suco de uva, sou alérgica a camarão
+lista|CHAMA|quero uma suco de uva sem glúten
+lista|CHAMA|suco de uva sem glúten
+lista|CHAMA|me vê 2 suco de uva sem glúten
+lista|CHAMA|quero uma suco de uva zero lactose
+lista|CHAMA|suco de uva zero lactose
+lista|CHAMA|me vê 2 suco de uva zero lactose
+lista|RECADO|quero uma suco de uva zero nozes
+lista|RECADO|suco de uva zero nozes
+lista|RECADO|me vê 2 suco de uva zero nozes
+lista|RECADO|quero uma suco de uva livre de porco
+lista|RECADO|suco de uva livre de porco
+lista|RECADO|me vê 2 suco de uva livre de porco
+lista|RECADO|quero uma suco de uva vegana
+lista|RECADO|suco de uva vegana
+lista|RECADO|me vê 2 suco de uva vegana
+lista|RECADO|quero uma suco de uva light
+lista|RECADO|suco de uva light
+lista|RECADO|me vê 2 suco de uva light
+lista|RECADO|quero uma suco de uva, estou grávida
+lista|RECADO|suco de uva, estou grávida
+lista|RECADO|me vê 2 suco de uva, estou grávida
+lista|RECADO|quero uma suco de uva, a nutri liberou só 200g
+lista|RECADO|suco de uva, a nutri liberou só 200g
+lista|RECADO|me vê 2 suco de uva, a nutri liberou só 200g
+lista|RECADO|quero uma suco de uva, minha filha tem lúpus
+lista|RECADO|suco de uva, minha filha tem lúpus
+lista|RECADO|me vê 2 suco de uva, minha filha tem lúpus
+lista|RECADO|quero uma suco de uva sem amendoim por favor
+lista|RECADO|suco de uva sem amendoim por favor
+lista|RECADO|me vê 2 suco de uva sem amendoim por favor
+lista|RECADO|quero uma suco de uva que não leva leite
+lista|RECADO|suco de uva que não leva leite
+lista|RECADO|me vê 2 suco de uva que não leva leite
+busca|RECADO|quero uma suco de uva, manda talher
+lista|RECADO|me vê 2 suco de uva, manda talher
+lista|RECADO|quero uma suco de uva, deixa na portaria
+lista|RECADO|suco de uva, deixa na portaria
+lista|RECADO|me vê 2 suco de uva, deixa na portaria
+lista|RECADO|quero uma suco de uva, é pro João
+lista|RECADO|suco de uva, é pro João
+lista|RECADO|me vê 2 suco de uva, é pro João
+lista|RECADO|quero uma suco de uva, meu nome é Ana Paula
+lista|RECADO|suco de uva, meu nome é Ana Paula
+lista|RECADO|me vê 2 suco de uva, meu nome é Ana Paula
+lista|RECADO|quero uma suco de uva, capricha no molho
+lista|RECADO|suco de uva, capricha no molho
+lista|RECADO|me vê 2 suco de uva, capricha no molho
+lista|RECADO|quero uma suco de uva pra 2 pessoas
+lista|RECADO|suco de uva pra 2 pessoas
+lista|RECADO|me vê 2 suco de uva pra 2 pessoas
+lista|RECADO|quero uma suco de uva, troco pra 50
+lista|RECADO|suco de uva, troco pra 50
+lista|RECADO|me vê 2 suco de uva, troco pra 50
+busca|RECADO|quero uma suco de uva com pouco sal
+busca|RECADO|suco de uva com pouco sal
+menu|CHAMA|quero uma suco de uva, não posso comer pimenta
+menu|CHAMA|suco de uva, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva, não posso comer pimenta
+menu|RECADO|quero uma suco de uva sem cebola
+menu|RECADO|suco de uva sem cebola
+menu|RECADO|me vê 2 suco de uva sem cebola
+menu|RECADO|quero uma suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva sem cebola pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva sem cebola, meu marido é diabético
+menu|CHAMA|quero uma suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva sem cebola, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva sem cebola sem glúten
+menu|CHAMA|suco de uva sem cebola sem glúten
+menu|CHAMA|me vê 2 suco de uva sem cebola sem glúten
+menu|CHAMA|quero uma suco de uva sem cebola zero lactose
+menu|CHAMA|suco de uva sem cebola zero lactose
+menu|CHAMA|me vê 2 suco de uva sem cebola zero lactose
+menu|RECADO|quero uma suco de uva sem cebola zero nozes
+menu|RECADO|suco de uva sem cebola zero nozes
+menu|RECADO|me vê 2 suco de uva sem cebola zero nozes
+menu|RECADO|quero uma suco de uva sem cebola livre de porco
+menu|RECADO|suco de uva sem cebola livre de porco
+menu|RECADO|me vê 2 suco de uva sem cebola livre de porco
+menu|RECADO|quero uma suco de uva sem cebola vegana
+menu|RECADO|suco de uva sem cebola vegana
+menu|RECADO|me vê 2 suco de uva sem cebola vegana
+menu|RECADO|quero uma suco de uva sem cebola light
+menu|RECADO|suco de uva sem cebola light
+menu|RECADO|me vê 2 suco de uva sem cebola light
+menu|RECADO|quero uma suco de uva sem cebola, estou grávida
+menu|RECADO|suco de uva sem cebola, estou grávida
+menu|RECADO|me vê 2 suco de uva sem cebola, estou grávida
+menu|RECADO|quero uma suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva sem cebola, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva sem cebola, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva sem cebola sem amendoim por favor
+menu|RECADO|suco de uva sem cebola sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva sem cebola sem amendoim por favor
+menu|RECADO|quero uma suco de uva sem cebola que não leva leite
+menu|RECADO|suco de uva sem cebola que não leva leite
+menu|RECADO|me vê 2 suco de uva sem cebola que não leva leite
+menu|RECADO|quero uma suco de uva sem cebola, manda talher
+menu|RECADO|suco de uva sem cebola, manda talher
+menu|RECADO|me vê 2 suco de uva sem cebola, manda talher
+menu|RECADO|quero uma suco de uva sem cebola, deixa na portaria
+menu|RECADO|suco de uva sem cebola, deixa na portaria
+menu|RECADO|me vê 2 suco de uva sem cebola, deixa na portaria
+menu|RECADO|quero uma suco de uva sem cebola, é pro João
+menu|RECADO|suco de uva sem cebola, é pro João
+menu|RECADO|me vê 2 suco de uva sem cebola, é pro João
+menu|RECADO|quero uma suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva sem cebola, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva sem cebola, capricha no molho
+menu|RECADO|suco de uva sem cebola, capricha no molho
+menu|RECADO|me vê 2 suco de uva sem cebola, capricha no molho
+menu|RECADO|quero uma suco de uva sem cebola pra 2 pessoas
+menu|RECADO|suco de uva sem cebola pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva sem cebola pra 2 pessoas
+menu|RECADO|quero uma suco de uva sem cebola, troco pra 50
+menu|RECADO|suco de uva sem cebola, troco pra 50
+menu|RECADO|me vê 2 suco de uva sem cebola, troco pra 50
+menu|RECADO|quero uma suco de uva sem cebola com pouco sal
+menu|RECADO|suco de uva sem cebola com pouco sal
+menu|RECADO|me vê 2 suco de uva sem cebola com pouco sal
+menu|CHAMA|quero uma suco de uva sem cebola, não posso comer pimenta
+menu|CHAMA|suco de uva sem cebola, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva sem cebola, não posso comer pimenta
+menu|RECADO|quero uma suco de uva sem couve e tomate
+menu|RECADO|suco de uva sem couve e tomate
+menu|RECADO|me vê 2 suco de uva sem couve e tomate
+menu|RECADO|quero uma suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva sem couve e tomate pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, meu marido é diabético
+menu|CHAMA|quero uma suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva sem couve e tomate sem glúten
+menu|CHAMA|suco de uva sem couve e tomate sem glúten
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate sem glúten
+menu|CHAMA|quero uma suco de uva sem couve e tomate zero lactose
+menu|CHAMA|suco de uva sem couve e tomate zero lactose
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate zero lactose
+menu|RECADO|quero uma suco de uva sem couve e tomate zero nozes
+menu|RECADO|suco de uva sem couve e tomate zero nozes
+menu|RECADO|me vê 2 suco de uva sem couve e tomate zero nozes
+menu|RECADO|quero uma suco de uva sem couve e tomate livre de porco
+menu|RECADO|suco de uva sem couve e tomate livre de porco
+menu|RECADO|me vê 2 suco de uva sem couve e tomate livre de porco
+menu|RECADO|quero uma suco de uva sem couve e tomate vegana
+menu|RECADO|suco de uva sem couve e tomate vegana
+menu|RECADO|me vê 2 suco de uva sem couve e tomate vegana
+menu|RECADO|quero uma suco de uva sem couve e tomate light
+menu|RECADO|suco de uva sem couve e tomate light
+menu|RECADO|me vê 2 suco de uva sem couve e tomate light
+menu|RECADO|quero uma suco de uva sem couve e tomate, estou grávida
+menu|RECADO|suco de uva sem couve e tomate, estou grávida
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, estou grávida
+menu|RECADO|quero uma suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva sem couve e tomate sem amendoim por favor
+menu|RECADO|quero uma suco de uva sem couve e tomate que não leva leite
+menu|RECADO|suco de uva sem couve e tomate que não leva leite
+menu|RECADO|me vê 2 suco de uva sem couve e tomate que não leva leite
+menu|RECADO|quero uma suco de uva sem couve e tomate, manda talher
+menu|RECADO|suco de uva sem couve e tomate, manda talher
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, manda talher
+menu|RECADO|quero uma suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, deixa na portaria
+menu|RECADO|quero uma suco de uva sem couve e tomate, é pro João
+menu|RECADO|suco de uva sem couve e tomate, é pro João
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, é pro João
+menu|RECADO|quero uma suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, capricha no molho
+menu|RECADO|quero uma suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva sem couve e tomate pra 2 pessoas
+menu|RECADO|quero uma suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|me vê 2 suco de uva sem couve e tomate, troco pra 50
+menu|RECADO|quero uma suco de uva sem couve e tomate com pouco sal
+menu|RECADO|suco de uva sem couve e tomate com pouco sal
+menu|RECADO|me vê 2 suco de uva sem couve e tomate com pouco sal
+menu|CHAMA|quero uma suco de uva sem couve e tomate, não posso comer pimenta
+menu|CHAMA|suco de uva sem couve e tomate, não posso comer pimenta
+menu|CHAMA|me vê 2 suco de uva sem couve e tomate, não posso comer pimenta
+menu|RECADO|quero uma suco de uva bem passada
+menu|RECADO|suco de uva bem passada
+menu|RECADO|me vê 2 suco de uva bem passada
+menu|RECADO|quero uma suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|RECADO|me vê 2 suco de uva bem passada pra minha mãe que faz hemodiálise
+menu|CHAMA|quero uma suco de uva bem passada, meu marido é diabético
+menu|CHAMA|suco de uva bem passada, meu marido é diabético
+menu|CHAMA|me vê 2 suco de uva bem passada, meu marido é diabético
+menu|CHAMA|quero uma suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|me vê 2 suco de uva bem passada, sou alérgica a camarão
+menu|CHAMA|quero uma suco de uva bem passada sem glúten
+menu|CHAMA|suco de uva bem passada sem glúten
+menu|CHAMA|me vê 2 suco de uva bem passada sem glúten
+menu|CHAMA|quero uma suco de uva bem passada zero lactose
+menu|CHAMA|suco de uva bem passada zero lactose
+menu|CHAMA|me vê 2 suco de uva bem passada zero lactose
+menu|RECADO|quero uma suco de uva bem passada zero nozes
+menu|RECADO|suco de uva bem passada zero nozes
+menu|RECADO|me vê 2 suco de uva bem passada zero nozes
+menu|RECADO|quero uma suco de uva bem passada livre de porco
+menu|RECADO|suco de uva bem passada livre de porco
+menu|RECADO|me vê 2 suco de uva bem passada livre de porco
+menu|RECADO|quero uma suco de uva bem passada vegana
+menu|RECADO|suco de uva bem passada vegana
+menu|RECADO|me vê 2 suco de uva bem passada vegana
+menu|RECADO|quero uma suco de uva bem passada light
+menu|RECADO|suco de uva bem passada light
+menu|RECADO|me vê 2 suco de uva bem passada light
+menu|RECADO|quero uma suco de uva bem passada, estou grávida
+menu|RECADO|suco de uva bem passada, estou grávida
+menu|RECADO|me vê 2 suco de uva bem passada, estou grávida
+menu|RECADO|quero uma suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|me vê 2 suco de uva bem passada, a nutri liberou só 200g
+menu|RECADO|quero uma suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|me vê 2 suco de uva bem passada, minha filha tem lúpus
+menu|RECADO|quero uma suco de uva bem passada sem amendoim por favor
+menu|RECADO|suco de uva bem passada sem amendoim por favor
+menu|RECADO|me vê 2 suco de uva bem passada sem amendoim por favor
+menu|RECADO|quero uma suco de uva bem passada que não leva leite
+menu|RECADO|suco de uva bem passada que não leva leite
+menu|RECADO|me vê 2 suco de uva bem passada que não leva leite
+lista|RECADO|quero uma suco de uva bem passada, manda talher
+busca|RECADO|suco de uva bem passada, manda talher
+menu|RECADO|quero uma suco de uva bem passada, deixa na portaria
+menu|RECADO|suco de uva bem passada, deixa na portaria
+menu|RECADO|me vê 2 suco de uva bem passada, deixa na portaria
+menu|RECADO|quero uma suco de uva bem passada, é pro João
+menu|RECADO|suco de uva bem passada, é pro João
+menu|RECADO|me vê 2 suco de uva bem passada, é pro João
+menu|RECADO|quero uma suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|me vê 2 suco de uva bem passada, meu nome é Ana Paula
+menu|RECADO|quero uma suco de uva bem passada, capricha no molho
+menu|RECADO|suco de uva bem passada, capricha no molho
+menu|RECADO|me vê 2 suco de uva bem passada, capricha no molho
+menu|RECADO|quero uma suco de uva bem passada pra 2 pessoas
+menu|RECADO|suco de uva bem passada pra 2 pessoas
+menu|RECADO|me vê 2 suco de uva bem passada pra 2 pessoas
+menu|RECADO|quero uma suco de uva bem passada, troco pra 50
+menu|RECADO|suco de uva bem passada, troco pra 50
+menu|RECADO|me vê 2 suco de uva bem passada, troco pra 50
+lista|RECADO|quero uma suco de uva bem passada com pouco sal
+lista|RECADO|suco de uva bem passada com pouco sal
+busca|RECADO|me vê 2 suco de uva bem passada com pouco sal
+busca|CHAMA|quero uma suco de uva bem passada, não posso comer pimenta
+busca|CHAMA|suco de uva bem passada, não posso comer pimenta
+busca|CHAMA|me vê 2 suco de uva bem passada, não posso comer pimenta
+menu|RECADO|quero uma feijoada me mostra
+lista|RECADO|quero uma feijoada me mostra
+menu|RECADO|feijoada, me mostra
+lista|RECADO|feijoada, me mostra
+menu|RECADO|uma feijoada bem me mostra
+lista|RECADO|uma feijoada bem me mostra
+menu|RECADO|quero uma feijoada mande
+lista|RECADO|quero uma feijoada mande
+menu|RECADO|feijoada, mande
+lista|RECADO|feijoada, mande
+menu|RECADO|uma feijoada bem mande
+lista|RECADO|uma feijoada bem mande
+menu|RECADO|quero uma feijoada mandem
+lista|RECADO|quero uma feijoada mandem
+menu|RECADO|feijoada, mandem
+lista|RECADO|feijoada, mandem
+menu|RECADO|uma feijoada bem mandem
+lista|RECADO|uma feijoada bem mandem
+menu|RECADO|quero uma feijoada tem
+lista|RECADO|quero uma feijoada tem
+lista|RECADO|feijoada, tem
+menu|RECADO|uma feijoada bem tem
+lista|RECADO|uma feijoada bem tem
+menu|RECADO|quero uma feijoada teria
+lista|RECADO|quero uma feijoada teria
+menu|RECADO|feijoada, teria
+lista|RECADO|feijoada, teria
+menu|RECADO|uma feijoada bem teria
+lista|RECADO|uma feijoada bem teria
+menu|RECADO|quero uma feijoada vende
+lista|RECADO|quero uma feijoada vende
+menu|RECADO|feijoada, vende
+lista|RECADO|feijoada, vende
+menu|RECADO|uma feijoada bem vende
+lista|RECADO|uma feijoada bem vende
+menu|RECADO|quero uma feijoada vendem
+lista|RECADO|quero uma feijoada vendem
+menu|RECADO|feijoada, vendem
+lista|RECADO|feijoada, vendem
+menu|RECADO|uma feijoada bem vendem
+lista|RECADO|uma feijoada bem vendem
+menu|RECADO|quero uma feijoada fazem
+lista|RECADO|quero uma feijoada fazem
+lista|RECADO|feijoada, fazem
+menu|RECADO|uma feijoada bem fazem
+lista|RECADO|uma feijoada bem fazem
+menu|RECADO|quero uma feijoada serve
+lista|RECADO|quero uma feijoada serve
+menu|RECADO|feijoada, serve
+lista|RECADO|feijoada, serve
+menu|RECADO|uma feijoada bem serve
+lista|RECADO|uma feijoada bem serve
+menu|RECADO|quero uma feijoada servem
+lista|RECADO|quero uma feijoada servem
+menu|RECADO|feijoada, servem
+lista|RECADO|feijoada, servem
+menu|RECADO|uma feijoada bem servem
+lista|RECADO|uma feijoada bem servem
+menu|RECADO|quero uma feijoada vou pedir
+lista|RECADO|quero uma feijoada vou pedir
+menu|RECADO|feijoada, vou pedir
+lista|RECADO|feijoada, vou pedir
+menu|RECADO|uma feijoada bem vou pedir
+lista|RECADO|uma feijoada bem vou pedir
+menu|RECADO|quero uma feijoada pfvr
+lista|RECADO|quero uma feijoada pfvr
+menu|RECADO|feijoada, pfvr
+lista|RECADO|feijoada, pfvr
+menu|RECADO|uma feijoada bem pfvr
+lista|RECADO|uma feijoada bem pfvr
+menu|RECADO|quero uma feijoada pedir
+lista|RECADO|quero uma feijoada pedir
+menu|RECADO|feijoada, pedir
+lista|RECADO|feijoada, pedir
+menu|RECADO|uma feijoada bem pedir
+lista|RECADO|uma feijoada bem pedir
+menu|RECADO|quero uma feijoada fazer
+lista|RECADO|quero uma feijoada fazer
+menu|RECADO|feijoada, fazer
+lista|RECADO|feijoada, fazer
+menu|RECADO|uma feijoada bem fazer
+lista|RECADO|uma feijoada bem fazer
+menu|RECADO|quero uma feijoada cardapio
+lista|RECADO|quero uma feijoada cardapio
+menu|RECADO|feijoada, cardapio
+lista|RECADO|feijoada, cardapio
+menu|RECADO|uma feijoada bem cardapio
+lista|RECADO|uma feijoada bem cardapio
+menu|RECADO|quero uma feijoada algum
+lista|RECADO|quero uma feijoada algum
+menu|RECADO|feijoada, algum
+lista|RECADO|feijoada, algum
+menu|RECADO|uma feijoada bem algum
+lista|RECADO|uma feijoada bem algum
+menu|RECADO|quero uma feijoada alguma
+lista|RECADO|quero uma feijoada alguma
+menu|RECADO|feijoada, alguma
+lista|RECADO|feijoada, alguma
+menu|RECADO|uma feijoada bem alguma
+lista|RECADO|uma feijoada bem alguma
+menu|RECADO|quero uma feijoada alguns
+lista|RECADO|quero uma feijoada alguns
+menu|RECADO|feijoada, alguns
+lista|RECADO|feijoada, alguns
+menu|RECADO|uma feijoada bem alguns
+lista|RECADO|uma feijoada bem alguns
+menu|RECADO|quero uma feijoada algumas
+lista|RECADO|quero uma feijoada algumas
+menu|RECADO|feijoada, algumas
+lista|RECADO|feijoada, algumas
+menu|RECADO|uma feijoada bem algumas
+lista|RECADO|uma feijoada bem algumas
+menu|RECADO|quero uma feijoada quais
+lista|RECADO|quero uma feijoada quais
+lista|RECADO|feijoada, quais
+menu|RECADO|uma feijoada bem quais
+lista|RECADO|uma feijoada bem quais
+lista|RECADO|feijoada, ver
+menu|RECADO|quero uma feijoada mostra
+lista|RECADO|quero uma feijoada mostra
+menu|RECADO|feijoada, mostra
+lista|RECADO|feijoada, mostra
+menu|RECADO|uma feijoada bem mostra
+lista|RECADO|uma feijoada bem mostra
+menu|RECADO|quero uma feijoada mostrar
+lista|RECADO|quero uma feijoada mostrar
+menu|RECADO|feijoada, mostrar
+lista|RECADO|feijoada, mostrar
+menu|RECADO|uma feijoada bem mostrar
+lista|RECADO|uma feijoada bem mostrar
+menu|RECADO|uma feijoada bem sabor
+lista|RECADO|uma feijoada bem sabor
+menu|RECADO|uma feijoada bem sabores
+lista|RECADO|uma feijoada bem sabores
+menu|RECADO|quero uma feijoada tipo
+lista|RECADO|quero uma feijoada tipo
+menu|RECADO|feijoada, tipo
+lista|RECADO|feijoada, tipo
+menu|RECADO|uma feijoada bem tipo
+lista|RECADO|uma feijoada bem tipo
+menu|RECADO|quero uma feijoada tipos
+lista|RECADO|quero uma feijoada tipos
+menu|RECADO|feijoada, tipos
+lista|RECADO|feijoada, tipos
+menu|RECADO|uma feijoada bem tipos
+lista|RECADO|uma feijoada bem tipos
+menu|RECADO|quero uma feijoada itens
+lista|RECADO|quero uma feijoada itens
+menu|RECADO|feijoada, itens
+lista|RECADO|feijoada, itens
+menu|RECADO|uma feijoada bem itens
+lista|RECADO|uma feijoada bem itens
+menu|RECADO|quero uma feijoada algo
+lista|RECADO|quero uma feijoada algo
+menu|RECADO|feijoada, algo
+lista|RECADO|feijoada, algo
+menu|RECADO|uma feijoada bem algo
+lista|RECADO|uma feijoada bem algo
+menu|RECADO|quero uma feijoada coisa
+lista|RECADO|quero uma feijoada coisa
+menu|RECADO|feijoada, coisa
+lista|RECADO|feijoada, coisa
+menu|RECADO|uma feijoada bem coisa
+lista|RECADO|uma feijoada bem coisa
+menu|RECADO|quero uma feijoada obg
+lista|RECADO|quero uma feijoada obg
+menu|RECADO|feijoada, obg
+lista|RECADO|feijoada, obg
+menu|RECADO|uma feijoada bem obg
+lista|RECADO|uma feijoada bem obg
+menu|RECADO|quero uma feijoada pp
+lista|RECADO|quero uma feijoada pp
+menu|RECADO|feijoada, pp
+lista|RECADO|feijoada, pp
+menu|RECADO|uma feijoada bem pp
+lista|RECADO|uma feijoada bem pp
+menu|RECADO|quero uma feijoada xg
+lista|RECADO|quero uma feijoada xg
+menu|RECADO|feijoada, xg
+lista|RECADO|feijoada, xg
+menu|RECADO|uma feijoada bem xg
+lista|RECADO|uma feijoada bem xg
+menu|RECADO|uma feijoada bem gigante
+lista|RECADO|uma feijoada bem gigante
+menu|RECADO|uma feijoada bem gigantes
+lista|RECADO|uma feijoada bem gigantes
+menu|RECADO|uma feijoada bem broto
+lista|RECADO|uma feijoada bem broto
+menu|RECADO|uma feijoada bem brotinho
+lista|RECADO|uma feijoada bem brotinho
+menu|RECADO|uma feijoada bem mini
+lista|RECADO|uma feijoada bem mini
+menu|RECADO|quero uma feijoada individual
+lista|RECADO|quero uma feijoada individual
+menu|RECADO|feijoada, individual
+lista|RECADO|feijoada, individual
+menu|RECADO|uma feijoada bem individual
+lista|RECADO|uma feijoada bem individual
+menu|RECADO|uma feijoada bem latinha
+lista|RECADO|uma feijoada bem latinha
+menu|RECADO|uma feijoada bem latinhas
+lista|RECADO|uma feijoada bem latinhas
+menu|RECADO|quero uma feijoada latao
+lista|RECADO|quero uma feijoada latao
+menu|RECADO|feijoada, latao
+lista|RECADO|feijoada, latao
+menu|RECADO|uma feijoada bem latao
+lista|RECADO|uma feijoada bem latao
+menu|RECADO|quero uma feijoada latoes
+lista|RECADO|quero uma feijoada latoes
+menu|RECADO|feijoada, latoes
+lista|RECADO|feijoada, latoes
+menu|RECADO|uma feijoada bem latoes
+lista|RECADO|uma feijoada bem latoes
+menu|RECADO|quero uma feijoada garrafinha
+lista|RECADO|quero uma feijoada garrafinha
+menu|RECADO|feijoada, garrafinha
+lista|RECADO|feijoada, garrafinha
+menu|RECADO|uma feijoada bem garrafinha
+lista|RECADO|uma feijoada bem garrafinha
+menu|RECADO|uma feijoada bem pet
+lista|RECADO|uma feijoada bem pet
+menu|RECADO|uma feijoada bem long
+lista|RECADO|uma feijoada bem long
+menu|RECADO|uma feijoada bem neck
+lista|RECADO|uma feijoada bem neck
+menu|RECADO|quero uma feijoada longneck
+lista|RECADO|quero uma feijoada longneck
+menu|RECADO|feijoada, longneck
+lista|RECADO|feijoada, longneck
+menu|RECADO|uma feijoada bem longneck
+lista|RECADO|uma feijoada bem longneck
+menu|RECADO|uma feijoada bem copo
+lista|RECADO|uma feijoada bem copo
+menu|RECADO|uma feijoada bem copos
+lista|RECADO|uma feijoada bem copos
+menu|RECADO|uma feijoada bem pote
+lista|RECADO|uma feijoada bem pote
+menu|RECADO|uma feijoada bem potes
+lista|RECADO|uma feijoada bem potes
+menu|RECADO|uma feijoada bem caixa
+lista|RECADO|uma feijoada bem caixa
+menu|RECADO|uma feijoada bem caixas
+lista|RECADO|uma feijoada bem caixas
+menu|RECADO|quero uma feijoada bandeja
+lista|RECADO|quero uma feijoada bandeja
+menu|RECADO|feijoada, bandeja
+lista|RECADO|feijoada, bandeja
+menu|RECADO|uma feijoada bem bandeja
+lista|RECADO|uma feijoada bem bandeja
+menu|RECADO|quero uma feijoada bandejas
+lista|RECADO|quero uma feijoada bandejas
+menu|RECADO|feijoada, bandejas
+lista|RECADO|feijoada, bandejas
+menu|RECADO|uma feijoada bem bandejas
+lista|RECADO|uma feijoada bem bandejas
+menu|RECADO|quero uma feijoada pack
+lista|RECADO|quero uma feijoada pack
+menu|RECADO|feijoada, pack
+lista|RECADO|feijoada, pack
+menu|RECADO|uma feijoada bem pack
+lista|RECADO|uma feijoada bem pack
+menu|RECADO|quero uma feijoada fardo
+lista|RECADO|quero uma feijoada fardo
+menu|RECADO|feijoada, fardo
+lista|RECADO|feijoada, fardo
+menu|RECADO|uma feijoada bem fardo
+lista|RECADO|uma feijoada bem fardo
+menu|RECADO|uma feijoada bem lt
+lista|RECADO|uma feijoada bem lt
+menu|RECADO|uma feijoada bem lts
+lista|RECADO|uma feijoada bem lts
+menu|RECADO|quero uma feijoada litrao
+lista|RECADO|quero uma feijoada litrao
+menu|RECADO|feijoada, litrao
+lista|RECADO|feijoada, litrao
+menu|RECADO|uma feijoada bem litrao
+lista|RECADO|uma feijoada bem litrao
+menu|RECADO|quero uma feijoada litrinho
+lista|RECADO|quero uma feijoada litrinho
+menu|RECADO|feijoada, litrinho
+lista|RECADO|feijoada, litrinho
+menu|RECADO|uma feijoada bem litrinho
+lista|RECADO|uma feijoada bem litrinho
+menu|RECADO|uma feijoada bem gr
+lista|RECADO|uma feijoada bem gr
+menu|RECADO|quero uma feijoada grama
+lista|RECADO|quero uma feijoada grama
+menu|RECADO|feijoada, grama
+lista|RECADO|feijoada, grama
+menu|RECADO|uma feijoada bem grama
+lista|RECADO|uma feijoada bem grama
+menu|RECADO|quero uma feijoada gramas
+lista|RECADO|quero uma feijoada gramas
+menu|RECADO|feijoada, gramas
+lista|RECADO|feijoada, gramas
+menu|RECADO|uma feijoada bem gramas
+lista|RECADO|uma feijoada bem gramas
+menu|RECADO|uma feijoada bem kg
+lista|RECADO|uma feijoada bem kg
+menu|RECADO|quero uma feijoada kilo
+lista|RECADO|quero uma feijoada kilo
+menu|RECADO|feijoada, kilo
+lista|RECADO|feijoada, kilo
+menu|RECADO|uma feijoada bem kilo
+lista|RECADO|uma feijoada bem kilo
+menu|RECADO|quero uma feijoada kilos
+lista|RECADO|quero uma feijoada kilos
+menu|RECADO|feijoada, kilos
+lista|RECADO|feijoada, kilos
+menu|RECADO|uma feijoada bem kilos
+lista|RECADO|uma feijoada bem kilos
+menu|RECADO|quero uma feijoada quilo
+lista|RECADO|quero uma feijoada quilo
+menu|RECADO|feijoada, quilo
+lista|RECADO|feijoada, quilo
+menu|RECADO|uma feijoada bem quilo
+lista|RECADO|uma feijoada bem quilo
+menu|RECADO|quero uma feijoada quilos
+lista|RECADO|quero uma feijoada quilos
+menu|RECADO|feijoada, quilos
+lista|RECADO|feijoada, quilos
+menu|RECADO|uma feijoada bem quilos
+lista|RECADO|uma feijoada bem quilos
+menu|RECADO|quero uma feijoada und
+lista|RECADO|quero uma feijoada und
+menu|RECADO|feijoada, und
+lista|RECADO|feijoada, und
+menu|RECADO|uma feijoada bem und
+lista|RECADO|uma feijoada bem und
+menu|RECADO|quero uma feijoada unid
+lista|RECADO|quero uma feijoada unid
+menu|RECADO|feijoada, unid
+lista|RECADO|feijoada, unid
+menu|RECADO|uma feijoada bem unid
+lista|RECADO|uma feijoada bem unid
+menu|RECADO|quero uma feijoada peca
+lista|RECADO|quero uma feijoada peca
+menu|RECADO|feijoada, peca
+lista|RECADO|feijoada, peca
+menu|RECADO|uma feijoada bem peca
+lista|RECADO|uma feijoada bem peca
+menu|RECADO|quero uma feijoada pecas
+lista|RECADO|quero uma feijoada pecas
+menu|RECADO|feijoada, pecas
+lista|RECADO|feijoada, pecas
+menu|RECADO|uma feijoada bem pecas
+lista|RECADO|uma feijoada bem pecas
+menu|RECADO|quero uma feijoada fatia
+lista|RECADO|quero uma feijoada fatia
+menu|RECADO|feijoada, fatia
+lista|RECADO|feijoada, fatia
+menu|RECADO|uma feijoada bem fatia
+lista|RECADO|uma feijoada bem fatia
+menu|RECADO|quero uma feijoada fatias
+lista|RECADO|quero uma feijoada fatias
+menu|RECADO|feijoada, fatias
+lista|RECADO|feijoada, fatias
+menu|RECADO|uma feijoada bem fatias
+lista|RECADO|uma feijoada bem fatias
+menu|RECADO|quero uma feijoada pedaco
+lista|RECADO|quero uma feijoada pedaco
+menu|RECADO|feijoada, pedaco
+lista|RECADO|feijoada, pedaco
+menu|RECADO|uma feijoada bem pedaco
+lista|RECADO|uma feijoada bem pedaco
+menu|RECADO|quero uma feijoada pedacos
+lista|RECADO|quero uma feijoada pedacos
+menu|RECADO|feijoada, pedacos
+lista|RECADO|feijoada, pedacos
+menu|RECADO|uma feijoada bem pedacos
+lista|RECADO|uma feijoada bem pedacos
+menu|RECADO|quero uma feijoada gelada
+lista|RECADO|quero uma feijoada gelada
+menu|RECADO|feijoada, gelada
+lista|RECADO|feijoada, gelada
+menu|RECADO|uma feijoada bem gelada
+lista|RECADO|uma feijoada bem gelada
+menu|RECADO|quero uma feijoada gelado
+lista|RECADO|quero uma feijoada gelado
+menu|RECADO|feijoada, gelado
+lista|RECADO|feijoada, gelado
+menu|RECADO|uma feijoada bem gelado
+lista|RECADO|uma feijoada bem gelado
+menu|RECADO|quero uma feijoada quente
+lista|RECADO|quero uma feijoada quente
+menu|RECADO|feijoada, quente
+lista|RECADO|feijoada, quente
+menu|RECADO|uma feijoada bem quente
+lista|RECADO|uma feijoada bem quente
+menu|RECADO|quero uma feijoada fria
+lista|RECADO|quero uma feijoada fria
+menu|RECADO|feijoada, fria
+lista|RECADO|feijoada, fria
+menu|RECADO|uma feijoada bem fria
+lista|RECADO|uma feijoada bem fria
+menu|RECADO|quero uma feijoada frio
+lista|RECADO|quero uma feijoada frio
+menu|RECADO|feijoada, frio
+lista|RECADO|feijoada, frio
+menu|RECADO|uma feijoada bem frio
+lista|RECADO|uma feijoada bem frio
+menu|RECADO|quero uma feijoada por gentileza
+lista|RECADO|quero uma feijoada por gentileza
+menu|RECADO|feijoada, por gentileza
+lista|RECADO|feijoada, por gentileza
+menu|RECADO|uma feijoada bem por gentileza
+lista|RECADO|uma feijoada bem por gentileza
+menu|RECADO|quero uma feijoada gentileza
+lista|RECADO|quero uma feijoada gentileza
+menu|RECADO|feijoada, gentileza
+lista|RECADO|feijoada, gentileza
+menu|RECADO|uma feijoada bem gentileza
+lista|RECADO|uma feijoada bem gentileza
+menu|RECADO|quero uma feijoada fazendo favor
+lista|RECADO|quero uma feijoada fazendo favor
+menu|RECADO|feijoada, fazendo favor
+lista|RECADO|feijoada, fazendo favor
+menu|RECADO|uma feijoada bem fazendo favor
+lista|RECADO|uma feijoada bem fazendo favor
+menu|RECADO|quero uma feijoada plis
+lista|RECADO|quero uma feijoada plis
+menu|RECADO|feijoada, plis
+lista|RECADO|feijoada, plis
+menu|RECADO|uma feijoada bem plis
+lista|RECADO|uma feijoada bem plis
+menu|RECADO|quero uma feijoada please
+lista|RECADO|quero uma feijoada please
+menu|RECADO|feijoada, please
+lista|RECADO|feijoada, please
+menu|RECADO|uma feijoada bem please
+lista|RECADO|uma feijoada bem please
+menu|RECADO|quero uma feijoada pff
+lista|RECADO|quero uma feijoada pff
+menu|RECADO|feijoada, pff
+lista|RECADO|feijoada, pff
+menu|RECADO|uma feijoada bem pff
+lista|RECADO|uma feijoada bem pff
+menu|RECADO|quero uma feijoada pls
+lista|RECADO|quero uma feijoada pls
+menu|RECADO|feijoada, pls
+lista|RECADO|feijoada, pls
+menu|RECADO|uma feijoada bem pls
+lista|RECADO|uma feijoada bem pls
+menu|RECADO|quero uma feijoada qro
+lista|RECADO|quero uma feijoada qro
+menu|RECADO|feijoada, qro
+lista|RECADO|feijoada, qro
+menu|RECADO|uma feijoada bem qro
+lista|RECADO|uma feijoada bem qro
+menu|RECADO|quero uma feijoada qria
+lista|RECADO|quero uma feijoada qria
+menu|RECADO|feijoada, qria
+lista|RECADO|feijoada, qria
+menu|RECADO|uma feijoada bem qria
+lista|RECADO|uma feijoada bem qria
+menu|RECADO|quero uma feijoada kero
+lista|RECADO|quero uma feijoada kero
+menu|RECADO|feijoada, kero
+lista|RECADO|feijoada, kero
+menu|RECADO|uma feijoada bem kero
+lista|RECADO|uma feijoada bem kero
+menu|RECADO|quero uma feijoada poderia
+lista|RECADO|quero uma feijoada poderia
+menu|RECADO|feijoada, poderia
+lista|RECADO|feijoada, poderia
+menu|RECADO|uma feijoada bem poderia
+lista|RECADO|uma feijoada bem poderia
+menu|RECADO|quero uma feijoada poderiam
+lista|RECADO|quero uma feijoada poderiam
+menu|RECADO|feijoada, poderiam
+lista|RECADO|feijoada, poderiam
+menu|RECADO|uma feijoada bem poderiam
+lista|RECADO|uma feijoada bem poderiam
+menu|RECADO|quero uma feijoada podia
+lista|RECADO|quero uma feijoada podia
+menu|RECADO|feijoada, podia
+lista|RECADO|feijoada, podia
+menu|RECADO|uma feijoada bem podia
+lista|RECADO|uma feijoada bem podia
+menu|RECADO|quero uma feijoada consegue
+lista|RECADO|quero uma feijoada consegue
+menu|RECADO|feijoada, consegue
+lista|RECADO|feijoada, consegue
+menu|RECADO|uma feijoada bem consegue
+lista|RECADO|uma feijoada bem consegue
+menu|RECADO|quero uma feijoada trazer
+lista|RECADO|quero uma feijoada trazer
+menu|RECADO|feijoada, trazer
+lista|RECADO|feijoada, trazer
+menu|RECADO|uma feijoada bem trazer
+lista|RECADO|uma feijoada bem trazer
+menu|RECADO|quero uma feijoada anotar
+lista|RECADO|quero uma feijoada anotar
+menu|RECADO|feijoada, anotar
+lista|RECADO|feijoada, anotar
+menu|RECADO|uma feijoada bem anotar
+lista|RECADO|uma feijoada bem anotar
+menu|RECADO|quero uma feijoada anota
+lista|RECADO|quero uma feijoada anota
+menu|RECADO|feijoada, anota
+lista|RECADO|feijoada, anota
+menu|RECADO|uma feijoada bem anota
+lista|RECADO|uma feijoada bem anota
+menu|RECADO|quero uma feijoada separa
+lista|RECADO|quero uma feijoada separa
+menu|RECADO|feijoada, separa
+lista|RECADO|feijoada, separa
+menu|RECADO|uma feijoada bem separa
+lista|RECADO|uma feijoada bem separa
+menu|RECADO|quero uma feijoada separar
+lista|RECADO|quero uma feijoada separar
+menu|RECADO|feijoada, separar
+lista|RECADO|feijoada, separar
+menu|RECADO|uma feijoada bem separar
+lista|RECADO|uma feijoada bem separar
+menu|RECADO|quero uma feijoada prepara
+lista|RECADO|quero uma feijoada prepara
+menu|RECADO|feijoada, prepara
+lista|RECADO|feijoada, prepara
+menu|RECADO|uma feijoada bem prepara
+lista|RECADO|uma feijoada bem prepara
+menu|RECADO|quero uma feijoada preparar
+lista|RECADO|quero uma feijoada preparar
+menu|RECADO|feijoada, preparar
+lista|RECADO|feijoada, preparar
+menu|RECADO|uma feijoada bem preparar
+lista|RECADO|uma feijoada bem preparar
+menu|RECADO|quero uma feijoada bora
+lista|RECADO|quero uma feijoada bora
+menu|RECADO|feijoada, bora
+lista|RECADO|feijoada, bora
+menu|RECADO|uma feijoada bem bora
+lista|RECADO|uma feijoada bem bora
+menu|RECADO|quero uma feijoada desce
+lista|RECADO|quero uma feijoada desce
+menu|RECADO|feijoada, desce
+lista|RECADO|feijoada, desce
+menu|RECADO|uma feijoada bem desce
+lista|RECADO|uma feijoada bem desce
+menu|RECADO|quero uma feijoada descer
+lista|RECADO|quero uma feijoada descer
+menu|RECADO|feijoada, descer
+lista|RECADO|feijoada, descer
+menu|RECADO|uma feijoada bem descer
+lista|RECADO|uma feijoada bem descer
+menu|RECADO|quero uma feijoada pra descer
+lista|RECADO|quero uma feijoada pra descer
+menu|RECADO|feijoada, pra descer
+lista|RECADO|feijoada, pra descer
+menu|RECADO|uma feijoada bem pra descer
+lista|RECADO|uma feijoada bem pra descer
+menu|RECADO|quero uma feijoada vamos
+lista|RECADO|quero uma feijoada vamos
+menu|RECADO|feijoada, vamos
+lista|RECADO|feijoada, vamos
+menu|RECADO|uma feijoada bem vamos
+lista|RECADO|uma feijoada bem vamos
+menu|RECADO|quero uma feijoada chefe
+lista|RECADO|quero uma feijoada chefe
+menu|RECADO|feijoada, chefe
+lista|RECADO|feijoada, chefe
+menu|RECADO|uma feijoada bem chefe
+lista|RECADO|uma feijoada bem chefe
+menu|RECADO|quero uma feijoada chefia
+lista|RECADO|quero uma feijoada chefia
+menu|RECADO|feijoada, chefia
+lista|RECADO|feijoada, chefia
+menu|RECADO|uma feijoada bem chefia
+lista|RECADO|uma feijoada bem chefia
+menu|RECADO|quero uma feijoada mano
+lista|RECADO|quero uma feijoada mano
+menu|RECADO|feijoada, mano
+lista|RECADO|feijoada, mano
+menu|RECADO|uma feijoada bem mano
+lista|RECADO|uma feijoada bem mano
+menu|RECADO|quero uma feijoada mana
+lista|RECADO|quero uma feijoada mana
+menu|RECADO|feijoada, mana
+lista|RECADO|feijoada, mana
+menu|RECADO|uma feijoada bem mana
+lista|RECADO|uma feijoada bem mana
+menu|RECADO|quero uma feijoada parceiro
+lista|RECADO|quero uma feijoada parceiro
+menu|RECADO|feijoada, parceiro
+lista|RECADO|feijoada, parceiro
+menu|RECADO|uma feijoada bem parceiro
+lista|RECADO|uma feijoada bem parceiro
+menu|RECADO|quero uma feijoada parceira
+lista|RECADO|quero uma feijoada parceira
+menu|RECADO|feijoada, parceira
+lista|RECADO|feijoada, parceira
+menu|RECADO|uma feijoada bem parceira
+lista|RECADO|uma feijoada bem parceira
+menu|RECADO|quero uma feijoada patrao
+lista|RECADO|quero uma feijoada patrao
+menu|RECADO|feijoada, patrao
+lista|RECADO|feijoada, patrao
+menu|RECADO|uma feijoada bem patrao
+lista|RECADO|uma feijoada bem patrao
+menu|RECADO|quero uma feijoada patroa
+lista|RECADO|quero uma feijoada patroa
+menu|RECADO|feijoada, patroa
+lista|RECADO|feijoada, patroa
+menu|RECADO|uma feijoada bem patroa
+lista|RECADO|uma feijoada bem patroa
+menu|RECADO|quero uma feijoada campeao
+lista|RECADO|quero uma feijoada campeao
+menu|RECADO|feijoada, campeao
+lista|RECADO|feijoada, campeao
+menu|RECADO|uma feijoada bem campeao
+lista|RECADO|uma feijoada bem campeao
+menu|RECADO|quero uma feijoada consagrado
+lista|RECADO|quero uma feijoada consagrado
+menu|RECADO|feijoada, consagrado
+lista|RECADO|feijoada, consagrado
+menu|RECADO|uma feijoada bem consagrado
+lista|RECADO|uma feijoada bem consagrado
+menu|RECADO|quero uma feijoada querido
+lista|RECADO|quero uma feijoada querido
+menu|RECADO|feijoada, querido
+lista|RECADO|feijoada, querido
+menu|RECADO|uma feijoada bem querido
+lista|RECADO|uma feijoada bem querido
+menu|RECADO|quero uma feijoada querida
+lista|RECADO|quero uma feijoada querida
+menu|RECADO|feijoada, querida
+lista|RECADO|feijoada, querida
+menu|RECADO|uma feijoada bem querida
+lista|RECADO|uma feijoada bem querida
+menu|RECADO|quero uma feijoada irmao
+lista|RECADO|quero uma feijoada irmao
+menu|RECADO|feijoada, irmao
+lista|RECADO|feijoada, irmao
+menu|RECADO|uma feijoada bem irmao
+lista|RECADO|uma feijoada bem irmao
+menu|RECADO|quero uma feijoada brother
+lista|RECADO|quero uma feijoada brother
+menu|RECADO|feijoada, brother
+lista|RECADO|feijoada, brother
+menu|RECADO|uma feijoada bem brother
+lista|RECADO|uma feijoada bem brother
+menu|RECADO|quero uma feijoada guerreiro
+lista|RECADO|quero uma feijoada guerreiro
+menu|RECADO|feijoada, guerreiro
+lista|RECADO|feijoada, guerreiro
+menu|RECADO|uma feijoada bem guerreiro
+lista|RECADO|uma feijoada bem guerreiro
+menu|RECADO|quero uma feijoada pra nois
+lista|RECADO|quero uma feijoada pra nois
+menu|RECADO|feijoada, pra nois
+lista|RECADO|feijoada, pra nois
+menu|RECADO|uma feijoada bem pra nois
+lista|RECADO|uma feijoada bem pra nois
+menu|RECADO|quero uma feijoada nois
+lista|RECADO|quero uma feijoada nois
+menu|RECADO|feijoada, nois
+lista|RECADO|feijoada, nois
+menu|RECADO|uma feijoada bem nois
+lista|RECADO|uma feijoada bem nois
+menu|RECADO|quero uma feijoada hj
+lista|RECADO|quero uma feijoada hj
+menu|RECADO|feijoada, hj
+lista|RECADO|feijoada, hj
+menu|RECADO|uma feijoada bem hj
+lista|RECADO|uma feijoada bem hj
+menu|RECADO|quero uma feijoada ta saindo
+lista|RECADO|quero uma feijoada ta saindo
+menu|RECADO|feijoada, ta saindo
+lista|RECADO|feijoada, ta saindo
+menu|RECADO|uma feijoada bem ta saindo
+lista|RECADO|uma feijoada bem ta saindo
+menu|RECADO|quero uma feijoada saindo
+lista|RECADO|quero uma feijoada saindo
+menu|RECADO|feijoada, saindo
+lista|RECADO|feijoada, saindo
+menu|RECADO|uma feijoada bem saindo
+lista|RECADO|uma feijoada bem saindo
+menu|RECADO|quero uma feijoada ta tendo
+lista|RECADO|quero uma feijoada ta tendo
+menu|RECADO|feijoada, ta tendo
+lista|RECADO|feijoada, ta tendo
+menu|RECADO|uma feijoada bem ta tendo
+lista|RECADO|uma feijoada bem ta tendo
+menu|RECADO|quero uma feijoada tendo
+lista|RECADO|quero uma feijoada tendo
+menu|RECADO|feijoada, tendo
+lista|RECADO|feijoada, tendo
+menu|RECADO|uma feijoada bem tendo
+lista|RECADO|uma feijoada bem tendo
+menu|RECADO|quero uma feijoada tudo joia
+lista|RECADO|quero uma feijoada tudo joia
+menu|RECADO|feijoada, tudo joia
+lista|RECADO|feijoada, tudo joia
+menu|RECADO|uma feijoada bem tudo joia
+lista|RECADO|uma feijoada bem tudo joia
+menu|RECADO|quero uma feijoada fala
+lista|RECADO|quero uma feijoada fala
+menu|RECADO|feijoada, fala
+lista|RECADO|feijoada, fala
+menu|RECADO|uma feijoada bem fala
+lista|RECADO|uma feijoada bem fala
+menu|RECADO|quero uma feijoada eae
+lista|RECADO|quero uma feijoada eae
+menu|RECADO|feijoada, eae
+lista|RECADO|feijoada, eae
+menu|RECADO|uma feijoada bem eae
+lista|RECADO|uma feijoada bem eae
+menu|RECADO|quero uma feijoada bastante
+lista|RECADO|quero uma feijoada bastante
+menu|RECADO|feijoada, bastante
+lista|RECADO|feijoada, bastante
+menu|RECADO|uma feijoada bem bastante
+lista|RECADO|uma feijoada bem bastante
+menu|RECADO|quero uma feijoada bem servido
+lista|RECADO|quero uma feijoada bem servido
+menu|RECADO|feijoada, bem servido
+lista|RECADO|feijoada, bem servido
+menu|RECADO|uma feijoada bem bem servido
+lista|RECADO|uma feijoada bem bem servido
+menu|RECADO|quero uma feijoada bem servida
+lista|RECADO|quero uma feijoada bem servida
+menu|RECADO|feijoada, bem servida
+lista|RECADO|feijoada, bem servida
+menu|RECADO|uma feijoada bem bem servida
+lista|RECADO|uma feijoada bem bem servida
+menu|RECADO|quero uma feijoada servido
+lista|RECADO|quero uma feijoada servido
+menu|RECADO|feijoada, servido
+lista|RECADO|feijoada, servido
+menu|RECADO|uma feijoada bem servido
+lista|RECADO|uma feijoada bem servido
+menu|RECADO|quero uma feijoada servida
+lista|RECADO|quero uma feijoada servida
+menu|RECADO|feijoada, servida
+lista|RECADO|feijoada, servida
+menu|RECADO|uma feijoada bem servida
+lista|RECADO|uma feijoada bem servida
+menu|RECADO|quero uma feijoada caprichado
+lista|RECADO|quero uma feijoada caprichado
+menu|RECADO|feijoada, caprichado
+lista|RECADO|feijoada, caprichado
+menu|RECADO|uma feijoada bem caprichado
+lista|RECADO|uma feijoada bem caprichado
+menu|RECADO|quero uma feijoada caprichada
+lista|RECADO|quero uma feijoada caprichada
+menu|RECADO|feijoada, caprichada
+lista|RECADO|feijoada, caprichada
+menu|RECADO|uma feijoada bem caprichada
+lista|RECADO|uma feijoada bem caprichada
+menu|RECADO|quero uma feijoada caprichados
+lista|RECADO|quero uma feijoada caprichados
+menu|RECADO|feijoada, caprichados
+lista|RECADO|feijoada, caprichados
+menu|RECADO|uma feijoada bem caprichados
+lista|RECADO|uma feijoada bem caprichados
+menu|RECADO|quero uma feijoada caprichadas
+lista|RECADO|quero uma feijoada caprichadas
+menu|RECADO|feijoada, caprichadas
+lista|RECADO|feijoada, caprichadas
+menu|RECADO|uma feijoada bem caprichadas
+lista|RECADO|uma feijoada bem caprichadas
+menu|RECADO|quero uma feijoada capricho
+lista|RECADO|quero uma feijoada capricho
+menu|RECADO|feijoada, capricho
+lista|RECADO|feijoada, capricho
+menu|RECADO|uma feijoada bem capricho
+lista|RECADO|uma feijoada bem capricho
+menu|RECADO|quero uma feijoada no capricho
+lista|RECADO|quero uma feijoada no capricho
+menu|RECADO|feijoada, no capricho
+lista|RECADO|feijoada, no capricho
+menu|RECADO|uma feijoada bem no capricho
+lista|RECADO|uma feijoada bem no capricho
+menu|RECADO|quero uma feijoada bem quentinho
+lista|RECADO|quero uma feijoada bem quentinho
+menu|RECADO|feijoada, bem quentinho
+lista|RECADO|feijoada, bem quentinho
+menu|RECADO|uma feijoada bem bem quentinho
+lista|RECADO|uma feijoada bem bem quentinho
+menu|RECADO|quero uma feijoada bem quentinhos
+lista|RECADO|quero uma feijoada bem quentinhos
+menu|RECADO|feijoada, bem quentinhos
+lista|RECADO|feijoada, bem quentinhos
+menu|RECADO|uma feijoada bem bem quentinhos
+lista|RECADO|uma feijoada bem bem quentinhos
+menu|RECADO|quero uma feijoada geladinho
+lista|RECADO|quero uma feijoada geladinho
+menu|RECADO|feijoada, geladinho
+lista|RECADO|feijoada, geladinho
+menu|RECADO|uma feijoada bem geladinho
+lista|RECADO|uma feijoada bem geladinho
+menu|RECADO|quero uma feijoada geladinha
+lista|RECADO|quero uma feijoada geladinha
+menu|RECADO|feijoada, geladinha
+lista|RECADO|feijoada, geladinha
+menu|RECADO|uma feijoada bem geladinha
+lista|RECADO|uma feijoada bem geladinha
+menu|RECADO|quero uma feijoada geladinhos
+lista|RECADO|quero uma feijoada geladinhos
+menu|RECADO|feijoada, geladinhos
+lista|RECADO|feijoada, geladinhos
+menu|RECADO|uma feijoada bem geladinhos
+lista|RECADO|uma feijoada bem geladinhos
+menu|RECADO|quero uma feijoada geladinhas
+lista|RECADO|quero uma feijoada geladinhas
+menu|RECADO|feijoada, geladinhas
+lista|RECADO|feijoada, geladinhas
+menu|RECADO|uma feijoada bem geladinhas
+lista|RECADO|uma feijoada bem geladinhas
+menu|RECADO|quero uma feijoada geladas
+lista|RECADO|quero uma feijoada geladas
+menu|RECADO|feijoada, geladas
+lista|RECADO|feijoada, geladas
+menu|RECADO|uma feijoada bem geladas
+lista|RECADO|uma feijoada bem geladas
+menu|RECADO|quero uma feijoada gelados
+lista|RECADO|quero uma feijoada gelados
+menu|RECADO|feijoada, gelados
+lista|RECADO|feijoada, gelados
+menu|RECADO|uma feijoada bem gelados
+lista|RECADO|uma feijoada bem gelados
+menu|RECADO|quero uma feijoada trincando
+lista|RECADO|quero uma feijoada trincando
+menu|RECADO|feijoada, trincando
+lista|RECADO|feijoada, trincando
+menu|RECADO|uma feijoada bem trincando
+lista|RECADO|uma feijoada bem trincando
+menu|RECADO|quero uma feijoada sequinha
+lista|RECADO|quero uma feijoada sequinha
+menu|RECADO|feijoada, sequinha
+lista|RECADO|feijoada, sequinha
+menu|RECADO|uma feijoada bem sequinha
+lista|RECADO|uma feijoada bem sequinha
+menu|RECADO|quero uma feijoada sequinho
+lista|RECADO|quero uma feijoada sequinho
+menu|RECADO|feijoada, sequinho
+lista|RECADO|feijoada, sequinho
+menu|RECADO|uma feijoada bem sequinho
+lista|RECADO|uma feijoada bem sequinho
+menu|RECADO|quero uma feijoada sequinhas
+lista|RECADO|quero uma feijoada sequinhas
+menu|RECADO|feijoada, sequinhas
+lista|RECADO|feijoada, sequinhas
+menu|RECADO|uma feijoada bem sequinhas
+lista|RECADO|uma feijoada bem sequinhas
+menu|RECADO|quero uma feijoada crocante
+lista|RECADO|quero uma feijoada crocante
+menu|RECADO|feijoada, crocante
+lista|RECADO|feijoada, crocante
+menu|RECADO|uma feijoada bem crocante
+lista|RECADO|uma feijoada bem crocante
+menu|RECADO|quero uma feijoada crocantes
+lista|RECADO|quero uma feijoada crocantes
+menu|RECADO|feijoada, crocantes
+lista|RECADO|feijoada, crocantes
+menu|RECADO|uma feijoada bem crocantes
+lista|RECADO|uma feijoada bem crocantes
+menu|RECADO|quero uma feijoada recheado
+lista|RECADO|quero uma feijoada recheado
+menu|RECADO|feijoada, recheado
+lista|RECADO|feijoada, recheado
+menu|RECADO|uma feijoada bem recheado
+lista|RECADO|uma feijoada bem recheado
+menu|RECADO|quero uma feijoada recheada
+lista|RECADO|quero uma feijoada recheada
+menu|RECADO|feijoada, recheada
+lista|RECADO|feijoada, recheada
+menu|RECADO|uma feijoada bem recheada
+lista|RECADO|uma feijoada bem recheada
+menu|RECADO|quero uma feijoada recheados
+lista|RECADO|quero uma feijoada recheados
+menu|RECADO|feijoada, recheados
+lista|RECADO|feijoada, recheados
+menu|RECADO|uma feijoada bem recheados
+lista|RECADO|uma feijoada bem recheados
+menu|RECADO|quero uma feijoada recheadas
+lista|RECADO|quero uma feijoada recheadas
+menu|RECADO|feijoada, recheadas
+lista|RECADO|feijoada, recheadas
+menu|RECADO|uma feijoada bem recheadas
+lista|RECADO|uma feijoada bem recheadas
+menu|RECADO|quero uma feijoada daquele jeito
+lista|RECADO|quero uma feijoada daquele jeito
+menu|RECADO|feijoada, daquele jeito
+lista|RECADO|feijoada, daquele jeito
+menu|RECADO|uma feijoada bem daquele jeito
+lista|RECADO|uma feijoada bem daquele jeito
+menu|RECADO|quero uma feijoada daquela
+lista|RECADO|quero uma feijoada daquela
+menu|RECADO|feijoada, daquela
+lista|RECADO|feijoada, daquela
+menu|RECADO|uma feijoada bem daquela
+lista|RECADO|uma feijoada bem daquela
+menu|RECADO|quero uma feijoada daquele
+lista|RECADO|quero uma feijoada daquele
+menu|RECADO|feijoada, daquele
+lista|RECADO|feijoada, daquele
+menu|RECADO|uma feijoada bem daquele
+lista|RECADO|uma feijoada bem daquele
+menu|RECADO|quero uma feijoada jeito
+lista|RECADO|quero uma feijoada jeito
+menu|RECADO|feijoada, jeito
+lista|RECADO|feijoada, jeito
+menu|RECADO|uma feijoada bem jeito
+lista|RECADO|uma feijoada bem jeito
+menu|RECADO|quero uma feijoada gostoso
+lista|RECADO|quero uma feijoada gostoso
+menu|RECADO|feijoada, gostoso
+lista|RECADO|feijoada, gostoso
+menu|RECADO|uma feijoada bem gostoso
+lista|RECADO|uma feijoada bem gostoso
+menu|RECADO|quero uma feijoada gostosa
+lista|RECADO|quero uma feijoada gostosa
+menu|RECADO|feijoada, gostosa
+lista|RECADO|feijoada, gostosa
+menu|RECADO|uma feijoada bem gostosa
+lista|RECADO|uma feijoada bem gostosa
+menu|RECADO|quero uma feijoada delicia
+lista|RECADO|quero uma feijoada delicia
+menu|RECADO|feijoada, delicia
+lista|RECADO|feijoada, delicia
+menu|RECADO|uma feijoada bem delicia
+lista|RECADO|uma feijoada bem delicia
+menu|RECADO|quero uma feijoada fome
+lista|RECADO|quero uma feijoada fome
+menu|RECADO|feijoada, fome
+lista|RECADO|feijoada, fome
+menu|RECADO|uma feijoada bem fome
+lista|RECADO|uma feijoada bem fome
+menu|RECADO|quero uma feijoada varado
+lista|RECADO|quero uma feijoada varado
+menu|RECADO|feijoada, varado
+lista|RECADO|feijoada, varado
+menu|RECADO|uma feijoada bem varado
+lista|RECADO|uma feijoada bem varado
+menu|RECADO|quero uma feijoada varada
+lista|RECADO|quero uma feijoada varada
+menu|RECADO|feijoada, varada
+lista|RECADO|feijoada, varada
+menu|RECADO|uma feijoada bem varada
+lista|RECADO|uma feijoada bem varada
+menu|RECADO|quero uma feijoada cheguei
+lista|RECADO|quero uma feijoada cheguei
+menu|RECADO|feijoada, cheguei
+lista|RECADO|feijoada, cheguei
+menu|RECADO|uma feijoada bem cheguei
+lista|RECADO|uma feijoada bem cheguei
+menu|RECADO|quero uma feijoada larica
+lista|RECADO|quero uma feijoada larica
+menu|RECADO|feijoada, larica
+lista|RECADO|feijoada, larica
+menu|RECADO|uma feijoada bem larica
+lista|RECADO|uma feijoada bem larica
+menu|RECADO|quero uma feijoada morrendo
+lista|RECADO|quero uma feijoada morrendo
+menu|RECADO|feijoada, morrendo
+lista|RECADO|feijoada, morrendo
+menu|RECADO|uma feijoada bem morrendo
+lista|RECADO|uma feijoada bem morrendo
+menu|RECADO|quero uma feijoada morto
+lista|RECADO|quero uma feijoada morto
+menu|RECADO|feijoada, morto
+lista|RECADO|feijoada, morto
+menu|RECADO|uma feijoada bem morto
+lista|RECADO|uma feijoada bem morto
+menu|RECADO|quero uma feijoada morta
+lista|RECADO|quero uma feijoada morta
+menu|RECADO|feijoada, morta
+lista|RECADO|feijoada, morta
+menu|RECADO|uma feijoada bem morta
+lista|RECADO|uma feijoada bem morta
+menu|RECADO|quero uma feijoada doido
+lista|RECADO|quero uma feijoada doido
+menu|RECADO|feijoada, doido
+lista|RECADO|feijoada, doido
+menu|RECADO|uma feijoada bem doido
+lista|RECADO|uma feijoada bem doido
+menu|RECADO|quero uma feijoada doida
+lista|RECADO|quero uma feijoada doida
+menu|RECADO|feijoada, doida
+lista|RECADO|feijoada, doida
+menu|RECADO|uma feijoada bem doida
+lista|RECADO|uma feijoada bem doida
+menu|RECADO|quero uma feijoada louco
+lista|RECADO|quero uma feijoada louco
+menu|RECADO|feijoada, louco
+lista|RECADO|feijoada, louco
+menu|RECADO|uma feijoada bem louco
+lista|RECADO|uma feijoada bem louco
+menu|RECADO|quero uma feijoada louca
+lista|RECADO|quero uma feijoada louca
+menu|RECADO|feijoada, louca
+lista|RECADO|feijoada, louca
+menu|RECADO|uma feijoada bem louca
+lista|RECADO|uma feijoada bem louca
+menu|RECADO|quero uma feijoada vontade
+lista|RECADO|quero uma feijoada vontade
+menu|RECADO|feijoada, vontade
+lista|RECADO|feijoada, vontade
+menu|RECADO|uma feijoada bem vontade
+lista|RECADO|uma feijoada bem vontade
+menu|RECADO|quero uma feijoada desejo
+lista|RECADO|quero uma feijoada desejo
+menu|RECADO|feijoada, desejo
+lista|RECADO|feijoada, desejo
+menu|RECADO|uma feijoada bem desejo
+lista|RECADO|uma feijoada bem desejo
+menu|RECADO|quero uma feijoada muita
+lista|RECADO|quero uma feijoada muita
+menu|RECADO|feijoada, muita
+lista|RECADO|feijoada, muita
+menu|RECADO|uma feijoada bem muita
+lista|RECADO|uma feijoada bem muita
+menu|RECADO|quero uma feijoada muito
+lista|RECADO|quero uma feijoada muito
+menu|RECADO|feijoada, muito
+lista|RECADO|feijoada, muito
+menu|RECADO|uma feijoada bem muito
+lista|RECADO|uma feijoada bem muito
+menu|RECADO|quero uma feijoada pressa
+lista|RECADO|quero uma feijoada pressa
+menu|RECADO|feijoada, pressa
+lista|RECADO|feijoada, pressa
+menu|RECADO|uma feijoada bem pressa
+lista|RECADO|uma feijoada bem pressa
+menu|RECADO|quero uma feijoada estou
+lista|RECADO|quero uma feijoada estou
+menu|RECADO|feijoada, estou
+lista|RECADO|feijoada, estou
+menu|RECADO|uma feijoada bem estou
+lista|RECADO|uma feijoada bem estou
+menu|RECADO|quero uma feijoada tou
+lista|RECADO|quero uma feijoada tou
+menu|RECADO|feijoada, tou
+lista|RECADO|feijoada, tou
+menu|RECADO|uma feijoada bem tou
+lista|RECADO|uma feijoada bem tou
+menu|RECADO|quero uma feijoada hein
+lista|RECADO|quero uma feijoada hein
+menu|RECADO|feijoada, hein
+lista|RECADO|feijoada, hein
+menu|RECADO|uma feijoada bem hein
+lista|RECADO|uma feijoada bem hein
+menu|RECADO|quero uma feijoada caramba
+lista|RECADO|quero uma feijoada caramba
+menu|RECADO|feijoada, caramba
+lista|RECADO|feijoada, caramba
+menu|RECADO|uma feijoada bem caramba
+lista|RECADO|uma feijoada bem caramba
+menu|RECADO|quero uma feijoada nossa
+lista|RECADO|quero uma feijoada nossa
+menu|RECADO|feijoada, nossa
+lista|RECADO|feijoada, nossa
+menu|RECADO|uma feijoada bem nossa
+lista|RECADO|uma feijoada bem nossa
+lista|RECADO|coca, gostaria
+menu|RECADO|coca, me traz
+lista|RECADO|coca, me traz
+menu|RECADO|quero uma coca me mostra
+lista|RECADO|quero uma coca me mostra
+menu|RECADO|coca, me mostra
+lista|RECADO|coca, me mostra
+menu|RECADO|uma coca bem me mostra
+lista|RECADO|uma coca bem me mostra
+menu|RECADO|quero uma coca mande
+lista|RECADO|quero uma coca mande
+menu|RECADO|coca, mande
+lista|RECADO|coca, mande
+menu|RECADO|uma coca bem mande
+lista|RECADO|uma coca bem mande
+menu|RECADO|quero uma coca mandem
+lista|RECADO|quero uma coca mandem
+menu|RECADO|coca, mandem
+lista|RECADO|coca, mandem
+menu|RECADO|uma coca bem mandem
+lista|RECADO|uma coca bem mandem
+menu|RECADO|coca, traz
+lista|RECADO|coca, traz
+menu|RECADO|coca, traga
+lista|RECADO|coca, traga
+menu|RECADO|coca, coloca
+lista|RECADO|coca, coloca
+menu|RECADO|coca, bota
+lista|RECADO|coca, bota
+menu|RECADO|quero uma coca tem
+lista|RECADO|quero uma coca tem
+lista|RECADO|coca, tem
+menu|RECADO|uma coca bem tem
+lista|RECADO|uma coca bem tem
+menu|RECADO|quero uma coca teria
+lista|RECADO|quero uma coca teria
+menu|RECADO|coca, teria
+lista|RECADO|coca, teria
+menu|RECADO|uma coca bem teria
+lista|RECADO|uma coca bem teria
+menu|RECADO|quero uma coca vende
+lista|RECADO|quero uma coca vende
+lista|RECADO|coca, vende
+menu|RECADO|uma coca bem vende
+lista|RECADO|uma coca bem vende
+menu|RECADO|quero uma coca vendem
+lista|RECADO|quero uma coca vendem
+lista|RECADO|coca, vendem
+menu|RECADO|uma coca bem vendem
+lista|RECADO|uma coca bem vendem
+menu|RECADO|coca, faz
+lista|RECADO|coca, faz
+menu|RECADO|quero uma coca fazem
+lista|RECADO|quero uma coca fazem
+menu|RECADO|coca, fazem
+lista|RECADO|coca, fazem
+menu|RECADO|uma coca bem fazem
+lista|RECADO|uma coca bem fazem
+menu|RECADO|quero uma coca serve
+lista|RECADO|quero uma coca serve
+menu|RECADO|coca, serve
+lista|RECADO|coca, serve
+menu|RECADO|uma coca bem serve
+lista|RECADO|uma coca bem serve
+menu|RECADO|quero uma coca servem
+lista|RECADO|quero uma coca servem
+menu|RECADO|coca, servem
+lista|RECADO|coca, servem
+menu|RECADO|uma coca bem servem
+lista|RECADO|uma coca bem servem
+menu|RECADO|quero uma coca vou pedir
+lista|RECADO|quero uma coca vou pedir
+lista|RECADO|coca, vou pedir
+menu|RECADO|uma coca bem vou pedir
+lista|RECADO|uma coca bem vou pedir
+menu|RECADO|coca, vou levar
+lista|RECADO|coca, vou levar
+menu|RECADO|quero uma coca pfvr
+lista|RECADO|quero uma coca pfvr
+menu|RECADO|coca, pfvr
+lista|RECADO|coca, pfvr
+menu|RECADO|uma coca bem pfvr
+lista|RECADO|uma coca bem pfvr
+menu|RECADO|quero uma coca pedir
+lista|RECADO|quero uma coca pedir
+lista|RECADO|coca, pedir
+menu|RECADO|uma coca bem pedir
+lista|RECADO|uma coca bem pedir
+menu|RECADO|quero uma coca fazer
+lista|RECADO|quero uma coca fazer
+menu|RECADO|coca, fazer
+lista|RECADO|coca, fazer
+menu|RECADO|uma coca bem fazer
+lista|RECADO|uma coca bem fazer
+menu|RECADO|quero uma coca cardapio
+lista|RECADO|quero uma coca cardapio
+lista|RECADO|coca, cardapio
+menu|RECADO|uma coca bem cardapio
+lista|RECADO|uma coca bem cardapio
+menu|RECADO|coca, voces
+lista|RECADO|coca, voces
+menu|RECADO|coca, voce
+lista|RECADO|coca, voce
+menu|RECADO|coca, vcs
+lista|RECADO|coca, vcs
+menu|RECADO|coca, vc
+lista|RECADO|coca, vc
+menu|RECADO|quero uma coca algum
+lista|RECADO|quero uma coca algum
+menu|RECADO|coca, algum
+lista|RECADO|coca, algum
+menu|RECADO|uma coca bem algum
+lista|RECADO|uma coca bem algum
+menu|RECADO|quero uma coca alguma
+lista|RECADO|quero uma coca alguma
+menu|RECADO|coca, alguma
+lista|RECADO|coca, alguma
+menu|RECADO|uma coca bem alguma
+lista|RECADO|uma coca bem alguma
+menu|RECADO|quero uma coca alguns
+lista|RECADO|quero uma coca alguns
+menu|RECADO|coca, alguns
+lista|RECADO|coca, alguns
+menu|RECADO|uma coca bem alguns
+lista|RECADO|uma coca bem alguns
+menu|RECADO|quero uma coca algumas
+lista|RECADO|quero uma coca algumas
+menu|RECADO|coca, algumas
+lista|RECADO|coca, algumas
+menu|RECADO|uma coca bem algumas
+lista|RECADO|uma coca bem algumas
+menu|RECADO|quero uma coca quais
+lista|RECADO|quero uma coca quais
+lista|RECADO|coca, quais
+menu|RECADO|uma coca bem quais
+lista|RECADO|uma coca bem quais
+menu|RECADO|coca, ver
+lista|RECADO|coca, ver
+menu|RECADO|quero uma coca mostra
+lista|RECADO|quero uma coca mostra
+menu|RECADO|coca, mostra
+lista|RECADO|coca, mostra
+menu|RECADO|uma coca bem mostra
+lista|RECADO|uma coca bem mostra
+menu|RECADO|quero uma coca mostrar
+lista|RECADO|quero uma coca mostrar
+menu|RECADO|coca, mostrar
+lista|RECADO|coca, mostrar
+menu|RECADO|uma coca bem mostrar
+lista|RECADO|uma coca bem mostrar
+menu|RECADO|uma coca bem sabor
+lista|RECADO|uma coca bem sabor
+menu|RECADO|uma coca bem sabores
+lista|RECADO|uma coca bem sabores
+menu|RECADO|quero uma coca tipo
+lista|RECADO|quero uma coca tipo
+menu|RECADO|coca, tipo
+lista|RECADO|coca, tipo
+menu|RECADO|uma coca bem tipo
+lista|RECADO|uma coca bem tipo
+menu|RECADO|quero uma coca tipos
+lista|RECADO|quero uma coca tipos
+menu|RECADO|coca, tipos
+lista|RECADO|coca, tipos
+menu|RECADO|uma coca bem tipos
+lista|RECADO|uma coca bem tipos
+menu|RECADO|quero uma coca itens
+lista|RECADO|quero uma coca itens
+menu|RECADO|coca, itens
+lista|RECADO|coca, itens
+menu|RECADO|uma coca bem itens
+lista|RECADO|uma coca bem itens
+menu|RECADO|quero uma coca algo
+lista|RECADO|quero uma coca algo
+menu|RECADO|coca, algo
+lista|RECADO|coca, algo
+menu|RECADO|uma coca bem algo
+lista|RECADO|uma coca bem algo
+menu|RECADO|quero uma coca coisa
+lista|RECADO|quero uma coca coisa
+menu|RECADO|coca, coisa
+lista|RECADO|coca, coisa
+menu|RECADO|uma coca bem coisa
+lista|RECADO|uma coca bem coisa
+menu|RECADO|quero uma coca obg
+lista|RECADO|quero uma coca obg
+menu|RECADO|coca, obg
+lista|RECADO|coca, obg
+menu|RECADO|uma coca bem obg
+lista|RECADO|uma coca bem obg
+menu|RECADO|quero uma coca pp
+lista|RECADO|quero uma coca pp
+menu|RECADO|coca, pp
+lista|RECADO|coca, pp
+menu|RECADO|uma coca bem pp
+lista|RECADO|uma coca bem pp
+menu|RECADO|quero uma coca xg
+lista|RECADO|quero uma coca xg
+menu|RECADO|coca, xg
+lista|RECADO|coca, xg
+menu|RECADO|uma coca bem xg
+lista|RECADO|uma coca bem xg
+menu|RECADO|uma coca bem gigante
+lista|RECADO|uma coca bem gigante
+menu|RECADO|uma coca bem gigantes
+lista|RECADO|uma coca bem gigantes
+menu|RECADO|uma coca bem broto
+lista|RECADO|uma coca bem broto
+menu|RECADO|uma coca bem brotinho
+lista|RECADO|uma coca bem brotinho
+menu|RECADO|uma coca bem mini
+lista|RECADO|uma coca bem mini
+menu|RECADO|quero uma coca individual
+lista|RECADO|quero uma coca individual
+menu|RECADO|coca, individual
+lista|RECADO|coca, individual
+menu|RECADO|uma coca bem individual
+lista|RECADO|uma coca bem individual
+menu|RECADO|uma coca bem latinha
+lista|RECADO|uma coca bem latinha
+menu|RECADO|uma coca bem latinhas
+lista|RECADO|uma coca bem latinhas
+menu|RECADO|quero uma coca latao
+lista|RECADO|quero uma coca latao
+menu|RECADO|coca, latao
+lista|RECADO|coca, latao
+menu|RECADO|uma coca bem latao
+lista|RECADO|uma coca bem latao
+menu|RECADO|quero uma coca latoes
+lista|RECADO|quero uma coca latoes
+menu|RECADO|coca, latoes
+lista|RECADO|coca, latoes
+menu|RECADO|uma coca bem latoes
+lista|RECADO|uma coca bem latoes
+menu|RECADO|quero uma coca garrafinha
+lista|RECADO|quero uma coca garrafinha
+menu|RECADO|coca, garrafinha
+lista|RECADO|coca, garrafinha
+menu|RECADO|uma coca bem garrafinha
+lista|RECADO|uma coca bem garrafinha
+menu|RECADO|uma coca bem pet
+lista|RECADO|uma coca bem pet
+menu|RECADO|uma coca bem long
+lista|RECADO|uma coca bem long
+menu|RECADO|uma coca bem neck
+lista|RECADO|uma coca bem neck
+menu|RECADO|quero uma coca longneck
+lista|RECADO|quero uma coca longneck
+menu|RECADO|coca, longneck
+lista|RECADO|coca, longneck
+menu|RECADO|uma coca bem longneck
+lista|RECADO|uma coca bem longneck
+menu|RECADO|uma coca bem copo
+lista|RECADO|uma coca bem copo
+menu|RECADO|uma coca bem copos
+lista|RECADO|uma coca bem copos
+menu|RECADO|uma coca bem pote
+lista|RECADO|uma coca bem pote
+menu|RECADO|uma coca bem potes
+lista|RECADO|uma coca bem potes
+menu|RECADO|uma coca bem caixa
+lista|RECADO|uma coca bem caixa
+menu|RECADO|uma coca bem caixas
+lista|RECADO|uma coca bem caixas
+menu|RECADO|quero uma coca bandeja
+lista|RECADO|quero uma coca bandeja
+menu|RECADO|coca, bandeja
+lista|RECADO|coca, bandeja
+menu|RECADO|uma coca bem bandeja
+lista|RECADO|uma coca bem bandeja
+menu|RECADO|quero uma coca bandejas
+lista|RECADO|quero uma coca bandejas
+menu|RECADO|coca, bandejas
+lista|RECADO|coca, bandejas
+menu|RECADO|uma coca bem bandejas
+lista|RECADO|uma coca bem bandejas
+menu|RECADO|quero uma coca pack
+lista|RECADO|quero uma coca pack
+menu|RECADO|coca, pack
+lista|RECADO|coca, pack
+menu|RECADO|uma coca bem pack
+lista|RECADO|uma coca bem pack
+menu|RECADO|quero uma coca fardo
+lista|RECADO|quero uma coca fardo
+menu|RECADO|coca, fardo
+lista|RECADO|coca, fardo
+menu|RECADO|uma coca bem fardo
+lista|RECADO|uma coca bem fardo
+menu|RECADO|uma coca bem lt
+lista|RECADO|uma coca bem lt
+menu|RECADO|uma coca bem lts
+lista|RECADO|uma coca bem lts
+menu|RECADO|quero uma coca litrao
+lista|RECADO|quero uma coca litrao
+menu|RECADO|coca, litrao
+lista|RECADO|coca, litrao
+menu|RECADO|uma coca bem litrao
+lista|RECADO|uma coca bem litrao
+menu|RECADO|quero uma coca litrinho
+lista|RECADO|quero uma coca litrinho
+menu|RECADO|coca, litrinho
+lista|RECADO|coca, litrinho
+menu|RECADO|uma coca bem litrinho
+lista|RECADO|uma coca bem litrinho
+menu|RECADO|uma coca bem gr
+lista|RECADO|uma coca bem gr
+menu|RECADO|quero uma coca grama
+lista|RECADO|quero uma coca grama
+menu|RECADO|coca, grama
+lista|RECADO|coca, grama
+menu|RECADO|uma coca bem grama
+lista|RECADO|uma coca bem grama
+menu|RECADO|quero uma coca gramas
+lista|RECADO|quero uma coca gramas
+menu|RECADO|coca, gramas
+lista|RECADO|coca, gramas
+menu|RECADO|uma coca bem gramas
+lista|RECADO|uma coca bem gramas
+menu|RECADO|uma coca bem kg
+lista|RECADO|uma coca bem kg
+menu|RECADO|quero uma coca kilo
+lista|RECADO|quero uma coca kilo
+menu|RECADO|coca, kilo
+lista|RECADO|coca, kilo
+menu|RECADO|uma coca bem kilo
+lista|RECADO|uma coca bem kilo
+menu|RECADO|quero uma coca kilos
+lista|RECADO|quero uma coca kilos
+menu|RECADO|coca, kilos
+lista|RECADO|coca, kilos
+menu|RECADO|uma coca bem kilos
+lista|RECADO|uma coca bem kilos
+menu|RECADO|quero uma coca quilo
+lista|RECADO|quero uma coca quilo
+menu|RECADO|coca, quilo
+lista|RECADO|coca, quilo
+menu|RECADO|uma coca bem quilo
+lista|RECADO|uma coca bem quilo
+menu|RECADO|quero uma coca quilos
+lista|RECADO|quero uma coca quilos
+menu|RECADO|coca, quilos
+lista|RECADO|coca, quilos
+menu|RECADO|uma coca bem quilos
+lista|RECADO|uma coca bem quilos
+menu|RECADO|quero uma coca und
+lista|RECADO|quero uma coca und
+menu|RECADO|coca, und
+lista|RECADO|coca, und
+menu|RECADO|uma coca bem und
+lista|RECADO|uma coca bem und
+menu|RECADO|quero uma coca unid
+lista|RECADO|quero uma coca unid
+menu|RECADO|coca, unid
+lista|RECADO|coca, unid
+menu|RECADO|uma coca bem unid
+lista|RECADO|uma coca bem unid
+menu|RECADO|coca, unidade
+lista|RECADO|coca, unidade
+menu|RECADO|coca, unidades
+lista|RECADO|coca, unidades
+menu|RECADO|quero uma coca peca
+lista|RECADO|quero uma coca peca
+menu|RECADO|coca, peca
+lista|RECADO|coca, peca
+menu|RECADO|uma coca bem peca
+lista|RECADO|uma coca bem peca
+menu|RECADO|quero uma coca pecas
+lista|RECADO|quero uma coca pecas
+menu|RECADO|coca, pecas
+lista|RECADO|coca, pecas
+menu|RECADO|uma coca bem pecas
+lista|RECADO|uma coca bem pecas
+menu|RECADO|quero uma coca fatia
+lista|RECADO|quero uma coca fatia
+menu|RECADO|coca, fatia
+lista|RECADO|coca, fatia
+menu|RECADO|uma coca bem fatia
+lista|RECADO|uma coca bem fatia
+menu|RECADO|quero uma coca fatias
+lista|RECADO|quero uma coca fatias
+menu|RECADO|coca, fatias
+lista|RECADO|coca, fatias
+menu|RECADO|uma coca bem fatias
+lista|RECADO|uma coca bem fatias
+lista|RECADO|quero uma coca pedaco
+menu|RECADO|coca, pedaco
+lista|RECADO|coca, pedaco
+menu|RECADO|uma coca bem pedaco
+lista|RECADO|uma coca bem pedaco
+lista|RECADO|quero uma coca pedacos
+menu|RECADO|coca, pedacos
+lista|RECADO|coca, pedacos
+menu|RECADO|uma coca bem pedacos
+lista|RECADO|uma coca bem pedacos
+menu|RECADO|quero uma coca gelada
+lista|RECADO|quero uma coca gelada
+menu|RECADO|coca, gelada
+lista|RECADO|coca, gelada
+menu|RECADO|uma coca bem gelada
+lista|RECADO|uma coca bem gelada
+menu|RECADO|quero uma coca gelado
+lista|RECADO|quero uma coca gelado
+menu|RECADO|coca, gelado
+lista|RECADO|coca, gelado
+menu|RECADO|uma coca bem gelado
+lista|RECADO|uma coca bem gelado
+menu|RECADO|quero uma coca quente
+lista|RECADO|quero uma coca quente
+menu|RECADO|coca, quente
+lista|RECADO|coca, quente
+menu|RECADO|uma coca bem quente
+lista|RECADO|uma coca bem quente
+menu|RECADO|quero uma coca fria
+lista|RECADO|quero uma coca fria
+menu|RECADO|coca, fria
+lista|RECADO|coca, fria
+menu|RECADO|uma coca bem fria
+lista|RECADO|uma coca bem fria
+menu|RECADO|quero uma coca frio
+lista|RECADO|quero uma coca frio
+menu|RECADO|coca, frio
+lista|RECADO|coca, frio
+menu|RECADO|uma coca bem frio
+lista|RECADO|uma coca bem frio
+menu|RECADO|quero uma coca por gentileza
+lista|RECADO|quero uma coca por gentileza
+menu|RECADO|coca, por gentileza
+lista|RECADO|coca, por gentileza
+menu|RECADO|uma coca bem por gentileza
+lista|RECADO|uma coca bem por gentileza
+menu|RECADO|quero uma coca gentileza
+lista|RECADO|quero uma coca gentileza
+menu|RECADO|coca, gentileza
+lista|RECADO|coca, gentileza
+menu|RECADO|uma coca bem gentileza
+lista|RECADO|uma coca bem gentileza
+menu|RECADO|coca, faz favor
+lista|RECADO|coca, faz favor
+menu|RECADO|quero uma coca fazendo favor
+lista|RECADO|quero uma coca fazendo favor
+menu|RECADO|coca, fazendo favor
+lista|RECADO|coca, fazendo favor
+menu|RECADO|uma coca bem fazendo favor
+lista|RECADO|uma coca bem fazendo favor
+menu|RECADO|quero uma coca plis
+lista|RECADO|quero uma coca plis
+menu|RECADO|coca, plis
+lista|RECADO|coca, plis
+menu|RECADO|uma coca bem plis
+lista|RECADO|uma coca bem plis
+menu|RECADO|quero uma coca please
+lista|RECADO|quero uma coca please
+menu|RECADO|coca, please
+lista|RECADO|coca, please
+menu|RECADO|uma coca bem please
+lista|RECADO|uma coca bem please
+menu|RECADO|quero uma coca pff
+lista|RECADO|quero uma coca pff
+menu|RECADO|coca, pff
+lista|RECADO|coca, pff
+menu|RECADO|uma coca bem pff
+lista|RECADO|uma coca bem pff
+menu|RECADO|quero uma coca pls
+lista|RECADO|quero uma coca pls
+menu|RECADO|coca, pls
+lista|RECADO|coca, pls
+menu|RECADO|uma coca bem pls
+lista|RECADO|uma coca bem pls
+menu|RECADO|quero uma coca qro
+lista|RECADO|quero uma coca qro
+menu|RECADO|coca, qro
+lista|RECADO|coca, qro
+menu|RECADO|uma coca bem qro
+lista|RECADO|uma coca bem qro
+menu|RECADO|quero uma coca qria
+lista|RECADO|quero uma coca qria
+menu|RECADO|coca, qria
+lista|RECADO|coca, qria
+menu|RECADO|uma coca bem qria
+lista|RECADO|uma coca bem qria
+menu|RECADO|quero uma coca kero
+lista|RECADO|quero uma coca kero
+menu|RECADO|coca, kero
+lista|RECADO|coca, kero
+menu|RECADO|uma coca bem kero
+lista|RECADO|uma coca bem kero
+menu|RECADO|quero uma coca poderia
+lista|RECADO|quero uma coca poderia
+menu|RECADO|coca, poderia
+lista|RECADO|coca, poderia
+menu|RECADO|uma coca bem poderia
+lista|RECADO|uma coca bem poderia
+menu|RECADO|quero uma coca poderiam
+lista|RECADO|quero uma coca poderiam
+menu|RECADO|coca, poderiam
+lista|RECADO|coca, poderiam
+menu|RECADO|uma coca bem poderiam
+lista|RECADO|uma coca bem poderiam
+menu|RECADO|quero uma coca podia
+lista|RECADO|quero uma coca podia
+menu|RECADO|coca, podia
+lista|RECADO|coca, podia
+menu|RECADO|uma coca bem podia
+lista|RECADO|uma coca bem podia
+menu|RECADO|quero uma coca consegue
+lista|RECADO|quero uma coca consegue
+menu|RECADO|coca, consegue
+lista|RECADO|coca, consegue
+menu|RECADO|uma coca bem consegue
+lista|RECADO|uma coca bem consegue
+menu|RECADO|quero uma coca trazer
+lista|RECADO|quero uma coca trazer
+menu|RECADO|coca, trazer
+lista|RECADO|coca, trazer
+menu|RECADO|uma coca bem trazer
+lista|RECADO|uma coca bem trazer
+menu|RECADO|quero uma coca anotar
+lista|RECADO|quero uma coca anotar
+menu|RECADO|coca, anotar
+lista|RECADO|coca, anotar
+menu|RECADO|uma coca bem anotar
+lista|RECADO|uma coca bem anotar
+menu|RECADO|quero uma coca anota
+lista|RECADO|quero uma coca anota
+menu|RECADO|coca, anota
+lista|RECADO|coca, anota
+menu|RECADO|uma coca bem anota
+lista|RECADO|uma coca bem anota
+menu|RECADO|quero uma coca separa
+lista|RECADO|quero uma coca separa
+menu|RECADO|coca, separa
+lista|RECADO|coca, separa
+menu|RECADO|uma coca bem separa
+lista|RECADO|uma coca bem separa
+menu|RECADO|quero uma coca separar
+lista|RECADO|quero uma coca separar
+menu|RECADO|coca, separar
+lista|RECADO|coca, separar
+menu|RECADO|uma coca bem separar
+lista|RECADO|uma coca bem separar
+menu|RECADO|coca, poe
+lista|RECADO|coca, poe
+menu|RECADO|coca, botar
+lista|RECADO|coca, botar
+menu|RECADO|coca, colocar
+lista|RECADO|coca, colocar
+menu|RECADO|quero uma coca prepara
+lista|RECADO|quero uma coca prepara
+menu|RECADO|coca, prepara
+lista|RECADO|coca, prepara
+menu|RECADO|uma coca bem prepara
+lista|RECADO|uma coca bem prepara
+menu|RECADO|quero uma coca preparar
+lista|RECADO|quero uma coca preparar
+menu|RECADO|coca, preparar
+lista|RECADO|coca, preparar
+menu|RECADO|uma coca bem preparar
+lista|RECADO|uma coca bem preparar
+menu|RECADO|quero uma coca bora
+lista|RECADO|quero uma coca bora
+menu|RECADO|coca, bora
+lista|RECADO|coca, bora
+menu|RECADO|uma coca bem bora
+lista|RECADO|uma coca bem bora
+menu|RECADO|quero uma coca desce
+lista|RECADO|quero uma coca desce
+menu|RECADO|coca, desce
+lista|RECADO|coca, desce
+menu|RECADO|uma coca bem desce
+lista|RECADO|uma coca bem desce
+menu|RECADO|quero uma coca descer
+lista|RECADO|quero uma coca descer
+menu|RECADO|coca, descer
+lista|RECADO|coca, descer
+menu|RECADO|uma coca bem descer
+lista|RECADO|uma coca bem descer
+menu|RECADO|quero uma coca pra descer
+lista|RECADO|quero uma coca pra descer
+menu|RECADO|coca, pra descer
+lista|RECADO|coca, pra descer
+menu|RECADO|uma coca bem pra descer
+lista|RECADO|uma coca bem pra descer
+menu|RECADO|quero uma coca vamos
+lista|RECADO|quero uma coca vamos
+menu|RECADO|coca, vamos
+lista|RECADO|coca, vamos
+menu|RECADO|uma coca bem vamos
+lista|RECADO|uma coca bem vamos
+menu|RECADO|quero uma coca chefe
+lista|RECADO|quero uma coca chefe
+menu|RECADO|coca, chefe
+lista|RECADO|coca, chefe
+menu|RECADO|uma coca bem chefe
+lista|RECADO|uma coca bem chefe
+menu|RECADO|quero uma coca chefia
+lista|RECADO|quero uma coca chefia
+menu|RECADO|coca, chefia
+lista|RECADO|coca, chefia
+menu|RECADO|uma coca bem chefia
+lista|RECADO|uma coca bem chefia
+menu|RECADO|quero uma coca mano
+lista|RECADO|quero uma coca mano
+menu|RECADO|coca, mano
+lista|RECADO|coca, mano
+menu|RECADO|uma coca bem mano
+lista|RECADO|uma coca bem mano
+menu|RECADO|quero uma coca mana
+lista|RECADO|quero uma coca mana
+menu|RECADO|coca, mana
+lista|RECADO|coca, mana
+menu|RECADO|uma coca bem mana
+lista|RECADO|uma coca bem mana
+menu|RECADO|quero uma coca parceiro
+lista|RECADO|quero uma coca parceiro
+menu|RECADO|coca, parceiro
+lista|RECADO|coca, parceiro
+menu|RECADO|uma coca bem parceiro
+lista|RECADO|uma coca bem parceiro
+menu|RECADO|quero uma coca parceira
+lista|RECADO|quero uma coca parceira
+menu|RECADO|coca, parceira
+lista|RECADO|coca, parceira
+menu|RECADO|uma coca bem parceira
+lista|RECADO|uma coca bem parceira
+menu|RECADO|quero uma coca patrao
+lista|RECADO|quero uma coca patrao
+menu|RECADO|coca, patrao
+lista|RECADO|coca, patrao
+menu|RECADO|uma coca bem patrao
+lista|RECADO|uma coca bem patrao
+menu|RECADO|quero uma coca patroa
+lista|RECADO|quero uma coca patroa
+menu|RECADO|coca, patroa
+lista|RECADO|coca, patroa
+menu|RECADO|uma coca bem patroa
+lista|RECADO|uma coca bem patroa
+menu|RECADO|quero uma coca campeao
+lista|RECADO|quero uma coca campeao
+menu|RECADO|coca, campeao
+lista|RECADO|coca, campeao
+menu|RECADO|uma coca bem campeao
+lista|RECADO|uma coca bem campeao
+menu|RECADO|quero uma coca consagrado
+lista|RECADO|quero uma coca consagrado
+menu|RECADO|coca, consagrado
+lista|RECADO|coca, consagrado
+menu|RECADO|uma coca bem consagrado
+lista|RECADO|uma coca bem consagrado
+menu|RECADO|quero uma coca querido
+lista|RECADO|quero uma coca querido
+menu|RECADO|coca, querido
+lista|RECADO|coca, querido
+menu|RECADO|uma coca bem querido
+lista|RECADO|uma coca bem querido
+menu|RECADO|quero uma coca querida
+lista|RECADO|quero uma coca querida
+menu|RECADO|coca, querida
+lista|RECADO|coca, querida
+menu|RECADO|uma coca bem querida
+lista|RECADO|uma coca bem querida
+menu|RECADO|quero uma coca irmao
+lista|RECADO|quero uma coca irmao
+menu|RECADO|coca, irmao
+lista|RECADO|coca, irmao
+menu|RECADO|uma coca bem irmao
+lista|RECADO|uma coca bem irmao
+menu|RECADO|quero uma coca brother
+lista|RECADO|quero uma coca brother
+menu|RECADO|coca, brother
+lista|RECADO|coca, brother
+menu|RECADO|uma coca bem brother
+lista|RECADO|uma coca bem brother
+menu|RECADO|quero uma coca guerreiro
+lista|RECADO|quero uma coca guerreiro
+menu|RECADO|coca, guerreiro
+lista|RECADO|coca, guerreiro
+menu|RECADO|uma coca bem guerreiro
+lista|RECADO|uma coca bem guerreiro
+menu|RECADO|coca, galera
+lista|RECADO|coca, galera
+menu|RECADO|coca, pra galera
+lista|RECADO|coca, pra galera
+menu|RECADO|quero uma coca pra nois
+lista|RECADO|quero uma coca pra nois
+menu|RECADO|coca, pra nois
+lista|RECADO|coca, pra nois
+menu|RECADO|uma coca bem pra nois
+lista|RECADO|uma coca bem pra nois
+menu|RECADO|coca, pra nos
+lista|RECADO|coca, pra nos
+menu|RECADO|quero uma coca nois
+lista|RECADO|quero uma coca nois
+menu|RECADO|coca, nois
+lista|RECADO|coca, nois
+menu|RECADO|uma coca bem nois
+lista|RECADO|uma coca bem nois
+menu|RECADO|coca, pra viagem
+lista|RECADO|coca, pra viagem
+menu|RECADO|coca, pra janta
+lista|RECADO|coca, pra janta
+menu|RECADO|coca, pro jantar
+lista|RECADO|coca, pro jantar
+menu|RECADO|coca, janta
+lista|RECADO|coca, janta
+menu|RECADO|coca, jantar
+lista|RECADO|coca, jantar
+menu|RECADO|coca, pro almoco
+lista|RECADO|coca, pro almoco
+menu|RECADO|coca, pra almoco
+lista|RECADO|coca, pra almoco
+menu|RECADO|coca, almoco
+lista|RECADO|coca, almoco
+menu|RECADO|quero uma coca hj
+lista|RECADO|quero uma coca hj
+menu|RECADO|coca, hj
+lista|RECADO|coca, hj
+menu|RECADO|uma coca bem hj
+lista|RECADO|uma coca bem hj
+menu|RECADO|coca, ainda
+lista|RECADO|coca, ainda
+menu|RECADO|quero uma coca ta saindo
+lista|RECADO|quero uma coca ta saindo
+menu|RECADO|coca, ta saindo
+lista|RECADO|coca, ta saindo
+menu|RECADO|uma coca bem ta saindo
+lista|RECADO|uma coca bem ta saindo
+menu|RECADO|quero uma coca saindo
+lista|RECADO|quero uma coca saindo
+menu|RECADO|coca, saindo
+lista|RECADO|coca, saindo
+menu|RECADO|uma coca bem saindo
+lista|RECADO|uma coca bem saindo
+menu|RECADO|quero uma coca ta tendo
+lista|RECADO|quero uma coca ta tendo
+menu|RECADO|coca, ta tendo
+lista|RECADO|coca, ta tendo
+menu|RECADO|uma coca bem ta tendo
+lista|RECADO|uma coca bem ta tendo
+menu|RECADO|quero uma coca tendo
+lista|RECADO|quero uma coca tendo
+menu|RECADO|coca, tendo
+lista|RECADO|coca, tendo
+menu|RECADO|uma coca bem tendo
+lista|RECADO|uma coca bem tendo
+menu|RECADO|quero uma coca tudo joia
+lista|RECADO|quero uma coca tudo joia
+menu|RECADO|coca, tudo joia
+lista|RECADO|coca, tudo joia
+menu|RECADO|uma coca bem tudo joia
+lista|RECADO|uma coca bem tudo joia
+menu|RECADO|quero uma coca fala
+lista|RECADO|quero uma coca fala
+menu|RECADO|coca, fala
+lista|RECADO|coca, fala
+menu|RECADO|uma coca bem fala
+lista|RECADO|uma coca bem fala
+menu|RECADO|quero uma coca eae
+lista|RECADO|quero uma coca eae
+menu|RECADO|coca, eae
+lista|RECADO|coca, eae
+menu|RECADO|uma coca bem eae
+lista|RECADO|uma coca bem eae
+menu|RECADO|quero uma coca bastante
+lista|RECADO|quero uma coca bastante
+menu|RECADO|coca, bastante
+lista|RECADO|coca, bastante
+menu|RECADO|uma coca bem bastante
+lista|RECADO|uma coca bem bastante
+menu|RECADO|quero uma coca bem servido
+lista|RECADO|quero uma coca bem servido
+menu|RECADO|coca, bem servido
+lista|RECADO|coca, bem servido
+menu|RECADO|uma coca bem bem servido
+lista|RECADO|uma coca bem bem servido
+menu|RECADO|quero uma coca bem servida
+lista|RECADO|quero uma coca bem servida
+menu|RECADO|coca, bem servida
+lista|RECADO|coca, bem servida
+menu|RECADO|uma coca bem bem servida
+lista|RECADO|uma coca bem bem servida
+menu|RECADO|quero uma coca servido
+lista|RECADO|quero uma coca servido
+menu|RECADO|coca, servido
+lista|RECADO|coca, servido
+menu|RECADO|uma coca bem servido
+lista|RECADO|uma coca bem servido
+menu|RECADO|quero uma coca servida
+lista|RECADO|quero uma coca servida
+menu|RECADO|coca, servida
+lista|RECADO|coca, servida
+menu|RECADO|uma coca bem servida
+lista|RECADO|uma coca bem servida
+menu|RECADO|quero uma coca caprichado
+lista|RECADO|quero uma coca caprichado
+menu|RECADO|coca, caprichado
+lista|RECADO|coca, caprichado
+menu|RECADO|uma coca bem caprichado
+lista|RECADO|uma coca bem caprichado
+menu|RECADO|quero uma coca caprichada
+lista|RECADO|quero uma coca caprichada
+menu|RECADO|coca, caprichada
+lista|RECADO|coca, caprichada
+menu|RECADO|uma coca bem caprichada
+lista|RECADO|uma coca bem caprichada
+menu|RECADO|quero uma coca caprichados
+lista|RECADO|quero uma coca caprichados
+menu|RECADO|coca, caprichados
+lista|RECADO|coca, caprichados
+menu|RECADO|uma coca bem caprichados
+lista|RECADO|uma coca bem caprichados
+menu|RECADO|quero uma coca caprichadas
+lista|RECADO|quero uma coca caprichadas
+menu|RECADO|coca, caprichadas
+lista|RECADO|coca, caprichadas
+menu|RECADO|uma coca bem caprichadas
+lista|RECADO|uma coca bem caprichadas
+menu|RECADO|quero uma coca capricho
+lista|RECADO|quero uma coca capricho
+menu|RECADO|coca, capricho
+lista|RECADO|coca, capricho
+menu|RECADO|uma coca bem capricho
+lista|RECADO|uma coca bem capricho
+menu|RECADO|quero uma coca no capricho
+lista|RECADO|quero uma coca no capricho
+menu|RECADO|coca, no capricho
+lista|RECADO|coca, no capricho
+menu|RECADO|uma coca bem no capricho
+lista|RECADO|uma coca bem no capricho
+menu|RECADO|quero uma coca bem quentinho
+lista|RECADO|quero uma coca bem quentinho
+menu|RECADO|coca, bem quentinho
+lista|RECADO|coca, bem quentinho
+menu|RECADO|uma coca bem bem quentinho
+lista|RECADO|uma coca bem bem quentinho
+menu|RECADO|coca, bem quentinha
+lista|RECADO|coca, bem quentinha
+menu|RECADO|quero uma coca bem quentinhos
+lista|RECADO|quero uma coca bem quentinhos
+menu|RECADO|coca, bem quentinhos
+lista|RECADO|coca, bem quentinhos
+menu|RECADO|uma coca bem bem quentinhos
+lista|RECADO|uma coca bem bem quentinhos
+menu|RECADO|coca, bem quentinhas
+lista|RECADO|coca, bem quentinhas
+menu|RECADO|quero uma coca geladinho
+lista|RECADO|quero uma coca geladinho
+menu|RECADO|coca, geladinho
+lista|RECADO|coca, geladinho
+menu|RECADO|uma coca bem geladinho
+lista|RECADO|uma coca bem geladinho
+menu|RECADO|quero uma coca geladinha
+lista|RECADO|quero uma coca geladinha
+menu|RECADO|coca, geladinha
+lista|RECADO|coca, geladinha
+menu|RECADO|uma coca bem geladinha
+lista|RECADO|uma coca bem geladinha
+menu|RECADO|quero uma coca geladinhos
+lista|RECADO|quero uma coca geladinhos
+menu|RECADO|coca, geladinhos
+lista|RECADO|coca, geladinhos
+menu|RECADO|uma coca bem geladinhos
+lista|RECADO|uma coca bem geladinhos
+menu|RECADO|quero uma coca geladinhas
+lista|RECADO|quero uma coca geladinhas
+menu|RECADO|coca, geladinhas
+lista|RECADO|coca, geladinhas
+menu|RECADO|uma coca bem geladinhas
+lista|RECADO|uma coca bem geladinhas
+menu|RECADO|quero uma coca geladas
+lista|RECADO|quero uma coca geladas
+menu|RECADO|coca, geladas
+lista|RECADO|coca, geladas
+menu|RECADO|uma coca bem geladas
+lista|RECADO|uma coca bem geladas
+menu|RECADO|quero uma coca gelados
+lista|RECADO|quero uma coca gelados
+menu|RECADO|coca, gelados
+lista|RECADO|coca, gelados
+menu|RECADO|uma coca bem gelados
+lista|RECADO|uma coca bem gelados
+menu|RECADO|quero uma coca trincando
+lista|RECADO|quero uma coca trincando
+menu|RECADO|coca, trincando
+lista|RECADO|coca, trincando
+menu|RECADO|uma coca bem trincando
+lista|RECADO|uma coca bem trincando
+menu|RECADO|quero uma coca sequinha
+lista|RECADO|quero uma coca sequinha
+menu|RECADO|coca, sequinha
+lista|RECADO|coca, sequinha
+menu|RECADO|uma coca bem sequinha
+lista|RECADO|uma coca bem sequinha
+menu|RECADO|quero uma coca sequinho
+lista|RECADO|quero uma coca sequinho
+menu|RECADO|coca, sequinho
+lista|RECADO|coca, sequinho
+menu|RECADO|uma coca bem sequinho
+lista|RECADO|uma coca bem sequinho
+menu|RECADO|quero uma coca sequinhas
+lista|RECADO|quero uma coca sequinhas
+menu|RECADO|coca, sequinhas
+lista|RECADO|coca, sequinhas
+menu|RECADO|uma coca bem sequinhas
+lista|RECADO|uma coca bem sequinhas
+menu|RECADO|quero uma coca crocante
+lista|RECADO|quero uma coca crocante
+menu|RECADO|coca, crocante
+lista|RECADO|coca, crocante
+menu|RECADO|uma coca bem crocante
+lista|RECADO|uma coca bem crocante
+menu|RECADO|quero uma coca crocantes
+lista|RECADO|quero uma coca crocantes
+menu|RECADO|coca, crocantes
+lista|RECADO|coca, crocantes
+menu|RECADO|uma coca bem crocantes
+lista|RECADO|uma coca bem crocantes
+menu|RECADO|quero uma coca recheado
+lista|RECADO|quero uma coca recheado
+menu|RECADO|coca, recheado
+lista|RECADO|coca, recheado
+menu|RECADO|uma coca bem recheado
+lista|RECADO|uma coca bem recheado
+menu|RECADO|quero uma coca recheada
+lista|RECADO|quero uma coca recheada
+menu|RECADO|coca, recheada
+lista|RECADO|coca, recheada
+menu|RECADO|uma coca bem recheada
+lista|RECADO|uma coca bem recheada
+menu|RECADO|quero uma coca recheados
+lista|RECADO|quero uma coca recheados
+menu|RECADO|coca, recheados
+lista|RECADO|coca, recheados
+menu|RECADO|uma coca bem recheados
+lista|RECADO|uma coca bem recheados
+menu|RECADO|quero uma coca recheadas
+lista|RECADO|quero uma coca recheadas
+menu|RECADO|coca, recheadas
+lista|RECADO|coca, recheadas
+menu|RECADO|uma coca bem recheadas
+lista|RECADO|uma coca bem recheadas
+menu|RECADO|coca, bem passado
+lista|RECADO|coca, bem passado
+menu|RECADO|coca, passado
+lista|RECADO|coca, passado
+menu|RECADO|coca, passados
+lista|RECADO|coca, passados
+menu|RECADO|quero uma coca daquele jeito
+lista|RECADO|quero uma coca daquele jeito
+menu|RECADO|coca, daquele jeito
+lista|RECADO|coca, daquele jeito
+menu|RECADO|uma coca bem daquele jeito
+lista|RECADO|uma coca bem daquele jeito
+menu|RECADO|quero uma coca daquela
+lista|RECADO|quero uma coca daquela
+menu|RECADO|coca, daquela
+lista|RECADO|coca, daquela
+menu|RECADO|uma coca bem daquela
+lista|RECADO|uma coca bem daquela
+menu|RECADO|quero uma coca daquele
+lista|RECADO|quero uma coca daquele
+menu|RECADO|coca, daquele
+lista|RECADO|coca, daquele
+menu|RECADO|uma coca bem daquele
+lista|RECADO|uma coca bem daquele
+menu|RECADO|quero uma coca jeito
+lista|RECADO|quero uma coca jeito
+menu|RECADO|coca, jeito
+lista|RECADO|coca, jeito
+menu|RECADO|uma coca bem jeito
+lista|RECADO|uma coca bem jeito
+menu|RECADO|quero uma coca gostoso
+lista|RECADO|quero uma coca gostoso
+menu|RECADO|coca, gostoso
+lista|RECADO|coca, gostoso
+menu|RECADO|uma coca bem gostoso
+lista|RECADO|uma coca bem gostoso
+menu|RECADO|quero uma coca gostosa
+lista|RECADO|quero uma coca gostosa
+menu|RECADO|coca, gostosa
+lista|RECADO|coca, gostosa
+menu|RECADO|uma coca bem gostosa
+lista|RECADO|uma coca bem gostosa
+menu|RECADO|quero uma coca delicia
+lista|RECADO|quero uma coca delicia
+menu|RECADO|coca, delicia
+lista|RECADO|coca, delicia
+menu|RECADO|uma coca bem delicia
+lista|RECADO|uma coca bem delicia
+menu|RECADO|quero uma coca fome
+lista|RECADO|quero uma coca fome
+lista|RECADO|coca, fome
+menu|RECADO|uma coca bem fome
+lista|RECADO|uma coca bem fome
+menu|RECADO|quero uma coca varado
+lista|RECADO|quero uma coca varado
+menu|RECADO|coca, varado
+lista|RECADO|coca, varado
+menu|RECADO|uma coca bem varado
+lista|RECADO|uma coca bem varado
+menu|RECADO|quero uma coca varada
+lista|RECADO|quero uma coca varada
+menu|RECADO|coca, varada
+lista|RECADO|coca, varada
+menu|RECADO|uma coca bem varada
+lista|RECADO|uma coca bem varada
+menu|RECADO|quero uma coca cheguei
+lista|RECADO|quero uma coca cheguei
+menu|RECADO|coca, cheguei
+lista|RECADO|coca, cheguei
+menu|RECADO|uma coca bem cheguei
+lista|RECADO|uma coca bem cheguei
+menu|RECADO|quero uma coca larica
+lista|RECADO|quero uma coca larica
+menu|RECADO|coca, larica
+lista|RECADO|coca, larica
+menu|RECADO|uma coca bem larica
+lista|RECADO|uma coca bem larica
+menu|RECADO|quero uma coca morrendo
+lista|RECADO|quero uma coca morrendo
+menu|RECADO|coca, morrendo
+lista|RECADO|coca, morrendo
+menu|RECADO|uma coca bem morrendo
+lista|RECADO|uma coca bem morrendo
+menu|RECADO|quero uma coca morto
+lista|RECADO|quero uma coca morto
+menu|RECADO|coca, morto
+lista|RECADO|coca, morto
+menu|RECADO|uma coca bem morto
+lista|RECADO|uma coca bem morto
+menu|RECADO|quero uma coca morta
+lista|RECADO|quero uma coca morta
+menu|RECADO|coca, morta
+lista|RECADO|coca, morta
+menu|RECADO|uma coca bem morta
+lista|RECADO|uma coca bem morta
+menu|RECADO|quero uma coca doido
+lista|RECADO|quero uma coca doido
+menu|RECADO|coca, doido
+lista|RECADO|coca, doido
+menu|RECADO|uma coca bem doido
+lista|RECADO|uma coca bem doido
+menu|RECADO|quero uma coca doida
+lista|RECADO|quero uma coca doida
+menu|RECADO|coca, doida
+lista|RECADO|coca, doida
+menu|RECADO|uma coca bem doida
+lista|RECADO|uma coca bem doida
+menu|RECADO|quero uma coca louco
+lista|RECADO|quero uma coca louco
+menu|RECADO|coca, louco
+lista|RECADO|coca, louco
+menu|RECADO|uma coca bem louco
+lista|RECADO|uma coca bem louco
+menu|RECADO|quero uma coca louca
+lista|RECADO|quero uma coca louca
+menu|RECADO|coca, louca
+lista|RECADO|coca, louca
+menu|RECADO|uma coca bem louca
+lista|RECADO|uma coca bem louca
+menu|RECADO|quero uma coca vontade
+lista|RECADO|quero uma coca vontade
+menu|RECADO|coca, vontade
+lista|RECADO|coca, vontade
+menu|RECADO|uma coca bem vontade
+lista|RECADO|uma coca bem vontade
+menu|RECADO|quero uma coca desejo
+lista|RECADO|quero uma coca desejo
+menu|RECADO|coca, desejo
+lista|RECADO|coca, desejo
+menu|RECADO|uma coca bem desejo
+lista|RECADO|uma coca bem desejo
+menu|RECADO|quero uma coca muita
+lista|RECADO|quero uma coca muita
+menu|RECADO|coca, muita
+lista|RECADO|coca, muita
+menu|RECADO|uma coca bem muita
+lista|RECADO|uma coca bem muita
+menu|RECADO|quero uma coca muito
+lista|RECADO|quero uma coca muito
+menu|RECADO|coca, muito
+lista|RECADO|coca, muito
+menu|RECADO|uma coca bem muito
+lista|RECADO|uma coca bem muito
+menu|RECADO|quero uma coca pressa
+lista|RECADO|quero uma coca pressa
+menu|RECADO|coca, pressa
+lista|RECADO|coca, pressa
+menu|RECADO|uma coca bem pressa
+lista|RECADO|uma coca bem pressa
+menu|RECADO|quero uma coca estou
+lista|RECADO|quero uma coca estou
+menu|RECADO|coca, estou
+lista|RECADO|coca, estou
+menu|RECADO|uma coca bem estou
+lista|RECADO|uma coca bem estou
+menu|RECADO|quero uma coca tou
+lista|RECADO|quero uma coca tou
+menu|RECADO|coca, tou
+lista|RECADO|coca, tou
+menu|RECADO|uma coca bem tou
+lista|RECADO|uma coca bem tou
+menu|RECADO|quero uma coca hein
+lista|RECADO|quero uma coca hein
+menu|RECADO|coca, hein
+lista|RECADO|coca, hein
+menu|RECADO|uma coca bem hein
+lista|RECADO|uma coca bem hein
+menu|RECADO|quero uma coca caramba
+lista|RECADO|quero uma coca caramba
+menu|RECADO|coca, caramba
+lista|RECADO|coca, caramba
+menu|RECADO|uma coca bem caramba
+lista|RECADO|uma coca bem caramba
+menu|RECADO|quero uma coca nossa
+lista|RECADO|quero uma coca nossa
+menu|RECADO|coca, nossa
+lista|RECADO|coca, nossa
+menu|RECADO|uma coca bem nossa
+lista|RECADO|uma coca bem nossa
+menu|RECADO|strogonoff bem passado
+lista|RECADO|strogonoff bem passado
+lista|RECADO|strogonoff bem passada
+lista|RECADO|quero uma coca, manda 2 copos
+menu|RECADO|quero uma feijoada, separa em 2 potes
+lista|RECADO|quero uma feijoada, separa em 2 potes
+menu|RECADO|quero uma feijoada bem quente
+lista|RECADO|quero uma feijoada bem quente
+menu|RECADO|quero uma batata frita bem crocante
+lista|RECADO|quero uma batata frita bem crocante
+menu|RECADO|bife bem passado
+lista|RECADO|bife bem passado
+menu|RECADO|bife ao ponto
+lista|RECADO|bife ao ponto
+menu|RECADO|feijoada cortada em 3 pedaços
+lista|RECADO|feijoada cortada em 3 pedaços
+menu|RECADO|coca bem gelada com copo
+lista|RECADO|coca bem gelada com copo
+menu|RECADO|feijoada com bastante caldo
+lista|RECADO|feijoada com bastante caldo
+lista|RECADO|batata frita sequinha
+menu|RECADO|x-bacon cortado em 4 partes
+lista|RECADO|x-bacon cortado em 4 partes
+menu|RECADO|opa véio, feijoada
+lista|RECADO|opa véio, feijoada
+lista|RECADO|opa véio, parmegiana
+menu|RECADO|e aí parceiro, manda feijoada
+lista|RECADO|e aí parceiro, manda feijoada
+lista|RECADO|e aí parceiro, manda parmegiana
+lista|RECADO|feijoada meu consagrado
+menu|RECADO|parmegiana meu consagrado
+lista|RECADO|parmegiana meu consagrado
+menu|RECADO|feijoada de responsa
+lista|RECADO|feijoada de responsa
+menu|RECADO|parmegiana de responsa
+lista|RECADO|parmegiana de responsa
+lista|RECADO|feijoada no grau
+menu|RECADO|parmegiana no grau
+lista|RECADO|parmegiana no grau
+menu|RECADO|que saudade, me vê feijoada
+lista|RECADO|que saudade, me vê feijoada
+lista|RECADO|que saudade, me vê parmegiana
+menu|RECADO|tava top ontem, feijoada de novo
+lista|RECADO|tava top ontem, feijoada de novo
+menu|RECADO|tava top ontem, parmegiana de novo
+lista|RECADO|tava top ontem, parmegiana de novo
+menu|RECADO|amei a de ontem, manda feijoada
+lista|RECADO|amei a de ontem, manda feijoada
+lista|RECADO|amei a de ontem, manda parmegiana
+lista|RECADO|feijoada maravilhosa
+menu|RECADO|parmegiana maravilhosa
+lista|RECADO|parmegiana maravilhosa
+lista|RECADO|adorei! feijoada hoje
+menu|RECADO|adorei! parmegiana hoje
+lista|RECADO|adorei! parmegiana hoje
+lista|RECADO|feijoada top
+menu|RECADO|parmegiana top
+lista|RECADO|parmegiana top
+lista|RECADO|feijoada urgente
+menu|RECADO|parmegiana urgente
+lista|RECADO|parmegiana urgente
+lista|RECADO|feijoada bem caprichada
+menu|RECADO|parmegiana bem caprichada
+lista|RECADO|parmegiana bem caprichada
+menu|RECADO|faz um feijoada aí mano
+lista|RECADO|faz um feijoada aí mano
+menu|RECADO|faz um parmegiana aí mano
+lista|RECADO|faz um parmegiana aí mano
+lista|RECADO|bora de feijoada
+menu|RECADO|bora de parmegiana
+lista|RECADO|bora de parmegiana
+menu|RECADO|hoje vai ser feijoada
+lista|RECADO|hoje vai ser feijoada
+menu|RECADO|hoje vai ser parmegiana
+lista|RECADO|hoje vai ser parmegiana
+lista|RECADO|feijoada pra viagem
+menu|RECADO|parmegiana pra viagem
+lista|RECADO|parmegiana pra viagem
+menu|RECADO|ô meu bom, desce feijoada
+lista|RECADO|ô meu bom, desce feijoada
+menu|RECADO|ô meu bom, desce parmegiana
+lista|RECADO|ô meu bom, desce parmegiana
+menu|RECADO|parabéns pelo atendimento, quero feijoada
+lista|RECADO|parabéns pelo atendimento, quero feijoada
+lista|RECADO|parabéns pelo atendimento, quero parmegiana
+menu|RECADO|a feijoada de ontem tava ótima
+lista|RECADO|a feijoada de ontem tava ótima
+menu|RECADO|a parmegiana de ontem tava ótima
+lista|RECADO|a parmegiana de ontem tava ótima
+menu|RECADO|amei a feijoada, parabéns
+lista|RECADO|amei a feijoada, parabéns
+menu|RECADO|amei a parmegiana, parabéns
+lista|RECADO|amei a parmegiana, parabéns
+lista|RECADO|strogonoff de carne
+menu|RECADO|bife a cavalo
+lista|RECADO|bife a cavalo
+menu|RECADO|lasanha à bolonhesa
+lista|RECADO|lasanha à bolonhesa

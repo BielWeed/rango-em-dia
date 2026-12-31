@@ -82,11 +82,10 @@ class ClientesScreenTest : ClientesTelaHarness() {
         semearElenco()
         abrirTela()
         mostra(
-            "4 CADASTRADOS", "Clientes", "Instalação", "Robô ligado · atendendo 2 agora", "Buscar por nome ou telefone",
-            "Trazer dos contatos", "Ver todos que escreveram (3)", "Novo cliente",
+            "4 CADASTRADOS", "Clientes", "Robô ligado · atendendo 2 agora", "Buscar por nome ou telefone",
+            "Pessoas sem cadastro", "3 escreveram no WhatsApp", "Trazer dos contatos", "Novo cliente",
         )
         mostraUnmerged(
-            "+55 34 99877-1203", "Escreveu há 5 min · não é cliente",
             "André Souza", "(34) 99811-2020", "Pedido 28 nov", "Bruno Lima", "Com você · volta 09:58", "Pedido 3 dez",
             "Renato Dias", "Rodrigo Alves", "Bloqueado",
         )
@@ -94,33 +93,17 @@ class ClientesScreenTest : ClientesTelaHarness() {
         // Os números dos filtros são os totais: Com você = Bruno, Renato e Thiago; Bloqueados = Rodrigo e o número bloqueado.
         assertNotNull(nodeWithDescriptionOrNull("Com você, 3"))
         assertNotNull(nodeWithDescriptionOrNull("Bloqueados, 2"))
-        // Quem escreveu e não é cliente: só o mais recente aparece; o resto fica atrás do "Ver todos".
-        naoMostraUnmerged("Thiago", "+55 34 99102-7744", "+55 34 98811-0022")
-        naoMostra("Mostrar menos")
+        // A lista é só de clientes: quem escreveu e não tem cadastro está no cartão.
+        naoMostraUnmerged("+55 34 99877-1203", "Thiago", "+55 34 99102-7744", "+55 34 98811-0022")
+        assertTrue("nada fala em não é cliente", (texts() + textosUnmerged()).none { it.contains("não é cliente") || it.contains("Ver todos") })
 
         val ordem = listOf(
             topo("4 CADASTRADOS"), topo("Robô ligado · atendendo 2 agora"), topo("Buscar por nome ou telefone"),
-            topoDaDescricao("Todos"), topo("Trazer dos contatos"), topoDaLinha("+55 34 99877-1203"), topo("Ver todos que escreveram (3)"),
+            topoDaDescricao("Todos"), topo("Pessoas sem cadastro"), topo("Trazer dos contatos"),
             topoDaLinha("André Souza"), topoDaLinha("Bruno Lima"), topoDaLinha("Renato Dias"), topoDaLinha("Rodrigo Alves"),
         )
         assertEquals("a tela devia seguir a ordem do desenho; tops: $ordem", ordem.sorted(), ordem)
         assertEquals("sem erro nem aviso no topo", emptyList<String>(), avisosDoTopo.toList())
-    }
-
-    @Test
-    fun `ver todos que escreveram opens the strangers in the card and mostrar menos folds them`() {
-        semearElenco()
-        abrirTela()
-        clicar("Ver todos que escreveram (3)")
-        mostraUnmerged("+55 34 99877-1203", "+55 34 99102-7744", "Thiago")
-        mostra("Mostrar menos")
-        naoMostra("Ver todos que escreveram (3)")
-        assertTrue("os clientes continuam abaixo", topoDaLinha("Thiago") < topoDaLinha("André Souza"))
-
-        clicar("Mostrar menos")
-        naoMostraUnmerged("Thiago", "+55 34 99102-7744")
-        naoMostra("Mostrar menos")
-        mostra("Ver todos que escreveram (3)")
     }
 
     // ---- Tela 02: Com você -------------------------------------------------------------------------------------------------
@@ -136,7 +119,7 @@ class ClientesScreenTest : ClientesTelaHarness() {
             "Thiago", "Você respondeu", "Volta sozinho às 09:40", "Bruno Lima", "Volta sozinho às 09:58",
         )
         naoMostraUnmerged("André Souza", "Rodrigo Alves")
-        naoMostra("Trazer dos contatos", "Ver todos que escreveram (3)")
+        naoMostra("Trazer dos contatos", "Pessoas sem cadastro")
         assertTrue(filtroSelecionado("Com você, 3") == true)
         // A ordem do robô: quem não volta sozinho primeiro, depois por quem volta mais cedo.
         assertTrue(topoDaLinha("Renato Dias") < topoDaLinha("Thiago"))
@@ -298,18 +281,17 @@ class ClientesScreenTest : ClientesTelaHarness() {
         runBlocking { assertNull("a sessão de espera foi apagada", db.dao().conversation(conversaFelipe.conversationId)) }
     }
 
-    // ---- Robô geral e Instalação -------------------------------------------------------------------------------------------
+    // ---- Robô geral -------------------------------------------------------------------------------------------
 
     @Test
-    fun `resolver and the installation pill go where the card and the header say`() {
+    fun `resolver goes where the card says`() {
         semearElenco()
         robo = robotLigado().copy(licensed = false)
         abrirTela()
-        mostra("Falta ativar este aparelho na Instalação.", "Resolver")
+        mostra("Falta ativar este aparelho.", "Resolver")
         clicar("Resolver")
         assertEquals(listOf<Destination>(Destination.InstalacaoItem(InstallItem.ATIVACAO)), destinos.toList())
-        clicar("Instalação")
-        assertEquals(Destination.Instalacao, destinos.last())
+        naoMostra("Instalação")
     }
 
     @Test
@@ -421,10 +403,12 @@ class ClientesScreenTest : ClientesTelaHarness() {
         clicarLinha("+55 34 98811-0022")
         clicar("Desbloquear")
         esperar("desbloqueou") { binding(estranhoBloqueado.conversationId)?.blocked == false }
-        // Sem cadastrado nem bloqueado os filtros somem: a tela tem de voltar para Todos, com a pessoa à vista.
+        // Sem cadastrado nem bloqueado os filtros somem: a tela tem de voltar para Todos, com o cartão que leva à pessoa.
         esperar("a tela voltou para Todos") { texts().contains("Buscar por nome ou telefone") }
-        mostraUnmerged("+55 34 98811-0022")
-        naoMostra("Ninguém bloqueado", "Bloquear dos contatos")
+        mostra("Pessoas sem cadastro", "1 escreveu no WhatsApp")
+        naoMostraUnmerged("+55 34 98811-0022")
+        mostra("Nenhum cliente ainda")
+        naoMostra("Ninguém bloqueado")
         assertNull("os filtros sumiram porque não há o que filtrar", nodeWithDescriptionOrNull("Todos"))
     }
 
@@ -499,14 +483,16 @@ class ClientesScreenTest : ClientesTelaHarness() {
         val rafaelC = conversa("e3", "Rafael Lima", null, lastSeenAt = at("08:30"))
         semear(listOf(andre), listOf(conversaAndre, rafaelA, rafaelB, rafaelC))
         abrirTela()
-        mostra("Ver todos que escreveram (3)")
+        mostra("3 escreveram no WhatsApp")
         buscar("Rafael")
-        mostra("3 resultados em Todos")
+        mostra("3 resultados em Todos", "Pessoas sem cadastro")
         mostraUnmerged("Rafael Dias", "Rafael Souza", "Rafael Lima")
-        naoMostra("Ver todos que escreveram (3)")
+        naoMostra("3 escreveram no WhatsApp")
         naoMostraUnmerged("André Souza")
+        assertTrue("sob o título", topo("Pessoas sem cadastro") < topoDaLinha("Rafael Dias"))
+        assertTrue("o título é título para o leitor de tela", nodeWithText("Pessoas sem cadastro").config.contains(SemanticsProperties.Heading))
         buscar("")
-        mostra("Ver todos que escreveram (3)")
+        mostra("3 escreveram no WhatsApp")
         mostraUnmerged("André Souza")
         naoMostraUnmerged("Rafael Souza")
     }
@@ -699,19 +685,16 @@ class ClientesScreenTest : ClientesTelaHarness() {
     }
 
     @Test
-    fun `the request that falls to todos for lack of clients opens who wrote so the one waiting is not behind ver todos`() {
-        // Sem cadastrados nem bloqueados os filtros somem e o pedido cai em Todos. Três pessoas escreveram e nenhuma é cliente:
-        // a que espera (Thiago) é a segunda mais recente e ficaria atrás do "Ver todos que escreveram (3)".
+    fun `the com voce request reaches the one waiting even when nobody is registered`() {
+        // Sem cadastrados nem bloqueados, mas o Thiago espera a pessoa: os filtros ficam e o pedido chega em Com você, não num cartão fechado.
         semear(emptyList(), listOf(estranho, estranhoDeOntem, thiago))
         abrirTela()
-        // Controle: sem o pedido só a mais recente aparece e as outras ficam atrás do atalho.
-        mostra("Ver todos que escreveram (3)")
-        naoMostraUnmerged("+55 34 99102-7744")
-        naoMostra("Mostrar menos")
+        mostra("3 escreveram no WhatsApp", "Nenhum cliente ainda")
         pedidoComVoce = true
-        esperar("a lista de quem escreveu abriu sozinha") { texts().contains("Mostrar menos") }
-        mostraUnmerged("Thiago", "+55 34 99877-1203", "+55 34 99102-7744")
-        naoMostra("Ver todos que escreveram (3)")
+        esperar("o filtro Com você ficou escolhido") { filtroSelecionado("Com você, 1") == true }
+        mostraUnmerged("Thiago", "Você respondeu")
+        naoMostra("Pessoas sem cadastro")
+        naoMostraUnmerged("+55 34 99877-1203")
         assertEquals(1, pedidosAtendidos.get())
     }
 
@@ -755,7 +738,7 @@ class ClientesScreenTest : ClientesTelaHarness() {
         semear(listOf(andre), listOf(conversa("a1", "André Souza", andre)))
         robo = robotLigado().copy(licensed = false)
         abrirTela()
-        mostra("Falta ativar este aparelho na Instalação.")
+        mostra("Falta ativar este aparelho.")
         clicarLinha("André Souza")
         mostra(ClientesTextos.STATUS_PARADO_TITULO, ClientesTextos.STATUS_PARADO_TEXTO)
         naoMostra(ClientesTextos.STATUS_RESPONDE_TITULO, ClientesTextos.STATUS_RESPONDE_TEXTO)

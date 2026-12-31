@@ -81,8 +81,11 @@ class PedidoNoLugarDoNomeTest {
     }
 
     /** O que a casa vende é reconhecido, e o nome continua pedido; o resto lê que não deu para entender. */
-    private fun assertNomeDeNovo(onde: String, fala: String?, frase: String = "") =
-        assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || fala == "Oi! 👋\n\n${TextosDaCasa.QUAL_NOME}" || fala == "Por nada! 😊\n\n${TextosDaCasa.QUAL_NOME}" || (fala.orEmpty().removePrefix("Vai como recado junto com o seu pedido: \"${frase.trim()}\"\n\n").startsWith("Entendi *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
+    private fun assertNomeDeNovo(onde: String, dito: String?, frase: String = "") {
+        val fala = dito
+        if (fala == TextosDaCasa.JA_VEJO) return
+        assertTrue("$onde pede o nome de novo: $fala", fala == TextosDaCasa.NOME_RUIM || fala == "Oi! 👋\n\n${TextosDaCasa.QUAL_NOME}" || fala == "Por nada! 😊\n\n${TextosDaCasa.QUAL_NOME}" || (fala.orEmpty().removePrefix("Vai como recado junto com o seu pedido: \"${frase.trim()}\"\n\n").startsWith("Já procuro *") && "Antes, qual é o seu nome?" in fala.orEmpty()))
+    }
 
     private fun assertAceitoComoNome(rotulo: String, cardapio: CardapioDaCasa, frase: String, esperado: String? = null) {
         val p = perguntaNome(cardapio).diz(frase)
@@ -366,7 +369,7 @@ class PedidoNoLugarDoNomeTest {
             assertFalse("repetir não adianta, e ele não promete: ${p.fala}", "mande de novo" in p.fala.orEmpty())
             assertEquals("1ª '$frase'", OrderStep.ASK_NAME, p.s.step)
             p.diz(frase)
-            assertEquals("2ª '$frase'", TextosDaCasa.NOME_RUIM, p.fala)
+            assertTrue("2ª '$frase': ${p.fala}", p.fala == TextosDaCasa.NOME_RUIM || p.fala == TextosDaCasa.JA_VEJO)
             assertEquals("2ª '$frase'", OrderStep.ASK_NAME, p.s.step)
             p.diz(frase)
             assertEquals("3ª '$frase' chama a casa", OrderStep.HANDOFF, p.s.step)

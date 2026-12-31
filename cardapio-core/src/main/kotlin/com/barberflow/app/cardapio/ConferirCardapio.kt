@@ -93,7 +93,9 @@ fun conferir(c: CardapioDaCasa): List<Problema> {
         if (ligadas.size > MAX_ETAPAS) acha(Defeito.ETAPAS_DEMAIS, item.nome)
 
         fun opcoesLigadas(etapa: Etapa) = opcoesPorEtapa[etapa.id].orEmpty().filter { it.ativa }
-        for (etapa in ligadas) {
+        // Etapa "vem tudo" fica desligada, mas nome, opções, limites e preços dela continuam conferidos.
+        val conferidas = etapasPorItem[item.id].orEmpty().filter { it.ativa || it.ehVemTudo }
+        for (etapa in conferidas) {
             nome(etapa.nome)
             val opcoes = opcoesLigadas(etapa)
             if (opcoes.size > (if (etapa.tipo == TipoEtapa.SABORES) MAX_SABORES else MAX_OPCOES)) acha(Defeito.OPCOES_DEMAIS, etapa.nome)

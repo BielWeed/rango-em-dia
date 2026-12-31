@@ -421,85 +421,6 @@ internal fun FuncionamentoPanel(
         }
     }
 
-    var timezoneTouched by rememberSaveable { mutableStateOf(false) }
-    var selectedZoneId by rememberSaveable { mutableStateOf(if (storeZoneLoaded) zone.id else "") }
-    LaunchedEffect(zone.id, storeZoneLoaded) {
-        if (storeZoneLoaded && !timezoneTouched) {
-            selectedZoneId = zone.id
-        }
-    }
-    val timezoneOptions = remember(zone.id, selectedZoneId, storeZoneLoaded) {
-        val base = if (storeZoneLoaded) timezoneOptionsFor(zone.id) else BRAZIL_TIMEZONE_OPTIONS
-        val clean = selectedZoneId.trim()
-        if (clean.isEmpty() || base.any { it.id == clean }) {
-            base
-        } else {
-            base + TimezoneOption(id = clean, label = timezoneLabel(clean))
-        }
-    }
-
-    InstalacaoCard {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = "Horário da casa",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = if (storeZoneLoaded) "Atual: ${timezoneLabel(zone.id)}" else "Atual: carregando…",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                timezoneOptions.forEach { option ->
-                    TimezoneOptionCard(
-                        option = option,
-                        selected = (storeZoneLoaded || timezoneTouched) && selectedZoneId == option.id,
-                        enabled = !busyEffective,
-                        onSelect = {
-                            if (isBusyNow()) return@TimezoneOptionCard
-                            timezoneTouched = true
-                            selectedZoneId = option.id
-                        },
-                    )
-                }
-            }
-
-            GuiaPrimaryStepButton(
-                label = "Salvar horário",
-                // Antes de ler o banco, a tela mostra o fuso padrão: salvar aqui trocaria Manaus por São Paulo.
-                enabled = !busyEffective && storeZoneLoaded && selectedZoneId.isNotBlank(),
-                onClick = {
-                    if (isBusyNow()) return@GuiaPrimaryStepButton
-                    val chosenZoneId = selectedZoneId.trim()
-                    execute {
-                        val validZone = ZoneId.of(chosenZoneId)
-                        finishDespiteRotation { saveBusinessTimezone(db, validZone) }
-                        updateScreenAfterSave {
-                            timezoneTouched = false
-                            selectedZoneId = validZone.id
-                        }
-                        formatTimezoneSaveMessage()
-                    }
-                },
-            )
-        }
-    }
-
     var supportToolsOpen by rememberSaveable { mutableStateOf(false) }
 
     InstalacaoCard {
@@ -572,6 +493,97 @@ internal fun FuncionamentoPanel(
 private val DIAGNOSTIC_LOCALE: Locale = Locale.forLanguageTag("pt-BR")
 private val DIAGNOSTIC_TIME_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", DIAGNOSTIC_LOCALE)
 private val DIAGNOSTIC_DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("dd/MM", DIAGNOSTIC_LOCALE)
+
+/** O fuso da cidade: é por ele que o robô sabe se está na hora de vender. */
+@Composable
+internal fun HoraDaCidadePanel(
+    db: AppDatabase,
+    zone: ZoneId,
+    busy: Boolean,
+    execute: Execute,
+    zoneLoaded: Boolean = true,
+) {
+    val storeZoneLoaded = LocalStoreZoneLoaded.current && zoneLoaded
+    val executionState = LocalOperationalExecutionState.current
+    val currentExecutionState by rememberUpdatedState(executionState)
+    val busyNow by rememberUpdatedState(busy)
+    val busyEffective = busy || executionState?.busy == true
+    fun isBusyNow(): Boolean = busyNow ||
+        currentExecutionState?.busy == true ||
+        currentExecutionState?.inFlight?.get() == true
+    BackHandler(enabled = busyEffective) {}
+
+    var timezoneTouched by rememberSaveable { mutableStateOf(false) }
+    var selectedZoneId by rememberSaveable { mutableStateOf(if (storeZoneLoaded) zone.id else "") }
+    LaunchedEffect(zone.id, storeZoneLoaded) {
+        if (storeZoneLoaded && !timezoneTouched) {
+            selectedZoneId = zone.id
+        }
+    }
+    val timezoneOptions = remember(zone.id, selectedZoneId, storeZoneLoaded) {
+        val base = if (storeZoneLoaded) timezoneOptionsFor(zone.id) else BRAZIL_TIMEZONE_OPTIONS
+        val clean = selectedZoneId.trim()
+        if (clean.isEmpty() || base.any { it.id == clean }) {
+            base
+        } else {
+            base + TimezoneOption(id = clean, label = timezoneLabel(clean))
+        }
+    }
+
+    InstalacaoCard {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (storeZoneLoaded) "Atual: ${timezoneLabel(zone.id)}" else "Atual: carregando…",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                timezoneOptions.forEach { option ->
+                    TimezoneOptionCard(
+                        option = option,
+                        selected = (storeZoneLoaded || timezoneTouched) && selectedZoneId == option.id,
+                        enabled = !busyEffective,
+                        onSelect = {
+                            if (isBusyNow()) return@TimezoneOptionCard
+                            timezoneTouched = true
+                            selectedZoneId = option.id
+                        },
+                    )
+                }
+            }
+
+            GuiaPrimaryStepButton(
+                label = "Salvar horário",
+                // Antes de ler o banco, a tela mostra o fuso padrão: salvar aqui trocaria Manaus por São Paulo.
+                enabled = !busyEffective && storeZoneLoaded && selectedZoneId.isNotBlank(),
+                onClick = {
+                    if (isBusyNow()) return@GuiaPrimaryStepButton
+                    val chosenZoneId = selectedZoneId.trim()
+                    execute {
+                        val validZone = ZoneId.of(chosenZoneId)
+                        finishDespiteRotation { saveBusinessTimezone(db, validZone) }
+                        updateScreenAfterSave {
+                            timezoneTouched = false
+                            selectedZoneId = validZone.id
+                        }
+                        formatTimezoneSaveMessage()
+                    }
+                },
+            )
+        }
+    }
+}
 
 internal fun formatTimezoneSaveMessage(): String =
     "Fuso horário salvo. O horário dos pedidos já registrados foi preservado."

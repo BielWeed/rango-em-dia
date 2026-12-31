@@ -43,5 +43,4 @@ internal class ScreenHost(
     /** Abre a aba Cardápio já nos horários de atendimento. */
     val openHorarios: () -> Unit = { navigate(Destination.Tab(MainTab.CARDAPIO)) },
 ) {
-    fun openInstalacao() = navigate(Destination.Instalacao)
 }

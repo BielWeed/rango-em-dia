@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ajustes.ApagarDados
 import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
@@ -21,6 +22,7 @@ import com.barberflow.app.clientesconversas.ConfirmacaoPilula
 import com.barberflow.app.contatos.ConfirmacaoDialogo
 import com.barberflow.app.contatos.ContatosTextos
 import com.barberflow.app.instalacao.CopiaPanel
+import com.barberflow.app.lojapronta.TrocaDaCopia
 import com.barberflow.app.screens.CopiaActions
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -35,7 +37,7 @@ import org.robolectric.shadows.ShadowDialog
 /**
  * Acessibilidade e legibilidade em tela estreita (w320dp) com fonte 1,0x e 2,0x para os diálogos do Rango em Dia:
  * - [ConfirmacaoPilula] (Clientes)
- * - [CopiaPanel] via [DialogoConfirmarApagar] (Restaurar cópia e Apagar dados do aparelho)
+ * - [CopiaPanel] via TelaCheiaDialog (voltar para uma cópia) e [DialogoConfirmarApagar] (Apagar dados do aparelho)
  * - [ConfirmacaoDialogo] (ContatosListaTela)
  */
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -384,6 +386,7 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
                     busy = false,
                     actions = CopiaActions(
                         restoreUri = uri,
+                        troca = TrocaDaCopia("18 itens, 34 clientes, 120 pedidos", "28 de dezembro", "18 itens, 31 clientes, 96 pedidos", celularVazio = false),
                         onExport = {},
                         onPickBackup = {},
                         onRestoreDismiss = {},
@@ -395,8 +398,8 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
         }
         val janela = janelaDoDialogo(RESTAURAR_TITULO)
         assertNotNull(rolavelVertical(janela.root))
-        confereAlvo48dp(janela, "Cancelar")
-        confereAlvo48dp(janela, "Restaurar")
+        confereAlvo48dp(janela, "Não apagar nada")
+        confereAlvo48dp(janela, "Guardar o de hoje e trocar")
     }
 
     @Test(timeout = 30_000)
@@ -408,6 +411,7 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
                     busy = false,
                     actions = CopiaActions(
                         restoreUri = uri,
+                        troca = TrocaDaCopia("18 itens, 34 clientes, 120 pedidos", "28 de dezembro", "18 itens, 31 clientes, 96 pedidos", celularVazio = false),
                         onExport = {},
                         onPickBackup = {},
                         onRestoreDismiss = {},
@@ -420,8 +424,8 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
         confereDialogoCompleto2x(
             titulo = RESTAURAR_TITULO,
             textoCorpo = RESTAURAR_CORPO,
-            botaoVoltar = "Cancelar",
-            botaoConfirmar = "Restaurar",
+            botaoVoltar = "Não apagar nada",
+            botaoConfirmar = "Guardar o de hoje e trocar",
         )
     }
 
@@ -429,20 +433,10 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
     fun `CopiaPanel dialogo apagar dados em 320dp 1_0x garante botoes de no minimo 48dp`() {
         mostrar(fontScale = 1.0f) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                CopiaPanel(
-                    busy = false,
-                    actions = CopiaActions(
-                        restoreUri = null,
-                        onExport = {},
-                        onPickBackup = {},
-                        onRestoreDismiss = {},
-                        onRestoreConfirm = {},
-                        onEraseConfirmed = {},
-                    ),
-                )
+                ApagarDados(false, {})
             }
         }
-        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         esperar("diálogo Apagar dados abriu") { texts().any { it == APAGAR_TITULO } }
         val janela = janelaDoDialogo(APAGAR_TITULO)
         assertNotNull(rolavelVertical(janela.root))
@@ -454,20 +448,10 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
     fun `CopiaPanel dialogo apagar dados em 320dp 2_0x nao corta titulo texto nem botoes`() {
         mostrar(fontScale = ESCALA_MAXIMA) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                CopiaPanel(
-                    busy = false,
-                    actions = CopiaActions(
-                        restoreUri = null,
-                        onExport = {},
-                        onPickBackup = {},
-                        onRestoreDismiss = {},
-                        onRestoreConfirm = {},
-                        onEraseConfirmed = {},
-                    ),
-                )
+                ApagarDados(false, {})
             }
         }
-        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aparelho"), "Apagar dados do aparelho")
+        tocar(rolarTelaPrincipalAteClicavel("Apagar dados do aplicativo"), "Apagar dados do aplicativo")
         esperar("diálogo Apagar dados abriu") { texts().any { it == APAGAR_TITULO } }
         confereDialogoCompleto2x(
             titulo = APAGAR_TITULO,
@@ -507,9 +491,8 @@ class ConfigCopiaClientesDialogA11y05102Test : ClientesHarness() {
 
     private companion object {
         const val ESCALA_MAXIMA = 2.0f
-        const val RESTAURAR_TITULO = "Restaurar substitui os dados atuais da casa. Continuar?"
-        const val RESTAURAR_CORPO =
-            "Os clientes, o cardápio, os bairros, os pedidos e as configurações da casa deste celular serão substituídos pelo arquivo escolhido: o que não estiver nele será apagado. As conversas em andamento serão limpas, e clientes que pediram exclusão continuam excluídos. O jeito de falar do robô e o pagamento vêm da cópia, e o robô fica desligado: para voltar a responder, passe de novo por “Ligar o robô”. O arquivo deve ser uma cópia do Rango em Dia de até 25 MB."
+        const val RESTAURAR_TITULO = "Isto apaga o que está hoje no Rango em Dia"
+        const val RESTAURAR_CORPO = "Tudo fica como na cópia. O robô fica desligado até você ligar de novo. Não mexe no seu WhatsApp nem nas fotos."
         const val APAGAR_TITULO = "Apagar dados deste aparelho?"
         const val APAGAR_CORPO =
             "Clientes, cardápio, bairros, pedidos e configurações da casa serão apagados deste aparelho. Clientes que pediram exclusão continuam excluídos. Faça uma cópia antes se precisar guardar."

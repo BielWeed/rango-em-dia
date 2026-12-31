@@ -342,8 +342,9 @@ internal fun MudarPergunta(
             if (!etapa.ativa) {
                 item(key = "desligada", contentType = "desligada") {
                     PerguntaDesligada(
+                        vemTudo = etapa.vemTudo,
                         habilitado = !ocupado,
-                        onLigar = { mudarEtapa { it.copy(ativa = true) } },
+                        onLigar = { mudarEtapa { it.copy(ativa = true, vemTudo = false) } },
                         modifier = Modifier.padding(horizontal = MARGEM_LATERAL).padding(bottom = 12.dp),
                     )
                 }
@@ -1829,7 +1830,7 @@ private fun DialogoMaisOpcao(
 }
 
 @Composable
-private fun PerguntaDesligada(habilitado: Boolean, onLigar: () -> Unit, modifier: Modifier = Modifier) {
+private fun PerguntaDesligada(vemTudo: Boolean, habilitado: Boolean, onLigar: () -> Unit, modifier: Modifier = Modifier) {
     val cores = MaterialTheme.colorScheme
     Surface(
         shape = FORMA_CARTAO,
@@ -1839,7 +1840,7 @@ private fun PerguntaDesligada(habilitado: Boolean, onLigar: () -> Unit, modifier
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
-                text = "Pergunta desligada. O cliente não vê.",
+                text = if (vemTudo) "Vem tudo: o cliente recebe sem escolher." else "Pergunta desligada. O cliente não vê.",
                 style = MaterialTheme.typography.bodyLarge,
                 color = cores.onSurface,
             )
@@ -2134,14 +2135,14 @@ private fun sugestoesDaCasa(
         .toList()
 }
 
-private fun textoParaCampo(cents: Long): String {
+internal fun textoParaCampo(cents: Long): String {
     val reais = cents / 100L
     val frac = (cents % 100L).toString().padStart(2, '0')
     return "$reais,$frac"
 }
 
 /** O texto do campo sem "R$" nem espaços nas pontas. Nada além disso é reescrito enquanto ela digita. */
-private fun limparTextoDinheiro(raw: String): String =
+internal fun limparTextoDinheiro(raw: String): String =
     REGEX_PREFIXO_REAIS.replace(raw.trim { it.isWhitespace() || it == '\u00A0' }, "")
         .trim { it.isWhitespace() || it == '\u00A0' }
 
@@ -2149,7 +2150,7 @@ private fun limparTextoDinheiro(raw: String): String =
  * Lê o que está no campo como a dona lê: a vírgula separa os centavos; sem vírgula, o último ponto com até 2 dígitos
  * depois também ("1.80" = 1,80; "18.00" = 18,00) e com 3 é milhar ("1.800" = 1.800,00). `null` = não é um valor.
  */
-private fun parseDinheiroEmCentavos(raw: String): Long? {
+internal fun parseDinheiroEmCentavos(raw: String): Long? {
     val texto = limparTextoDinheiro(raw)
     val virgula = texto.indexOf(',')
     val ponto = texto.lastIndexOf('.')
@@ -2177,7 +2178,7 @@ private fun parseDinheiroEmCentavos(raw: String): Long? {
 }
 
 // Formata separador de milhar (ex.: "2200" -> "2.200") mantendo o mapeamento exato do cursor.
-private val TransformacaoMilhar = VisualTransformation { text ->
+internal val TransformacaoMilhar = VisualTransformation { text ->
     val original = text.text
     val virgula = original.indexOf(',')
     val fimInteiro = if (virgula >= 0) virgula else original.length

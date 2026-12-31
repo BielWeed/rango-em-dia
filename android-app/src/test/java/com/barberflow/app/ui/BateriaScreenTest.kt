@@ -391,8 +391,8 @@ class BateriaScreenTest : ShellHarness() {
             activity.shows("Passo 3 de 3", "Já fiz")
             activity.click("Já fiz")
             assertTrue(context.getSharedPreferences(PREFS_BATERIA, Context.MODE_PRIVATE).getBoolean(KEY_PASSO3_FEITO, false))
-            activity.shows("Tudo certo.", "Voltar para a Instalação")
-            activity.click("Voltar para a Instalação")
+            activity.shows("Tudo certo.", "Voltar")
+            activity.click("Voltar")
             activity.shows("Bateria sem restrição", "Livre em segundo plano")
             activity.doesNotShow("Falta 1 passo", "Faltam 2 passos", "Continuar configuração · falta 1", "Configurar tudo")
         } finally {

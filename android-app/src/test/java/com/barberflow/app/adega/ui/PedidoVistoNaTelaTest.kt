@@ -98,7 +98,7 @@ class PedidoVistoNaTelaTest : ShellHarness() {
         passa(3_000L); encosta(); assertEquals(listOf("a", "b", "c"), vistos("a", "b", "c"))
     }
 
-    @Test @Config(qualifiers = "w360dp-h640dp") fun `a card below the edge of the screen is not seen`() {
+    @Test @Config(qualifiers = "w360dp-h800dp") fun `a card below the edge of the screen is not seen`() {
         val ids = List(8) { "p$it" }.toTypedArray(); chega(*ids); abre().shows("Cliente p0")
         passa(4_000L); encosta()
         assertTrue("p0" in vistos(*ids)); assertFalse("p7" in vistos(*ids))

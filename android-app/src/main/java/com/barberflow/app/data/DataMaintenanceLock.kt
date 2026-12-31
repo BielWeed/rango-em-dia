@@ -40,6 +40,7 @@ object DataMaintenanceLock {
     private val activeMaintenanceCount = AtomicInteger(0)
     private val maintenanceEpoch = AtomicLong(0L)
     private val maintenanceHooks = CopyOnWriteArraySet<() -> Unit>()
+    private val undoneHooks = CopyOnWriteArraySet<() -> Unit>()
 
     /** `true` enquanto restaurar cópia ou apagar dados está em andamento (ou aguardando a trava). */
     val isMaintenanceActive: Boolean
@@ -59,6 +60,25 @@ object DataMaintenanceLock {
 
     internal fun removeMaintenanceHook(hook: () -> Unit) {
         maintenanceHooks.remove(hook)
+    }
+
+    /** Roda depois de uma manutenção que falhou sem mudar o banco, já com a trava solta: as mensagens que chegaram nela foram recusadas. */
+    internal fun addUndoneHook(hook: () -> Unit) {
+        undoneHooks.add(hook)
+    }
+
+    internal fun removeUndoneHook(hook: () -> Unit) {
+        undoneHooks.remove(hook)
+    }
+
+    private fun notifyUndone() {
+        for (hook in undoneHooks) {
+            try {
+                hook()
+            } catch (e: RuntimeException) {
+                runCatching { Log.w("BarberFlow", "maintenance undone hook failed: ${e.javaClass.simpleName}") }
+            }
+        }
     }
 
     internal fun notifyMaintenanceReset() {
@@ -100,6 +120,7 @@ object DataMaintenanceLock {
         coroutineContext.ensureActive()
         return withContextExactVm(NonCancellable) {
             activeMaintenanceCount.incrementAndGet()
+            var undone = false
             try {
                 processingMutex.withLock {
                     val maintenance = MaintenanceContextElement()
@@ -107,12 +128,16 @@ object DataMaintenanceLock {
                         withContextExactVm(maintenance) {
                             block()
                         }
+                    } catch (failure: Throwable) {
+                        undone = maintenance.databaseUntouched
+                        throw failure
                     } finally {
                         if (!maintenance.databaseUntouched) notifyMaintenanceReset()
                     }
                 }
             } finally {
                 activeMaintenanceCount.decrementAndGet()
+                if (undone) notifyUndone()
             }
         }
     }

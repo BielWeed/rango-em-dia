@@ -247,9 +247,9 @@ android {
         targetSdk = if (playBuild) 36 else 35
         // Um número por entrega (teste-17 = 17): o Android recusa voltar a uma versão mais velha, que leria errado o dia da volta,
         // e a atualização não conta como "o celular parou o robô".
-        val entrega = 32
+        val entrega = 36
         versionCode = entrega
-        versionName = "1.0.5"
+        versionName = "1.0.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LICENSE_KEYS_JSON", javaLiteral(publicLicenseKeys))
         // Modo "robô ligado" (serviço em primeiro plano, ADR-0011): reforço removível. A versão da Play Store
@@ -457,10 +457,11 @@ tasks.withType<Test>().configureEach {
         val grupo = grupoTexto.ifEmpty { "todos" }
         if (grupo == "nativo") {
             // Um JVM novo por classe e um so por vez: o que o desenho nativo pega fora do heap volta ao sistema a cada
-            // classe. Cada classe leva ~10 a 135 s e o grupo tem ~170 testes: teto proprio de 25 min (so protege de travar).
+            // classe. Cada classe leva ~10 a 135 s e o grupo passou de 22 min em 30/12/2026: teto proprio de 37 min (so protege
+            // de travar), dentro dos 45 do job.
             forkEvery = 1
             maxParallelForks = 1
-            timeout.set(Duration.ofMinutes(25))
+            timeout.set(Duration.ofMinutes(37))
         }
         // Sem isto a segunda fatia rodada na mesma maquina seria dada como UP-TO-DATE (o filtro por funcao nao e entrada).
         inputs.property("fatiaDeTestes", "$grupo/$fatia/$fatias")

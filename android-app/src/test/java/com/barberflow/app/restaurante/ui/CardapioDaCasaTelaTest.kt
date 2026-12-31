@@ -4,16 +4,16 @@ import androidx.activity.ComponentDialog
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.AnnotatedString
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Cardapio
 import com.barberflow.app.cardapio.CardapioDaCasa
 import com.barberflow.app.cardapio.CasaAgora
 import com.barberflow.app.cardapio.Categoria
+import com.barberflow.app.cardapio.Dias
 import com.barberflow.app.cardapio.Etapa
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.cardapio.Limite
@@ -27,7 +27,6 @@ import com.barberflow.app.ui.ClientesHarness
 import com.barberflow.app.ui.FreshSandboxRunner
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -42,6 +41,7 @@ import java.time.ZoneId
 @Config(sdk = [34], qualifiers = "w360dp-h1000dp-xhdpi")
 class CardapioDaCasaTelaTest : ClientesHarness() {
     private val fuso: ZoneId = ZoneId.of("America/Sao_Paulo")
+    private val sexta: LocalDate = LocalDate.of(2026, 12, 25)
     private val sextaMeioDia: Instant = hora("2026-12-25T12:00:00")
     private val sextaQuatroDaTarde: Instant = hora("2026-12-25T16:00:00")
     private val sextaOitoDaNoite: Instant = hora("2026-12-25T20:00:00")
@@ -52,14 +52,22 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
     private var casaAtual by mutableStateOf(CasaAgora())
     private var agoraAtual by mutableStateOf(sextaMeioDia)
     private var ocupadoAtual by mutableStateOf(false)
+    private var mostrarCardapioIdAtual by mutableStateOf<String?>(null)
 
-    private var toquesInstalacao = 0
     private var toquesHorarios = 0
     private var toquesAdicionarCardapio = 0
-    private val itensAbertos = mutableListOf<String>()
+    private var toquesMostrado = 0
+    private val itensEditados = mutableListOf<String>()
+    private val precosAbertos = mutableListOf<String>()
+    private val oQueAcabouAbertos = mutableListOf<String>()
     private val novosItens = mutableListOf<String>()
     private val acabouItens = mutableListOf<Pair<String, Acabou?>>()
     private val acabouOpcoes = mutableListOf<Pair<String, Acabou?>>()
+    private val acabouTambem = mutableListOf<Triple<Set<String>, Set<String>, Acabou?>>()
+    private val venderHoje = mutableListOf<Pair<String, Boolean>>()
+    private val nomesMudados = mutableListOf<Pair<String, String>>()
+    private val tiposMudados = mutableListOf<Pair<String, TipoCardapio>>()
+    private val cardapiosApagados = mutableListOf<String>()
 
     private fun hora(iso: String): Instant = LocalDateTime.parse(iso).atZone(fuso).toInstant()
 
@@ -69,6 +77,7 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         casa: CasaAgora = CasaAgora(),
         agora: Instant = sextaMeioDia,
         ocupado: Boolean = false,
+        mostrarCardapioId: String? = null,
         escala: Float? = null,
     ) {
         cardapioAtual = cardapio
@@ -76,6 +85,21 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         casaAtual = casa
         agoraAtual = agora
         ocupadoAtual = ocupado
+        mostrarCardapioIdAtual = mostrarCardapioId
+        toquesHorarios = 0
+        toquesAdicionarCardapio = 0
+        toquesMostrado = 0
+        itensEditados.clear()
+        precosAbertos.clear()
+        oQueAcabouAbertos.clear()
+        novosItens.clear()
+        acabouItens.clear()
+        acabouOpcoes.clear()
+        acabouTambem.clear()
+        venderHoje.clear()
+        nomesMudados.clear()
+        tiposMudados.clear()
+        cardapiosApagados.clear()
         mostrar(fontScale = escala) {
             CardapioDaCasaTela(
                 cardapio = cardapioAtual,
@@ -84,102 +108,121 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
                 agora = agoraAtual,
                 fuso = fuso,
                 ocupado = ocupadoAtual,
-                onInstalacao = { toquesInstalacao++ },
                 onHorarios = { toquesHorarios++ },
-                onItem = { itensAbertos += it },
+                onEditar = { itensEditados += it },
+                onMudarPreco = { precosAbertos += it },
+                onOQueAcabou = { oQueAcabouAbertos += it },
                 onNovoItem = { novosItens += it },
                 onAcabouItem = { id, acabou -> acabouItens += id to acabou },
                 onAcabouOpcao = { id, acabou -> acabouOpcoes += id to acabou },
                 onAdicionarCardapio = { toquesAdicionarCardapio++ },
-                onMudarNome = { _, _ -> },
-                onApagarCardapio = {},
+                onMudarNome = { id, nome -> nomesMudados += id to nome },
+                onApagarCardapio = { cardapiosApagados += it },
+                onMudarTipo = { id, tipo -> tiposMudados += id to tipo },
+                onAcabouTambem = { itens, opcoes, acabou -> acabouTambem += Triple(itens, opcoes, acabou) },
+                onVenderHoje = { id, vende -> venderHoje += id to vende },
+                mostrarCardapioId = mostrarCardapioIdAtual,
+                onMostrado = {
+                    toquesMostrado++
+                    mostrarCardapioIdAtual = null
+                },
             )
         }
     }
 
+    private fun rolarAte(texto: String) {
+        var tentativas = 0
+        while (nodeWithTextOrNull(texto) == null && tentativas++ < 8) {
+            rolarLista(400f)
+        }
+    }
+
+    private fun digitar(rotulo: String, valor: String) {
+        val campo = roots().asReversed().flatMap { it.walk().toList() }.firstOrNull { no ->
+            no.config.contains(SemanticsActions.SetText) &&
+                no.walk().any { filho -> filho.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == rotulo } }
+        } ?: error("nenhum campo '$rotulo'; textos: ${texts()}")
+        check(campo.config[SemanticsActions.SetText].action!!.invoke(AnnotatedString(valor))) {
+            "o campo '$rotulo' recusou '$valor'"
+        }
+        settle()
+    }
+
     @Test
-    fun `shows header, chips, status card, item and o que tem hoje`() {
+    fun `mostra cabecalho, chips, horario, cartoes de produto e botao fixo`() {
         abrir()
 
         mostra(
             "3 CARDÁPIOS",
             "Cardápio",
-            "Instalação",
             "Marmitas",
             "Pizzas",
             "Bebidas",
-            "+ Adicionar",
-            "Valendo agora",
-            "Hoje: pedidos das 10h às 14h",
-            "Horários",
+            "+ Novo cardápio",
+            "Vende das 10h às 14h",
+            "Mudar horário",
+            "Hoje não vou vender",
             "Marmita do dia",
-            "P R$ 18 · M R$ 22 · G R$ 27",
-            "Tamanho, mistura, acompanhamentos",
-            "O que tem hoje",
-            "Desligou aqui, sai de todos os itens que têm essa opção.",
-            "Farofa",
-            "Acompanhamentos",
-            "+ Item",
+            "Editar ›",
+            "P 18 · M 22 · G 27",
+            "Mudar preço",
+            "O que acabou?",
+            "+ Cadastrar comida ou bebida",
         )
+        naoMostra("O que tem hoje", "Farofa", "Tamanho, mistura, acompanhamentos")
         assertTrue(
             "título Cardápio precisa ser heading",
             nodeWithText("Cardápio").config.getOrNull(SemanticsProperties.Heading) != null,
         )
-        assertTrue(
-            "O que tem hoje precisa ser heading",
-            nodeWithText("O que tem hoje").config.getOrNull(SemanticsProperties.Heading) != null,
-        )
         assertEquals(true, clickableWithText("Marmitas").config.getOrNull(SemanticsProperties.Selected))
         assertEquals(false, clickableWithText("Pizzas").config.getOrNull(SemanticsProperties.Selected))
 
-        for (chip in listOf("Marmitas", "Pizzas", "Bebidas", "+ Adicionar")) {
-            val no = clickableWithText(chip)
-            assertTrue("$chip precisa de 48 dp de altura; veio ${no.heightDp()}", no.heightDp() >= 47.5f)
+        for (rotulo in listOf("Marmitas", "Pizzas", "Bebidas", "+ Novo cardápio", "Mudar horário", "Hoje não vou vender")) {
+            val no = clickableWithText(rotulo)
+            assertTrue("$rotulo precisa de 48 dp de altura; veio ${no.heightDp()}", no.heightDp() >= 47.5f)
         }
-        assertTrue("+ Item precisa de 56 dp de altura", clickableWithText("+ Item").heightDp() >= 55.5f)
+        assertTrue(
+            "botão cadastrar precisa de 52 dp de altura",
+            clickableWithText("+ Cadastrar comida ou bebida").heightDp() >= 51.5f,
+        )
 
         // Com uma só categoria, o nome dela não aparece como título extra (só o chip).
         assertEquals(1, texts().count { it == "Marmitas" })
 
-        clicar("Instalação")
-        clicar("Horários")
-        clicar("+ Adicionar")
-        assertEquals(1, toquesInstalacao)
+        clicar("Mudar horário")
+        clicar("+ Novo cardápio")
         assertEquals(1, toquesHorarios)
         assertEquals(1, toquesAdicionarCardapio)
     }
 
     @Test
-    fun `chips switch items, categories and hide o que tem hoje when empty`() {
+    fun `chips trocam itens, categorias e botoes conforme o produto tem opcoes`() {
         abrir()
 
-        mostra("Marmita do dia", "O que tem hoje", "Farofa")
+        mostra("Marmita do dia", "O que acabou?")
         naoMostra("Pizza", "Coca-Cola lata")
 
         clicar("Pizzas")
         assertEquals(true, clickableWithText("Pizzas").config.getOrNull(SemanticsProperties.Selected))
         mostra(
-            "Fechado agora",
-            "Hoje: pedidos a partir das 18h",
+            "Fechado agora. Hoje: pedidos a partir das 18h",
             "Pizza",
-            "Broto R$ 28 a R$ 32 · Grande R$ 48 a R$ 56",
-            "O que tem hoje",
-            "Calabresa",
-            "Sabores",
+            "de R$\u00A028 a R$\u00A056",
+            "O que acabou?",
         )
-        naoMostra("Marmita do dia", "Farofa")
+        naoMostra("Marmita do dia")
 
         clicar("Bebidas")
         assertEquals(true, clickableWithText("Bebidas").config.getOrNull(SemanticsProperties.Selected))
         mostra(
-            "Valendo agora",
-            "Sem horário: acompanha o que estiver aberto",
+            "Valendo agora. Sem horário: acompanha o que estiver aberto",
             "Refrigerantes",
             "Coca-Cola lata",
-            "R$ 6",
+            "R$ 6,00",
             "Sucos",
             "Suco de laranja",
-            "R$ 9",
+            "R$ 9,00",
+            "Acabou",
         )
         assertTrue(
             "Refrigerantes precisa ser heading quando há mais de uma categoria",
@@ -189,15 +232,17 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
             "Sucos precisa ser heading quando há mais de uma categoria",
             nodeWithText("Sucos").config.getOrNull(SemanticsProperties.Heading) != null,
         )
-        naoMostra("O que tem hoje", "Desligou aqui, sai de todos os itens que têm essa opção.", "Pizza")
+        assertTrue(nodeWithDescriptionOrNull("Acabou Coca-Cola lata") != null)
+        assertTrue(nodeWithDescriptionOrNull("Acabou Suco de laranja") != null)
+        naoMostra("O que tem hoje", "Pizza", "O que acabou?")
     }
 
     @Test
-    fun `starts on first menu currently open and falls back to first if selected disappears`() {
+    fun `abre no primeiro cardapio aberto agora e volta ao primeiro se o escolhido sumir`() {
         abrir(agora = sextaOitoDaNoite)
 
         assertEquals(true, clickableWithText("Pizzas").config.getOrNull(SemanticsProperties.Selected))
-        mostra("Valendo agora", "Pizza")
+        mostra("Vende das 18h às 0h30", "Pizza")
         naoMostra("Marmita do dia")
 
         // Se o cardápio escolhido sumir, volta para o primeiro ativo.
@@ -210,164 +255,313 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
     }
 
     @Test
-    fun `starts on first menu when none is open`() {
+    fun `abre no primeiro cardapio quando nenhum esta aberto`() {
         abrir(agora = sextaQuatroDaTarde)
 
         assertEquals(true, clickableWithText("Marmitas").config.getOrNull(SemanticsProperties.Selected))
-        mostra("Fechado agora", "Marmita do dia")
+        mostra("Marmita do dia")
+        assertTrue(texts().any { it.startsWith("Fechado agora.") })
     }
 
     @Test
-    fun `turning off asks and returns diaDaCasa including 2am previous day`() {
+    fun `mostrarCardapioId troca o chip escolhido e chama onMostrado`() {
+        abrir()
+
+        assertEquals(true, clickableWithText("Marmitas").config.getOrNull(SemanticsProperties.Selected))
+
+        mostrarCardapioIdAtual = "bebidas"
+        settle()
+
+        assertEquals(true, clickableWithText("Bebidas").config.getOrNull(SemanticsProperties.Selected))
+        mostra("Coca-Cola lata")
+        assertEquals(1, toquesMostrado)
+    }
+
+    @Test
+    fun `acabou em produto simples pergunta e devolve diaDaCasa inclusive as 2h da madrugada`() {
         abrir(agora = sextaMeioDia)
+        clicar("Bebidas")
 
-        val chaveFarofa = nodeWithDescription("Farofa, tem hoje")
-        assertEquals(Role.Switch, chaveFarofa.role())
-        assertEquals(ToggleableState.On, chaveFarofa.config.getOrNull(SemanticsProperties.ToggleableState))
-
-        tocar(chaveFarofa, "Farofa")
-        mostra("Acabou Farofa?", "O robô para de oferecer.", "Só hoje, volta às 6h", "Até eu religar", "Cancelar")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
+        mostra("Acabou Coca-Cola lata?", "O robô para de oferecer.", "Só hoje, volta às 6h", "Até eu religar", "Cancelar")
         clicar("Só hoje, volta às 6h")
 
-        assertEquals(listOf("farofa" to Acabou(LocalDate.of(2026, 12, 25))), acabouOpcoes)
-        naoMostra("Acabou Farofa?")
+        assertEquals(listOf("coca" to Acabou(sexta)), acabouItens)
+        naoMostra("Acabou Coca-Cola lata?")
         fechaHarness()
 
         // Às 2h da manhã de sábado (26/12), o dia da casa ainda é sexta (25/12).
         abrir(agora = sabadoDuasDaManha)
-        tocar(nodeWithDescription("Marmita do dia, tem hoje"), "Marmita do dia")
-        mostra("Acabou Marmita do dia?", "O robô para de oferecer.")
+        clicar("Bebidas")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
+        mostra("Acabou Coca-Cola lata?", "O robô para de oferecer.")
         clicar("Só hoje, volta às 6h")
 
-        assertEquals(listOf("marmita-dia" to Acabou(LocalDate.of(2026, 12, 25))), acabouItens)
+        assertEquals(listOf("coca" to Acabou(sexta)), acabouItens)
     }
 
     @Test
-    fun `turning off with ate eu religar returns Acabou null`() {
+    fun `acabou com ate eu religar devolve Acabou null`() {
         abrir()
+        clicar("Bebidas")
 
-        tocar(nodeWithDescription("Farofa, tem hoje"), "Farofa")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
         clicar("Até eu religar")
-        assertEquals(listOf("farofa" to Acabou(null)), acabouOpcoes)
 
-        tocar(nodeWithDescription("Marmita do dia, tem hoje"), "Marmita do dia")
-        clicar("Até eu religar")
-        assertEquals(listOf("marmita-dia" to Acabou(null)), acabouItens)
+        assertEquals(listOf("coca" to Acabou(null)), acabouItens)
     }
 
     @Test
-    fun `turning on calls callback directly with null without dialog`() {
-        val sexta = LocalDate.of(2026, 12, 25)
+    fun `produto acabado mostra aviso certo e Voltou chama callback direto sem dialogo`() {
         val base = cardapioDeExemplo()
         val comAcabados = base.copy(
-            itens = base.itens.map { if (it.id == "marmita-dia") it.copy(acabou = Acabou(sexta)) else it },
-            lista = base.lista.map { if (it.id == "farofa") it.copy(acabou = Acabou(null)) else it },
+            itens = base.itens.map {
+                when (it.id) {
+                    "marmita-dia" -> it.copy(acabou = Acabou(sexta))
+                    "coca" -> it.copy(acabou = Acabou(null))
+                    else -> it
+                }
+            },
         )
-        abrir(cardapio = comAcabados)
+        abrir(cardapio = comAcabados, agora = sextaMeioDia)
 
-        mostra("3 CARDÁPIOS · 2 ITENS ACABARAM", "ACABOU · só hoje, volta às 6h", "ACABOU · até você religar")
+        mostra("3 CARDÁPIOS · 2 ITENS ACABARAM", "Acabou. Volta amanhã às 6h")
+        naoMostra("P 18 · M 22 · G 27", "O que acabou?")
 
-        val chaveItem = nodeWithDescription("Marmita do dia, acabou")
-        assertEquals(ToggleableState.Off, chaveItem.config.getOrNull(SemanticsProperties.ToggleableState))
-        tocar(chaveItem, "Marmita do dia")
+        tocar(nodeWithDescription("Voltou Marmita do dia"), "Voltou Marmita do dia")
         naoMostra("Acabou Marmita do dia?")
         assertEquals(listOf("marmita-dia" to null), acabouItens)
 
-        val chaveOpcao = nodeWithDescription("Farofa, acabou")
-        assertEquals(ToggleableState.Off, chaveOpcao.config.getOrNull(SemanticsProperties.ToggleableState))
-        tocar(chaveOpcao, "Farofa")
-        naoMostra("Acabou Farofa?")
-        assertEquals(listOf("farofa" to null), acabouOpcoes)
+        clicar("Bebidas")
+        mostra("Acabou até você tocar em Voltou")
+        tocar(nodeWithDescription("Voltou Coca-Cola lata"), "Voltou Coca-Cola lata")
+        naoMostra("Acabou Coca-Cola lata?")
+        assertEquals(listOf("marmita-dia" to null, "coca" to null), acabouItens)
+        fechaHarness()
+
+        // De madrugada (2h de sábado), o dia da casa ainda é sexta: volta hoje às 6h.
+        abrir(cardapio = comAcabados, agora = sabadoDuasDaManha)
+        mostra("Acabou. Volta hoje às 6h")
     }
 
     @Test
-    fun `canceling or dismissing dialog calls nothing and keeps switch on`() {
+    fun `cancelar ou voltar no dialogo de acabou nao chama nada e mantem botao Acabou`() {
         abrir()
+        clicar("Bebidas")
 
-        tocar(nodeWithDescription("Farofa, tem hoje"), "Farofa")
-        mostra("Acabou Farofa?")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
+        mostra("Acabou Coca-Cola lata?")
         clicar("Cancelar")
-        naoMostra("Acabou Farofa?")
-        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouOpcoes)
-        assertEquals(ToggleableState.On, nodeWithDescription("Farofa, tem hoje").config.getOrNull(SemanticsProperties.ToggleableState))
+        naoMostra("Acabou Coca-Cola lata?")
+        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouItens)
+        assertTrue(nodeWithDescriptionOrNull("Acabou Coca-Cola lata") != null)
 
         // Fechar o diálogo pelo voltar do sistema também não chama nada.
-        tocar(nodeWithDescription("Farofa, tem hoje"), "Farofa")
-        mostra("Acabou Farofa?")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
+        mostra("Acabou Coca-Cola lata?")
         val janela = ShadowDialog.getShownDialogs().last { it.isShowing } as ComponentDialog
         janela.onBackPressedDispatcher.onBackPressed()
         settle()
 
-        naoMostra("Acabou Farofa?")
-        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouOpcoes)
-        assertEquals(ToggleableState.On, nodeWithDescription("Farofa, tem hoje").config.getOrNull(SemanticsProperties.ToggleableState))
+        naoMostra("Acabou Coca-Cola lata?")
+        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouItens)
+        assertTrue(nodeWithDescriptionOrNull("Acabou Coca-Cola lata") != null)
     }
 
     @Test
-    fun `double tap on dialog option calls callback once`() {
+    fun `toque duplo no dialogo de acabou chama callback uma vez`() {
         abrir()
+        clicar("Bebidas")
 
-        tocar(nodeWithDescription("Farofa, tem hoje"), "Farofa")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
         val botao = clickableWithText("Só hoje, volta às 6h")
         val acao = botao.config[SemanticsActions.OnClick].action!!
         acao.invoke()
         runCatching { acao.invoke() }
         settle()
 
-        assertEquals(listOf("farofa" to Acabou(LocalDate.of(2026, 12, 25))), acabouOpcoes)
+        assertEquals(listOf("coca" to Acabou(sexta)), acabouItens)
     }
 
     @Test
-    fun `shows missing price alert in place of detail`() {
+    fun `mesmo nome em outro lugar pergunta na lista ao desligar e ao religar`() {
+        abrir(cardapio = cardapioComMesmoNome(), turnos = turnosLanches())
+        clicar("Bebidas")
+
+        tocar(nodeWithDescription("Acabou Refrigerante lata"), "Acabou Refrigerante lata")
+        clicar("Só hoje, volta às 6h")
+        assertEquals(listOf("item-refri" to Acabou(sexta)), acabouItens)
+
+        // Só pergunta depois que a primeira mudança entra no cardápio gravado.
+        cardapioAtual = cardapioAtual.copy(
+            itens = cardapioAtual.itens.map { if (it.id == "item-refri") it.copy(acabou = Acabou(sexta)) else it },
+        )
+        settle()
+
+        mostra(
+            "Refrigerante lata acabou em Combo também?",
+            "Lá continua ligado, e o robô segue vendendo.",
+            "Sim, desligar lá também",
+            "Não, só aqui",
+        )
+        clicar("Sim, desligar lá também")
+        assertEquals(listOf(Triple(emptySet<String>(), setOf("casa-refri"), Acabou(sexta))), acabouTambem)
+        naoMostra("Refrigerante lata acabou em Combo também?")
+
+        cardapioAtual = cardapioAtual.copy(
+            lista = cardapioAtual.lista.map { if (it.id == "casa-refri") it.copy(acabou = Acabou(sexta)) else it },
+        )
+        settle()
+
+        tocar(nodeWithDescription("Voltou Refrigerante lata"), "Voltou Refrigerante lata")
+        cardapioAtual = cardapioAtual.copy(
+            itens = cardapioAtual.itens.map { if (it.id == "item-refri") it.copy(acabou = null) else it },
+        )
+        settle()
+
+        mostra(
+            "Refrigerante lata voltou em Combo também?",
+            "Lá continua desligado.",
+            "Sim, ligar lá também",
+            "Não, só aqui",
+        )
+        clicar("Não, só aqui")
+        naoMostra("Refrigerante lata voltou em Combo também?")
+        assertEquals(1, acabouTambem.size)
+    }
+
+    @Test
+    fun `mostra alerta de preco faltando e so mostra detalhe quando nao vende todo dia`() {
         val base = cardapioDeExemplo()
-        val semPrecoNoP = base.copy(
+        val alterado = base.copy(
+            itens = base.itens.map { if (it.id == "marmita-dia") it.copy(dias = Dias(setOf(5))) else it },
             opcoes = base.opcoes.map { if (it.id == "op-tam-p") it.copy(precoCents = null) else it },
         )
-        abrir(cardapio = semPrecoNoP)
+        abrir(cardapio = alterado)
 
-        mostra("Marmita do dia", "P sem preço · M R$ 22 · G R$ 27", "Não aparece: falta o preço")
-        naoMostra("Tamanho, mistura, acompanhamentos")
+        mostra("Marmita do dia", "P sem preço · M 22 · G 27", "Não aparece: falta o preço", "Só sexta.")
     }
 
     @Test
-    fun `tapping item row calls onItem and tapping switch does not`() {
+    fun `toques no cartao chamam onEditar, onMudarPreco, onOQueAcabou e onAcabou sem misturar`() {
         abrir()
 
-        val linhaItem = clickableWithText("Marmita do dia")
-        assertNull(
-            "a linha não repete a descrição da chave",
-            linhaItem.config.getOrNull(SemanticsProperties.ContentDescription),
-        )
-
         clicar("Marmita do dia")
-        assertEquals(listOf("marmita-dia"), itensAbertos)
+        assertEquals(listOf("marmita-dia"), itensEditados)
+        assertTrue(precosAbertos.isEmpty())
+        assertTrue(oQueAcabouAbertos.isEmpty())
+
+        tocar(nodeWithDescription("Mudar preço de Marmita do dia"), "Mudar preço")
+        assertEquals(listOf("marmita-dia"), precosAbertos)
+        assertEquals(listOf("marmita-dia"), itensEditados)
+
+        tocar(nodeWithDescription("O que acabou? Marmita do dia"), "O que acabou?")
+        assertEquals(listOf("marmita-dia"), oQueAcabouAbertos)
         naoMostra("Acabou Marmita do dia?")
 
-        tocar(nodeWithDescription("Marmita do dia, tem hoje"), "Marmita do dia")
-        mostra("Acabou Marmita do dia?")
-        assertEquals("tocar na chave não chama onItem", listOf("marmita-dia"), itensAbertos)
+        clicar("Bebidas")
+        tocar(nodeWithDescription("Acabou Coca-Cola lata"), "Acabou Coca-Cola lata")
+        mostra("Acabou Coca-Cola lata?")
+        assertEquals("tocar em Acabou não chama onEditar nem onOQueAcabou", listOf("marmita-dia"), itensEditados)
+        assertEquals(listOf("marmita-dia"), oQueAcabouAbertos)
     }
 
     @Test
-    fun `fab sends selected cardapio id and empty menu shows empty state`() {
+    fun `botao cadastrar envia o cardapio escolhido e cardapio vazio mostra aviso`() {
         val base = cardapioDeExemplo()
         val bebidasSemItens = base.copy(
             itens = base.itens.filterNot { it.categoriaId == "cat-refri" || it.categoriaId == "cat-sucos" },
         )
         abrir(cardapio = bebidasSemItens)
 
-        clicar("+ Item")
+        clicar("+ Cadastrar comida ou bebida")
         clicar("Pizzas")
-        clicar("+ Item")
+        clicar("+ Cadastrar comida ou bebida")
         clicar("Bebidas")
-        mostra("Nenhum item neste cardápio", "Toque em + Item para criar o primeiro.")
-        clicar("+ Item")
+        mostra("Este cardápio está vazio", "Toque em + Cadastrar comida ou bebida.")
+        clicar("+ Cadastrar comida ou bebida")
 
         assertEquals(listOf("marmitas", "pizzas", "bebidas"), novosItens)
     }
 
     @Test
-    fun `rotation keeps selected chip`() {
+    fun `hoje nao vou vender pergunta, voltar a vender chama direto e casa fechada esconde botao`() {
+        abrir()
+
+        clicar("Hoje não vou vender")
+        mostra("Não vender Marmitas hoje?", "O robô para de oferecer Marmitas. Amanhã volta sozinho.")
+        clicar("Cancelar")
+        naoMostra("Não vender Marmitas hoje?")
+        assertTrue(venderHoje.isEmpty())
+
+        clicar("Hoje não vou vender")
+        clicar("Hoje não vou vender")
+        assertEquals(listOf("marmitas" to false), venderHoje)
+        naoMostra("Não vender Marmitas hoje?")
+
+        // Com o cardápio fechado hoje, mostra Voltar a vender e chama direto sem diálogo.
+        cardapioAtual = cardapioAtual.copy(
+            cardapios = cardapioAtual.cardapios.map { if (it.id == "marmitas") it.copy(fechado = Acabou(sexta)) else it },
+        )
+        settle()
+        mostra("Fechado por você. Só hoje, volta às 6h", "Voltar a vender")
+        clicar("Voltar a vender")
+        assertEquals(listOf("marmitas" to false, "marmitas" to true), venderHoje)
+        naoMostra("Não vender Marmitas hoje?")
+
+        // Com a casa inteira fechada, o botão por cardápio some.
+        casaAtual = CasaAgora(fechada = Acabou(sexta))
+        settle()
+        naoMostra("Hoje não vou vender", "Voltar a vender")
+    }
+
+    @Test
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp-xhdpi")
+    fun `cuidar do cardapio permite mudar nome, vender junto, dar horario proprio e apagar`() {
+        abrir()
+
+        rolarAte("Mudar o nome de Marmitas")
+        clicar("Mudar o nome de Marmitas")
+        mostra("Nome do cardápio")
+        digitar("Nome", "   ")
+        mostra("Coloque um nome.")
+        assertFalse(clickableWithText("Salvar").isEnabled())
+        digitar("Nome", "  Almoço da Lu ")
+        clicar("Salvar")
+        assertEquals(listOf("marmitas" to "Almoço da Lu"), nomesMudados)
+
+        clicar("Pizzas")
+        rolarAte("Vender Pizzas junto com os outros")
+        clicar("Vender Pizzas junto com os outros")
+        mostra("Vender Pizzas junto?")
+        clicar("Vender junto")
+        assertEquals(listOf("pizzas" to TipoCardapio.ACOMPANHANTE), tiposMudados)
+
+        clicar("Bebidas")
+        rolarAte("Dar horário próprio a Bebidas")
+        clicar("Dar horário próprio a Bebidas")
+        mostra("Dar horário próprio a Bebidas?")
+        clicar("Dar horário próprio")
+        assertEquals(listOf("pizzas" to TipoCardapio.ACOMPANHANTE, "bebidas" to TipoCardapio.PRINCIPAL), tiposMudados)
+
+        rolarAte("Apagar Bebidas")
+        clicar("Apagar Bebidas")
+        mostra("Apagar Bebidas?", "Os 2 itens e os horários dele saem junto. Não dá para desfazer.")
+        clicar("Cancelar")
+        assertTrue(cardapiosApagados.isEmpty())
+
+        clicar("Apagar Bebidas")
+        clicar("Apagar")
+        assertEquals(listOf("bebidas"), cardapiosApagados)
+
+        // Com um único cardápio ativo, não oferece apagar.
+        cardapioAtual = cardapioAtual.copy(cardapios = listOf(cardapioAtual.cardapios.first()))
+        settle()
+        naoMostra("Apagar Marmitas")
+    }
+
+    @Test
+    fun `girar o celular mantem o chip escolhido`() {
         abrir()
 
         clicar("Pizzas")
@@ -378,77 +572,75 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
         assertEquals(true, clickableWithText("Pizzas").config.getOrNull(SemanticsProperties.Selected))
         mostra("Pizza")
         naoMostra("Marmita do dia")
-        clicar("+ Item")
+        clicar("+ Cadastrar comida ou bebida")
         assertEquals(listOf("pizzas"), novosItens)
     }
 
     @Test
-    fun `busy disables controls and ignores clicks`() {
+    @Config(sdk = [34], qualifiers = "w360dp-h1600dp-xhdpi")
+    fun `ocupado desabilita controles e ignora cliques`() {
         abrir(ocupado = true)
 
         assertFalse(nodeWithText("Pizzas").isEnabled())
-        assertFalse(nodeWithText("+ Adicionar").isEnabled())
-        assertFalse(nodeWithText("Valendo agora").isEnabled())
+        assertFalse(nodeWithText("+ Novo cardápio").isEnabled())
+        assertFalse(nodeWithText("Mudar horário").isEnabled())
+        assertFalse(nodeWithText("Hoje não vou vender").isEnabled())
         assertFalse(nodeWithText("Marmita do dia").isEnabled())
-        assertFalse(nodeWithDescription("Marmita do dia, tem hoje").isEnabled())
-        assertFalse(nodeWithDescription("Farofa, tem hoje").isEnabled())
-        assertFalse(nodeWithText("+ Item").isEnabled())
+        assertFalse(nodeWithDescription("Mudar preço de Marmita do dia").isEnabled())
+        assertFalse(nodeWithDescription("O que acabou? Marmita do dia").isEnabled())
+        assertFalse(nodeWithText("+ Cadastrar comida ou bebida").isEnabled())
+        rolarAte("Apagar Marmitas")
+        assertFalse(nodeWithText("Mudar o nome de Marmitas").isEnabled())
+        assertFalse(nodeWithText("Vender Marmitas junto com os outros").isEnabled())
+        assertFalse(nodeWithText("Apagar Marmitas").isEnabled())
 
         for (no in listOf(
             nodeWithText("Pizzas"),
-            nodeWithText("+ Adicionar"),
-            nodeWithText("Valendo agora"),
+            nodeWithText("+ Novo cardápio"),
+            nodeWithText("Mudar horário"),
+            nodeWithText("Hoje não vou vender"),
             nodeWithText("Marmita do dia"),
-            nodeWithDescription("Marmita do dia, tem hoje"),
-            nodeWithDescription("Farofa, tem hoje"),
-            nodeWithText("+ Item"),
-            clickableWithText("Instalação"),
+            nodeWithDescription("Mudar preço de Marmita do dia"),
+            nodeWithDescription("O que acabou? Marmita do dia"),
+            nodeWithText("+ Cadastrar comida ou bebida"),
+            nodeWithText("Mudar o nome de Marmitas"),
+            nodeWithText("Vender Marmitas junto com os outros"),
+            nodeWithText("Apagar Marmitas"),
         )) {
             no.config.getOrNull(SemanticsActions.OnClick)?.action?.invoke()
         }
         settle()
 
-        assertEquals(0, toquesInstalacao)
         assertEquals(0, toquesHorarios)
         assertEquals(0, toquesAdicionarCardapio)
-        assertEquals(emptyList<String>(), itensAbertos)
-        assertEquals(emptyList<String>(), novosItens)
-        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouItens)
-        assertEquals(emptyList<Pair<String, Acabou?>>(), acabouOpcoes)
-        naoMostra("Acabou Farofa?", "Acabou Marmita do dia?")
+        assertTrue(itensEditados.isEmpty())
+        assertTrue(precosAbertos.isEmpty())
+        assertTrue(oQueAcabouAbertos.isEmpty())
+        assertTrue(novosItens.isEmpty())
+        assertTrue(acabouItens.isEmpty())
+        assertTrue(acabouOpcoes.isEmpty())
+        assertTrue(venderHoje.isEmpty())
+        assertTrue(nomesMudados.isEmpty())
+        assertTrue(tiposMudados.isEmpty())
+        assertTrue(cardapiosApagados.isEmpty())
+        naoMostra("Não vender Marmitas hoje?", "Nome do cardápio", "Apagar Marmitas?")
     }
 
     @Test
-    fun `switch stays beside text up to 1_5 font scale and stacks below above 1_5`() {
-        abrir(escala = 1.5f)
-        val textoNormal = nodeWithText("Marmita do dia")
-        val chaveNormal = nodeWithDescription("Marmita do dia, tem hoje")
-        assertTrue(
-            "em 1,5x a chave ainda fica à direita do texto",
-            chaveNormal.boundsInRoot.left >= textoNormal.boundsInRoot.right - 1f,
-        )
-        fechaHarness()
+    @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    fun `letra grande em 360x640 mantem botoes do cartao e cadastrar dentro da tela com toque de 48 dp`() {
+        abrir(escala = 1.3f)
 
-        abrir(escala = 1.6f)
-        val textoGrande = nodeWithText("Marmita do dia")
-        val chaveGrande = nodeWithDescription("Marmita do dia, tem hoje")
-        assertTrue(
-            "acima de 1,5x a chave vai para baixo do texto",
-            chaveGrande.boundsInRoot.top >= textoGrande.boundsInRoot.bottom - 1f,
-        )
-    }
-
-    @Test
-    fun `item and option with the same id coexist in the list`() {
-        val base = cardapioDeExemplo()
-        val mesmoId = base.copy(
-            itens = base.itens + Item("farofa", "cat-marmitas", "Porção de farofa", precoCents = 800, ordem = 1),
-        )
-        abrir(cardapio = mesmoId)
-
-        mostra("Porção de farofa", "R$ 8", "Farofa")
-        assertEquals(ToggleableState.On, nodeWithDescription("Porção de farofa, tem hoje").config.getOrNull(SemanticsProperties.ToggleableState))
-        assertEquals(ToggleableState.On, nodeWithDescription("Farofa, tem hoje").config.getOrNull(SemanticsProperties.ToggleableState))
+        val limiteDireito = 360f * density + 2f
+        for (no in listOf(
+            clickableWithText("Marmita do dia"),
+            nodeWithDescription("Mudar preço de Marmita do dia"),
+            nodeWithDescription("O que acabou? Marmita do dia"),
+            clickableWithText("+ Cadastrar comida ou bebida"),
+        )) {
+            assertTrue("área de toque >= 48 dp; veio ${no.heightDp()}", no.heightDp() >= 47.5f)
+            assertTrue("botão não pode sair da tela; right=${no.boundsInRoot.right}", no.boundsInRoot.right <= limiteDireito)
+        }
     }
 
     private fun turnosDeExemplo(): List<Turno> =
@@ -457,6 +649,33 @@ class CardapioDaCasaTelaTest : ClientesHarness() {
                 Turno("tp-5", "pizzas", diaIso = 5, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1470),
                 Turno("tp-6", "pizzas", diaIso = 6, aceitaDe = 1080, entregaDe = 1110, aceitaAte = 1470),
             )
+
+    private fun turnosLanches(): List<Turno> =
+        (1..7).map { Turno("tl-$it", "lanches", it, aceitaDe = 600, entregaDe = 660, aceitaAte = 1320) }
+
+    private fun cardapioComMesmoNome(): CardapioDaCasa = CardapioDaCasa(
+        cardapios = listOf(
+            Cardapio("lanches", "Lanches", TipoCardapio.PRINCIPAL, ordem = 0),
+            Cardapio("bebidas", "Bebidas", TipoCardapio.ACOMPANHANTE, ordem = 1),
+        ),
+        categorias = listOf(
+            Categoria("cat-lanches", "lanches", "Lanches", ordem = 0),
+            Categoria("cat-bebidas", "bebidas", "Bebidas", variosDeUmaVez = true, ordem = 0),
+        ),
+        itens = listOf(
+            Item("combo", "cat-lanches", "Combo", precoCents = 2_500L, ordem = 0),
+            Item("item-refri", "cat-bebidas", "Refrigerante lata", precoCents = 600L, ordem = 0),
+        ),
+        etapas = listOf(
+            Etapa("et-beb", "combo", TipoEtapa.ESCOLHA, "bebida", Limite(1, 1), ordem = 0),
+        ),
+        opcoes = listOf(
+            OpcaoDaEtapa("op-refri", "et-beb", "casa-refri", precoCents = 0L, ordem = 0),
+        ),
+        lista = listOf(
+            OpcaoDaCasa("casa-refri", "Refrigerante lata"),
+        ),
+    )
 
     private fun cardapioDeExemplo(): CardapioDaCasa = CardapioDaCasa(
         cardapios = listOf(

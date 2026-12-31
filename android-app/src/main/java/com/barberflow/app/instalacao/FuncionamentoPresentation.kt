@@ -199,7 +199,7 @@ fun buildFuncionamentoStatusLines(
         )
         !robot.storeRegistered -> FuncionamentoStatusLine(
             id = "whatsapp",
-            text = "Não está respondendo — coloque o nome da casa na aba Casa",
+            text = "Não está respondendo — coloque o nome do restaurante em Ajustes",
             tone = FuncionamentoStatusTone.ERROR,
         )
         else -> FuncionamentoStatusLine(

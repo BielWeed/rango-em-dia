@@ -18,25 +18,19 @@ import com.barberflow.app.data.ClientEntity
 internal object ClientesTextos {
     const val CANCELAR = "Cancelar"
 
-    // ---- Topo: cabeçalho e robô geral (telas 01 a 01d, 05b)
+    // ---- Topo: cabeçalho e robô geral (só o estado: a chave é a de Ajustes)
     fun cadastrados(total: Int): String = when (total) {
         0 -> "NENHUM CADASTRADO"
         1 -> "1 CADASTRADO"
         else -> "$total CADASTRADOS"
     }
-    /** O que o leitor de tela fala na chave do robô geral. */
-    const val DESCRICAO_CHAVE = "Robô para todos"
     const val ROBO_LIGADO = "Robô ligado"
     fun roboLigadoAtendendo(agora: Int): String = if (agora <= 0) ROBO_LIGADO else "Robô ligado · atendendo $agora agora"
     const val ROBO_DESLIGADO = "Robô desligado para todos"
     fun roboPausaDaHora(hora: String): String = "Em pausa por muitas mensagens. Volta sozinho às $hora."
     const val ROBO_CONFERINDO = "Conferindo…"
     const val BOTAO_RESOLVER = "Resolver"
-    const val LINK_DESLIGAR_ROBO = "Desligar o robô"
-    const val DESLIGAR_TITULO = "Desligar o robô para todos?"
-    const val DESLIGAR_MENSAGEM =
-        "Ninguém recebe resposta do robô até você ligar de novo. Para parar só uma pessoa, toque nela na lista."
-    const val DESLIGAR_CONFIRMAR = "Desligar"
+    const val BOTAO_ABRIR_AJUSTES = "Abrir Ajustes"
 
     // ---- Busca, filtros e atalhos
     const val BUSCA_TODOS = "Buscar por nome ou telefone"
@@ -58,12 +52,35 @@ internal object ClientesTextos {
     const val BOTAO_NOVO_CLIENTE = "Novo cliente"
     const val BLOQUEADOS_LEGENDA = "O robô não responde estas pessoas."
 
-    // ---- Quem escreveu e não é cliente (D3, D6)
-    fun verTodosQueEscreveram(quantos: Int): String = "Ver todos que escreveram ($quantos)"
-    const val MOSTRAR_MENOS = "Mostrar menos"
+    // ---- Pessoas sem cadastro: quem escreveu e não é cliente (30/12/2026: cartão e página próprios, fora da lista de clientes)
+    const val SEM_CADASTRO_TITULO = "Pessoas sem cadastro"
+    fun escreveramNoWhatsApp(quantos: Int): String =
+        if (quantos == 1) "1 escreveu no WhatsApp" else "$quantos escreveram no WhatsApp"
+    fun bloquearPessoa(nome: String): String = "$BOTAO_BLOQUEAR $nome"
 
-    /** [quando]: "há 5 min", "ontem", "às 08:40". */
-    fun escreveuNaoECliente(quando: String): String = "Escreveu $quando · não é cliente"
+    /** [quando]: "há 5 min", "ontem", "25 dez", "às 08:40". */
+    fun escreveu(quando: String): String = "Escreveu $quando"
+
+    /** Onde a pessoa aparece junto de clientes (Bloqueados) ou sozinha (a ficha dela): ali é preciso dizer. */
+    fun semCadastro(texto: String): String = "$texto · sem cadastro"
+
+    // O alto da página: só diz que o robô responde quando ele está mesmo respondendo.
+    const val SEM_CADASTRO_RESPONDE =
+        "Elas escreveram no WhatsApp e o robô responde normalmente. Se for família ou fornecedor, bloqueie para o robô não responder."
+    const val SEM_CADASTRO_RESPONDE_MENOS_COM_VOCE =
+        "Elas escreveram no WhatsApp e o robô responde, menos quem está com você. Se for família ou fornecedor, bloqueie para o robô não responder."
+    const val SEM_CADASTRO_TODAS_COM_VOCE =
+        "Elas escreveram no WhatsApp e estão com você: o robô parou. Se for família ou fornecedor, bloqueie para o robô não responder."
+    const val SEM_CADASTRO_DESLIGADO =
+        "Elas escreveram no WhatsApp. O robô está desligado e não responde ninguém. Se for família ou fornecedor, bloqueie para ele não responder quando você ligar."
+    const val SEM_CADASTRO_PARADO =
+        "Elas escreveram no WhatsApp. O robô não está respondendo: veja o motivo no topo de Clientes. Se for família ou fornecedor, bloqueie para ele não responder quando voltar."
+    const val SEM_CADASTRO_CONFERINDO =
+        "Elas escreveram no WhatsApp. O app ainda está vendo se o robô pode responder. Se for família ou fornecedor, bloqueie para o robô não responder."
+    const val SEM_CADASTRO_NAO_CONFERIDO =
+        "Elas escreveram no WhatsApp. Se for família ou fornecedor, bloqueie para o robô não responder."
+    const val SEM_CADASTRO_VAZIO_TITULO = "Ninguém sem cadastro"
+    const val SEM_CADASTRO_VAZIO_TEXTO = "Quem escrever no WhatsApp e ainda não for cliente aparece aqui."
 
     // ---- Origem e datas da linha do cliente
     const val ORIGEM_MANUAL = "Cadastrado por você"
@@ -87,6 +104,8 @@ internal object ClientesTextos {
     const val VAZIO_TODOS_TEXTO = "Traga os clientes dos contatos do celular. Quem escrever no WhatsApp, o robô cadastra sozinho."
     /** Aviso na tela vazia para tirar família, fornecedor e motoboy do robô antes de ter o primeiro cliente. */
     const val VAZIO_TODOS_BLOQUEAR_TEXTO = "Família, fornecedor e motoboy: bloqueie, e o robô não responde."
+    // Com o cartão "Pessoas sem cadastro" logo acima, dizer que o robô cadastra quem escreve pareceria mentira.
+    const val VAZIO_TODOS_TEXTO_COM_SEM_CADASTRO = "Traga os clientes dos contatos do celular ou cadastre à mão."
     const val VAZIO_COM_VOCE_TITULO = "Ninguém esperando você"
     const val VAZIO_COM_VOCE_TEXTO = "O robô está cuidando de todas as conversas."
     // Robô desligado, pausado ou sem um passo feito: "o robô está cuidando" seria mentira.
@@ -300,7 +319,7 @@ internal object ClientesTextos {
     const val REMOVER_AVISO = "Só dá para remover quem nunca fez pedido."
     fun removerTitulo(nome: String): String = "Remover $nome?"
     private const val REMOVER_MENSAGEM =
-        "Ele sai de Clientes. Se escrever de novo, volta a aparecer como “não é cliente” e o robô pergunta o nome."
+        "Ele sai de Clientes. Se escrever de novo, volta a aparecer em “Pessoas sem cadastro” e o robô pergunta o nome."
 
     /** Remover não desbloqueia: com conversa bloqueada, prometer que o robô pergunta o nome seria falso. */
     fun removerMensagem(temBloqueada: Boolean, temAtiva: Boolean): String = when {
@@ -373,6 +392,8 @@ internal object ClientesTextos {
 
     // ---- Faixa depois de bloquear (03d)
     fun bloqueadoAviso(nome: String): String = "$nome bloqueado."
+    fun bloqueadoSemDesfazerAviso(nome: String): String =
+        "$nome bloqueado. Para desbloquear, toque nessa pessoa em Clientes › Bloqueados."
     fun bloqueadoAntes(nome: String): String = "$nome bloqueado. O robô não vai responder quando ele escrever."
     const val DESFAZER = "Desfazer"
 

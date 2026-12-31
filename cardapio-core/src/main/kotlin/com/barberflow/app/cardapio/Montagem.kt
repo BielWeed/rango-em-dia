@@ -440,12 +440,15 @@ internal class Motor(private val casa: CasaNoTurno) {
         val agora = paginas(m).flatten().associateBy { it.token }
         // O que ele já tinha marcado também: o preço novo da calabresa entraria calado junto com o frango de agora.
         val jaMarcados = m.marcados.map { m.mostrados.indexOf("opcao:$it") }.filter { it >= 0 }
-        val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
+        val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] }?.let { it to m.lidos[i] } }
         if (mudaram.isEmpty()) return null
         val novo = reexibir(m) as? Passo.Mostrar ?: return null
         // O tamanho acabou e a pergunta já é outra: sem ele, o sabor sairia por "R$ 0,00". Basta o que a pergunta nova já diz.
         if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
-        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo.removeSuffix(" ✓") })), refeita = true)
+        // Só a conta mudou: repetir "Calabresa, R$ 48,00" como novidade confundiria, porque o preço de cada sabor é o mesmo.
+        val soAConta = mudaram.all { (o, lido) -> o.lido - lido == LIDO_MAIS_CARO || lido - o.lido == LIDO_MAIS_CARO }
+        val aviso = if (soAConta) Avisos.MUDOU_A_CONTA else Avisos.mudouNaLista(mudaram.map { (o, _) -> o.rotulo.removeSuffix(" ✓") })
+        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + aviso), refeita = true)
     }
 
     /** A casa apagou o acréscimo: para o cliente é igual a ter acabado. Só faltar no tamanho novo dele é outra conversa. */
@@ -602,7 +605,7 @@ internal class Motor(private val casa: CasaNoTurno) {
 
     fun buscar(m: Montagem, escrito: String): Passo? {
         if (m.conferencia != null) return null
-        return when (val r = procurar(m, escrito, casa, listas)) {
+        return when (val r = semRegistroVemComoParecido(procurar(m, escrito, casa, listas), escrito, casa.cardapio)) {
             null -> null
             is ResultadoDaBusca.EmFalta -> abrir(m, r.avisos, refeita = true)
             is ResultadoDaBusca.Lista -> mostrar(
@@ -1066,10 +1069,12 @@ internal class Motor(private val casa: CasaNoTurno) {
         val nomes = linha.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }
         if (perdidas.isNotEmpty()) mudancas += Mudanca.Acabou(listas.nomeNoAviso(linha), perdidas.map { nomes[it].orEmpty() })
         val restam = Escolhas(porEtapa)
-        val aindaTira = retiraveis(item, restam).map { it.chave }.toSet()
+        val tiraHoje = retiraveis(item, restam)
+        val aindaTira = tiraHoje.map { it.chave }.toSet()
         val escolhidas = porEtapa.values.flatten().toSet() + "item"
         // Ingrediente de opção que saiu vai embora com ela; o que continua no prato e não dá mais para tirar precisa ser dito.
-        linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira }
+        // Opção de etapa "vem tudo" que acabou ou foi desligada já não vem no prato: não avisa nada.
+        linha.sem.filter { it.chave.substringBefore('/') in escolhidas }.filter { it.chave !in aindaTira && !saiuDoVemTudo(item.item.id, it, tiraHoje) }
             .forEach { mudancas += Mudanca.NaoDaParaTirar(listas.nomeNoAviso(linha), it.nome) }
         return Achado(restam.copy(semIngredientes = linha.escolhas.semIngredientes), refazer, mudancas)
     }
@@ -1078,7 +1083,11 @@ internal class Motor(private val casa: CasaNoTurno) {
         val antes = k.atual
         val mesmasEscolhas = antes != null && escolhidasDe(antes) == escolhidasDe(nova)
         // "Frango" que virou "Carne de porco" com o mesmo id é outra comida: o cliente precisa ver antes de confirmar.
-        val mesma = mesmasEscolhas && nomesDe(antes!!) == nomesDe(nova)
+        val ignorarSem = if (antes == null) emptySet() else {
+            val aindaTira = nova.retrato.retiraveis.map { it.chave }.toSet()
+            antes.sem.filter { it.chave !in aindaTira && saiuDoVemTudo(antes.itemId, it, nova.retrato.retiraveis) }.mapTo(HashSet()) { it.chave }
+        }
+        val mesma = mesmasEscolhas && nomesDe(antes!!, ignorarSem) == nomesDe(nova)
         // Com escolhas diferentes, a queda se explica pelo que saiu. Pagar mais nunca passa calado.
         val preco = if (antes != null && (if (mesmasEscolhas) antes.unidadeCents != nova.unidadeCents else antes.unidadeCents < nova.unidadeCents)) {
             listOf(Mudanca.Preco(nova.retrato.nomeEscrito, antes.unidadeCents, nova.unidadeCents))
@@ -1107,8 +1116,26 @@ internal class Motor(private val casa: CasaNoTurno) {
     private fun escolhidasDe(l: LinhaDoCarrinho) = l.escolhas.porEtapa.values.flatten().toSet()
 
     /** Só os nomes que o cliente leu na linha: item, opções e o que mandou tirar. A categoria fica de fora: passar a dizê-la não muda o que ele pediu. */
-    private fun nomesDe(l: LinhaDoCarrinho) =
-        Triple(l.retrato.nome, l.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }, l.sem.associate { it.chave to it.nome })
+    private fun nomesDe(l: LinhaDoCarrinho, ignorarSem: Set<String> = emptySet()) =
+        Triple(l.retrato.nome, l.retrato.detalhes.flatMap { it.opcoes }.associate { it.id to it.nome }, l.sem.filterNot { it.chave in ignorarSem }.associate { it.chave to it.nome })
+
+    /**
+     * Só a opção de "vem tudo" tem chave "item/<opção>": se não dá mais para tirar, é porque acabou ou foi desligada, e já não vem no prato.
+     * Opção apagada de vez continua avisando, e também a que ainda vem com outra chave ("Feijão" escrito no item) ou
+     * trocada por outra com uma palavra igual ("Feijão preto" no lugar de "Feijão carioca"): calar ali mandaria o feijão a quem pediu sem. Aviso a mais não faz mal.
+     */
+    private fun saiuDoVemTudo(itemId: String, r: Retiravel, tiraHoje: List<Retiravel>): Boolean {
+        if (!r.chave.startsWith("item/")) return false
+        val tirado = palavrasDoNome(r.nome)
+        if (tiraHoje.any { h -> palavrasDoNome(h.nome).let { it.isEmpty() || tirado.isEmpty() || it.any(tirado::contains) } }) return false
+        val etapasDeEscolha = c.etapas.filter { it.itemId == itemId && it.tipo == TipoEtapa.ESCOLHA }.mapTo(HashSet()) { it.id }
+        return c.opcoes.any { it.id == r.chave.substringAfter('/') && it.etapaId in etapasDeEscolha }
+    }
+
+    /** As palavras que dizem o que é, no singular: "Feijões-pretos" e "Feijão preto" dão as mesmas. "de", "com" e outras de ligação não contam. */
+    private fun palavrasDoNome(nome: String): Set<String> = semHifen(nomeSimples(limpo(nome))).split(' ')
+        .filter { it.length > 2 && it != "com" && it != "sem" }
+        .mapTo(HashSet()) { if (it.endsWith("oes")) it.dropLast(3) + "ao" else it.removeSuffix("s") }
 
     private fun conferido(m: Montagem, k: EmConferencia, avisos: List<String>): Passo {
         // Nada do pedido antigo está à venda: o carrinho que ele já tinha continua como estava.

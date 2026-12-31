@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.isSpecified
  * [principal] à esquerda e [lateral] à direita, centrados na altura, como uma Row em que o principal tem o peso. Quando o que
  * sobra ao lado obrigaria o principal a partir uma palavra (ou ficar mais estreito que [larguraMinima], em pixels), o
  * [lateral] desce para a linha de baixo. Cada um tem um nó raiz; o [lateral] pode não ter nenhum.
+ * Com [soLarguraMinima] só ela decide: um principal com BoxWithConstraints dentro não aceita a pergunta da palavra e fecharia o app.
  */
 @Composable
 internal fun AoLadoOuEmbaixo(
@@ -21,7 +22,9 @@ internal fun AoLadoOuEmbaixo(
     lateral: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     larguraMinima: Int = 0,
+    soLarguraMinima: Boolean = false,
     sempreAoLado: Boolean = false,
+    recuoEmbaixo: Dp = 0.dp,
     vaoEmbaixo: Dp = 0.dp,
 ) {
     Layout(contents = listOf(principal, lateral), modifier = modifier) { (principais, laterais), limites ->
@@ -30,7 +33,8 @@ internal fun AoLadoOuEmbaixo(
         val meio = principais.first()
         val largura = limites.maxWidth
         val sobra = (largura - (lado?.width ?: 0)).coerceAtLeast(0)
-        if (lado == null || sempreAoLado || maxOf(meio.minIntrinsicWidth(Constraints.Infinity), larguraMinima) <= sobra) {
+        val precisa = { if (soLarguraMinima) larguraMinima else maxOf(meio.minIntrinsicWidth(Constraints.Infinity), larguraMinima) }
+        if (lado == null || sempreAoLado || precisa() <= sobra) {
             val corpo = meio.measure(solto.copy(minWidth = sobra, maxWidth = sobra))
             val altura = maxOf(corpo.height, lado?.height ?: 0)
                 .coerceIn(limites.minHeight, limites.maxHeight)
@@ -45,7 +49,7 @@ internal fun AoLadoOuEmbaixo(
                 .coerceIn(limites.minHeight, limites.maxHeight)
             layout(largura, altura) {
                 corpo.placeRelative(0, 0)
-                lado.placeRelative(0, corpo.height + vao)
+                lado.placeRelative(recuoEmbaixo.roundToPx(), corpo.height + vao)
             }
         }
     }

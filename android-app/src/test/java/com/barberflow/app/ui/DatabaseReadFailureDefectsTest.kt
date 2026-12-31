@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ui.shell.AjusteItem
 import android.content.Context
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
@@ -20,7 +21,6 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.state.ToggleableState
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.AppEntry
@@ -297,7 +297,7 @@ class DatabaseReadFailureDefectsTest {
         }
 
         assertFalse("falha em db.dao().conversations() na Instalação não pode derrubar o app", activity.isFinishing)
-        activity.shows("Instalação", "Para o robô funcionar", "Conversas agora ficam em Clientes.")
+        activity.shows("Não está respondendo?", "Para o robô funcionar")
         activity.doesNotShow("Não foi possível conferir as conversas", "Nenhuma conversa ainda")
 
         // Em Clientes, a falha só das conversas vira o cartão 02d, anunciado com calma (Polite), e a lista continua inteira.
@@ -366,7 +366,7 @@ class DatabaseReadFailureDefectsTest {
     }
 
     @Test
-    fun `ClientesScreen keeps the robot switch enabled and pauses the robot when conversation_sessions is dropped`() {
+    fun `with conversation_sessions dropped Clientes still says the robot is on and Ajustes still turns it off`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val settings = MessagingSettings(context)
         var keysDir: File? = null
@@ -409,16 +409,11 @@ class DatabaseReadFailureDefectsTest {
 
             activity.shows("Robô ligado", "Não deu para carregar agora")
             activity.doesNotShow("Conferindo…")
-            val switchNode = roots(activity).flatMap { it.walk().toList() }
-                .first { it.config.contains(SemanticsProperties.ToggleableState) }
-            assertEquals(ToggleableState.On, switchNode.config[SemanticsProperties.ToggleableState])
-            assertFalse("a chave do robô não pode travar desabilitada", switchNode.config.contains(SemanticsProperties.Disabled))
-
-            check(switchNode.config[SemanticsActions.OnClick].action!!.invoke()) { "a chave do robô recusou o toque" }
-            settle()
-            activity.shows("Desligar o robô para todos?", "Desligar")
-            activity.click("Desligar")
-
+            activity.click("Ajustes")
+            activity.shows("Robô responde os clientes", "Ligado")
+            activity.click("Robô responde os clientes")
+            activity.shows("Desligar o robô?")
+            activity.click("Desligar o robô")
             awaitCondition { settings.paused }
             assertTrue("desligar pela chave deve gravar paused = true", settings.paused)
         } finally {
@@ -665,7 +660,7 @@ class DatabaseReadFailureDefectsTest {
                     dataFlows = pedidosFlows,
                 )
             }
-            pedidosActivity.shows("Instalação")
+            pedidosActivity.shows("Ajustes")
             pedidosActivity.doesNotShow("Fora do horário", "Loja fechada", "Loja aberta", "PEDIDOS HOJE", "Nenhum pedido em andamento")
             assertTrue(
                 "antes do fuso carregar, Pedidos não pode mostrar hora de SP (22:15) nem cartão; tem: ${texts(pedidosActivity)}",
@@ -695,12 +690,12 @@ class DatabaseReadFailureDefectsTest {
                     dataFlows = instalacaoMatchFlows,
                 )
             }
-            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico deste celular")
             instalacaoMatch.doesNotShow(mismatchText)
 
             instalacaoMatchGate.complete(BotSettingsEntity(paused = true, timezone = manaus.id))
             settle()
-            instalacaoMatch.shows("Funcionamento", "Diagnóstico e fuso horário")
+            instalacaoMatch.shows("Funcionamento", "Diagnóstico deste celular")
             instalacaoMatch.doesNotShow(mismatchText)
 
             // Nem quando bot_settings carrega São Paulo em aparelho de Manaus: a frase não foi aprovada para este aplicativo.
@@ -745,7 +740,7 @@ class DatabaseReadFailureDefectsTest {
             val activity = launch {
                 OperationalApp(
                     db = db,
-                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.FUNCIONAMENTO)),
+                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.HORA)),
                     dataFlows = flows,
                 )
             }
@@ -797,11 +792,11 @@ class DatabaseReadFailureDefectsTest {
             val copiaActivity = launch {
                 OperationalApp(
                     db = db,
-                    initialState = AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)),
+                    initialState = AppNavigationState().navigate(Destination.Ajuste(AjusteItem.APLICATIVO)),
                 )
             }
-            copiaActivity.shows("Apagar dados do aparelho")
-            copiaActivity.click("Apagar dados do aparelho")
+            copiaActivity.shows("Apagar dados do aplicativo")
+            copiaActivity.click("Apagar dados do aplicativo")
             copiaActivity.shows("Apagar dados deste aparelho?", "Apagar dados")
             copiaActivity.click("Apagar dados")
             copiaActivity.shows("Dados excluídos.")

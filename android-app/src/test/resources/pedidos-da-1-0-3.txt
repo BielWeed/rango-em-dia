@@ -1,0 +1,600 @@
+menu|RECADO|quero um bife acebolado assado no forno em vez de frigideira
+lista|RECADO|quero um bife acebolado assado no forno em vez de frigideira
+menu|RECADO|manda a batata frita assada pf, n quero mergulhada em oleo
+lista|RECADO|manda a batata frita assada pf, n quero mergulhada em oleo
+menu|RECADO|dois bifes acebolados assados devagar sem ressecar
+lista|RECADO|dois bifes acebolados assados devagar sem ressecar
+menu|RECADO|duas lasanhas de berinjela assadas no forno bem devagarinho
+lista|RECADO|duas lasanhas de berinjela assadas no forno bem devagarinho
+menu|RECADO|O bife acebolado grelhado na chapa sem nada de gordura, por favor.
+lista|RECADO|O bife acebolado grelhado na chapa sem nada de gordura, por favor.
+menu|NADA|parmegiana de frango grelhada, pode fazer sem fritar o file?
+lista|RECADO|parmegiana de frango grelhada, pode fazer sem fritar o file?
+menu|RECADO|Manda 2 x-bacon com os hamburgueres grelhados na chapa forte
+lista|RECADO|Manda 2 x-bacon com os hamburgueres grelhados na chapa forte
+menu|RECADO|duas parmegianas de frango grelhadas mesmo, ta tranquilo?
+lista|RECADO|duas parmegianas de frango grelhadas mesmo, ta tranquilo?
+menu|RECADO|X-Salada com pao tostado
+lista|RECADO|X-Salada com pao tostado
+menu|RECADO|Quero a lasanha de berinjela mais tostada na parte de cima, com aquela casquinha
+lista|RECADO|Quero a lasanha de berinjela mais tostada na parte de cima, com aquela casquinha
+menu|RECADO|dois x-bacon cm os paes tostados na xapa pfv
+lista|RECADO|dois x-bacon cm os paes tostados na xapa pfv
+menu|RECADO|duas batata frita bem tostadas, quase crocante demais
+lista|RECADO|duas batata frita bem tostadas, quase crocante demais
+menu|RECADO|Quero o queijo da parmegiana de frango bem gratinado por cima
+lista|RECADO|Quero o queijo da parmegiana de frango bem gratinado por cima
+menu|RECADO|lasana de berinjela bem gratinada pf
+lista|RECADO|lasana de berinjela bem gratinada pf
+menu|RECADO|oi manda 2 parmegiana de frango gratinados por mais tempo no forno
+lista|RECADO|oi manda 2 parmegiana de frango gratinados por mais tempo no forno
+menu|RECADO|duas lasanhas de berinjela gratinadas ate formar uma crosta dourada
+lista|RECADO|duas lasanhas de berinjela gratinadas ate formar uma crosta dourada
+menu|RECADO|Parmegiana de frango com o file empanado fininho, sem ficar pesado
+lista|RECADO|Parmegiana de frango com o file empanado fininho, sem ficar pesado
+menu|RECADO|pfv faz a parmegina de frango menos empanada, so uma casca leve
+lista|RECADO|pfv faz a parmegina de frango menos empanada, so uma casca leve
+menu|RECADO|quero 2 files da parmegiana de frango empanados bem leves
+lista|RECADO|quero 2 files da parmegiana de frango empanados bem leves
+menu|NADA|manda duas parmegianas de frango empanadas na farinha fina msm
+lista|RECADO|manda duas parmegianas de frango empanadas na farinha fina msm
+menu|RECADO|Bife acebolado bem dourado dos dois lados, por favor
+lista|RECADO|Bife acebolado bem dourado dos dois lados, por favor
+menu|RECADO|batata frita bem dourada sem queimar as pontinhas
+lista|RECADO|batata frita bem dourada sem queimar as pontinhas
+menu|RECADO|dois bifes acebolados dourados por igual na chapa
+lista|RECADO|dois bifes acebolados dourados por igual na chapa
+menu|RECADO|duas batatas fritas douradas, nada daquelas branquelas pfv
+lista|RECADO|duas batatas fritas douradas, nada daquelas branquelas pfv
+menu|RECADO|quero um x-bacon com o bacon sequinho e sem excesso de oleo
+lista|RECADO|quero um x-bacon com o bacon sequinho e sem excesso de oleo
+menu|NADA|Batata frita sequinha
+lista|RECADO|Batata frita sequinha
+menu|RECADO|2 x-bacon com os bacons bem sequinhos e estalando
+lista|RECADO|2 x-bacon com os bacons bem sequinhos e estalando
+menu|RECADO|manda duas batata frita bem sequinhas, escorre direitinho no papel
+lista|RECADO|manda duas batata frita bem sequinhas, escorre direitinho no papel
+menu|RECADO|bife acebolado macio, n deixa ficar duro nao pf
+lista|RECADO|bife acebolado macio, n deixa ficar duro nao pf
+menu|RECADO|Quero a lasanha de berinjela com cada camada de berinjela bem macia
+lista|RECADO|Quero a lasanha de berinjela com cada camada de berinjela bem macia
+menu|RECADO|dois strogonof de frango com os pedacos de frango bem macios
+lista|RECADO|dois strogonof de frango com os pedacos de frango bem macios
+menu|RECADO|duas feijoadas completas com as carnes bem macias, cozidas por bastante tempo
+lista|RECADO|duas feijoadas completas com as carnes bem macias, cozidas por bastante tempo
+menu|RECADO|Strogonoff de frango com o creme mais encorpado, sem ficar aguado
+lista|RECADO|Strogonoff de frango com o creme mais encorpado, sem ficar aguado
+menu|RECADO|uma feijoada completa encorpada, nada de caldo ralo
+lista|RECADO|uma feijoada completa encorpada, nada de caldo ralo
+menu|RECADO|manda 2 strogonoff de frango bem encorpados, com textura mais grossa
+lista|RECADO|manda 2 strogonoff de frango bem encorpados, com textura mais grossa
+menu|RECADO|duas feijoada completa bem encorpadas pvr
+lista|RECADO|duas feijoada completa bem encorpadas pvr
+menu|RECADO|quero um x-bacon com o bacon desengordurado antes de fechar o pao
+lista|RECADO|quero um x-bacon com o bacon desengordurado antes de fechar o pao
+menu|RECADO|Feijoada completa desengordurada, tira a gordura de cima por gentileza
+lista|RECADO|Feijoada completa desengordurada, tira a gordura de cima por gentileza
+menu|RECADO|dois bifes acebolados desengordurados, sem ficar brilhando de oleo
+lista|RECADO|dois bifes acebolados desengordurados, sem ficar brilhando de oleo
+menu|RECADO|duas feijoada completa desengorduradas o maximo q der
+lista|RECADO|duas feijoada completa desengorduradas o maximo q der
+menu|RECADO|pudim de leite com o acucar bem caramelizado, daquele mais escuro
+lista|RECADO|pudim de leite com o acucar bem caramelizado, daquele mais escuro
+menu|RECADO|bife acebolado com a cebola caramelizada bem devagarinho
+lista|RECADO|bife acebolado com a cebola caramelizada bem devagarinho
+menu|NADA|Quero 2 pudins de leite bem caramelizados na parte de cima
+lista|RECADO|Quero 2 pudins de leite bem caramelizados na parte de cima
+menu|RECADO|duas porcoes de bife acebolado com as cebolas caramelizadas pf
+lista|RECADO|duas porcoes de bife acebolado com as cebolas caramelizadas pf
+menu|RECADO|manda o bife acebolado levemente chamuscado nas bordinhas
+lista|RECADO|manda o bife acebolado levemente chamuscado nas bordinhas
+menu|RECADO|lasanha de berinjela com a borda meio chamuscada do forno, adoro assim
+lista|RECADO|lasanha de berinjela com a borda meio chamuscada do forno, adoro assim
+menu|RECADO|dois x-bacon com os paes levemente chamuscados na chapa
+lista|RECADO|dois x-bacon com os paes levemente chamuscados na chapa
+menu|RECADO|duas batatas fritas sem deixar chamuscadas, tira antes
+lista|RECADO|duas batatas fritas sem deixar chamuscadas, tira antes
+menu|RECADO|Bife acebolado mal passado, so encosta na chapa e tira
+lista|RECADO|Bife acebolado mal passado, so encosta na chapa e tira
+menu|NADA|a carne do x-salada mal passada mesmo, por favor
+lista|NADA|a carne do x-salada mal passada mesmo, por favor
+menu|RECADO|dois bifes acebolados mal passados, nada de torrar a carne
+lista|RECADO|dois bifes acebolados mal passados, nada de torrar a carne
+menu|NADA|pfv as duas carnes de dois x-bacon mal passadas
+lista|NADA|pfv as duas carnes de dois x-bacon mal passadas
+menu|RECADO|Quero um x-salada bem passado, sem nada cru dentro
+lista|RECADO|Quero um x-salada bem passado, sem nada cru dentro
+menu|RECADO|a carne do bife acebolado bem passada, pode caprichar no fogo
+lista|RECADO|a carne do bife acebolado bem passada, pode caprichar no fogo
+menu|RECADO|2 bife acebolado bem pasados msm pf
+lista|RECADO|2 bife acebolado bem pasados msm pf
+menu|RECADO|as carnes dos dois x-salada bem passadas ate o meio
+lista|RECADO|as carnes dos dois x-salada bem passadas ate o meio
+menu|RECADO|bife acebolado rosado no centro, sem ficar esturricado
+lista|RECADO|bife acebolado rosado no centro, sem ficar esturricado
+menu|RECADO|quero a carne do x-bacon levemente rosada por dentro
+lista|RECADO|quero a carne do x-bacon levemente rosada por dentro
+menu|RECADO|dois x-salada com os hamburgueres rosados no meio
+lista|RECADO|dois x-salada com os hamburgueres rosados no meio
+menu|RECADO|manda 3 x-bacon com as carnes rosadas por dentro, n passa demais
+lista|RECADO|manda 3 x-bacon com as carnes rosadas por dentro, n passa demais
+menu|RECADO|bife acebolado apenas selado por fora, rapido
+lista|RECADO|bife acebolado apenas selado por fora, rapido
+menu|RECADO|a carne do x-salada selada no fogo alto pra segurar o suco
+lista|RECADO|a carne do x-salada selada no fogo alto pra segurar o suco
+menu|RECADO|dois bifes acebolados so selados em cada lado
+lista|RECADO|dois bifes acebolados so selados em cada lado
+menu|RECADO|dois x-bacon com as carnes seladas rapido na chapa quente
+lista|RECADO|dois x-bacon com as carnes seladas rapido na chapa quente
+menu|RECADO|Pudim de leite bem molinho, que balanca qdo mexe
+lista|RECADO|Pudim de leite bem molinho, que balanca qdo mexe
+menu|RECADO|quero a lasanha de berinjela mais molinha, nao assa demais
+lista|RECADO|quero a lasanha de berinjela mais molinha, nao assa demais
+menu|RECADO|dois pudins de leite mais molinhos, n deixa firme demais nao
+lista|RECADO|dois pudins de leite mais molinhos, n deixa firme demais nao
+menu|RECADO|duas batata frita molinhas mesmo, prefiro sem torrar
+lista|RECADO|duas batata frita molinhas mesmo, prefiro sem torrar
+menu|RECADO|x-bacon com o bacon torradinho
+lista|RECADO|x-bacon com o bacon torradinho
+menu|RECADO|manda uma batata frita bm torradinha pfv
+lista|RECADO|manda uma batata frita bm torradinha pfv
+menu|RECADO|dois x-bacon com os paes torradinhos por dentro
+lista|RECADO|dois x-bacon com os paes torradinhos por dentro
+menu|RECADO|duas batatas fritas torradinhas, quase fazendo barulho
+lista|RECADO|duas batatas fritas torradinhas, quase fazendo barulho
+menu|RECADO|Quero o strogonoff de frango bem suculento, com bastante caldo
+lista|RECADO|Quero o strogonoff de frango bem suculento, com bastante caldo
+menu|RECADO|a carne do x-salada suculenta, n aperta com a espatula na chapa
+lista|RECADO|a carne do x-salada suculenta, n aperta com a espatula na chapa
+menu|RECADO|dois x-bacon suculentos, sem espremer demais a carne
+lista|RECADO|dois x-bacon suculentos, sem espremer demais a carne
+menu|RECADO|duas parmegianas de frango suculentas por dentro e sem ressecar
+lista|RECADO|duas parmegianas de frango suculentas por dentro e sem ressecar
+menu|RECADO|Suco de laranja 500 ml bem gelado
+lista|RECADO|Suco de laranja 500 ml bem gelado
+menu|RECADO|manda uma Coca-Cola lata 350 ml gelada de verdade
+lista|RECADO|manda uma Coca-Cola lata 350 ml gelada de verdade
+menu|RECADO|quero 2 sucos de laranja 500 ml bm gelados por favor
+lista|RECADO|quero 2 sucos de laranja 500 ml bm gelados por favor
+menu|RECADO|Três águas sem gás geladas, manda as mais frias da geladeira
+lista|RECADO|Três águas sem gás geladas, manda as mais frias da geladeira
+menu|RECADO|pode mandar o pudim de leite morno, tira um pouco antes da geladeira
+lista|RECADO|pode mandar o pudim de leite morno, tira um pouco antes da geladeira
+menu|RECADO|uma água sem gás morna, sem gelar pf
+lista|RECADO|uma água sem gás morna, sem gelar pf
+menu|RECADO|dois pudins de leite mornos pq n gosto gelado demais
+lista|RECADO|dois pudins de leite mornos pq n gosto gelado demais
+menu|RECADO|duas aguas sem gas mornas, fora da geladeira
+lista|RECADO|duas aguas sem gas mornas, fora da geladeira
+menu|RECADO|suco de laranja 500 ml fresco apenas, n manda estupido de gelado
+lista|RECADO|suco de laranja 500 ml fresco apenas, n manda estupido de gelado
+menu|RECADO|Quero uma água sem gás fresca, nada congelando
+lista|RECADO|Quero uma água sem gás fresca, nada congelando
+menu|RECADO|dois guarana antartica 2 litros frescos, nao muito gelados
+lista|RECADO|dois guarana antartica 2 litros frescos, nao muito gelados
+menu|RECADO|duas coca-cola lata 350 ml frescas, sem estarem trincando
+lista|RECADO|duas coca-cola lata 350 ml frescas, sem estarem trincando
+menu|RECADO|manda um x-salada quentinho, acabadinho de tirar da chapa
+lista|RECADO|manda um x-salada quentinho, acabadinho de tirar da chapa
+menu|RECADO|Feijoada completa bem quentinha, quase fervendo por favor
+lista|RECADO|Feijoada completa bem quentinha, quase fervendo por favor
+menu|RECADO|dois x-bacon quentinhos, nao deixa esfriar esperando
+lista|RECADO|dois x-bacon quentinhos, nao deixa esfriar esperando
+menu|RECADO|duas lasanhas de berinjela bem quentinhas saindo fumaca
+lista|RECADO|duas lasanhas de berinjela bem quentinhas saindo fumaca
+menu|RECADO|um pudim de leite bem frio, direto da geladeira
+lista|RECADO|um pudim de leite bem frio, direto da geladeira
+menu|RECADO|pfv nao manda a batata frita fria, prefiro esperar sair nova
+lista|RECADO|pfv nao manda a batata frita fria, prefiro esperar sair nova
+menu|RECADO|Dois Guaraná Antarctica 2 litros frios, mas sem congelar
+lista|RECADO|Dois Guaraná Antarctica 2 litros frios, mas sem congelar
+menu|RECADO|duas aguas sem gas frias, so pra refrescar a garganta
+lista|RECADO|duas aguas sem gas frias, so pra refrescar a garganta
+menu|RECADO|X-Salada cortado ao meio
+lista|RECADO|X-Salada cortado ao meio
+menu|RECADO|quero a lasanha de berinjela cortada em quatro pedacos iguais
+lista|RECADO|quero a lasanha de berinjela cortada em quatro pedacos iguais
+menu|RECADO|dois x-bacon cortaos em duas metades cada um
+lista|RECADO|dois x-bacon cortaos em duas metades cada um
+menu|RECADO|duas parmegianas de frango cortadas em tiras largas pf
+lista|RECADO|duas parmegianas de frango cortadas em tiras largas pf
+menu|RECADO|bife acebolado com o bife fatiado bem fino pfv
+lista|RECADO|bife acebolado com o bife fatiado bem fino pfv
+menu|RECADO|Quero a lasanha de berinjela com a berinjela fatiada bem fininha
+lista|RECADO|Quero a lasanha de berinjela com a berinjela fatiada bem fininha
+menu|RECADO|dois bifes acebolados fatiados em tiras antes de colocar na caixa
+lista|RECADO|dois bifes acebolados fatiados em tiras antes de colocar na caixa
+menu|RECADO|manda o bife acebolado com as cebolas fatiadas em rodelas finas, nada grosso
+lista|RECADO|manda o bife acebolado com as cebolas fatiadas em rodelas finas, nada grosso
+menu|RECADO|strogonoff de frango com o frango picado bem miudinho
+lista|RECADO|strogonoff de frango com o frango picado bem miudinho
+menu|RECADO|bife acebolado com a cebola picada em quadradinhos pequenos
+lista|RECADO|bife acebolado com a cebola picada em quadradinhos pequenos
+menu|NADA|manda 2 strogonof de frango cm os cubinhos picados bem miudos
+lista|RECADO|manda 2 strogonof de frango cm os cubinhos picados bem miudos
+menu|RECADO|duas porcoes de bife acebolado com as carnes picadas em cubos
+lista|RECADO|duas porcoes de bife acebolado com as carnes picadas em cubos
+menu|RECADO|um x-bacon partido ao meio por gentileza
+lista|RECADO|um x-bacon partido ao meio por gentileza
+menu|RECADO|uma parmegiana de frango partida em tres pedacos
+lista|RECADO|uma parmegiana de frango partida em tres pedacos
+menu|RECADO|dois x-salda partidos em quatro quartos pra dividir aqui
+lista|RECADO|dois x-salda partidos em quatro quartos pra dividir aqui
+menu|RECADO|duas porcoes de pudim de leite partidas ao meio
+lista|RECADO|duas porcoes de pudim de leite partidas ao meio
+menu|RECADO|bife acebolado inteiro, sem cortar em tirinhas
+lista|RECADO|bife acebolado inteiro, sem cortar em tirinhas
+menu|RECADO|Lasanha de berinjela inteira, n divide em fatias nao
+lista|RECADO|Lasanha de berinjela inteira, n divide em fatias nao
+menu|RECADO|dois xbacon inteiros sem cortar ao meio pf
+lista|RECADO|dois xbacon inteiros sem cortar ao meio pf
+menu|RECADO|duas parmegianas de frango inteiras, pode deixar sem fatiar
+lista|RECADO|duas parmegianas de frango inteiras, pode deixar sem fatiar
+menu|RECADO|quero um pudim de leite dividido em duas fatias iguais
+lista|RECADO|quero um pudim de leite dividido em duas fatias iguais
+menu|RECADO|uma feijoada completa dividida em dois recipientes menores
+lista|RECADO|uma feijoada completa dividida em dois recipientes menores
+menu|RECADO|dois x-salada divididos no meio com corte limpo
+lista|RECADO|dois x-salada divididos no meio com corte limpo
+menu|RECADO|duas lasanhas de berinjela divididas em pedacos individuais pfv
+lista|RECADO|duas lasanhas de berinjela divididas em pedacos individuais pfv
+menu|RECADO|o pudim de leite separado da comida quente pra nao derreter a calda
+lista|RECADO|o pudim de leite separado da comida quente pra nao derreter a calda
+menu|NADA|coca-cola lata 350 ml em sacola seprada dos pratos quentes
+lista|NADA|coca-cola lata 350 ml em sacola seprada dos pratos quentes
+menu|RECADO|Dois sucos de laranja 500 ml separados das marmitas quentes, por favor
+lista|RECADO|Dois sucos de laranja 500 ml separados das marmitas quentes, por favor
+menu|RECADO|duas aguas sem gas e a batata frita em embalagens separadas
+lista|RECADO|duas aguas sem gas e a batata frita em embalagens separadas
+menu|RECADO|x-salada embalado em papel aluminio pra segurar o calor
+lista|RECADO|x-salada embalado em papel aluminio pra segurar o calor
+menu|RECADO|batta frita embalada em saquinho de papel com abertura pro vapor sair
+lista|RECADO|batta frita embalada em saquinho de papel com abertura pro vapor sair
+menu|RECADO|dois x-bacon embalados um a um individualmente pf
+lista|RECADO|dois x-bacon embalados um a um individualmente pf
+menu|RECADO|duas porcoes de pudim de leite embaladas bem firme pra nao virar
+lista|RECADO|duas porcoes de pudim de leite embaladas bem firme pra nao virar
+menu|RECADO|bife acebolado embrulhado em duas voltas pra chegar quentinho
+lista|RECADO|bife acebolado embrulhado em duas voltas pra chegar quentinho
+menu|RECADO|lasanha de berinjela embrulhada em papel aluminio ate a borda
+lista|RECADO|lasanha de berinjela embrulhada em papel aluminio ate a borda
+menu|RECADO|dois x-salada embrulhados separados em papel filme pfv
+lista|RECADO|dois x-salada embrulhados separados em papel filme pfv
+menu|RECADO|duas parmegianas de frango embrulhadas bem apertado pra n vazar
+lista|RECADO|duas parmegianas de frango embrulhadas bem apertado pra n vazar
+menu|RECADO|strogonoff de frango bem vedado pra o molho n escorrer no saco
+lista|RECADO|strogonoff de frango bem vedado pra o molho n escorrer no saco
+menu|RECADO|feijoada completa com a tampa bem vedada, ja vazou outra vez
+lista|RECADO|feijoada completa com a tampa bem vedada, ja vazou outra vez
+menu|RECADO|dois sucos d laranja 500 ml bem vedados na tampa pvr
+lista|RECADO|dois sucos d laranja 500 ml bem vedados na tampa pvr
+menu|RECADO|duas lasanhas de berinjela vedadas com fita pra tampa nao soltar
+lista|RECADO|duas lasanhas de berinjela vedadas com fita pra tampa nao soltar
+menu|RECADO|pudim de leite com o pote lacrado pra calda nao derramar
+lista|RECADO|pudim de leite com o pote lacrado pra calda nao derramar
+menu|RECADO|Uma feijoada completa bem lacrada em cima, sem fresta
+lista|RECADO|Uma feijoada completa bem lacrada em cima, sem fresta
+menu|RECADO|dois pudins de leite lacrados direitinho com dupla protecao
+lista|RECADO|dois pudins de leite lacrados direitinho com dupla protecao
+menu|RECADO|duas embalagens de strogonoff de frango lacradas com plastico filme
+lista|RECADO|duas embalagens de strogonoff de frango lacradas com plastico filme
+menu|RECADO|Suco de laranja 500 ml coado fino e sem acucar nenhum, por favor
+lista|RECADO|Suco de laranja 500 ml coado fino e sem acucar nenhum, por favor
+menu|RECADO|manda o guarana antarctica 2 litros em temperatura ambiente msm, fora da geladera
+lista|RECADO|manda o guarana antarctica 2 litros em temperatura ambiente msm, fora da geladera
+menu|RECADO|uma batata frita corte rustico grosso, deixa um furinho na caixa pro vapor sair e n murchar
+lista|RECADO|uma batata frita corte rustico grosso, deixa um furinho na caixa pro vapor sair e n murchar
+menu|RECADO|oi consegue fazer o x-bacon prensado na chapa ate ficar bem baixinho
+lista|RECADO|oi consegue fazer o x-bacon prensado na chapa ate ficar bem baixinho
+menu|RECADO|o bife acebolad bem enxuto, tira o excesso de oleo antes de botar na embalagem
+lista|RECADO|o bife acebolad bem enxuto, tira o excesso de oleo antes de botar na embalagem
+menu|RECADO|suco d laranja 500 ml sem coar mantendo a polpa, n adoca nao
+lista|RECADO|suco d laranja 500 ml sem coar mantendo a polpa, n adoca nao
+menu|RECADO|pudim de leite com a calda num potinho a parte pra eu jogar por cima qdo chegar
+lista|RECADO|pudim de leite com a calda num potinho a parte pra eu jogar por cima qdo chegar
+menu|RECADO|coca-cola lata 350 ml trincano de gelada, quase virando gelinho
+lista|RECADO|coca-cola lata 350 ml trincano de gelada, quase virando gelinho
+menu|RECADO|feijoda completa pelando, poe num pote bem rigido pra nao amolecer no caminho
+lista|RECADO|feijoda completa pelando, poe num pote bem rigido pra nao amolecer no caminho
+menu|RECADO|lasanha de berinjela al dente, sem desmanchar demais, numa forma firme pra nao desmontar
+lista|RECADO|lasanha de berinjela al dente, sem desmanchar demais, numa forma firme pra nao desmontar
+menu|NADA|Oi, quero uma Parmegiana de frango
+lista|NADA|Oi, quero uma Parmegiana de frango
+menu|NADA|Olá! Pode mandar um Bife acebolado e uma Coca-Cola lata 350 ml
+lista|NADA|Olá! Pode mandar um Bife acebolado e uma Coca-Cola lata 350 ml
+menu|NADA|Bom dia, queria um Strogonoff de frango por favor
+lista|NADA|Bom dia, queria um Strogonoff de frango por favor
+menu|NADA|Boa tarde, me vê uma Lasanha de berinjela
+lista|NADA|Boa tarde, me vê uma Lasanha de berinjela
+menu|NADA|Boa noite! Vou querer uma Feijoada completa
+lista|NADA|Boa noite! Vou querer uma Feijoada completa
+menu|NADA|oi tudo bem? quero um x-salada
+lista|NADA|oi tudo bem? quero um x-salada
+menu|NADA|ola, boa noite, manda um x-bacon pf
+lista|NADA|ola, boa noite, manda um x-bacon pf
+menu|RECADO|bom diaaa uma batata frita e um suco de laranja 500 ml
+lista|RECADO|bom diaaa uma batata frita e um suco de laranja 500 ml
+menu|NADA|Boa tarde, tudo certo? Quero duas águas sem gás
+lista|RECADO|Boa tarde, tudo certo? Quero duas águas sem gás
+menu|NADA|Oi, manda um Pudim de leite aí pra mim
+lista|NADA|Oi, manda um Pudim de leite aí pra mim
+menu|RECADO|Opa, desce um X-Bacon e uma Batata frita
+lista|RECADO|Opa, desce um X-Bacon e uma Batata frita
+menu|RECADO|Salve chefe, manda uma Feijoada completa
+lista|RECADO|Salve chefe, manda uma Feijoada completa
+menu|RECADO|E aí, tudo tranquilo? Bota um Bife acebolado
+lista|RECADO|E aí, tudo tranquilo? Bota um Bife acebolado
+menu|RECADO|fala irmao manda 2 x-salada ae
+lista|RECADO|fala irmao manda 2 x-salada ae
+menu|RECADO|Bora fechar um Strogonoff de frango e uma Coca-Cola lata 350 ml
+lista|RECADO|Bora fechar um Strogonoff de frango e uma Coca-Cola lata 350 ml
+menu|RECADO|Ei mano, joga uma Parmegiana de frango no pedido
+lista|RECADO|Ei mano, joga uma Parmegiana de frango no pedido
+menu|RECADO|fala parca me ve um guarana antarctica 2 litros
+lista|RECADO|fala parca me ve um guarana antarctica 2 litros
+menu|NADA|Opa amigo, manda uma Lasanha de berinjela e um Pudim de leite
+lista|NADA|Opa amigo, manda uma Lasanha de berinjela e um Pudim de leite
+menu|RECADO|Fala galera, quero 3 X-Bacon
+lista|RECADO|Fala galera, quero 3 X-Bacon
+menu|RECADO|ei consagrado manda uma batata frita e um suco de laranja 500 ml
+lista|RECADO|ei consagrado manda uma batata frita e um suco de laranja 500 ml
+menu|NADA|1 X-Salada
+lista|NADA|1 X-Salada
+menu|NADA|Uma Parmegiana de frango
+lista|NADA|Uma Parmegiana de frango
+menu|NADA|Dois Bife acebolado
+lista|NADA|Dois Bife acebolado
+menu|NADA|Strogonoff de frango e Pudim de leite
+lista|NADA|Strogonoff de frango e Pudim de leite
+menu|NADA|Lasanha de berinjela.
+lista|NADA|Lasanha de berinjela.
+menu|NADA|Feijoada completa
+lista|NADA|Feijoada completa
+menu|NADA|2 X-Bacon e Coca-Cola lata 350 ml
+lista|NADA|2 X-Bacon e Coca-Cola lata 350 ml
+menu|NADA|Batata frita e Guaraná Antarctica 2 litros
+lista|NADA|Batata frita e Guaraná Antarctica 2 litros
+menu|NADA|Um Suco de laranja 500 ml
+lista|NADA|Um Suco de laranja 500 ml
+menu|NADA|Água sem gás
+lista|NADA|Água sem gás
+menu|NADA|Por gentileza, poderia enviar uma Parmegiana de frango e uma Água sem gás?
+lista|NADA|Por gentileza, poderia enviar uma Parmegiana de frango e uma Água sem gás?
+menu|RECADO|Boa noite, se puder mandar um Bife acebolado eu agradeço
+lista|RECADO|Boa noite, se puder mandar um Bife acebolado eu agradeço
+menu|RECADO|Olá, gostaria de pedir dois Strogonoff de frango, obrigado
+lista|RECADO|Olá, gostaria de pedir dois Strogonoff de frango, obrigado
+menu|NADA|Seria possível pedir uma Lasanha de berinjela e um Suco de laranja 500 ml?
+lista|NADA|Seria possível pedir uma Lasanha de berinjela e um Suco de laranja 500 ml?
+menu|RECADO|Por favor, anota uma Feijoada completa pra entrega
+lista|RECADO|Por favor, anota uma Feijoada completa pra entrega
+menu|RECADO|Boa tarde, tem como enviar três X-Salada? Muito obrigada
+lista|RECADO|Boa tarde, tem como enviar três X-Salada? Muito obrigada
+menu|NADA|Oi, voce consegue mandar um X-Bacon e uma Batata frita, por favor?
+lista|NADA|Oi, voce consegue mandar um X-Bacon e uma Batata frita, por favor?
+menu|RECADO|Desculpa incomodar, queria pedir um Pudim de leite e uma Coca-Cola lata 350 ml
+lista|RECADO|Desculpa incomodar, queria pedir um Pudim de leite e uma Coca-Cola lata 350 ml
+menu|RECADO|Gentileza incluir um Guaraná Antarctica 2 litros no meu pedido
+lista|RECADO|Gentileza incluir um Guaraná Antarctica 2 litros no meu pedido
+menu|RECADO|Obrigado desde já, pode mandar duas Batata frita e dois X-Salada
+lista|RECADO|Obrigado desde já, pode mandar duas Batata frita e dois X-Salada
+menu|NADA|Quero 4 X-Salada e 2 Coca-Cola lata 350 ml
+lista|NADA|Quero 4 X-Salada e 2 Coca-Cola lata 350 ml
+menu|NADA|Manda 5 Parmegiana de frango pro pessoal aqui
+lista|NADA|Manda 5 Parmegiana de frango pro pessoal aqui
+menu|RECADO|Anota aí: três Bife acebolado e três Pudim de leite
+lista|RECADO|Anota aí: três Bife acebolado e três Pudim de leite
+menu|NADA|Vou precisar de 6 X-Bacon e 2 Guaraná Antarctica 2 litros
+lista|NADA|Vou precisar de 6 X-Bacon e 2 Guaraná Antarctica 2 litros
+menu|NADA|São duas Feijoada completa e duas Batata frita
+lista|NADA|São duas Feijoada completa e duas Batata frita
+menu|NADA|Pode colocar 4 Strogonoff de frango e 4 Suco de laranja 500 ml
+lista|NADA|Pode colocar 4 Strogonoff de frango e 4 Suco de laranja 500 ml
+menu|NADA|Queria 3 Lasanha de berinjela e 3 Água sem gás
+lista|NADA|Queria 3 Lasanha de berinjela e 3 Água sem gás
+menu|NADA|bota 5 pudim de leite pf
+lista|NADA|bota 5 pudim de leite pf
+menu|NADA|quero 8 x-salada e 4 coca-cola lata 350 ml pra galera
+lista|NADA|quero 8 x-salada e 4 coca-cola lata 350 ml pra galera
+menu|NADA|Manda dez X-Bacon e dois Guaraná Antarctica 2 litros
+lista|NADA|Manda dez X-Bacon e dois Guaraná Antarctica 2 litros
+menu|NADA|Oi, me manda uma coquinha lata 350 ml e uma batatinha frita
+lista|RECADO|Oi, me manda uma coquinha lata 350 ml e uma batatinha frita
+menu|NADA|Queria um pudimzinho de leite
+lista|RECADO|Queria um pudimzinho de leite
+menu|NADA|Manda dois x-saladinha e dois suquinhos de laranja 500 ml
+lista|RECADO|Manda dois x-saladinha e dois suquinhos de laranja 500 ml
+menu|RECADO|Boa noite, bota uma feijoadinha completa aí
+lista|RECADO|Boa noite, bota uma feijoadinha completa aí
+menu|RECADO|Vou querer um bifinho acebolado e uma aguinha sem gás
+lista|RECADO|Vou querer um bifinho acebolado e uma aguinha sem gás
+menu|NADA|Manda uma lasanhinha de berinjela e um pudimzinho de leite pf
+lista|RECADO|Manda uma lasanhinha de berinjela e um pudimzinho de leite pf
+menu|NADA|Quero uma parmegianinha de frango e um guaranázinho Antarctica 2 litros
+lista|RECADO|Quero uma parmegianinha de frango e um guaranázinho Antarctica 2 litros
+menu|RECADO|oi bota um strogonoffzinho de frango e uma batatinha frita
+lista|RECADO|oi bota um strogonoffzinho de frango e uma batatinha frita
+menu|RECADO|Pode trazer dois x-baconzinho e duas coquinhas lata 350 ml
+lista|RECADO|Pode trazer dois x-baconzinho e duas coquinhas lata 350 ml
+menu|RECADO|Me vê três aguinhas sem gás e um suquinho de laranja 500 ml
+lista|RECADO|Me vê três aguinhas sem gás e um suquinho de laranja 500 ml
+menu|RECADO|oi quero uma parmegina de frango e uma coca cola lata 350 ml
+lista|RECADO|oi quero uma parmegina de frango e uma coca cola lata 350 ml
+menu|RECADO|boa noite mnda um bife acebolad
+lista|RECADO|boa noite mnda um bife acebolad
+menu|RECADO|qro 2 strogonof de frango pf
+lista|RECADO|qro 2 strogonof de frango pf
+menu|RECADO|mnda uma lasana de berinjela pfv
+lista|RECADO|mnda uma lasana de berinjela pfv
+menu|NADA|boa trde queria uma feijoda completa
+lista|RECADO|boa trde queria uma feijoda completa
+menu|RECADO|pfv anota 2 x-salda e 1 batta frita
+lista|RECADO|pfv anota 2 x-salda e 1 batta frita
+menu|RECADO|oii me ve um xbacon e um guarana antartica 2 litros
+lista|RECADO|oii me ve um xbacon e um guarana antartica 2 litros
+menu|RECADO|bota um suco d laranja 500 ml e uma agua sm gas
+lista|RECADO|bota um suco d laranja 500 ml e uma agua sm gas
+menu|NADA|quero 2 pudin de leite pvr
+lista|RECADO|quero 2 pudin de leite pvr
+menu|RECADO|fala xefe manda uma parmegina de frango e um xbacon
+lista|RECADO|fala xefe manda uma parmegina de frango e um xbacon
+menu|NADA|Oi, ainda tem Feijoada completa? Quero uma
+lista|RECADO|Oi, ainda tem Feijoada completa? Quero uma
+menu|NADA|Boa noite, tá saindo X-Bacon hoje? Pode mandar dois
+lista|RECADO|Boa noite, tá saindo X-Bacon hoje? Pode mandar dois
+menu|NADA|Olá, vocês têm Lasanha de berinjela disponível? Se tiver, quero uma
+lista|RECADO|Olá, vocês têm Lasanha de berinjela disponível? Se tiver, quero uma
+menu|NADA|Ainda sobrou Pudim de leite? Manda dois pra mim
+lista|RECADO|Ainda sobrou Pudim de leite? Manda dois pra mim
+menu|NADA|Oi, quanto fica uma Parmegiana de frango e uma Coca-Cola lata 350 ml? Pode já fechar
+lista|RECADO|Oi, quanto fica uma Parmegiana de frango e uma Coca-Cola lata 350 ml? Pode já fechar
+menu|RECADO|Ta aberto? Manda um Strogonoff de frango e uma Água sem gás
+lista|RECADO|Ta aberto? Manda um Strogonoff de frango e uma Água sem gás
+menu|NADA|Consegue entregar agora um Bife acebolado e uma Batata frita?
+lista|NADA|Consegue entregar agora um Bife acebolado e uma Batata frita?
+menu|NADA|Quanto tempo demora um X-Salada e um Suco de laranja 500 ml? Pode anotar
+lista|NADA|Quanto tempo demora um X-Salada e um Suco de laranja 500 ml? Pode anotar
+menu|NADA|Tem Guaraná Antarctica 2 litros aí? Bota um junto de dois X-Bacon
+lista|NADA|Tem Guaraná Antarctica 2 litros aí? Bota um junto de dois X-Bacon
+menu|NADA|ei da tempo de pedir uma batata frita e um pudim de leite?
+lista|NADA|ei da tempo de pedir uma batata frita e um pudim de leite?
+menu|NADA|Manda uma Parmegiana de frango, uma Batata frita e uma Coca-Cola lata 350 ml
+lista|NADA|Manda uma Parmegiana de frango, uma Batata frita e uma Coca-Cola lata 350 ml
+menu|NADA|Quero um Bife acebolado, um Strogonoff de frango e um Guaraná Antarctica 2 litros
+lista|NADA|Quero um Bife acebolado, um Strogonoff de frango e um Guaraná Antarctica 2 litros
+menu|RECADO|Anota aí: duas Lasanha de berinjela, duas Água sem gás e dois Pudim de leite
+lista|RECADO|Anota aí: duas Lasanha de berinjela, duas Água sem gás e dois Pudim de leite
+menu|NADA|Oi, fecha pra mim um X-Salada, um X-Bacon, uma Batata frita e um Suco de laranja 500 ml
+lista|NADA|Oi, fecha pra mim um X-Salada, um X-Bacon, uma Batata frita e um Suco de laranja 500 ml
+menu|NADA|Boa tarde, pode mandar uma Feijoada completa, uma Coca-Cola lata 350 ml e um Pudim de leite
+lista|NADA|Boa tarde, pode mandar uma Feijoada completa, uma Coca-Cola lata 350 ml e um Pudim de leite
+menu|NADA|Queria 2 X-Salada, 1 X-Bacon, 2 Batata frita e 1 Guaraná Antarctica 2 litros
+lista|NADA|Queria 2 X-Salada, 1 X-Bacon, 2 Batata frita e 1 Guaraná Antarctica 2 litros
+menu|NADA|Vou levar uma Parmegiana de frango, um Bife acebolado e dois Suco de laranja 500 ml
+lista|NADA|Vou levar uma Parmegiana de frango, um Bife acebolado e dois Suco de laranja 500 ml
+menu|NADA|manda 1 lasanha de berinjela, 1 strogonoff de frango, 1 batata frita e 2 agua sem gas
+lista|NADA|manda 1 lasanha de berinjela, 1 strogonoff de frango, 1 batata frita e 2 agua sem gas
+menu|NADA|Opa, fecha 3 X-Bacon, 2 Batata frita e 3 Coca-Cola lata 350 ml
+lista|NADA|Opa, fecha 3 X-Bacon, 2 Batata frita e 3 Coca-Cola lata 350 ml
+menu|NADA|Boa noite: uma Feijoada completa, uma Parmegiana de frango, um Pudim de leite e um Guaraná Antarctica 2 litros
+lista|NADA|Boa noite: uma Feijoada completa, uma Parmegiana de frango, um Pudim de leite e um Guaraná Antarctica 2 litros
+menu|RECADO|Socorro tô com muita fome, manda um X-Bacon e uma Batata frita
+lista|RECADO|Socorro tô com muita fome, manda um X-Bacon e uma Batata frita
+menu|RECADO|Hoje não vou cozinhar não, desce uma Feijoada completa
+lista|RECADO|Hoje não vou cozinhar não, desce uma Feijoada completa
+menu|RECADO|Bateu aquela vontade, quero dois Pudim de leite
+lista|RECADO|Bateu aquela vontade, quero dois Pudim de leite
+menu|RECADO|A salvação do almoço: um Bife acebolado e um Suco de laranja 500 ml
+lista|RECADO|A salvação do almoço: um Bife acebolado e um Suco de laranja 500 ml
+menu|RECADO|Partiu jantar! Anota uma Lasanha de berinjela e uma Coca-Cola lata 350 ml
+lista|RECADO|Partiu jantar! Anota uma Lasanha de berinjela e uma Coca-Cola lata 350 ml
+menu|RECADO|Deu preguiça de ir pro fogão, manda um Strogonoff de frango
+lista|RECADO|Deu preguiça de ir pro fogão, manda um Strogonoff de frango
+menu|RECADO|Segundona pedindo uma Parmegiana de frango e uma Água sem gás
+lista|RECADO|Segundona pedindo uma Parmegiana de frango e uma Água sem gás
+menu|RECADO|Sextou hein, manda 2 X-Salada e 1 Guaraná Antarctica 2 litros
+lista|RECADO|Sextou hein, manda 2 X-Salada e 1 Guaraná Antarctica 2 litros
+menu|RECADO|Salva nois hoje com duas Batata frita e dois X-Bacon
+lista|RECADO|Salva nois hoje com duas Batata frita e dois X-Bacon
+menu|RECADO|Só uma Água sem gás e um Pudim de leite pra matar a vontade
+lista|RECADO|Só uma Água sem gás e um Pudim de leite pra matar a vontade
+menu|RECADO|boa noite, uma parmegiana de frango pfv obg
+lista|RECADO|boa noite, uma parmegiana de frango pfv obg
+menu|NADA|pfv 1 bife acebolado e 1 agua sem gas
+lista|NADA|pfv 1 bife acebolado e 1 agua sem gas
+menu|RECADO|qro 1 strogonoff de frango vlw
+lista|RECADO|qro 1 strogonoff de frango vlw
+menu|RECADO|oi bota 1 lasanha de berinjela e 1 suco de laranja 500 ml obgd
+lista|RECADO|oi bota 1 lasanha de berinjela e 1 suco de laranja 500 ml obgd
+menu|RECADO|tarde! manda 1 feijoada completa msm
+lista|RECADO|tarde! manda 1 feijoada completa msm
+menu|NADA|noite, 2 x-salada e 1 guarana antarctica 2 litros pf
+lista|NADA|noite, 2 x-salada e 1 guarana antarctica 2 litros pf
+menu|NADA|dia! quero 1 x-bacon e 1 batata frita
+lista|NADA|dia! quero 1 x-bacon e 1 batata frita
+menu|NADA|pf 1 coca-cola lata 350 ml e 1 pudim de leite
+lista|NADA|pf 1 coca-cola lata 350 ml e 1 pudim de leite
+menu|NADA|manda ai 2 bife acebolado vlw
+lista|NADA|manda ai 2 bife acebolado vlw
+menu|RECADO|blz anota 1 feijoada completa e 1 agua sem gas
+lista|RECADO|blz anota 1 feijoada completa e 1 agua sem gas
+menu|NADA|Deixa eu ver... vou de Parmegiana de frango mesmo
+lista|RECADO|Deixa eu ver... vou de Parmegiana de frango mesmo
+menu|NADA|Hmm acho que hoje vai um Bife acebolado e uma Coca-Cola lata 350 ml
+lista|NADA|Hmm acho que hoje vai um Bife acebolado e uma Coca-Cola lata 350 ml
+menu|RECADO|Tava em dúvida, mas pode fechar um Strogonoff de frango
+lista|RECADO|Tava em dúvida, mas pode fechar um Strogonoff de frango
+menu|RECADO|Vai ser uma Lasanha de berinjela e um Pudim de leite dessa vez
+lista|RECADO|Vai ser uma Lasanha de berinjela e um Pudim de leite dessa vez
+menu|RECADO|Pensei melhor e quero dois X-Salada
+lista|RECADO|Pensei melhor e quero dois X-Salada
+menu|RECADO|A gente decidiu aqui: duas Feijoada completa e um Guaraná Antarctica 2 litros
+lista|RECADO|A gente decidiu aqui: duas Feijoada completa e um Guaraná Antarctica 2 litros
+menu|NADA|Na real muda pra um X-Bacon e uma Batata frita
+lista|NADA|Na real muda pra um X-Bacon e uma Batata frita
+menu|RECADO|Acho que um Suco de laranja 500 ml já fecha o pedido junto da Lasanha de berinjela
+lista|RECADO|Acho que um Suco de laranja 500 ml já fecha o pedido junto da Lasanha de berinjela
+menu|RECADO|Pode somar mais uma Água sem gás ao meu pedido de X-Salada
+lista|RECADO|Pode somar mais uma Água sem gás ao meu pedido de X-Salada
+menu|NADA|Acrescenta um Pudim de leite e fecha a Parmegiana de frango
+lista|NADA|Acrescenta um Pudim de leite e fecha a Parmegiana de frango
+menu|RECADO|Oi, só pra pedir mais uma Coca-Cola lata 350 ml e uma Batata frita
+lista|RECADO|Oi, só pra pedir mais uma Coca-Cola lata 350 ml e uma Batata frita
+menu|RECADO|Esqueci de colocar o Guaraná Antarctica 2 litros junto do Strogonoff de frango
+lista|RECADO|Esqueci de colocar o Guaraná Antarctica 2 litros junto do Strogonoff de frango
+menu|RECADO|Inclui um Pudim de leite aí por favor, além do Bife acebolado
+lista|RECADO|Inclui um Pudim de leite aí por favor, além do Bife acebolado
+menu|NADA|Quero duas Água sem gás e uma Feijoada completa também
+lista|NADA|Quero duas Água sem gás e uma Feijoada completa também
+menu|NADA|Esquece não, quero também um Suco de laranja 500 ml e um X-Bacon
+lista|NADA|Esquece não, quero também um Suco de laranja 500 ml e um X-Bacon
+menu|RECADO|Mais um X-Salada aqui por gentileza
+lista|RECADO|Mais um X-Salada aqui por gentileza
+menu|RECADO|Sobe pra dois o pedido de Parmegiana de frango
+lista|RECADO|Sobe pra dois o pedido de Parmegiana de frango
+menu|NADA|Queria juntar uma Lasanha de berinjela e uma Batata frita, pode fechar?
+lista|RECADO|Queria juntar uma Lasanha de berinjela e uma Batata frita, pode fechar?
+menu|RECADO|Ah, põe mais dois Pudim de leite e o X-Salada
+lista|RECADO|Ah, põe mais dois Pudim de leite e o X-Salada
+menu|RECADO|Fechou, então são três Bife acebolado e três Coca-Cola lata 350 ml
+lista|RECADO|Fechou, então são três Bife acebolado e três Coca-Cola lata 350 ml
+menu|NADA|Oi moça, vê uma Parmegiana de frango pra mim por favor
+lista|NADA|Oi moça, vê uma Parmegiana de frango pra mim por favor
+menu|NADA|Oi moço, manda um Bife acebolado e um Suco de laranja 500 ml
+lista|NADA|Oi moço, manda um Bife acebolado e um Suco de laranja 500 ml
+menu|RECADO|Boa noite querida, anota uma Lasanha de berinjela aí
+lista|RECADO|Boa noite querida, anota uma Lasanha de berinjela aí
+menu|RECADO|Fala meu querido, fecha uma Feijoada completa
+lista|RECADO|Fala meu querido, fecha uma Feijoada completa
+menu|RECADO|Opa patrão, manda dois X-Bacon e uma Coca-Cola lata 350 ml
+lista|RECADO|Opa patrão, manda dois X-Bacon e uma Coca-Cola lata 350 ml
+menu|NADA|Olá pessoal, queria um Strogonoff de frango e uma Água sem gás
+lista|NADA|Olá pessoal, queria um Strogonoff de frango e uma Água sem gás
+menu|RECADO|Oi equipe, pode mandar uma Batata frita e um Pudim de leite
+lista|RECADO|Oi equipe, pode mandar uma Batata frita e um Pudim de leite
+menu|RECADO|E aí camarada, joga um X-Salada e um Guaraná Antarctica 2 litros
+lista|RECADO|E aí camarada, joga um X-Salada e um Guaraná Antarctica 2 litros
+menu|NADA|Boa tarde gente, vou querer duas Parmegiana de frango
+lista|NADA|Boa tarde gente, vou querer duas Parmegiana de frango
+menu|RECADO|Fala meu rei, desce um Bife acebolado e duas Batata frita
+lista|RECADO|Fala meu rei, desce um Bife acebolado e duas Batata frita
+menu|RECADO|Quero pedir dois Strogonoff de frango e duas Coca-Cola lata 350 ml, pago na entrega
+lista|RECADO|Quero pedir dois Strogonoff de frango e duas Coca-Cola lata 350 ml, pago na entrega
+menu|RECADO|Boa noite, manda um X-Salada, um X-Bacon e duas aguinhas sem gás
+lista|RECADO|Boa noite, manda um X-Salada, um X-Bacon e duas aguinhas sem gás
+menu|RECADO|oi fexa uma feijoda completa e um pudim de leite pf
+lista|RECADO|oi fexa uma feijoda completa e um pudim de leite pf
+menu|NADA|Boa tarde, pode ser uma Lasanha de berinjela e um suquinho de laranja 500 ml?
+lista|NADA|Boa tarde, pode ser uma Lasanha de berinjela e um suquinho de laranja 500 ml?
+menu|RECADO|manda rapidao 1 batata frita e 1 x-bacon pf
+lista|RECADO|manda rapidao 1 batata frita e 1 x-bacon pf
+menu|RECADO|Solicito o envio de uma Parmegiana de frango, uma Água sem gás e um Pudim de leite
+lista|RECADO|Solicito o envio de uma Parmegiana de frango, uma Água sem gás e um Pudim de leite
+menu|RECADO|qro 3 bife acebolad e 1 guarana antarctica 2 lts
+lista|RECADO|qro 3 bife acebolad e 1 guarana antarctica 2 lts
+menu|NADA|Opa, fecha 2 parmegiana de frango, 1 lasanha de berinjela e 2 coca-cola lata 350 ml
+lista|NADA|Opa, fecha 2 parmegiana de frango, 1 lasanha de berinjela e 2 coca-cola lata 350 ml
+menu|RECADO|oi gnt uma feijoadinha completa e duas coquinha lata 350 ml pfv
+lista|RECADO|oi gnt uma feijoadinha completa e duas coquinha lata 350 ml pfv
+menu|NADA|Pode confirmar meu pedido: um Strogonoff de frango, uma Batata frita e um Suco de laranja 500 ml
+lista|NADA|Pode confirmar meu pedido: um Strogonoff de frango, uma Batata frita e um Suco de laranja 500 ml

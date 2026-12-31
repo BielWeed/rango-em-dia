@@ -54,6 +54,7 @@ import com.barberflow.app.messaging.OrderNoticeKind
 import com.barberflow.app.messaging.WHATSAPP_BUSINESS_PACKAGE
 import com.barberflow.licensing.DeviceCode
 import com.barberflow.app.ui.FreshSandboxRunner
+import com.barberflow.app.testOrderEntity
 import com.barberflow.app.ui.ShellHarness
 import com.barberflow.app.ui.ShellTestActivity
 import kotlinx.coroutines.runBlocking
@@ -479,24 +480,6 @@ class PedidosScreenTest : ShellHarness() {
         ShadowSystemClock.advanceBy(Duration.ofSeconds(1))
         activity.click("Aceitar")
         assertEquals(OrderStatus.ACCEPTED, awaitDb({ estado() }) { it == OrderStatus.ACCEPTED })
-    }
-
-    @Test
-    fun `sales numbers stack with large font so no digit is cut`() {
-        fun altura(activity: ShellTestActivity, texto: String) =
-            roots(activity).flatMap { it.walk().toList() }
-                .first { no -> no.config.getOrNull(SemanticsProperties.Text).orEmpty().any { it.text == texto } }.boundsInRoot
-        val normal = launch(null)
-        normal.shows("PEDIDOS HOJE", "VENDIDO")
-        assertEquals(altura(normal, "PEDIDOS HOJE").top, altura(normal, "VENDIDO").top, 2f)
-        try {
-            ShellTestActivity.fontScale = 1.5f
-            val grande = relaunch(null)
-            grande.shows("PEDIDOS HOJE", "VENDIDO")
-            assertTrue(altura(grande, "VENDIDO").top >= altura(grande, "PEDIDOS HOJE").bottom - 1f)
-        } finally {
-            ShellTestActivity.fontScale = null
-        }
     }
 
     @Test

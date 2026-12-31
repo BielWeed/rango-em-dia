@@ -243,4 +243,12 @@ class PedidoCodecTest {
             assertTrue(nome, runCatching { PedidoCodec.decode(j) }.isFailure)
         }
     }
+
+    @Test
+    fun itemDePedidoComListaDentroDeListaSemFimNaoDerrubaOAplicativo() {
+        val fundo = 100_000
+        val texto = """{"v":1,"itens":""" + "[".repeat(fundo) + "]".repeat(fundo) + "}"
+        assertTrue("o teste precisa estourar a pilha", runCatching { JSONObject(texto) }.exceptionOrNull() is StackOverflowError)
+        assertNull(PedidoCodec.decodeLinha(texto))
+    }
 }

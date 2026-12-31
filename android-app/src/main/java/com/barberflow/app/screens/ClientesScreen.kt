@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -30,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Contacts
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -94,6 +95,7 @@ import com.barberflow.app.clientes.nameInitials
 import com.barberflow.app.clientes.neighborhoodLabelsById
 import com.barberflow.app.clientes.normalizeSearchText
 import com.barberflow.app.clientes.trimUnicodeSpaces
+import com.barberflow.app.clientesconversas.CartaoPessoasSemCadastro
 import com.barberflow.app.clientesconversas.ClienteDetalheSheet
 import com.barberflow.app.clientesconversas.ClienteEditarSheet
 import com.barberflow.app.clientesconversas.ClienteLinha
@@ -105,15 +107,19 @@ import com.barberflow.app.clientesconversas.ClientesTextos
 import com.barberflow.app.clientesconversas.ClientesVazioBloqueados
 import com.barberflow.app.clientesconversas.ClientesVazioComVoce
 import com.barberflow.app.clientesconversas.ClientesVazioTodos
+import com.barberflow.app.clientesconversas.ConfirmacaoPilula
 import com.barberflow.app.clientesconversas.FabOuAvisoDesfazer
 import com.barberflow.app.clientesconversas.FiltroClientes
 import com.barberflow.app.clientesconversas.FotoBloqueio
 import com.barberflow.app.clientesconversas.IndiceClientes
+import com.barberflow.app.clientesconversas.PessoasSemCadastroPagina
 import com.barberflow.app.clientesconversas.PodeRemover
+import com.barberflow.app.clientesconversas.RoboAgora
 import com.barberflow.app.clientesconversas.RoboGeralCard
 import com.barberflow.app.clientesconversas.VazioClientes
 import com.barberflow.app.clientesconversas.agora
 import com.barberflow.app.clientesconversas.candidatosDeCliente
+import com.barberflow.app.clientesconversas.conversasParaBloquear
 import com.barberflow.app.clientesconversas.montarDetalhe
 import com.barberflow.app.clientesconversas.nomeNoWhatsAppDe
 import com.barberflow.app.clientesconversas.prepararIndiceClientes
@@ -124,12 +130,15 @@ import com.barberflow.app.contatos.ContatosCaminho
 import com.barberflow.app.contatos.ContatosFluxoTela
 import com.barberflow.app.contatos.ContatosFonte
 import com.barberflow.app.contatos.ContatosImportacao
+import com.barberflow.app.contatos.EtapaContatos
 import com.barberflow.app.contatos.SincronizarNomesAoEntrar
 import com.barberflow.app.contatos.activityEstaGirando
 import com.barberflow.app.contatos.importacaoDosContatos
 import com.barberflow.app.contatos.rememberContatosFluxo
 import com.barberflow.app.contatos.temPermissaoDeContatos
+import com.barberflow.app.conversas.BLOCK_CONFIRMATION_MESSAGE
 import com.barberflow.app.conversas.WaitingForStore
+import com.barberflow.app.conversas.blockConfirmationTitle
 import com.barberflow.app.conversas.formatAskedAgo
 import com.barberflow.app.conversas.waitingForStore
 import com.barberflow.app.data.AppDatabase
@@ -142,19 +151,20 @@ import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.ReturnToRobotResult
 import com.barberflow.app.messaging.RobotStatus
 import com.barberflow.app.messaging.StoreRequestAlerts
-import com.barberflow.app.messaging.desligarRobo
-import com.barberflow.app.messaging.ligarRobo
 import com.barberflow.app.messaging.recordUnsentConfirmationWarning
 import com.barberflow.app.messaging.rememberRobotStatus
 import com.barberflow.app.safeDatabaseFlow
+import com.barberflow.app.ui.AoLadoOuEmbaixo
 import com.barberflow.app.ui.DicaDaBusca
 import com.barberflow.app.ui.FeedbackNotice
 import com.barberflow.app.ui.LocalFeedbackBottomReserve
 import com.barberflow.app.ui.finishDespiteRotation
+import com.barberflow.app.ui.rememberLugarDaLinha
 import com.barberflow.app.ui.updateScreenAfterSave
 import com.barberflow.app.ui.shell.TabHeader
 import com.barberflow.app.ui.theme.BarberColors
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -364,17 +374,16 @@ private fun ClientesTelaContent(
         erroPendenteAoFechar = null
         host.execute { throw FeedbackNotice(mensagem) }
     }
-    var queEscreveramAberto by rememberSaveable { mutableStateOf(false) }
-    // O filtro atual veio do pedido de abrir em "Com você" (e não de um toque da pessoa): se ele cair em Todos por não haver ninguém cadastrado, quem
-    // escreveu aparece aberto, porque quem espera a pessoa não pode ficar escondido atrás de "Ver todos".
-    var filtroVeioDoPedido by rememberSaveable { mutableStateOf(false) }
+    // A página "Pessoas sem cadastro" (aberta pelo cartão de Todos) e a pessoa dela que espera a confirmação do Bloquear.
+    var semCadastroAberto by rememberSaveable { mutableStateOf(false) }
+    var bloquearChave by rememberSaveable { mutableStateOf<String?>(null) }
     // A aba guarda o estado (SaveableStateProvider): um simples valor inicial não venceria o filtro de antes, por isso o efeito.
     LaunchedEffect(abrirComVoce) {
         if (abrirComVoce) {
             filtro = FiltroClientes.COM_VOCE
             query = ""
-            queEscreveramAberto = false
-            filtroVeioDoPedido = true
+            semCadastroAberto = false
+            bloquearChave = null
             // Uma folha (detalhe ou edição) deixada aberta na aba reabriria por cima da lista que o pedido veio mostrar.
             detalheChave = null
             editarAberto = false
@@ -391,6 +400,12 @@ private fun ClientesTelaContent(
     // Muda a cada bloqueio: dois bloqueios com o MESMO texto ("Bruno Lima bloqueado.") são dois avisos, cada um com os seus 10 s.
     var avisoId by remember { mutableIntStateOf(0) }
     var reabilitarDesfazer by remember { mutableIntStateOf(0) }
+    // Trocar de aba no meio da gravação desmonta esta tela sem cancelar a gravação: aí não há faixa para mostrar.
+    val telaMontada = remember { AtomicBoolean(true) }
+    DisposableEffect(telaMontada) {
+        telaMontada.set(true)
+        onDispose { telaMontada.set(false) }
+    }
 
     val indiceClientesRef = remember { arrayOfNulls<IndiceClientes>(1) }
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -466,14 +481,18 @@ private fun ClientesTelaContent(
 
     val storeZoneLoaded = LocalStoreZoneLoaded.current
     val carregando = !(data.clientsLoaded && data.messagingBindingsLoaded && storeZoneLoaded)
+    // Conversas e clientes são lidos à parte: sem os dois, um cliente de verdade pareceria sem cadastro por um instante.
+    // O fuso não entra: sem ele a página só deixa de dizer a hora.
+    val semCadastroConhecido = data.clientsLoaded && data.messagingBindingsLoaded
     // 02d: se a leitura das conversas falhou, o cartão de erro fica no alto e a lista continua, sem afirmar nada que venha delas.
-    val indiceClientes = remember(data.clients, data.messagingBindings, data.conversations, data.zone, data.conversationsFailed) {
+    val indiceClientes = remember(data.clients, data.messagingBindings, data.conversations, data.zone, data.conversationsFailed, storeZoneLoaded) {
         prepararIndiceClientes(
             clients = data.clients,
             bindings = data.messagingBindings,
             sessions = data.conversations,
             zone = data.zone,
             erro = data.conversationsFailed,
+            storeZoneLoaded = storeZoneLoaded,
         )
     }
     SideEffect { indiceClientesRef[0] = indiceClientes }
@@ -483,15 +502,27 @@ private fun ClientesTelaContent(
     val modelo = remember(baseClientes, filtro, query) {
         baseClientes.montar(filtro = filtro, busca = query)
     }
-    // Sem nenhum cadastrado nem bloqueado os filtros somem (só há "Nenhum cliente ainda"): quem estava num filtro quando isso
+    // Sem nenhum cadastrado, bloqueado nem alguém esperando os filtros somem (só há "Nenhum cliente ainda"): quem estava num filtro quando isso
     // aconteceu (desbloqueou o último bloqueado) voltaria a ver uma lista vazia sem chips para sair dela. Só depois de os
     // dados chegarem: ao girar a tela eles vêm vazios por um instante e isto apagaria o filtro escolhido.
-    LaunchedEffect(carregando, modelo.mostraFiltros, filtro) {
-        if (!carregando && !modelo.mostraFiltros && filtro != FiltroClientes.TODOS) {
+    // Quem pediu atendimento só se sabe pelas conversas, que são lidas à parte.
+    val conversasDecididas = data.conversationsLoaded || data.conversationsFailed
+    LaunchedEffect(carregando, conversasDecididas, modelo.mostraFiltros, filtro) {
+        if (!carregando && conversasDecididas && !modelo.mostraFiltros && filtro != FiltroClientes.TODOS) {
             filtro = FiltroClientes.TODOS
-            queEscreveramAberto = filtroVeioDoPedido
-            filtroVeioDoPedido = false
         }
+    }
+    val buscando = normalizeSearchText(query).isNotEmpty()
+    val paginaAberta = semCadastroAberto && filtro == FiltroClientes.TODOS && !buscando
+    val linhaParaBloquear = bloquearChave?.takeIf { paginaAberta }?.let { chave -> modelo.queEscreveram.firstOrNull { it.chave == chave } }
+    LaunchedEffect(carregando, bloquearChave, linhaParaBloquear == null) {
+        // Virou cliente ou foi bloqueada por outro caminho com a pergunta aberta: a pergunta sai junto com a linha.
+        if (!carregando && bloquearChave != null && linhaParaBloquear == null) bloquearChave = null
+    }
+    fun mostrarBloqueio(texto: String, bloqueadas: List<FotoBloqueio>) {
+        aviso = texto
+        fotos = bloqueadas
+        avisoId++
     }
     // Quem pediu atendimento da loja e está parado esperando: cartão no topo. Um cliente pode ter mais de uma conversa.
     val waiting = remember(data.messagingBindings, data.conversations, data.clients, nowEpochMs, data.conversationsFailed) {
@@ -504,15 +535,6 @@ private fun ClientesTelaContent(
     }
     // O mesmo estado do cartão do topo manda no texto da ficha e da aba vazia: os três nunca se contradizem.
     val roboAgora = roboEstado.agora()
-
-    fun alternarRobo(ligar: Boolean) {
-        // A mesma porta da Instalação (messaging/RobotToggle.kt); o estado novo chega sozinho pelo rememberRobotStatus.
-        host.execute {
-            val resultado = finishDespiteRotation { if (ligar) ligarRobo(appContext, db) else desligarRobo(appContext) }
-            if (resultado.aviso) throw FeedbackNotice(resultado.mensagem)
-            resultado.mensagem
-        }
-    }
 
     // A linha da pessoa do detalhe. Se ela saiu do filtro atual (bloqueou em Com você), acha nos outros dois.
     val linhaDoDetalhe = remember(detalheChave, modelo, baseClientes) {
@@ -592,41 +614,27 @@ private fun ClientesTelaContent(
             erroNaFolhaDetalhe = null
             erroNaFolhaEditar = null
             erroPendenteAoFechar = null
+            semCadastroAberto = false
+            bloquearChave = null
             fluxoContatos.fecharParaNotificacao()
         }
     }
+    val janela = rememberLugarDaLinha(
+        when {
+            detalheChave != null || bloquearChave != null || editarAberto || fluxoContatos.etapa != EtapaContatos.FECHADO -> 1
+            paginaAberta -> 2
+            else -> 0
+        },
+    )
 
     val fontScale = LocalDensity.current.fontScale
     val cardBackgroundColor = MaterialTheme.colorScheme.surface
     val cardBorderColor = MaterialTheme.colorScheme.outlineVariant
     // Com a leitura das conversas falhada (02d) a lista só aparece se há quem mostrar; vazio ali não se afirma.
     val mostraLista = modelo.vazio == null ||
-        (modelo.vazio == VazioClientes.ERRO && (modelo.linhas.isNotEmpty() || modelo.queEscreveram.isNotEmpty()))
-    val itensCartao = remember(
-        mostraLista,
-        modelo.queEscreveram,
-        modelo.queEscreveramNoResumo,
-        modelo.verTodos,
-        modelo.linhas,
-        queEscreveramAberto,
-        query,
-    ) {
-        if (!mostraLista) {
-            emptyList()
-        } else {
-            // Buscando, todos os que escreveram e batem com a busca aparecem (o contador "N resultados" os inclui) e o atalho
-            // "Ver todos" não faz sentido.
-            val buscando = normalizeSearchText(query).isNotEmpty()
-            val estranhos = if (queEscreveramAberto || buscando) modelo.queEscreveram else modelo.queEscreveramNoResumo
-            buildList {
-                estranhos.forEach { add(ItemCartao.Pessoa(it)) }
-                modelo.verTodos?.takeUnless { buscando }?.let {
-                    add(ItemCartao.Atalho(if (queEscreveramAberto) ClientesTextos.MOSTRAR_MENOS else it, abrir = !queEscreveramAberto))
-                }
-                modelo.linhas.forEach { add(ItemCartao.Pessoa(it)) }
-            }
-        }
-    }
+        (modelo.vazio == VazioClientes.ERRO && (modelo.linhas.isNotEmpty() || (buscando && modelo.queEscreveram.isNotEmpty())))
+    // Fora do `if` da página: ao voltar dela a lista está onde a pessoa deixou.
+    val estadoDaLista = rememberLazyListState()
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rowWidth = (maxWidth - CLIENTS_LIST_HORIZONTAL_PADDING * 2 - 32.dp).coerceAtLeast(0.dp)
@@ -634,29 +642,76 @@ private fun ClientesTelaContent(
         // (~120dp) e um mínimo legível para o nome (~110dp) crescem com a fonte. Sem esse espaço, o botão desce para
         // baixo do nome — senão, num celular de 360dp, o nome virava "…" e não dava para saber de quem é cada botão.
         val stackWaitingButton = rowWidth.value < 112f + 230f * fontScale.coerceAtLeast(1f)
+        // No celular deitado ou de tela baixa o botão flutuante cobriria a seta do cartão "Pessoas sem cadastro": ele sobe para o cabeçalho.
+        val fabNoTopo = maxHeight < 560.dp || (maxWidth > maxHeight && maxHeight < 640.dp)
+        val mostrarFabFlutuante = !fabNoTopo && !paginaAberta && modelo.vazio != VazioClientes.TODOS
 
         val lateral = Modifier.padding(horizontal = CLIENTS_LIST_HORIZONTAL_PADDING)
-        LazyColumn(
+        val alturaPeEfetiva = if (mostrarFabFlutuante || aviso != null) with(densidade) { alturaDoPePx.toDp() } else 0.dp
+        val espacoNoPe = PaddingValues(
+            top = 8.dp,
+            bottom = maxOf(
+                CLIENTS_LIST_BOTTOM_PADDING,
+                alturaPeEfetiva + if (aviso != null) 32.dp else 16.dp,
+            ),
+        )
+        val abrirPessoa: (ClienteLinhaModelo) -> Unit = { linha ->
+            if (!isBusyNow()) {
+                erroNaFolhaDetalhe = null
+                detalheChave = linha.chave
+            }
+        }
+        if (paginaAberta) PessoasSemCadastroPagina(
+            linhas = if (semCadastroConhecido) modelo.queEscreveram else emptyList(),
+            // Sem as conversas lidas ainda não se sabe quem pediu atendimento: a frase não pode dizer que o robô responde todas.
+            // Se a leitura falhou, cada pessoa já vem "não conferida" e a página usa a frase neutra.
+            robo = if (roboAgora == RoboAgora.RESPONDE && !conversasDecididas) RoboAgora.CONFERINDO else roboAgora,
+            carregando = carregando,
+            ocupado = hostOrExecBusy,
+            onVoltar = { semCadastroAberto = false },
+            // O segundo toque de um toque duplo no cartão não pode abrir a pessoa que apareceu embaixo do dedo.
+            onAbrir = { linha -> janela.aoTocar { abrirPessoa(linha) } },
+            onBloquear = { linha -> janela.aoTocar { if (!isBusyNow()) bloquearChave = linha.chave } },
+            espacoNoPe = espacoNoPe,
+            erro = if (!data.conversationsFailed) null else ({ ClientesErro(onTentarDeNovo = onTentarDeNovo, tentando = data.conversationsRetrying) }),
+        ) else LazyColumn(
             modifier = Modifier.fillMaxSize().imePadding(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = CLIENTS_LIST_BOTTOM_PADDING),
+            state = estadoDaLista,
+            contentPadding = espacoNoPe,
         ) {
             item(key = "header") {
-                Box(lateral) {
-                    TabHeader(
-                        overline = if (carregando) "" else modelo.cadastradosTexto,
-                        title = "Clientes",
-                        onOpenInstalacao = { if (!isBusyNow()) host.openInstalacao() },
+                if (fabNoTopo && modelo.vazio != VazioClientes.TODOS && aviso == null) {
+                    AoLadoOuEmbaixo(
+                        principal = {
+                            TabHeader(
+                                overline = if (carregando) "" else modelo.cadastradosTexto,
+                                title = "Clientes",
+                                modifier = Modifier.padding(end = 12.dp),
+                            )
+                        },
+                        lateral = {
+                            BotaoNovoClienteNoTopo(
+                                onClick = novoCliente,
+                                enabled = !hostOrExecBusy,
+                            )
+                        },
+                        modifier = lateral.fillMaxWidth(),
+                        vaoEmbaixo = 4.dp,
                     )
+                } else {
+                    Box(lateral) {
+                        TabHeader(
+                            overline = if (carregando) "" else modelo.cadastradosTexto,
+                            title = "Clientes",
+                        )
+                    }
                 }
             }
             item(key = "robo-geral", contentType = "robo") {
                 RoboGeralCard(
                     estado = roboEstado,
-                    onLigar = { if (!isBusyNow()) alternarRobo(true) },
-                    onDesligar = { if (!isBusyNow()) alternarRobo(false) },
-                    onResolver = { destination -> if (!isBusyNow()) host.navigate(destination) },
+                    onAbrir = { destination -> if (!isBusyNow()) host.navigate(destination) },
                     busy = hostOrExecBusy,
-                    fecharConfirmacaoSeq = dismissOverlaysSeq,
                     modifier = lateral.padding(top = 4.dp),
                 )
             }
@@ -683,7 +738,7 @@ private fun ClientesTelaContent(
                     )
                 }
             }
-            if (modelo.vazio != VazioClientes.TODOS) {
+            if (modelo.vazio != VazioClientes.TODOS || modelo.queEscreveram.isNotEmpty()) {
                 item(key = "search") {
                     ClientSearchBar(
                         query = query,
@@ -705,8 +760,6 @@ private fun ClientesTelaContent(
                         bloqueados = modelo.bloqueados,
                         onFiltro = { escolhido ->
                             filtro = escolhido
-                            queEscreveramAberto = false
-                            filtroVeioDoPedido = false
                         },
                         modifier = Modifier.padding(top = 4.dp),
                     )
@@ -724,10 +777,24 @@ private fun ClientesTelaContent(
                     )
                 }
             }
+            // Com a leitura falhada o cartão do erro continua no alto, antes deste.
+            val cartaoSemCadastro = semCadastroConhecido && filtro == FiltroClientes.TODOS && !buscando && modelo.queEscreveram.isNotEmpty()
+            fun LazyListScope.semCadastro() {
+                if (cartaoSemCadastro) item(key = "sem-cadastro") {
+                    CartaoPessoasSemCadastro(
+                        quantas = modelo.queEscreveram.size,
+                        onClick = { if (!isBusyNow()) semCadastroAberto = true },
+                        modifier = lateral.padding(top = 12.dp),
+                        enabled = !hostOrExecBusy,
+                    )
+                }
+            }
+            if (modelo.vazio != VazioClientes.ERRO) semCadastro()
             if (modelo.vazio != null && !carregando) {
                 item(key = "vazio-${modelo.vazio}") {
                     when (modelo.vazio) {
                         VazioClientes.TODOS -> ClientesVazioTodos(
+                            texto = if (modelo.queEscreveram.isEmpty()) ClientesTextos.VAZIO_TODOS_TEXTO else ClientesTextos.VAZIO_TODOS_TEXTO_COM_SEM_CADASTRO,
                             onTrazerDosContatos = trazerDosContatos,
                             onCadastrarAMao = novoCliente,
                             onBloquearDosContatos = bloquearDosContatos,
@@ -759,6 +826,7 @@ private fun ClientesTelaContent(
                     }
                 }
             }
+            if (modelo.vazio == VazioClientes.ERRO) semCadastro()
             if (filtro == FiltroClientes.TODOS && mostraLista) {
                 item(key = "trazer-dos-contatos") {
                     Box(lateral.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -772,44 +840,43 @@ private fun ClientesTelaContent(
             }
 
             if (mostraLista) {
-                itemsIndexed(
-                    items = itensCartao,
-                    key = { _, item -> item.chave },
-                    contentType = { _, item -> item.tipo },
-                ) { index, item ->
+                fun LazyListScope.cartaoDePessoas(linhas: List<ClienteLinhaModelo>) = itemsIndexed(
+                    items = linhas,
+                    key = { _, linha -> linha.chave },
+                    contentType = { _, _ -> "pessoa" },
+                ) { index, linha ->
                     val isFirst = index == 0
-                    val isLast = index == itensCartao.lastIndex
                     Column(
                         modifier = lateral
                             .fillMaxWidth()
                             .then(if (isFirst) Modifier.padding(top = 12.dp) else Modifier)
                             .groupedClientsCardItem(
                                 isFirst = isFirst,
-                                isLast = isLast,
+                                isLast = index == linhas.lastIndex,
                                 backgroundColor = cardBackgroundColor,
                                 borderColor = cardBorderColor,
                             ),
                     ) {
-                        when (item) {
-                            is ItemCartao.Pessoa -> ClienteLinha(
-                                linha = item.linha,
-                                onClick = {
-                                    if (!isBusyNow()) {
-                                        erroNaFolhaDetalhe = null
-                                        detalheChave = item.linha.chave
-                                    }
-                                },
-                                comDivisoria = !isFirst && itensCartao[index - 1] is ItemCartao.Pessoa,
-                                enabled = !hostOrExecBusy,
-                            )
-                            is ItemCartao.Atalho -> LinhaAtalho(
-                                texto = item.texto,
-                                comChevron = item.abrir,
-                                enabled = !hostOrExecBusy,
-                                onClick = { if (!isBusyNow()) queEscreveramAberto = item.abrir },
-                            )
-                        }
+                        ClienteLinha(
+                            linha = linha,
+                            onClick = { abrirPessoa(linha) },
+                            comDivisoria = !isFirst,
+                            enabled = !hostOrExecBusy,
+                        )
                     }
+                }
+                cartaoDePessoas(modelo.linhas)
+                // Buscando, quem não tem cadastro aparece aqui sob o próprio título (o contador "N resultados" inclui os dois).
+                if (semCadastroConhecido && buscando && modelo.queEscreveram.isNotEmpty()) {
+                    item(key = "titulo-sem-cadastro") {
+                        Text(
+                            text = ClientesTextos.SEM_CADASTRO_TITULO,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = lateral.padding(top = 20.dp).semantics { heading() },
+                        )
+                    }
+                    cartaoDePessoas(modelo.queEscreveram)
                 }
                 if (filtro == FiltroClientes.BLOQUEADOS) {
                     item(key = "bloquear-dos-contatos") {
@@ -826,9 +893,10 @@ private fun ClientesTelaContent(
         }
 
         // O botão flutuante some na tela de "Nenhum cliente ainda" (o "Cadastrar à mão" já está no meio) e dá lugar à faixa
-        // Desfazer. O botão compartilhado já traz 24 dp à direita e 16 embaixo; o offset devolve isso para a faixa caber
+        // Desfazer. No celular deitado ou baixo ele mora no cabeçalho para não cobrir a seta de "Pessoas sem cadastro".
+        // O botão compartilhado já traz 24 dp à direita e 16 embaixo; o offset devolve isso para a faixa caber
         // com a mesma margem dos dois lados.
-        if (modelo.vazio != VazioClientes.TODOS || aviso != null) {
+        if (mostrarFabFlutuante || aviso != null) {
             FabOuAvisoDesfazer(
                 aviso = aviso,
                 avisoId = avisoId,
@@ -871,7 +939,7 @@ private fun ClientesTelaContent(
                     fotos = emptyList()
                 },
                 fab = {
-                    LabeledFab(
+                    if (mostrarFabFlutuante) LabeledFab(
                         label = ClientesTextos.BOTAO_NOVO_CLIENTE,
                         icon = Icons.Filled.Add,
                         onClick = novoCliente,
@@ -926,9 +994,7 @@ private fun ClientesTelaContent(
                     detalheChave = null
                 },
                 onBloqueou = { texto, bloqueadas ->
-                    aviso = texto
-                    fotos = bloqueadas
-                    avisoId++
+                    mostrarBloqueio(texto, bloqueadas)
                 },
                 onBloquearAntes = { clientId, nomeNoWhatsApp ->
                     host.execute {
@@ -944,6 +1010,35 @@ private fun ClientesTelaContent(
                 onErroMudou = { erroNaFolhaDetalhe = it },
             )
         }
+    }
+
+    if (linhaParaBloquear != null) {
+        // A MESMA pergunta, as mesmas conversas e a mesma gravação do Bloquear da ficha; só não há folha para fechar.
+        ConfirmacaoPilula(
+            titulo = blockConfirmationTitle(linhaParaBloquear.nome),
+            mensagem = BLOCK_CONFIRMATION_MESSAGE,
+            confirmar = ClientesTextos.BOTAO_BLOQUEAR,
+            destrutiva = true,
+            ocupado = hostOrExecBusy,
+            podeConfirmar = semCadastroConhecido,
+            onConfirmar = {
+                if (isBusyNow()) return@ConfirmacaoPilula
+                bloquearChave = null
+                val ids = conversasParaBloquear(linhaParaBloquear, data.messagingBindings)
+                val nome = linhaParaBloquear.nome
+                host.execute {
+                    val bloqueadas = finishDespiteRotation { acoes.bloquearComFotos(ids) }
+                    if (bloqueadas.isEmpty()) throw FeedbackNotice(ClientesTextos.CONVERSA_NAO_ENCONTRADA)
+                    executionState?.markCommitted()
+                    // Se a tela girou ou saiu no meio, a faixa Desfazer não existe mais: o aviso do topo diz como desbloquear.
+                    val mostrouFaixa = updateScreenAfterSave(isActive = telaMontada::get) {
+                        mostrarBloqueio(ClientesTextos.bloqueadoAviso(nome), bloqueadas)
+                    }
+                    if (mostrouFaixa) "" else ClientesTextos.bloqueadoSemDesfazerAviso(nome)
+                }
+            },
+            onCancelar = { if (!isBusyNow()) bloquearChave = null },
+        )
     }
 
     if (editarAberto && (editarClienteId == null || (clienteEmEdicao != null && remocaoEmEdicao != null))) {
@@ -974,6 +1069,7 @@ private fun ClientesTelaContent(
                 onUsarCliente = { nome ->
                     erroNaFolhaEditar = null
                     query = nome
+                    semCadastroAberto = false
                     filtro = FiltroClientes.TODOS
                     editarAberto = false
                     editarClienteId = null
@@ -1004,51 +1100,29 @@ private fun ClientesTelaContent(
     )
 }
 
-/** Uma linha do cartão da lista: uma pessoa, ou o atalho "Ver todos que escreveram (N)" / "Mostrar menos" (D6). */
-private sealed interface ItemCartao {
-    val chave: String
-    val tipo: String
-
-    data class Pessoa(val linha: ClienteLinhaModelo) : ItemCartao {
-        override val chave get() = linha.chave
-        override val tipo get() = "pessoa"
-    }
-
-    data class Atalho(val texto: String, val abrir: Boolean) : ItemCartao {
-        override val chave get() = "atalho-escreveram"
-        override val tipo get() = "atalho"
-    }
-}
-
-/** "Ver todos que escreveram (3)" e "Mostrar menos": o texto em cobre, alinhado com o nome das linhas, e o filete em cima. */
+/** No celular deitado ou de tela baixa o "Novo cliente" sobe para o cabeçalho, para nunca cobrir a seta de "Pessoas sem cadastro". */
 @Composable
-private fun LinhaAtalho(
-    texto: String,
-    comChevron: Boolean,
+private fun BotaoNovoClienteNoTopo(
     onClick: () -> Unit,
-    enabled: Boolean = true,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val cores = MaterialTheme.colorScheme
-    val tom = if (enabled) cores.primary else cores.onSurfaceVariant
-    Column {
-        HorizontalDivider(modifier = Modifier.padding(start = 72.dp), thickness = 1.dp, color = cores.surfaceVariant)
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+        modifier = modifier
+            .clip(MaterialTheme.shapes.medium)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .heightIn(min = 48.dp),
+    ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(min = 56.dp)
-                .clickable(enabled = enabled, role = Role.Button, onClick = { if (enabled) onClick() })
-                .padding(start = 72.dp, end = 14.dp, top = 8.dp, bottom = 8.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = texto,
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium),
-                color = tom,
-                modifier = Modifier.weight(1f),
-            )
-            if (comChevron) {
-                Icon(Icons.Outlined.ChevronRight, contentDescription = null, tint = tom, modifier = Modifier.size(18.dp))
-            }
+            Icon(Icons.Filled.Add, contentDescription = null)
+            Text(ClientesTextos.BOTAO_NOVO_CLIENTE, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -1152,7 +1226,7 @@ private fun ClientSearchBar(
     )
 }
 
-private fun Modifier.groupedClientsCardItem(
+internal fun Modifier.groupedClientsCardItem(
     isFirst: Boolean,
     isLast: Boolean,
     backgroundColor: Color,

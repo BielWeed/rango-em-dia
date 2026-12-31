@@ -117,7 +117,8 @@ class ClientesModeloTest {
         filtro: FiltroClientes = FiltroClientes.TODOS,
         busca: String = "",
         erro: Boolean = false,
-    ) = montarClientes(clientes, conversas, sessoes, agora, zone, filtro, busca, erro)
+        storeZoneLoaded: Boolean = true,
+    ) = montarClientes(clientes, conversas, sessoes, agora, zone, filtro, busca, erro, storeZoneLoaded)
 
     private fun nomes(m: ClientesModelo) = m.linhas.map { it.nome }
 
@@ -138,23 +139,23 @@ class ClientesModeloTest {
     }
 
     @Test
-    fun `todos shows one stranger and ver todos que escreveram 3`() {
+    fun `todos keeps people without registration apart from the clients, most recent first`() {
         val m = montar()
         // Mais recente primeiro: 09:05, Thiago 08:40, ontem. O bloqueado sem cadastro e o marcador NÃO entram.
         assertEquals(listOf("+55 34 99877-1203", "Thiago", "+55 34 99102-7744"), m.queEscreveram.map { it.nome })
-        assertEquals(1, m.queEscreveramNoResumo.size)
-        assertEquals("Ver todos que escreveram (3)", m.verTodos)
+        assertTrue("a lista de Todos é só de clientes", m.linhas.none { it.naoECliente })
         val primeiro = m.queEscreveram.first()
         assertTrue(primeiro.naoECliente)
         assertNull("quem não é cliente mostra o ícone de pessoa, sem iniciais", primeiro.iniciais)
-        assertEquals("Escreveu há 5 min · não é cliente", primeiro.segundaLinha)
-        assertEquals("09:05", primeiro.data)
+        assertEquals("Escreveu há 5 min", primeiro.segundaLinha)
+        assertNull("quando escreveu já está na segunda linha", primeiro.data)
         assertNull(primeiro.icone)
-        // Thiago respondeu-se às 08:40: foge do normal, mostra o estado e perde o "não é cliente" da linha.
+        // Thiago respondeu-se às 08:40: foge do normal, mostra o estado e, embaixo, quando escreveu.
         assertEquals("Com você · volta 09:40", m.queEscreveram[1].segundaLinha)
         assertEquals(ConversaIcone.RELOGIO, m.queEscreveram[1].icone)
-        assertEquals("Escreveu ontem · não é cliente", m.queEscreveram[2].segundaLinha)
-        assertEquals("Ontem", m.queEscreveram[2].data)
+        assertEquals("Escreveu ontem", m.queEscreveram[2].segundaLinha)
+        assertEquals("Escreveu há 30 min", m.queEscreveram[1].terceiraLinha)
+        assertNull(m.queEscreveram[2].terceiraLinha)
     }
 
     @Test
@@ -203,7 +204,6 @@ class ClientesModeloTest {
         val m = montar(busca = "Ro")
         assertEquals(listOf("Rodrigo Alves", "Rogério Nunes"), nomes(m))
         assertTrue(m.queEscreveram.isEmpty())
-        assertNull(m.verTodos)
         val rodrigoLinha = m.linhas.first()
         assertEquals("Bloqueado", rodrigoLinha.segundaLinha)
         assertEquals(ConversaIcone.PROIBIDO, rodrigoLinha.icone)
@@ -303,6 +303,43 @@ class ClientesModeloTest {
     }
 
     @Test
+    fun `only people without registration means the clients list is empty and nobody disappears`() {
+        val m = montar(clientes = emptyList(), conversas = listOf(conversa("z1", "Ana Paula", null, at("09:00"))), sessoes = emptyList())
+        assertEquals("a tela vazia fala dos clientes", VazioClientes.TODOS, m.vazio)
+        assertEquals(listOf("Ana Paula"), m.queEscreveram.map { it.nome })
+        assertFalse("ninguém esperando: sem filtros, como antes", m.mostraFiltros)
+        // Buscando, quem bate com a busca é resultado: não é lista vazia.
+        val busca = montar(clientes = emptyList(), conversas = listOf(conversa("z1", "Ana Paula", null, at("09:00"))), sessoes = emptyList(), busca = "ana")
+        assertNull(busca.vazio)
+        assertEquals("1 resultado em Todos", busca.resultados)
+    }
+
+    @Test
+    fun `somebody without registration waiting for the owner keeps the filters even with no clients`() {
+        val esperando = conversa("z2", "Ana Paula", null, at("09:00"), paused = true, pausedAt = at("09:00"))
+        val m = montar(clientes = emptyList(), conversas = listOf(esperando), sessoes = emptyList(), filtro = FiltroClientes.COM_VOCE)
+        assertTrue("Com você é onde ela aparece", m.mostraFiltros)
+        assertEquals(1, m.comVoce)
+        assertEquals(listOf("Ana Paula"), nomes(m))
+    }
+
+    @Test
+    fun `the page text only says the robot answers when it does`() {
+        fun pessoas(vararg cs: com.barberflow.app.data.MessagingBindingEntity, erro: Boolean = false) =
+            montar(clientes = emptyList(), conversas = cs.toList(), sessoes = emptyList(), erro = erro).queEscreveram
+        val normal = conversa("z1", "Ana Paula", null, at("09:00"))
+        val comVoce = conversa("z2", "João Entregas", null, at("09:00"), paused = true, pausedAt = at("09:00"))
+        assertEquals(ClientesTextos.SEM_CADASTRO_RESPONDE, textoPessoasSemCadastro(RoboAgora.RESPONDE, pessoas(normal)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_RESPONDE_MENOS_COM_VOCE, textoPessoasSemCadastro(RoboAgora.RESPONDE, pessoas(normal, comVoce)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_TODAS_COM_VOCE, textoPessoasSemCadastro(RoboAgora.RESPONDE, pessoas(comVoce)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_NAO_CONFERIDO, textoPessoasSemCadastro(RoboAgora.RESPONDE, pessoas(normal, erro = true)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_DESLIGADO, textoPessoasSemCadastro(RoboAgora.DESLIGADO, pessoas(normal)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_PARADO, textoPessoasSemCadastro(RoboAgora.FALTA_PASSO, pessoas(normal)))
+        assertEquals(ClientesTextos.SEM_CADASTRO_CONFERINDO, textoPessoasSemCadastro(RoboAgora.CONFERINDO, pessoas(normal)))
+        for (robo in RoboAgora.entries - RoboAgora.RESPONDE) assertFalse(textoPessoasSemCadastro(robo, pessoas(normal)).contains("responde normalmente"))
+    }
+
+    @Test
     fun `provisional unconfirmed robot client is listed as nao e cliente and not counted`() {
         val provisorio = ClientEntity(id = "c-prov", name = "Contato 1", phone = "", source = "whatsapp", nameConfirmed = false)
         val conversaProvisoria = conversa("p1", "Amanda", provisorio.id, at("09:07"))
@@ -317,7 +354,7 @@ class ClientesModeloTest {
         val estranho = m.queEscreveram.single()
         assertEquals("Amanda", estranho.nome)
         assertTrue(estranho.naoECliente)
-        assertEquals("Escreveu há 3 min · não é cliente", estranho.segundaLinha)
+        assertEquals("Escreveu há 3 min", estranho.segundaLinha)
         assertEquals(1, m.atendendoAgora)
         // Quem o robô cadastrou e CONFIRMOU o nome (ou que o dono cadastrou) continua cliente.
         val confirmado = montar(
@@ -349,7 +386,7 @@ class ClientesModeloTest {
         assertNull(marcador.data)
         assertEquals("(34) 99258-6610", bloqueados.linhas[1].segundaLinha)
         assertEquals("Pedido 14 out", bloqueados.linhas[1].data)
-        assertEquals("Escreveu ontem · não é cliente", bloqueados.linhas[2].segundaLinha)
+        assertEquals("Escreveu ontem · sem cadastro", bloqueados.linhas[2].segundaLinha)
         // Marcador não conta como quem está sendo atendido.
         assertEquals(5, todos.atendendoAgora)
     }
@@ -418,16 +455,16 @@ class ClientesModeloTest {
             agora = at("08:30", "2026-12-21"),
         )
         val porNome = m.queEscreveram.associateBy { it.nome }
-        assertEquals("Escreveu há 1 h · não é cliente", porNome.getValue("+55 34 90000-0004").segundaLinha)
-        assertEquals("07:00", porNome.getValue("+55 34 90000-0004").data)
-        assertEquals("Escreveu ontem · não é cliente", porNome.getValue("+55 34 90000-0001").segundaLinha)
-        assertEquals("Ontem", porNome.getValue("+55 34 90000-0001").data)
-        assertEquals("Escreveu em 28 nov · não é cliente", porNome.getValue("+55 34 90000-0003").segundaLinha)
-        assertEquals("28 nov", porNome.getValue("+55 34 90000-0003").data)
-        // Dez minutos depois da meia-noite, quem escreveu 23:50 escreveu "há 20 min" mas a data já é "Ontem".
+        assertEquals("Escreveu há 1 h", porNome.getValue("+55 34 90000-0004").segundaLinha)
+        assertNull(porNome.getValue("+55 34 90000-0004").data)
+        assertEquals("Escreveu ontem", porNome.getValue("+55 34 90000-0001").segundaLinha)
+        assertNull(porNome.getValue("+55 34 90000-0001").data)
+        assertEquals("Escreveu 28 nov", porNome.getValue("+55 34 90000-0003").segundaLinha)
+        assertNull(porNome.getValue("+55 34 90000-0003").data)
+        // Dez minutos depois da meia-noite, quem escreveu 23:50 escreveu "há 20 min", e não "ontem".
         val virada = montar(clientes = emptyList(), conversas = listOf(tarde), sessoes = emptyList(), agora = meiaNoite)
-        assertEquals("Escreveu há 20 min · não é cliente", virada.queEscreveram.single().segundaLinha)
-        assertEquals("Ontem", virada.queEscreveram.single().data)
+        assertEquals("Escreveu há 20 min", virada.queEscreveram.single().segundaLinha)
+        assertNull(virada.queEscreveram.single().data)
     }
 
     @Test
@@ -436,7 +473,6 @@ class ClientesModeloTest {
         assertEquals(0, m.cadastrados)
         assertTrue(m.linhas.isEmpty())
         assertTrue(m.queEscreveram.isEmpty())
-        assertNull(m.verTodos)
         assertEquals(VazioClientes.TODOS, m.vazio)
     }
 
@@ -745,7 +781,77 @@ class ClientesModeloTest {
     }
 
     @Test
+    fun `order and conversation dates include year only when it differs from now`() {
+        val silvio = cliente("Sílvio Prado", "(34) 99511-2233", ultimoPedido = at("14:00", "2025-12-15"))
+        val eduardo = cliente("Eduardo Neri", "(34) 99522-3344", ultimoPedido = at("09:30", "2026-11-28"))
+        val convSilvio = conversa("s1", "Sílvio Prado", silvio.id, at("11:00", "2025-12-15"), paused = true, pausedAt = at("08:50"))
+        val visitanteAntigo = conversa("v1", "Otávio", null, at("11:00", "2025-12-15"))
+
+        val todos = montar(
+            clientes = listOf(silvio, eduardo),
+            conversas = listOf(convSilvio, visitanteAntigo),
+            sessoes = emptyList(),
+            filtro = FiltroClientes.TODOS,
+        )
+        assertEquals("Pedido 15 dez 2025", todos.linhas.single { it.nome == "Sílvio Prado" }.data)
+        assertEquals("Pedido 28 nov", todos.linhas.single { it.nome == "Eduardo Neri" }.data)
+
+        val estranho = todos.queEscreveram.single { it.nome == "Otávio" }
+        assertEquals("Escreveu 15 dez 2025", estranho.segundaLinha)
+
+        val comVoce = montar(
+            clientes = listOf(silvio),
+            conversas = listOf(convSilvio),
+            sessoes = emptyList(),
+            filtro = FiltroClientes.COM_VOCE,
+        )
+        assertEquals("15 dez 2025", comVoce.linhas.single().data)
+
+        // Virada de ano no dia seguinte (31/12/2026 -> 01/01/2027): "ontem" continua relativo; 30/12 leva ano.
+        val primeiroJan = at("09:00", "2027-01-01")
+        assertEquals("ontem", quandoEscreveu(at("18:00", "2026-12-31"), primeiroJan, zone))
+        assertEquals("30 dez 2026", quandoEscreveu(at("18:00", "2026-12-30"), primeiroJan, zone))
+    }
+
+    @Test
+    fun `without store timezone loaded unregistered rows never show wrong hour or day`() {
+        val recente = conversa("r1", "Ana Paula", null, at("09:05"))
+        val antiga = conversa("r2", "Otávio", null, at("18:00", ontem))
+        val pausadaAntiga = conversa("r3", "Thiago", null, at("07:00"), paused = true, pausedAt = at("08:40"))
+        val todos = montar(
+            clientes = listOf(cliente("André Souza", "(34) 99811-2020", ultimoPedido = at("10:00", "2026-11-28"))),
+            conversas = listOf(recente, antiga, pausadaAntiga),
+            sessoes = emptyList(),
+            storeZoneLoaded = false,
+        )
+        val porNome = todos.queEscreveram.associateBy { it.nome }
+        assertEquals("Escreveu há 5 min", porNome.getValue("Ana Paula").segundaLinha)
+        assertEquals("Escreveu antes", porNome.getValue("Otávio").segundaLinha)
+        assertEquals("Com você", porNome.getValue("Thiago").segundaLinha)
+        assertEquals("Escreveu antes", porNome.getValue("Thiago").terceiraLinha)
+        assertNull(todos.linhas.single().data)
+
+        val comVoce = montar(
+            clientes = emptyList(),
+            conversas = listOf(pausadaAntiga),
+            sessoes = emptyList(),
+            filtro = FiltroClientes.COM_VOCE,
+            storeZoneLoaded = false,
+        )
+        assertNull(comVoce.linhas.single().terceiraLinha)
+        assertNull(comVoce.linhas.single().data)
+    }
+
+    @Test
     fun `com voce single comparator preserves state rank and pt-BR name tie break across search and blocks`() {
+        val vazio = montar(
+            clientes = emptyList(),
+            conversas = emptyList(),
+            sessoes = emptyList(),
+            filtro = FiltroClientes.COM_VOCE,
+        )
+        assertEquals(0, vazio.comVoce)
+        assertTrue(vazio.linhas.isEmpty())
         val cZelia = cliente("Zélia Alves", "(34) 99000-0001")
         val cAtila = cliente("Átila Dias", "(34) 99000-0002")
         val cBruno = cliente("bruno Costa", "(34) 99000-0003")

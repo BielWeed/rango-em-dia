@@ -153,6 +153,12 @@ abstract class ShellHarness {
         }
     }
 
+    /** Um quadro só (16 ms) e a medida: para esperar o banco sem o relógio do teste correr na frente do de verdade. */
+    protected fun umQuadro() {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+        flushPendingLayout()
+    }
+
     @OptIn(InternalComposeUiApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
     private fun flushPendingLayout() {
         val activity = controller?.get() ?: return

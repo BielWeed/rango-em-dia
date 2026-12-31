@@ -26,7 +26,7 @@ class AdegaShellTest : ShellHarness() {
 
     @Test fun `adega mode shows the four adega tabs`() {
         val activity = launch(null)
-        activity.shows("Pedidos", "Cardápio", "Clientes", "Casa", "Instalação")
+        activity.shows("Pedidos", "Cardápio", "Clientes", "Ajustes")
         activity.doesNotShow("Hoje", "Agenda", "Barbearia", "Vamos preparar sua barbearia")
         assertEquals("Pedidos", activity.selectedBarTab())
         assertFalse(activity.isFinishing)
@@ -34,35 +34,25 @@ class AdegaShellTest : ShellHarness() {
 
     @Test fun `adega back from adega tab returns to pedidos`() {
         val activity = launch(null)
-        activity.shows("Pedidos", "Cardápio", "Clientes", "Casa")
+        activity.shows("Pedidos", "Cardápio", "Clientes", "Ajustes")
 
         activity.click("Clientes")
         activity.shows("NENHUM CADASTRADO")
 
-        activity.click("Casa")
-        activity.shows("Sua casa")
-        assertEquals("Casa", activity.selectedBarTab())
+        activity.click("Ajustes")
+        activity.shows("Robô responde os clientes")
+        assertEquals("Ajustes", activity.selectedBarTab())
 
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
         activity.shows("Pedidos")
-        activity.doesNotShow("Sua casa")
+        activity.doesNotShow("Robô responde os clientes")
         assertEquals("Pedidos", activity.selectedBarTab())
         assertFalse("voltar de Adega para Pedidos não pode fechar o app", activity.isFinishing)
 
         activity.onBackPressedDispatcher.onBackPressed()
         settle()
         assertTrue("voltar em Pedidos deve fechar o app", activity.isFinishing)
-    }
-
-    @Test fun `installation lists only what the adega uses`() {
-        val activity = launch(null)
-        activity.click("Instalação")
-        activity.shows("Funcionamento", "Cópia de segurança", "Atualizações", "Ajuda")
-        // As conversas saíram da Instalação: ficou só o cartão que leva a Clientes.
-        activity.shows("Conversas agora ficam em Clientes.", "Abrir Clientes")
-        activity.doesNotShow("Mensagens do robô", "Histórico e lembretes")
-        assertTrue("a linha Conversas saiu da Instalação", texts(activity).none { it == "Conversas" })
     }
 
     @Test fun `a state saved by the old barbershop app opens pedidos and back closes`() {

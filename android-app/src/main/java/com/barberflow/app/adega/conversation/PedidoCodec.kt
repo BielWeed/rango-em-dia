@@ -90,6 +90,9 @@ object PedidoCodec {
         texto?.let { lerLinha(JSONObject(it)) }
     } catch (_: Exception) {
         null
+    } catch (_: StackOverflowError) {
+        // Lista dentro de lista sem fim, só em cópia estragada de propósito: o leitor do Android estoura a pilha.
+        null
     }
 
     // ---- Montagem

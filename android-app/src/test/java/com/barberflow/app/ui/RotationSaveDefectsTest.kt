@@ -1,5 +1,6 @@
 package com.barberflow.app.ui
 
+import com.barberflow.app.ui.shell.AjusteItem
 import android.content.Context
 import android.os.Bundle
 import android.os.Looper
@@ -38,7 +39,6 @@ import com.barberflow.app.screens.MISSING_CLIENT_EDIT_REFUSED_MESSAGE
 import com.barberflow.app.screens.clientesNowEpochMs
 import com.barberflow.app.ui.shell.AppNavigationState
 import com.barberflow.app.ui.shell.Destination
-import com.barberflow.app.ui.shell.InstallItem
 import com.barberflow.app.ui.shell.MainTab
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -160,6 +160,9 @@ class RotationSaveDefectsTest : ShellHarness() {
             if (settled * 300L < maxVirtualMs) {
                 settle()
                 settled++
+            } else {
+                // Banco lento: sem medir e desenhar, o aviso que chega agora nunca aparece, e o teste acusa um defeito que o app não tem (30/12/2026).
+                umQuadro()
             }
         }
         return predicate()
@@ -510,10 +513,10 @@ class RotationSaveDefectsTest : ShellHarness() {
         }
 
         val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
-        activity.shows("Pix com a chave da casa")
-        activity.click("Pix com a chave da casa")
-        activity.shows("Chave Pix", "Nome do titular", "Salvar")
-        activity.setText("Chave Pix", "")
+        activity.shows("Formas de pagamento")
+        activity.click("Formas de pagamento")
+        activity.shows("Sua chave Pix", "Nome que aparece no banco", "Salvar")
+        activity.setText("Sua chave Pix", "")
 
         val (gravando, soltar) = armSqlHold("FROM store_settings WHERE singleton = 1")
         val rotated: ShellTestActivity
@@ -532,10 +535,10 @@ class RotationSaveDefectsTest : ShellHarness() {
         assertFalse(saved.newNumberPixFirst)
 
         assertTrue(
-            "folha do Pix precisa fechar sozinha e mostrar a ressalva do applyPixGuard",
+            "a página do pagamento precisa fechar sozinha e mostrar a ressalva do applyPixGuard",
             awaitCondition {
                 val on = texts(rotated)
-                on.none { it == "Chave Pix" } && on.any { it == expectedWarning }
+                on.none { it == "Sua chave Pix" } && on.any { it == expectedWarning }
             },
         )
         assertEquals("aviso do applyPixGuard precisa aparecer uma única vez", 1, countExactText(rotated, expectedWarning))
@@ -546,8 +549,8 @@ class RotationSaveDefectsTest : ShellHarness() {
         rotated.click(expectedWarning)
         rotated.doesNotShow(expectedWarning)
         val rotatedAgain = recreateActivity()
-        rotatedAgain.shows("Pix com a chave da casa")
-        rotatedAgain.doesNotShow(expectedWarning, "Chave Pix")
+        rotatedAgain.shows("Formas de pagamento")
+        rotatedAgain.doesNotShow(expectedWarning, "Sua chave Pix")
     }
 
     @Test
@@ -649,7 +652,11 @@ class RotationSaveDefectsTest : ShellHarness() {
             }
 
             val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.CLIENTES)))
-            activity.showsUnmerged(estranho, "Bruno Lima")
+            activity.showsUnmerged("Bruno Lima")
+            activity.shows("Pessoas sem cadastro")
+            activity.click("Pessoas sem cadastro")
+            repeat(2) { settle() }
+            activity.shows(estranho)
             activity.clickLinha(estranho)
             activity.click("É um cliente que já tenho")
             activity.click("Bruno Lima")
@@ -672,7 +679,13 @@ class RotationSaveDefectsTest : ShellHarness() {
 
             assertTrue(
                 "o aviso precisa aparecer na tela nova; tem: ${texts(rotated)}",
-                awaitCondition { unmergedTexts(rotated).any { it == "Bruno Lima" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+                awaitCondition { texts(rotated).any { it == "Ninguém sem cadastro" } && texts(rotated).any { it == "Cliente da conversa atualizado." } },
+            )
+            rotated.onBackPressedDispatcher.onBackPressed()
+            settle()
+            assertTrue(
+                "a lista de clientes precisa mostrar Bruno Lima ao voltar; tem: ${unmergedTexts(rotated)}",
+                awaitCondition { unmergedTexts(rotated).any { it == "Bruno Lima" } },
             )
             rotated.clickLinha("Bruno Lima")
             rotated.shows("ROBÔ PARA ESTA PESSOA")
@@ -694,9 +707,9 @@ class RotationSaveDefectsTest : ShellHarness() {
                 db.dao().saveSettings(BotSettingsEntity(paused = true, timezone = "America/Sao_Paulo"))
                 db.dao().saveClient(ClientEntity("c-bruno", "Bruno Lima", "(34) 99702-3344"))
             }
-            val activity = launch(AppNavigationState().navigate(Destination.InstalacaoItem(InstallItem.COPIA)))
-            activity.shows("Apagar dados do aparelho")
-            activity.click("Apagar dados do aparelho")
+            val activity = launch(AppNavigationState().navigate(Destination.Ajuste(AjusteItem.APLICATIVO)))
+            activity.shows("Apagar dados do aplicativo")
+            activity.click("Apagar dados do aplicativo")
             activity.shows("Apagar dados deste aparelho?")
 
             val (apagando, soltar) = armSqlHold("VACUUM")
@@ -897,40 +910,23 @@ class RotationSaveDefectsTest : ShellHarness() {
         }
     }
 
-    /** Girou entre o toque e a folha da chave: nada foi gravado, a tela não inventa aviso, e o mesmo toque funciona de novo. */
+    /** Ligar o Pix sem chave não grava nada: pede a chave, e girar no meio não liga sozinho. */
     @Test
-    fun `rotating before Pix sheet opens after reading database never enables Pix and the same tap works again`() {
+    fun `rotating with Pix asked for but no key never enables Pix and keeps asking for the key`() {
         val repo = RoomStoreRepository(db)
-        runBlocking {
-            repo.saveSettings(StoreSettings(storeName = "Cantina do Zé", acceptPix = false, pixKey = "cantina@exemplo.com"))
-        }
-        val activity = launch(AppNavigationState().navigate(Destination.Tab(MainTab.ADEGA)))
-        activity.shows("Pix com a chave da casa")
+        runBlocking { repo.saveSettings(StoreSettings(storeName = "Cantina do Zé", acceptPix = false)) }
+        val activity = launch(AppNavigationState().navigate(Destination.Ajuste(AjusteItem.PAGAMENTO)))
+        activity.shows("Pix")
+        activity.doesNotShow("Sua chave Pix")
+        activity.click("Pix")
+        activity.shows("Sua chave Pix", "Nome que aparece no banco")
 
-        // Deixa a chave vazia direto no SQLite (sem notificar o Flow da tela atual): ao ligar o interruptor,
-        // AdegaScreen lê o banco, vê a chave vazia e tenta abrir a folha do Pix.
-        db.openHelper.writableDatabase.execSQL("UPDATE store_settings SET pixKey = '' WHERE singleton = 1")
-
-        val (gravando, soltar) = armSqlHold("FROM store_settings WHERE singleton = 1")
-        val rotated: ShellTestActivity
-        try {
-            activity.clickByContentDescription("Ativar Pix com a chave da casa")
-            assertTrue("esperava a leitura do Pix entrar no banco", gravando.await(10, TimeUnit.SECONDS))
-            rotated = recreateActivity()
-        } finally {
-            queryHook = null
-            soltar.countDown()
-        }
-
-        assertTrue(
-            "a tela recriada precisa liberar a linha do Pix; tem: ${texts(rotated)}",
-            awaitCondition { rotated.findButtonOrNull("Pix com a chave da casa")?.config?.contains(SemanticsProperties.Disabled) == false },
-        )
+        val rotated = recreateActivity()
+        rotated.shows("Sua chave Pix", "Nome que aparece no banco")
         assertFalse("Pix não pode ter sido ligado sem chave", runBlocking { repo.settings().acceptPix })
-        rotated.doesNotShow("Pix ativado.")
-        if (texts(rotated).none { it == "Chave Pix" }) rotated.clickByContentDescription("Ativar Pix com a chave da casa")
-        rotated.shows("Chave Pix", "Nome do titular")
-        assertFalse("abrir a folha não liga o Pix", runBlocking { repo.settings().acceptPix })
+        rotated.click("Salvar")
+        rotated.shows("Escreva a sua chave Pix.")
+        assertFalse(runBlocking { repo.settings().acceptPix })
     }
 
     @Test

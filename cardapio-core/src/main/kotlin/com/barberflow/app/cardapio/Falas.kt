@@ -119,6 +119,7 @@ internal object Avisos {
         return if (nomes.isEmpty()) "" else if (ditos.isEmpty()) "O que você escolheu não está mais à venda." else "Acabou agora: ${emListaCurta(ditos)}."
     }
     fun mudouNaLista(agora: List<String>): String = "A casa mudou agora: ${agora.joinToString("; ")}. Veja a lista e escolha de novo."
+    const val MUDOU_A_CONTA = "A casa mudou agora a conta de mais de um sabor. Veja a lista e escolha de novo."
     fun mudouOQueTira(nome: String): String = "${limpo(nome)}: a casa mudou o que dá para tirar. Confira se ficou como você quer."
     fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
     fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."
@@ -140,6 +141,11 @@ internal object Avisos {
     fun quantidadesJuntas(quantas: Int): String = "Mande os $quantas números na mesma mensagem, com espaço."
     /** "Requeijão?": o nome com interrogação só pergunta. */
     fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
+
+    /** O número vai no fim da linha: no começo, pareceria uma segunda lista em cima da lista. */
+    fun maisDeUma(duvidas: List<Pair<String, List<String>>>, certas: List<String>): String =
+        (duvidas.flatMap { (dito, linhas) -> listOf("Tem mais de uma opção com \"$dito\":") + linhas } +
+            (if (certas.isEmpty()) emptyList() else listOf("Você também disse:") + certas) + "Nada foi marcado agora. Escolha pelo número.").joinToString("\n")
 
     fun motivo(motivo: MotivoRuim, limite: Limite, detalhe: String): String = when (motivo) {
         MotivoRuim.NAO_ENTENDI -> "Não entendi. Responda só com o número."
