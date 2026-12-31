@@ -375,7 +375,8 @@ class PessoasSemCadastroTest : ClientesTelaHarness() {
         confirmar.invoke()
         esperar("bloqueou") { binding(ana.conversationId)?.blocked == true && texts().contains("Ana Paula bloqueado.") && !ocupado }
         assertFalse(binding(joao.conversationId)!!.blocked)
-        assertEquals(emptyList<String>(), mensagens.toList())
+        // Uma gravação só, e sem aviso no topo (vazio): quem fala é a faixa Desfazer.
+        assertEquals(listOf(""), mensagens.toList())
     }
 
     @Test
