@@ -1479,8 +1479,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         // Ninguém entendeu a frase: ela vai no recado do pedido, e ele lê isso agora.
         val guardou = guardar(a)
         if (guardou is Andamento.Falar && guardou != a) return guardado(guardou)
-        // "Marmita mudou de R$ 22,00 para R$ 25,00" sai em cima da tela nova: se ele escrever antes, a resposta seguinte leva isso junto.
-        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.mapNotNull(::foraDestaTela).joinToString("\n").ifEmpty { null }) else r }
+        // "Marmita mudou de R$ 22,00 para R$ 25,00" sai em cima da tela nova: se ele escrever antes, a resposta seguinte leva isso junto. E o "3,4" que não valeu ("Aqui é um número só") também.
+        val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && (a.entendeu || ondeSoORecadoVale(s.pedido) && escrito.none(Char::isLetter)) && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.mapNotNull(::foraDestaTela).joinToString("\n").ifEmpty { null }) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
         // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
