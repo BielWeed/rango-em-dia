@@ -4,6 +4,7 @@ import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.messaging.MediaKind
@@ -300,6 +301,9 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
     @Test
     fun aSituacaoDeDoisPedidosNaoPerdeLinhasIguais() = runBlocking<Unit> {
         casa(); val quem = outroCliente()
+        // Só quem já recebeu um pedido pode ter dois em andamento.
+        val entregue = pedeUma(quem)
+        for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(entregue, st, now) is StatusChangeResult.Moved)
         val ids = listOf(pedeUma(quem), pedeUma(quem))
         for (id in ids) OrderStore(db).moveStatus(id, OrderStatus.ACCEPTED, now)
         say("Oi", conversationId = quem)
