@@ -12,6 +12,8 @@ import com.barberflow.app.cardapio.TipoEtapa
 import com.barberflow.app.messaging.OperationalEvent
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -51,57 +53,112 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         assertEquals(ResultadoDaMudanca.Gravada, mudou)
     }
 
-    private val caminhos = linkedMapOf(
-        "tamanho" to (listOf("Oi", "1") to "2"),
-        "sabor" to (listOf("Oi", "1", "2") to "1"),
-        "mistura" to (listOf("Oi", "1") to "1"),
-        "depoisDaMistura" to (listOf("Oi", "1", "1") to "1"),
-        "depoisDoSabor" to (listOf("Oi", "1", "2", "1") to "1"),
-        "quantas" to (listOf("Oi", "1") to "3,4"),
-        "quantidade" to (listOf("Oi", "1", "3") to "3"),
-        "carrinho" to (listOf("Oi", "1") to "3"),
-        "bairro" to (listOf("Oi", "1", "3") to "1"),
-        "endereco" to (listOf("Oi", "1", "3", "1") to "1"),
-        "confere" to (listOf("Oi", "1", "3", "1", "1") to "Rua das Flores, 120"),
-        "pagamento" to (listOf("Oi", "1", "3", "1", "1", "Rua das Flores, 120") to "1"),
-        "resumo" to (listOf("Oi", "1", "3", "1", "1", "Rua das Flores, 120", "1") to "3"),
-    )
-
-    private val frases = listOf("", "e uma coca", "coca", "tem coca?", "quero uma feijoada também", "feijoada", "tem opção vegana?", "tem lasanha?", "frango", "calabresa", "sem cebola", "obrigado",
-        "e duas cocas", "pizza grande", "duas", "grande", "pix", "sim", "voltar", "sin", "confima", "pixx", "capricha no feijão", "troca a coca", "tira a coca", "asdfg", "uma feijoada pra minha vó que tem gastrite")
-
     private suspend fun outroCliente(): String { val quem = "wa:" + (++clientes).toString().padStart(64, '0'); seedClient(quem, "c-$clientes", "Lucas"); return quem }
     private suspend fun manda(quem: String, vararg e: OperationalEvent) = processor().process(batch(*e, conversationId = quem))
-    private fun desde(quem: String, n: Int) = fake.sent.drop(n).filter { it.first == quem }.joinToString(" --- ") { it.second }.replace("\n", " / ")
-    private suspend fun guardado(quem: String) = RoomOrderSessionStore(db).load(quem)?.state?.let { s ->
-        "${s.step}/${s.pedido.parte}/${s.pedido.montagem.tela} carrinho=${s.pedido.montagem.carrinho.map { it.itemId to it.quantidade }} rascunho=${s.pedido.montagem.rascunho?.itemId} obs=${s.pedido.observacao}"
+    private val ateOTamanho = listOf("Oi", "1") to "2"
+    private val ateOSabor = listOf("Oi", "1", "2") to "1"
+    private val ateAMistura = listOf("Oi", "1") to "1"
+    private val ateAQuantidade = listOf("Oi", "1", "3") to "3"
+    private val ateOBairro = listOf("Oi", "1", "3") to "1"
+    private val ateAConferencia = listOf("Oi", "1", "3", "1", "1") to "Rua das Flores, 120"
+    private val ateOPagamento = listOf("Oi", "1", "3", "1", "1", "Rua das Flores, 120") to "1"
+    private val ateOResumo = listOf("Oi", "1", "3", "1", "1", "Rua das Flores, 120", "1") to "3"
+
+    private class Conversa(val leu: String, val pedido: com.barberflow.app.cardapio.Pedido)
+
+    /** Tudo chega antes de o robô responder a [caminho].second. */
+    private suspend fun naPressa(caminho: Pair<List<String>, String>, vararg frases: String): Conversa {
+        val quem = outroCliente(); for (f in caminho.first) say(f, conversationId = quem)
+        val n = fake.sent.size; now += 10_000L
+        val todas = listOf(caminho.second, *frases)
+        manda(quem, *todas.mapIndexed { i, f -> event(f, time = now - 300L * (todas.size - i)) }.toTypedArray())
+        return Conversa(fake.sent.drop(n).filter { it.first == quem }.joinToString("\n---\n") { it.second }, RoomOrderSessionStore(db).load(quem)!!.state.pedido)
     }
 
+    private suspend fun comCalma(caminho: Pair<List<String>, String>, frase: String): Conversa {
+        val quem = outroCliente(); for (f in caminho.first + caminho.second) say(f, conversationId = quem)
+        val n = fake.sent.size; say(frase, conversationId = quem)
+        return Conversa(fake.sent.drop(n).filter { it.first == quem }.joinToString("\n---\n") { it.second }, RoomOrderSessionStore(db).load(quem)!!.state.pedido)
+    }
+
+    private fun Conversa.tem(vararg partes: String) = apply { for (p in partes) assertTrue("faltou <$p> em:\n$leu", p in leu) }
+    private fun Conversa.semTer(vararg partes: String) = apply { for (p in partes) assertFalse("sobrou <$p> em:\n$leu", p in leu) }
+
     @Test
-    fun medir() = runBlocking<Unit> {
+    fun outroPratoNaPerguntaDoItemEDitoComPressaECalma() = runBlocking<Unit> {
         casa()
-        for ((onde, caminho) in caminhos) for (frase in frases) for (calma in listOf(true, false)) {
-            val (ida, abre) = caminho; val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
-            val n: Int
-            if (calma || frase.isEmpty()) {
-                if (frase.isEmpty()) { if (!calma) continue; n = fake.sent.size; say(abre, conversationId = quem) } else { say(abre, conversationId = quem); n = fake.sent.size; say(frase, conversationId = quem) }
-            } else {
-                n = fake.sent.size; now += 10_000L; manda(quem, event(abre, time = now - 900L), event(frase, time = now - 300L))
+        for ((caminho, pergunta) in listOf(ateOTamanho to "qual tamanho?", ateOSabor to "sabores", ateAMistura to "escolha 1 mistura", ateAQuantidade to "Coca-Cola lata")) for (frase in listOf("coca", "e uma coca", "e duas cocas", "quero uma feijoada também")) {
+            if (caminho === ateAQuantidade && "coca" !in frase) continue
+            for (c in listOf(naPressa(caminho, frase), comCalma(caminho, frase))) {
+                c.tem("Ainda não anotei \"$frase\". Termine este item primeiro e depois escreva de novo, que eu procuro.", pergunta)
+                assertEquals("", c.pedido.observacao)
+                assertEquals(if (caminho === ateAQuantidade) listOf("coca" to 1) else emptyList<Pair<String, Int>>(), c.pedido.montagem.carrinho.map { it.itemId to it.quantidade })
             }
-            println("@@M $onde | ${if (calma) "CALMA " else "PRESSA"} | $frase | ${desde(quem, n).take(700)} || ${guardado(quem)}")
         }
     }
 
-    /** Três mensagens seguidas: o aviso da segunda não pode sumir, nem levar para outra tela um número que é dela. */
     @Test
-    fun tresMensagens() = runBlocking<Unit> {
+    fun opcaoEscritaAntesDeLerNaoMarcaNada() = runBlocking<Unit> {
         casa()
-        val ultimas = listOf("e um suco", "e uma feijoada", "sem cebola", "obrigado", "2", "0", "tem coca?")
-        for ((onde, caminho) in caminhos) for (meio in listOf("e uma coca", "sem cebola", "frango")) for (fim in ultimas) {
-            val (ida, abre) = caminho; val quem = outroCliente(); for (f in ida) say(f, conversationId = quem)
-            val n = fake.sent.size; now += 10_000L
-            manda(quem, event(abre, time = now - 900L), event(meio, time = now - 600L), event(fim, time = now - 300L))
-            println("@@T $onde | $meio | $fim | ${desde(quem, n).take(700)} || ${guardado(quem)}")
+        val sabor = naPressa(ateOSabor, "frango").tem("Ainda não marquei \"frango\". Escolha pelo número:", "Calabresa")
+        assertTrue(sabor.pedido.montagem.rascunho!!.escolhas.porEtapa["sab"].isNullOrEmpty())
+        naPressa(ateOTamanho, "grande").tem("Ainda não marquei \"grande\".")
+        // Com calma ele leu a pergunta: continua escolhendo.
+        comCalma(ateOSabor, "frango").tem("✓ Frango").semTer("Ainda não marquei")
+    }
+
+    @Test
+    fun recadoNaPressaEGuardadoEDito() = runBlocking<Unit> {
+        casa()
+        for (caminho in listOf(ateOTamanho, ateOSabor, ateAMistura, ateOBairro, ateOPagamento, ateOResumo)) {
+            val c = naPressa(caminho, "sem cebola").tem("Vai como recado junto com o seu pedido: \"sem cebola\"")
+            assertEquals("sem cebola", c.pedido.observacao)
         }
+    }
+
+    @Test
+    fun noFechamentoOPratoNaoViraRuaNemRecado() = runBlocking<Unit> {
+        casa()
+        for (caminho in listOf(ateOBairro, ateAConferencia, ateOPagamento)) {
+            val c = naPressa(caminho, "e uma coca").tem("Ainda não anotei \"e uma coca\". Para mudar o pedido, faça isso no resumo.")
+            assertEquals("", c.pedido.observacao)
+        }
+        naPressa(ateOResumo, "e uma coca").tem("Ainda não anotei \"e uma coca\". Para mudar o pedido, mande 3.", "Confira seu pedido")
+        for (frase in listOf("e uma coca", "frango", "tem coca?", "e um suco")) {
+            val c = naPressa(ateAConferencia, frase)
+            assertEquals("'$frase' entrou na rua", "Rua das Flores, 120", c.pedido.endereco)
+            assertEquals("", c.pedido.observacao)
+        }
+        // O complemento da rua continua entrando nela.
+        assertEquals("Rua das Flores, 120, portão azul", naPressa(ateAConferencia, "portão azul").pedido.endereco)
+        naPressa(ateOBairro, "tem lasanha?").tem("Essa eu não sei responder.")
+    }
+
+    @Test
+    fun carrinhoEntendeNomeDePratoSemColocarNele() = runBlocking<Unit> {
+        casa()
+        val pronto = listOf("Oi", "1", "1") to "1"
+        for (frase in listOf("coca", "e uma coca")) for (c in listOf(comCalma(pronto, frase), naPressa(pronto, frase))) {
+            c.tem("É esse?", "Coca-Cola lata")
+            assertEquals(listOf("marmita" to 1), c.pedido.montagem.carrinho.map { it.itemId to it.quantidade })
+        }
+        for (frase in listOf("sin", "confima", "pixx", "capricha no feijão", "troca a coca", "tira a coca", "lasanha")) comCalma(pronto, frase).semTer("É esse?", "Você quis dizer?")
+    }
+
+    @Test
+    fun trocarNaoEPratoNovo() = runBlocking<Unit> {
+        casa()
+        naPressa(ateOTamanho, "troca a coca").semTer("Termine este item primeiro")
+        comCalma(ateOTamanho, "troca a coca").semTer("Termine este item primeiro")
+    }
+
+    @Test
+    fun comTresMensagensNenhumAvisoSomeNemLevaNumeroDeOutraTela() = runBlocking<Unit> {
+        casa()
+        naPressa(ateOSabor, "e uma coca", "e uma feijoada").tem("\"e uma coca\"", "\"e uma feijoada\"")
+        naPressa(ateOSabor, "e uma coca", "sem cebola").tem("\"e uma coca\"", "\"sem cebola\"")
+        naPressa(ateOBairro, "e uma coca", "obrigado").tem("\"e uma coca\"", "Qual é o seu bairro?")
+        naPressa(ateOResumo, "e uma coca", "0").tem("Ainda não anotei \"e uma coca\".", "Fazer pedido").semTer("mande 3")
+        naPressa(ateOSabor, "frango", "0").tem("Ainda não marquei \"frango\".").semTer("Escolha pelo número:")
     }
 }

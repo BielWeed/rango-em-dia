@@ -1392,7 +1392,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val recado = restricaoNoEndereco || (parte == Parte.OBSERVACAO && (mexeNoPedido(normalizeCommand(escrito), loja) || repartePagamento(escrito) || temRestricaoNaObservacao(escrito) || (falaDeOutraHora(dito, loja) && !falaDeOutroDia(escrito) && (falaDeHora(escrito) || falaDeEncomenda(escrito)))))
         if ((parte == Parte.ENDERECO || parte == Parte.OBSERVACAO) && !recado && pergunta && escrito.none { it.isDigit() } && resposta != null) return if (queixa) pessoaSemAnotar(s, escrito) else responde(resposta)
         // "Rua das Flores" é a rua; "e uma coca" não. E na quantidade, "e duas cocas" não são duas pizzas.
-        val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa) avisoDeOutroPrato(escrito, s.pedido, loja) else null
+        val outroPrato = if (s.softErrorCount < MAX_DUVIDAS && !queixa && !(parte == Parte.MONTANDO && TROCA_DE_ITEM.containsMatchIn(dito))) avisoDeOutroPrato(escrito, s.pedido, loja) else null
         if (outroPrato != null && (parte == Parte.ENDERECO || s.pedido.montagem.tela == Tela.QUANTAS || s.pedido.montagem.tela == Tela.QUANTIDADE)) return responde(outroPrato)
         val a = responder(s.pedido, input.baloes, ctx.habitual, loja)
         if (outroPrato != null && a is Andamento.Falar && !a.entendeu && !a.duvida) return responde(outroPrato)
@@ -1488,7 +1488,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val calma = noPedido(s, input, ctx.copy(screenUndelivered = false), loja) as? OrderDecision.Reply ?: return null
         if (calma.next.step != OrderStep.PEDIDO) return null
         val soRecado = calma.next.pedido.copy(observacao = p.observacao) == p
-        val aviso = if (soRecado) calma.aviso else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
+        val aviso = if (soRecado) calma.aviso ?: TextosDaCasa.NAO_SEI.takeIf { ehPergunta(input.text) } else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
         if (aviso == null) return null
         val pedido = if (soRecado) calma.next.pedido else p
         val r = aplicar(s.copy(pedido = pedido), reexibir(pedido, ctx.habitual, loja).avisando(aviso), ctx, loja, chegou = true, efeitos = if (soRecado) calma.effects else emptyList())
