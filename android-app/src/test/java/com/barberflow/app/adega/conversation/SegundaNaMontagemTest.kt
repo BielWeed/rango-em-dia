@@ -263,7 +263,10 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     @Test
     fun recadoNoMeioNaoFechaAEscolhaDeVarios() = runBlocking<Unit> {
         casa()
-        RoomCasaRepository(db).mudar { c, t -> c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }) to t }
+        // "Vários de uma vez" só existe em categoria de item simples.
+        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t ->
+            c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }, itens = c.itens.filter { it.id in setOf("coca", "agua", "strogonoff") }, etapas = emptyList(), opcoes = emptyList()) to t
+        })
         val quem = outroCliente(); for (f in listOf("Oi", "1")) say(f, conversationId = quem)
         val lista = fake.sent.last { it.first == quem }.second
         fun numero(nome: String) = lista.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
