@@ -73,6 +73,13 @@ class JuntarAchadosTest {
         assertEquals(1, a.pedido.montagem.carrinho.size)
     }
 
+    @Test fun oNumeroDaTelaQueNaoSaiuNaoVaiParaOutraTela() {
+        val aviso = "Não achei *lasanha* no cardápio.\n" + Avisos.qualNumero("Feijoada completa", 1)
+        assertEquals("Não achei *lasanha* no cardápio.\nTemos *Feijoada completa*.", semNumeroDeOutraTela(aviso, deLista = true))
+        assertEquals("Não achei *lasanha* no cardápio.", semNumeroDeOutraTela(aviso, deLista = false))
+        assertEquals("", semNumeroDeOutraTela(Avisos.qualNumero("Cheddar", 2), deLista = false))
+    }
+
     @Test fun foraDaBuscaNadaMuda() {
         val coca = acha(c.p, "coca")
         assertEquals(coca, juntarAchados(c.p, coca, null, c.loja))

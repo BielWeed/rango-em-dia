@@ -21,6 +21,7 @@ import com.barberflow.app.cardapio.observacaoCom
 import com.barberflow.app.cardapio.pedeAChavePix
 import com.barberflow.app.cardapio.pedeGente
 import com.barberflow.app.cardapio.pedeParaBuscar
+import com.barberflow.app.cardapio.semNumeroDeOutraTela
 import com.barberflow.app.conversation.ConversationStyles
 import com.barberflow.app.conversation.HumanWaiting
 import com.barberflow.app.data.AppDatabase
@@ -602,6 +603,13 @@ class OrderConversationCoordinator(
         // "Ainda não foi enviado, mande 1 de novo" só vai com o resumo: em outra tela o 1 é outra coisa.
         val levaOResumo = outcome.menuRebuilt && fechaOPedido(outcome.state)
         val aindaVale = if (levaOResumo) avisoPreso else avisoPreso?.lines()?.filter { it != TextosDaCasa.AINDA_NAO_ENVIADO && it != TextosDaCasa.VALE_O_RESUMO }?.joinToString("\n")?.ifBlank { null }
+            ?.let { aviso ->
+                // "Feijoada é o número 1" vale para a tela que não saiu. Se a de agora é outra, o 1 dela é outro prato.
+                val antes = stored?.state
+                if (antes == null || (outcome.step == antes.step && outcome.state.pedido.parte == antes.pedido.parte && outcome.state.pedido.mostrados == antes.pedido.mostrados &&
+                        outcome.state.pedido.montagem.tela == antes.pedido.montagem.tela && outcome.state.pedido.montagem.mostrados == antes.pedido.montagem.mostrados)) aviso
+                else semNumeroDeOutraTela(aviso, deLista = antes.pedido.parte == Parte.MONTANDO && antes.pedido.montagem.tela in TELAS_SEM_ITEM).ifBlank { null }
+            }
         val leva = aindaVale?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou && Estilo.semEnfeite(it) !in Estilo.semEnfeite(outcome.reply.orEmpty()) }
         // "Cadê?" e logo "manda a chave": ela toma o lugar da situação que não saiu, mas o "se já fez o Pix, responda aqui" é dinheiro dele e vai junto.
         val pixPreso = pendingPrompt?.body?.takeIf { chaveDoAberto && outcome.step != OrderStep.HANDOFF && !outcome.apagou }?.let(TextosDaCasa::pixADevolverEm)
