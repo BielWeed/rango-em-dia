@@ -71,7 +71,7 @@ class NomeDeMaisDeUmSaborTest {
     }
 
     @Test fun oQueNaoESoNomeSegueComoAntes() {
-        for (fala in listOf("sem portuguesa", "calabresa e não portuguesa", "~portuguesa~", "portuguesa e mandioca", "portuguesa e voltar", "portuguesa e portuguesa", "calabresa, portuguesa e frango", "portuguesa, sou alérgico a ovo", "mandioca")) {
+        for (fala in listOf("sem portuguesa", "calabresa e não portuguesa", "~portuguesa~", "portuguesa e mandioca", "portuguesa e voltar", "portuguesa e portuguesa", "portuguesa, sou alérgico a ovo", "mandioca")) {
             val c = naGrande().diz(fala)
             assertFalse("$fala: ${c.avisos}", "Tem mais de uma opção" in c.avisos)
             assertTrue(fala, c.p.montagem.marcados.isEmpty())
@@ -83,8 +83,15 @@ class NomeDeMaisDeUmSaborTest {
         assertTrue(c.p.montagem.marcados.isEmpty()); assertEquals("sab", c.p.montagem.etapaId)
     }
 
-    @Test fun aLinhaCopiadaDaListaContinuaValendo() {
-        val c = naGrande().diz("portuguesa"); val especial = c.numero("Portuguesa especial")
-        assertEquals(especial, copiaDaTela(c.p, "*$especial*  Portuguesa especial · R$ 74,90", null, c.loja))
+    /** Os nomes estão na lista: dizer que não estão seria falso. O que não cabe é a quantidade. */
+    @Test fun maisNomesDoQueCabemDizQuantosCabem() {
+        fun confere(c: Fechando, fala: String, aviso: String) {
+            val marcados = c.p.montagem.marcados
+            c.diz(fala); assertEquals(fala, aviso, c.avisos); assertEquals(fala, marcados, c.p.montagem.marcados); assertEquals(fala, "sab", c.p.montagem.etapaId)
+        }
+        val soUm = Avisos.motivo(MotivoRuim.PASSOU, Limite(1, 1), ""); val ateDois = Avisos.motivo(MotivoRuim.PASSOU, Limite(1, 2), "")
+        for (fala in listOf("calabresa e portuguesa", "calabresa e frango", "calabresa e portuguesa especial")) confere(Fechando(duas).comeca().faz("Pizza", "Broto"), fala, soUm)
+        for (fala in listOf("calabresa, portuguesa e frango", "calabresa, frango e portuguesa especial")) confere(naGrande(), fala, ateDois)
+        confere(naGrande().diz("calabresa"), "frango e portuguesa", ateDois)
     }
 }

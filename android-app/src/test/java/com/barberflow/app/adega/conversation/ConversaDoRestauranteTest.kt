@@ -2685,7 +2685,8 @@ class ConversaDoRestauranteTest {
             assertEquals("a pergunta de volta não é erro", 0, p.s.invalidCount); assertEquals(OrderStep.PEDIDO, p.s.step)
             p.diz("portuguesa especial"); assertEquals(1, p.s.pedido.montagem.marcados.size)
             // Insistir sempre no mesmo nome não prende ninguém: passado o teto, a casa é chamada.
-            repeat(ConversaDoRestaurante.MAX_DUVIDAS + 4) { if (p.s.step == OrderStep.PEDIDO) p.diz("portuguesa") }
+            repeat(5) { p.diz("portuguesa") }; assertEquals(OrderStep.PEDIDO, p.s.step); assertEquals(0, p.s.invalidCount)
+            repeat(4) { if (p.s.step == OrderStep.PEDIDO) p.diz("portuguesa") }
             assertEquals(OrderStep.HANDOFF, p.s.step)
         }
     }

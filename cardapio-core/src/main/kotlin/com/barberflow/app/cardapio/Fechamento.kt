@@ -843,8 +843,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     }
 
     /**
-     * "Portuguesa" onde só há a especial e a paulista: mostra as duas com o preço e o número, e nada é marcado. `null`: algum pedaço não é nome
-     * desta pergunta, ou nenhum serve para mais de uma, e a mensagem segue como veio. Só o que [peloNome] não escolheu chega aqui.
+     * "Portuguesa" onde só há a especial e a paulista: mostra as duas com o preço e o número, e nada é marcado. Se são mais nomes
+     * do que cabem, diz quantos cabem. `null`: algum pedaço não é nome desta pergunta, e a mensagem segue como veio. Só o que [peloNome] não escolheu chega aqui.
      */
     private fun nomeDeMaisDeUma(p: Pedido, ditos: List<String>): String? {
         val m = p.montagem
@@ -866,10 +866,11 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
             val certa = doNome(p, parte, tela)?.toIntOrNull()?.minus(1)
             if (certa != null) { if (!opcao(certa)) return null; certas += certa } else duvidas += parecidas(parte) ?: return null
         }
-        if (duvidas.isEmpty() || certas.distinct().size != certas.size || duvidas.distinct().size != duvidas.size) return null
-        // Mais nomes do que cabem: vale o aviso de quantos dá para escolher, e não uma lista que não caberia.
+        if (certas.distinct().size != certas.size || duvidas.distinct().size != duvidas.size) return null
+        // Mais nomes do que cabem ("calabresa e portuguesa" na broto): eles estão na lista, e o que falta dizer é quantos dá para escolher.
         val novas = certas.count { tela.first[it].substringAfter(':') !in m.marcados } + duvidas.size
-        if (partes.size > 1 && novas + m.marcados.size > m.limite.max) return null
+        if (partes.size > 1 && novas + m.marcados.size > m.limite.max) return Avisos.motivo(MotivoRuim.PASSOU, m.limite, "")
+        if (duvidas.isEmpty()) return null
         fun linha(i: Int) = "${Estilo.comPreco(tela.second.opcoes[i].texto.lineSequence().first().removeSuffix(" ✓"))}: número ${i + 1}"
         return Avisos.maisDeUma(duvidas.map { (dito, quais) -> dito to quais.map(::linha) }, certas.map(::linha))
     }

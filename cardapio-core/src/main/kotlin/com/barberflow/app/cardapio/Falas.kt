@@ -142,7 +142,7 @@ internal object Avisos {
     /** "Requeijão?": o nome com interrogação só pergunta. */
     fun qualNumero(nome: String, numero: Int) = "$nome é o número $numero. Para escolher, mande o número."
 
-    /** O número vai no fim da linha: no começo, ela seria lida como mais uma linha da lista ([linhasEscritas]). */
+    /** O número vai no fim da linha: no começo, pareceria uma segunda lista em cima da lista. */
     fun maisDeUma(duvidas: List<Pair<String, List<String>>>, certas: List<String>): String =
         (duvidas.flatMap { (dito, linhas) -> listOf("Tem mais de uma opção com \"$dito\":") + linhas } +
             (if (certas.isEmpty()) emptyList() else listOf("Você também disse:") + certas) + "Nada foi marcado agora. Escolha pelo número.").joinToString("\n")
