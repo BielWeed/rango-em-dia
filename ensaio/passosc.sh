@@ -13,7 +13,7 @@ sh rm -f /sdcard/Download/rango-em-dia-dados.json
 copia; ANTES=$(conta); echo "antes: $ANTES"; rola "Guardar uma cópia"; sleep 5; foto copia-salvar; seletor 'resource-id="android:id/button1"'; sleep 6; tela; foto copia-salva
 F=$(sh "ls /sdcard/Download /sdcard/Documents 2>/dev/null" | grep -m1 "rango-em-dia-dados"); T=$(sh "stat -c %s /sdcard/Download/rango-em-dia-dados.json"); echo "arquivo $F tamanho $T"
 if [ "${T:-0}" -gt 1000 ] 2>/dev/null; then echo "  [OK] arquivo da copia salvo"; else echo "  [FALHOU] arquivo da copia nao apareceu"; fi
-rola "Apagar dados do aparelho"; sleep 2; toca "Apagar dados"; sleep 8; igual "$(q 'select count(*) from orders')" 0 "apagou os pedidos"; echo "vazio: $(conta)"; tela
+abre "Ajustes"; toca "Ajustes"; sleep 3; rola "Mais ajustes"; sleep 3; rola "Aplicativo e ajuda"; sleep 3; rola "Apagar dados do aplicativo"; sleep 2; foto copia-apagar; toca "Apagar dados"; sleep 8; igual "$(q 'select count(*) from orders')" 0 "apagou os pedidos"; echo "vazio: $(conta)"; tela
 # Aparelho vazio: a 1.0.6 pergunta do arquivo pronto. Quem diz que vai cadastrar ainda volta para a copia pela Instalacao.
 sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Você recebeu um arquivo" 40; sleep 2; foto copia-vazio
 if textos | grep -q "Você recebeu um arquivo"; then echo "  [OK] aparelho vazio pergunta do arquivo pronto"; else echo "  [FALHOU] aparelho vazio nao perguntou do arquivo"; tela 20; fi
