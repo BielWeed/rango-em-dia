@@ -440,12 +440,15 @@ internal class Motor(private val casa: CasaNoTurno) {
         val agora = paginas(m).flatten().associateBy { it.token }
         // O que ele já tinha marcado também: o preço novo da calabresa entraria calado junto com o frango de agora.
         val jaMarcados = m.marcados.map { m.mostrados.indexOf("opcao:$it") }.filter { it >= 0 }
-        val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] } }
+        val mudaram = (jaMarcados + numeros.map { it - 1 }).distinct().filter { m.lidos[it] != 0 }.mapNotNull { i -> agora[m.mostrados[i]]?.takeIf { it.lido != m.lidos[i] }?.let { it to m.lidos[i] } }
         if (mudaram.isEmpty()) return null
         val novo = reexibir(m) as? Passo.Mostrar ?: return null
         // O tamanho acabou e a pergunta já é outra: sem ele, o sabor sairia por "R$ 0,00". Basta o que a pergunta nova já diz.
         if (novo.montagem.tela != m.tela || novo.montagem.etapaId != m.etapaId) return novo.copy(refeita = true)
-        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + Avisos.mudouNaLista(mudaram.map { it.rotulo.removeSuffix(" ✓") })), refeita = true)
+        // Só a conta mudou: repetir "Calabresa, R$ 48,00" como novidade confundiria, porque o preço de cada sabor é o mesmo.
+        val soAConta = mudaram.all { (o, lido) -> o.lido - lido == LIDO_MAIS_CARO || lido - o.lido == LIDO_MAIS_CARO }
+        val aviso = if (soAConta) Avisos.MUDOU_A_CONTA else Avisos.mudouNaLista(mudaram.map { (o, _) -> o.rotulo.removeSuffix(" ✓") })
+        return novo.copy(fala = novo.fala.copy(avisos = novo.fala.avisos + aviso), refeita = true)
     }
 
     /** A casa apagou o acréscimo: para o cliente é igual a ter acabado. Só faltar no tamanho novo dele é outra conversa. */

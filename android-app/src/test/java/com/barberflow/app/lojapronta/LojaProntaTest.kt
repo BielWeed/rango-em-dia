@@ -32,6 +32,7 @@ import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.data.StoreSettingsEntity
 import com.barberflow.app.cardapio.Acabou
+import com.barberflow.app.cardapio.OndeFicaOPreco
 import com.barberflow.app.cardapio.TipoCardapio
 import com.barberflow.app.cardapio.Turno
 import com.barberflow.app.cardapio.montar
@@ -250,6 +251,22 @@ class LojaProntaTest {
         assertFalse(ligarRoboDetalhado(context, outro).ligou)
         ConferenciaDaLoja(context).confirmar(PassoDaConferencia.PIX)
         assertTrue(ligarRoboDetalhado(context, outro).ligou)
+    }
+
+    @Test fun `a pizza que cobra o sabor mais caro chega igual pela loja pronta e pela copia completa`() = runBlocking {
+        montarCasa()
+        var n = 0
+        val gravou = RoomCasaRepository(db).mudar { _, _ ->
+            val c = montar(setOf("pizza")) { "z${n++}" }
+            c.copy(itens = c.itens.map { if (it.ondeFicaOPreco == OndeFicaOPreco.SABORES) it.copy(saborMaisCaro = true) else it }) to emptyList()
+        }
+        assertEquals(ResultadoDaMudanca.Gravada, gravou)
+        for (json in listOf(gerarLojaPronta(db, comPix = false), LocalDataTransfer(db, context = context).exportJson())) {
+            val outro = banco()
+            LocalDataTransfer(outro, context = context).restoreJson(json)
+            val pizza = (RoomCasaRepository(outro).cardapio() as Guardado.Pronto).cardapio.itens.single { it.ondeFicaOPreco == OndeFicaOPreco.SABORES }
+            assertTrue(pizza.saborMaisCaro)
+        }
     }
 
     @Test fun `a chave Pix so vai com a opcao ligada`() = runBlocking {

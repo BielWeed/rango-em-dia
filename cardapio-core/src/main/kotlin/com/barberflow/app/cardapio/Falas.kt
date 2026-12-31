@@ -119,6 +119,7 @@ internal object Avisos {
         return if (nomes.isEmpty()) "" else if (ditos.isEmpty()) "O que você escolheu não está mais à venda." else "Acabou agora: ${emListaCurta(ditos)}."
     }
     fun mudouNaLista(agora: List<String>): String = "A casa mudou agora: ${agora.joinToString("; ")}. Veja a lista e escolha de novo."
+    const val MUDOU_A_CONTA = "A casa mudou agora a conta de mais de um sabor. Veja a lista e escolha de novo."
     fun mudouOQueTira(nome: String): String = "${limpo(nome)}: a casa mudou o que dá para tirar. Confira se ficou como você quer."
     fun encerrou(cardapio: String): String = "${limpo(cardapio)}: pedidos encerrados por agora."
     fun menor(nome: String): String = "${limpo(nome)} não pode entrar no pedido: é só para maiores de 18."

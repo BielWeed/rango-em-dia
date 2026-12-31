@@ -32,12 +32,15 @@ private const val COM_DETALHE = 8
 private const val ESCOLHAS_A_VISTA = 15
 
 /** Uma opção numerada: o [token] fica no estado, o [texto] vai para o cliente. */
-internal data class Opcao(val token: String, val texto: String, val grupo: String? = null, val nome: String? = null, val emoji: String? = null) {
+internal data class Opcao(val token: String, val texto: String, val grupo: String? = null, val nome: String? = null, val emoji: String? = null, val maisCaro: Boolean = false) {
     /** Nome e preço, sem a descrição e sem a marca de escolhido. */
     val rotulo: String get() = texto.substringBefore('\n').removeSuffix(" ✓")
-    /** O resumo do [rotulo] de item e de opção, para saber se a casa mudou o que ele leu. */
-    val lido: Int get() = if (token.startsWith("item:") || token.startsWith("opcao:")) rotulo.hashCode() else 0
+    /** O resumo do [rotulo] de item e de opção, e da conta de mais de um sabor, para saber se a casa mudou o que ele leu. */
+    val lido: Int get() = if (token.startsWith("item:") || token.startsWith("opcao:")) rotulo.hashCode() + (if (maisCaro) LIDO_MAIS_CARO else 0) else 0
 }
+
+/** Quanto [Opcao.lido] anda quando só a conta de mais de um sabor mudou. Na média não soma nada: a lista lida antes desta versão continua valendo. */
+internal const val LIDO_MAIS_CARO = 0x5AB0CA20
 
 /** Uma tela pronta. `limite.min == 0` = há opção de saída ("Nenhum", "Ver carrinho") logo após as escolhas. */
 internal data class Desenho(
@@ -505,10 +508,11 @@ internal class Listas(private val casa: CasaNoTurno) {
         val limite = limite(etapa, tamanhoId, possiveis)
         val marcados = m.marcados.toSet()
         // A numeração não muda enquanto ele escolhe: quem olha a primeira lista e manda 1, 2 e 4 recebe exatamente esses três.
+        val maisCaro = limite.max > 1 && contaDosSabores(item, etapa) && item.item.saborMaisCaro
         // No tamanho o robô acrescenta "até 2 misturas" depois do nome; no sabor e no adicional, o nome é o da casa, inteiro.
         val opcoes = possiveis.map {
             val daCasa = limpo(it.nome).takeIf { _ -> etapa.etapa.tipo != TipoEtapa.TAMANHO }
-            Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo, daCasa)
+            Opcao("opcao:${it.id}", textoDaOpcao(item, etapa, it, tamanhoId) + (if (it.id in marcados) " ✓" else ""), it.opcao.grupo, daCasa, maisCaro = maisCaro)
         }
         val nenhum = saida(marcados.size, limite.min, semEscolha(etapa.etapa.nome, limite.max))
         val nome = limpo(comTamanho(item.item.nome, item.tamanho?.opcoes?.firstOrNull { it.id == tamanhoId }?.nome))
@@ -578,11 +582,13 @@ internal class Listas(private val casa: CasaNoTurno) {
         }
     }
 
+    /** Mais de um sabor aqui muda o preço: a casa cobra a média ou o mais caro. */
+    private fun contaDosSabores(item: ItemAVenda, etapa: EtapaAVenda) = etapa.etapa.tipo == TipoEtapa.SABORES && item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES
+
     private fun ajudaDaEtapa(item: ItemAVenda, etapa: EtapaAVenda, possiveis: List<OpcaoAVenda>, limite: Limite): List<String> {
         if (limite.max < 2) return emptyList()
-        val nosSabores = etapa.etapa.tipo == TipoEtapa.SABORES && item.item.ondeFicaOPreco == OndeFicaOPreco.SABORES
         val preco = when {
-            !nosSabores -> emptyList()
+            !contaDosSabores(item, etapa) -> emptyList()
             item.item.saborMaisCaro -> listOf(if (limite.max == 2) "Dois sabores: o preço é o do mais caro." else "Mais de um sabor: o preço é o do mais caro.")
             limite.max == 2 -> listOf("Dois sabores: o preço é a média dos dois.")
             else -> listOf("Mais de um sabor: o preço é a média deles.")

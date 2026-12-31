@@ -59,8 +59,32 @@ class SaborMaisCaroTest {
         val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("2").diz("1 3").escolhe("Sem borda")
         assertEquals(5_100L, c.total)
         c.muda { it.comSaborMaisCaro("pizza", true) }.confere()
-        assertTrue("o cliente precisa ser avisado", c.conferido.mudancas.isNotEmpty())
+        assertEquals(listOf(5_100L to 5_400L), c.conferido.mudancas.filterIsInstance<Mudanca.Preco>().map { it.antesCents to it.agoraCents })
         assertEquals(5_400L, c.total)
+    }
+
+    @Test fun trocarARegraComAListaAbertaMostraAListaDeNovo() {
+        for (liga in listOf(true, false)) {
+            val c = Conversa(if (liga) pizza() else cara()).comeca().escolhe("Pizza").diz("2")
+            c.muda { it.comSaborMaisCaro("pizza", liga) }.diz("1 3")
+            assertTrue(c.avisos, c.avisos.contains("A casa mudou agora a conta de mais de um sabor."))
+            assertTrue(c.texto, c.texto.contains(if (liga) "o preço é o do mais caro" else "o preço é a média dos dois"))
+            assertTrue(c.carrinho.isEmpty())
+            c.diz("1 3").escolhe("Sem borda")
+            assertEquals(if (liga) 5_400L else 5_100L, c.total)
+        }
+    }
+
+    @Test fun ondeSoCabeUmSaborTrocarARegraNaoRepeteALista() {
+        val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("1")
+        c.muda { it.comSaborMaisCaro("pizza", true) }.diz("1")
+        assertFalse(c.avisos, c.avisos.contains("A casa mudou"))
+    }
+
+    @Test fun precoDoSaborERegraMudandoJuntosDizemOPrecoNovo() {
+        val c = Conversa(pizza()).comeca().escolhe("Pizza").diz("2")
+        c.muda { k -> k.comSaborMaisCaro("pizza", true).let { n -> n.copy(opcoes = n.opcoes.map { if (it.id == "sab.calabresa") it.copy(precoPorTamanho = it.precoPorTamanho.mapValues { 4_900L }) else it }) } }.diz("1 3")
+        assertTrue(c.avisos, c.avisos.contains("A casa mudou agora: ") && c.avisos.contains("49,00"))
     }
 
     @Test fun aCasaLeARegraEAContaDoExemplo() {
