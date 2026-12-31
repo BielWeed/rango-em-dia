@@ -65,6 +65,14 @@ class JuntarAchadosTest {
         assertFalse("sem a lista embaixo, não promete mostrar", a.fala.avisos.any { "Veja" in it })
     }
 
+    @Test fun oQueJaEntrouNoPedidoEDitoParaEleNaoPedirDeNovo() {
+        val feijoada = Fechando(casa).comeca().let { f -> f.also { it.p = (acha(f.p, "feijoada") as Andamento.Falar).pedido; it.diz("1") } }
+        assertEquals(Tela.CARRINHO, feijoada.p.montagem.tela)
+        val a = juntarAchados(feijoada.p, acha(feijoada.p, "e uma coca"), null, c.loja) as Andamento.Falar
+        assertEquals(listOf("coca"), a.ids()); assertEquals("Já no pedido: 1x Feijoada completa.", a.fala.topo)
+        assertEquals(1, a.pedido.montagem.carrinho.size)
+    }
+
     @Test fun foraDaBuscaNadaMuda() {
         val coca = acha(c.p, "coca")
         assertEquals(coca, juntarAchados(c.p, coca, null, c.loja))

@@ -458,6 +458,10 @@ internal fun emLista(nomes: List<String>): String = if (nomes.size < 2) nomes.jo
 /** Com muitos nomes, diz os primeiros e quantos faltam. */
 internal fun emListaCurta(nomes: List<String>): String = if (nomes.size <= 6) emLista(nomes) else nomes.take(5).joinToString(", ") + " e mais ${nomes.size - 5}"
 
+/** "Já no pedido: 1x Feijoada completa e 2x Coca-Cola lata." */
+internal fun jaNoPedido(linhas: List<LinhaDoCarrinho>): String =
+    "Já no pedido: ${emListaCurta(linhas.map { "${it.quantidade}x ${limpo(it.retrato.nomeEscrito)}" })}."
+
 /** "na calabresa", "no frango com requeijão", "nos ovos". */
 internal fun em(nome: String): String {
     val primeira = nome.substringBefore(' ').lowercase()
