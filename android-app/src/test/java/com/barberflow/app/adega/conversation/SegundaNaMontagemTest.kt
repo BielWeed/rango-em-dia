@@ -259,14 +259,16 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
             for (c in listOf(comCalma(caminho, frase), naPressa(caminho, frase))) assertEquals(frase, c.tem("Vai como recado").pedido.observacao)
     }
 
+    /** "Vários de uma vez" só existe em categoria de item simples. */
+    private suspend fun soSimplesDeVarios() = assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t ->
+        c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }, itens = c.itens.filter { it.id in setOf("coca", "agua", "strogonoff") }, etapas = emptyList(), opcoes = emptyList()) to t
+    })
+
     /** "3", "sem gelo", "6" na lista que aceita vários: o recado no meio não come a segunda escolha. */
     @Test
     fun recadoNoMeioNaoFechaAEscolhaDeVarios() = runBlocking<Unit> {
         casa()
-        // "Vários de uma vez" só existe em categoria de item simples.
-        assertEquals(ResultadoDaMudanca.Gravada, RoomCasaRepository(db).mudar { c, t ->
-            c.copy(categorias = c.categorias.map { it.copy(variosDeUmaVez = true) }, itens = c.itens.filter { it.id in setOf("coca", "agua", "strogonoff") }, etapas = emptyList(), opcoes = emptyList()) to t
-        })
+        soSimplesDeVarios()
         val quem = outroCliente(); for (f in listOf("Oi", "1")) say(f, conversationId = quem)
         val lista = fake.sent.last { it.first == quem }.second
         fun numero(nome: String) = lista.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
@@ -283,5 +285,31 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     fun avisoComNumeroNaoVaiParaOMenu() = runBlocking<Unit> {
         casa()
         naPressa(ateOResumo.first + ateOResumo.second to "vou buscar, 2 marmitas", "0").semTer("mudar o pedido, mande")
+    }
+
+    /** A pergunta "quantas?" já chegou: o número seguinte é quantidade, e não mais um item da lista de antes. */
+    @Test
+    fun quantidadeDepoisDaPerguntaLidaNaoVoltaParaALista() = runBlocking<Unit> {
+        casa(); soSimplesDeVarios()
+        val lista = outroCliente().let { q -> for (f in listOf("Oi", "1")) say(f, conversationId = q); fake.sent.last { it.first == q }.second }
+        val coca = lista.lines().first { "Coca" in it }.let { Regex("\\d+").find(it)!!.value }
+        for (meio in listOf("3", "sem gelo")) {
+            val quem = outroCliente(); for (f in listOf("Oi", "1", coca)) say(f, conversationId = quem)
+            assertTrue(fake.sent.last { it.first == quem }.second, "quantas" in fake.sent.last { it.first == quem }.second)
+            val saiu = now; now = saiu + 5_000L
+            manda(quem, event(meio, time = saiu + 1_000L), event("2", time = saiu + 4_000L))
+            val p = RoomOrderSessionStore(db).load(quem)!!.state.pedido
+            assertEquals("$meio: ${fake.sent.last { it.first == quem }.second}", listOf("coca" to 2), p.montagem.carrinho.map { it.itemId to it.quantidade })
+            assertEquals(if (meio == "3") "" else meio, p.observacao)
+        }
+    }
+
+    /** O número sai do aviso, e o "Não anotei" continua. */
+    @Test
+    fun oQueNaoFoiAnotadoContinuaDitoNaPressa() = runBlocking<Unit> {
+        casa()
+        val c = naPressa((ateOResumo.first + ateOResumo.second + "2") to "quero mais uma coca", "sem cebola")
+        c.tem("Não anotei esse recado", "sem cebola")
+        assertEquals("sem cebola", c.pedido.observacao)
     }
 }

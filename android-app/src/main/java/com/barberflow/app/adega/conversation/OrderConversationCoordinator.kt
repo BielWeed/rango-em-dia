@@ -519,6 +519,8 @@ class OrderConversationCoordinator(
                 it.copy(state = it.state.copy(pedido = it.state.pedido.copy(parte = Parte.ENDERECO, endereco = it.state.pedido.endereco.takeUnless { longo }), invalidCount = it.state.balao?.erros ?: it.state.invalidCount))
             }
             comecaDeNovo -> stored?.let { it.copy(state = it.state.copy(step = OrderStep.START)) }
+            // A resposta à escolha já saiu: a escolha acabou, e o próximo número responde à pergunta nova.
+            restaurante && pendingPrompt == null -> stored?.let { it.copy(state = it.state.copy(balao = null)) }
             else -> stored
         }
         val storedForRunner = baseStored?.let { current ->
