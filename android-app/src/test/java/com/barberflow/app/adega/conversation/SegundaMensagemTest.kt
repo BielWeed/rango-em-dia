@@ -1,7 +1,9 @@
 package com.barberflow.app.adega.conversation
 
+import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
+import com.barberflow.app.adega.domain.OrderStatus
 import com.barberflow.app.cardapio.Acabou
 import com.barberflow.app.cardapio.Item
 import com.barberflow.app.messaging.MediaKind
@@ -278,5 +280,36 @@ class SegundaMensagemTest : RestauranteWhatsAppHarness() {
             println("@@MAIS $frase | ${veio.replace("\n", " / ").take(400)}")
             assertTrue("$frase: $veio", "Não achei" !in veio && "Feijoada completa" in veio)
         }
+    }
+
+    /** Pede uma feijoada até confirmar, escolhendo cada opção pelo texto dela na última tela. Devolve o id do pedido gravado. */
+    private suspend fun pedeUma(quem: String): String {
+        val antes = allOrders().map { it.order.id }.toSet()
+        say("Oi", conversationId = quem)
+        repeat(14) {
+            val tela = fake.sent.last { it.first == quem }.second
+            val escolha = listOf("Confirmar", "Dinheiro, sem troco", "Está certo", "Centro", "Fechar pedido", "Feijoada completa", "Fazer pedido")
+                .firstNotNullOfOrNull { Regex("\\*(\\d+)\\*[^\n]*" + Regex.escape(it)).find(tela)?.groupValues?.get(1) }
+            say(escolha ?: if ("Rua, número" in tela) "Rua das Flores, 120" else "1", conversationId = quem)
+            allOrders().firstOrNull { it.order.id !in antes }?.let { return it.order.id }
+        }
+        error("o pedido não fechou: ${fake.sent.last { it.first == quem }.second}")
+    }
+
+    /** "Meu pedido" com dois pedidos em preparo e, antes de a resposta sair, "1": a situação dos dois continua inteira. */
+    @Test
+    fun aSituacaoDeDoisPedidosNaoPerdeLinhasIguais() = runBlocking<Unit> {
+        casa(); val quem = outroCliente()
+        val ids = listOf(pedeUma(quem), pedeUma(quem))
+        for (id in ids) OrderStore(db).moveStatus(id, OrderStatus.ACCEPTED, now)
+        say("Oi", conversationId = quem)
+        val desde = fake.sent.size; now += 10_000L
+        val um = event("meu pedido", time = now); esperando(quem, um)
+        now += 1_500L; manda(quem, um, event("1", time = now))
+        val veio = leu(quem, desde)
+        println("@@DOISPEDIDOS ${veio.replace("\n", " / ").take(700)}")
+        for (o in allOrders().map { it.order }.filter { it.id in ids }) assertTrue("#${o.orderNumber}: $veio", "Pedido #${o.orderNumber}" in veio)
+        assertEquals(veio, 2, Regex("Em preparo\\.").findAll(veio).count())
+        assertEquals(veio, 2, Regex("Previsão:").findAll(veio).count())
     }
 }

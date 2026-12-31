@@ -693,7 +693,7 @@ class OrderConversationCoordinator(
         } else {
             reviewTrackedState
         }
-        val aviso = listOfNotNull(leva, outcome.aviso).flatMap { it.lines() }.let { l -> l.filterIndexed { i, x -> x.isBlank() || l.indexOf(x) == i } }.joinToString("\n").takeIf { it.isNotEmpty() && outboxId != null }
+        val aviso = listOfNotNull(leva, outcome.aviso).joinToString("\n").takeIf { it.isNotEmpty() && outboxId != null }
         val avisado = closedTrackedState.copy(avisoNaFila = aviso, avisoOutboxId = outboxId.takeIf { aviso != null })
         // Qual mensagem leva a tela do passo que ficou gravado.
         val finalState = when {
