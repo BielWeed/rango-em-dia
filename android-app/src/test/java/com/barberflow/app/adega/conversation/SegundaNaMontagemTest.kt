@@ -4,6 +4,7 @@ import com.barberflow.app.adega.data.OrderStore
 import com.barberflow.app.adega.data.ResultadoDaMudanca
 import com.barberflow.app.adega.data.RoomCasaRepository
 import com.barberflow.app.adega.domain.OrderStatus
+import com.barberflow.app.adega.domain.PaymentMethod
 import com.barberflow.app.adega.domain.StatusChangeResult
 import com.barberflow.app.cardapio.Etapa
 import com.barberflow.app.cardapio.Item
@@ -363,16 +364,27 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     fun recadoNaPressaNaoApagaOAvisoDoOutroPedidoNemOPrecoQueMudou() = runBlocking<Unit> {
         casa(); val quem = outroCliente()
         fun numero(nome: String) = fake.sent.last { it.first == quem }.second.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
-        suspend fun pede(pagamento: String) { say("0", conversationId = quem); say(numero("Fazer pedido"), conversationId = quem); for (f in listOf("3", "1", "1", "Rua das Flores, 120", "1", pagamento, "1")) say(f, conversationId = quem) }
+        // Pelo texto da opção: no segundo pedido o robô já sabe o endereço, e as perguntas mudam.
+        suspend fun pede(pagamento: PaymentMethod) {
+            val antes = allOrders().map { it.order.id }.toSet(); say("0", conversationId = quem)
+            val opcoes = listOf("Confirmar", if (pagamento == PaymentMethod.PIX) "Pix" else "Dinheiro, sem troco", "Está certo", "Centro", "Fechar pedido", "Coca-Cola lata", "Fazer pedido")
+            repeat(14) {
+                val tela = fake.sent.last { it.first == quem }.second
+                val escolha = opcoes.firstNotNullOfOrNull { Regex("\\*(\\d+)\\*[^\n]*" + Regex.escape(it)).find(tela)?.groupValues?.get(1) }
+                say(escolha ?: if ("Rua, número" in tela) "Rua das Flores, 120" else "1", conversationId = quem)
+                allOrders().firstOrNull { it.order.id !in antes }?.let { assertEquals(pagamento, it.order.paymentMethod); return }
+            }
+            error("o pedido não fechou: ${fake.sent.last { it.first == quem }.second}")
+        }
         suspend fun entrega() { val p = OrderStore(db).openOrdersForClient("c-$clientes").single(); for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(p.id, st, now) is StatusChangeResult.Moved) }
         suspend fun rapido(abre: String, vararg frases: String): String {
             val escolha = numero(abre); val n = fake.sent.size; now += 10_000L
             manda(quem, event(escolha, time = now - 2_000L), *frases.mapIndexed { i, f -> event(f, time = now - 300L * (frases.size - i)) }.toTypedArray())
             return fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }.replace('\u00a0', ' ')
         }
-        say("Oi", conversationId = quem); pede("3"); entrega()
+        say("Oi", conversationId = quem); pede(PaymentMethod.CASH); entrega()
         // Só quem já recebeu um pedido pode ter outro em andamento.
-        pede("1"); say("0", conversationId = quem)
+        pede(PaymentMethod.PIX); say("0", conversationId = quem)
         val outro = "Este será outro pedido, separado."
         // A chave do Pix sai sozinha, e o recado mandado logo atrás dela entra no pedido.
         rapido("Fazer pedido").let { assertTrue(it, outro in it) }
