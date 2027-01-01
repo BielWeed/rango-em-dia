@@ -6,6 +6,7 @@ import java.util.concurrent.Executor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -126,6 +127,54 @@ class AvisoPerdidoNoEncerramentoTest : OwnerNoticeHarness() {
         assertEquals("a conversa ficou pausada", true, bindings.get(chat)?.paused)
         assertEquals(0, enviadas)
         assertEquals("a casa precisa saber, uma vez só", 1, avisos)
+    }
+
+    /** O "1" que fecha o pedido, com o serviço encerrado durante o despacho da confirmação. */
+    private suspend fun fechaOPedido(adapter: MessagingAdapter = fake, pacing: ReplyPacing = ReplyPacing.None) {
+        say(chat, *untilReview)
+        val antes = fake.sent.size
+        val robo = processor(now = { clock + MINUTO }, adapter = adapter, pacing = pacing, settings = settings)
+        servico.launch { robo.process(batch(chat, escolha)) }.join()
+        assertEquals("o pedido foi gravado", 1, allOrders().size)
+        assertEquals("o cliente não recebeu a confirmação", antes, fake.sent.size)
+    }
+
+    @Test(timeout = 60_000)
+    fun `servico encerrado enquanto o envio da confirmacao falha ainda avisa a casa`() = runBlocking<Unit> {
+        fechaOPedido(
+            adapter = object : MessagingAdapter {
+                override suspend fun send(conversationId: String, body: String): SendResult {
+                    servico.cancel()
+                    return SendResult.Failed("sem envio")
+                }
+            },
+        )
+        assertEquals("FAILED", db.dao().outboxMessage(confirmacao)?.state)
+        assertEquals("a casa precisa saber, uma vez só", 1, settings.dismissedConfirmationWarnings.size)
+    }
+
+    @Test(timeout = 60_000)
+    fun `servico encerrado na espera depois de a casa pausar a conversa ainda avisa a casa`() = runBlocking<Unit> {
+        fechaOPedido(
+            pacing = ReplyPacing {
+                bindings.pause(chat, now = clock + MINUTO)
+                servico.cancel()
+                awaitCancellation()
+            },
+        )
+        aCasaSoube()
+    }
+
+    @Test(timeout = 60_000)
+    fun `servico encerrado na espera com a confirmacao ainda na fila nao avisa a toa`() = runBlocking<Unit> {
+        fechaOPedido(
+            pacing = ReplyPacing {
+                servico.cancel()
+                awaitCancellation()
+            },
+        )
+        assertEquals("PENDING", db.dao().outboxMessage(confirmacao)?.state)
+        assertTrue(settings.dismissedConfirmationWarnings.isEmpty())
     }
 
     private companion object {
