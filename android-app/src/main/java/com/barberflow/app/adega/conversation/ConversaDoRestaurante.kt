@@ -1509,7 +1509,9 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val aviso = if (soRecado) calma.aviso ?: TextosDaCasa.NAO_SEI.takeIf { ehPergunta(input.text) } else avisoDeOpcaoSemLer(input.text).takeIf { p.parte == Parte.MONTANDO && (soNomeDoCardapio(dito, loja) || citaComida(dito, loja)) }
         // Recado guardado nunca some, nem depois de muitas dúvidas. Na lista e no carrinho, só ele: o resto espera a tela, como sempre.
         val guardou = soRecado && calma.next.pedido.observacao != p.observacao
-        if (aviso == null || (!guardou && (lista || s.softErrorCount >= MAX_DUVIDAS))) return null
+        // Repetiu o recado que o pedido já tem: ele lê que vai, como leria com calma.
+        val jaTem = soRecado && input.text.trim().let { it.isNotEmpty() && it in p.observacao }
+        if (aviso == null || (!guardou && (lista && !jaTem || s.softErrorCount >= MAX_DUVIDAS))) return null
         val pedido = if (soRecado) calma.next.pedido else p
         val r = aplicar(s.copy(pedido = pedido), reexibir(pedido, ctx.habitual, loja).avisando(aviso), ctx, loja, chegou = true, efeitos = if (soRecado) calma.effects else emptyList())
         return if (r.next.step == OrderStep.PEDIDO) r.contandoDuvida(s).copy(aviso = aviso) else r

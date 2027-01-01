@@ -601,15 +601,17 @@ class OrderConversationCoordinator(
         val comDeixei = pendingPrompt?.body?.let { if (TextosDaCasa.DEIXEI in it || ' ' !in it || it.none(Char::isLetter)) it else "$it\n\n${TextosDaCasa.DEIXEI}" }
             ?.takeIf { saida.naBandeja || (saida.reply == null && TextosDaCasa.DEIXEI in pendingPrompt?.body.orEmpty() && saida.step == stored?.state?.step) }
         // "1" e logo "sem cebola", na lista ou no carrinho: a resposta que ia sair continua inteira ("mudou de preço", "este será outro pedido", "já no
-        // pedido"), e o recado vai em cima dela. Só quando nada além do recado mudou: aí a tela que está na fila é a de agora.
-        val recadoEmCima = saida.aviso?.takeIf {
+        // pedido"), e o recado, se houver, vai em cima dela. Só quando nada além do recado mudou: aí a tela que está na fila é a de agora.
+        val recadoEmCima = saida.takeIf {
             naPressa && stored != null && pendingPrompt != null && ondeSoORecadoVale(stored.state.pedido) && saida.step == stored.state.step && saida.menuRebuilt &&
                 (!perguntaPresa || stored.state.screenOutboxId == pendingPrompt.id) &&
                 saida.state.pedido.copy(observacao = stored.state.pedido.observacao, observacaoTrazida = stored.state.pedido.observacaoTrazida, comoVeio = stored.state.pedido.comoVeio) == stored.state.pedido
-        }?.let { recado ->
+        }?.let {
+            val recado = saida.aviso.orEmpty()
             // "Ele não muda os itens nem o preço..." do recado anterior não vai duas vezes.
             val linhas = recado.lines().map(Estilo::semEnfeite).filter { it.isNotEmpty() }.toSet()
-            saida.copy(reply = recado + "\n\n" + pendingPrompt!!.body.lines().filter { Estilo.semEnfeite(it) !in linhas || it.isBlank() }.joinToString("\n").trim(), aviso = listOfNotNull(avisoPreso, recado).joinToString("\n"))
+            val presa = pendingPrompt!!.body.lines().filter { Estilo.semEnfeite(it) !in linhas || it.isBlank() }.joinToString("\n").trim()
+            saida.copy(reply = "$recado\n\n$presa".trim(), aviso = listOfNotNull(avisoPreso, saida.aviso).joinToString("\n").ifEmpty { null })
         }
         val outcome = when {
             ficaOMenu -> saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso)
