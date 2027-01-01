@@ -741,14 +741,15 @@ class OperationalMessageProcessor(
             col.clear()
             val entregue = try {
                 gravarFalaDaCasa(ctx.batch.identityHash, ctx.batch.displayLabel, ctx.eventsAndCarried, ctx.currentTime, encerraEspera = false)
-                entregarACasa(ctx.batch, ctx.events, ctx.currentTime) { cancelAllPendingInTx(ctx, col) }
+                entregarACasa(ctx.batch, ctx.events, ctx.currentTime, { cancelAllPendingInTx(ctx, col) }) { gravado ->
+                    // Já gravou: o serviço que fecha agora não pode levar junto o aviso à casa, como no caminho normal.
+                    gravado.aviso?.let { col.ownerNotices += it }
+                    col.droppedConfirmationClientId = gravado.confirmacaoCanceladaDe
+                    deliverContinuePostCommit(col.toResult(gravado.outcome))
+                }
             } catch (falha: StackOverflowError) {
                 throw ErroNaConversa.paraTudo(falha)
             } ?: throw ErroNaConversa.paraTudo(erro)
-            entregue.aviso?.let { col.ownerNotices += it }
-            col.droppedConfirmationClientId = entregue.confirmacaoCanceladaDe
-            // Já gravou: o serviço que fecha agora não pode levar junto o aviso à casa, como no caminho normal.
-            withContext(NonCancellable) { deliverContinuePostCommit(col.toResult(entregue.outcome)) }
             entregue.outcome
         }
     }
@@ -1937,17 +1938,21 @@ class OperationalMessageProcessor(
         events: List<OperationalEvent>,
         currentTime: Long,
         cancelarFila: suspend () -> Unit,
-    ): EntregueACasa? = db.withTransaction {
+        depoisDeGravar: suspend (EntregueACasa) -> Unit,
+    ): EntregueACasa? = db.runCommittedTransaction<EntregueACasa?>(
+        needsPostCommit = { it != null },
+        postCommit = { gravado -> gravado?.let { depoisDeGravar(it) } },
+    ) {
         val dao = db.dao()
         val id = batch.identityHash
         val bindings = ConversationBindings(db)
-        val lido = dao.messagingBinding(id)?.takeUnless { it.blocked } ?: return@withTransaction null
+        val lido = dao.messagingBinding(id)?.takeUnless { it.blocked } ?: return@runCommittedTransaction null
         val vinculo = bindings.pullBackFutureMarksIfNeeded(lido, currentTime) ?: lido
         val doCliente = events.filter { !it.own && routable(it) && it.timestamp > vinculo.automationSince }
         val novas = doCliente.filter { !isEventSeen(it.eventKey) }
         // Bandeja relida sem nada a responder: o cliente não está esperando, e a frase sairia do nada.
         if (novas.isEmpty() && dao.pendingOutboxForConversation(id).none { it.attempts < 3 }) {
-            return@withTransaction EntregueACasa(TransactionOutcome.Nothing)
+            return@runCommittedTransaction EntregueACasa(TransactionOutcome.Nothing)
         }
         for (event in events) if (!event.own) dao.insertEvent(InboundEventEntity(event.eventKey, currentTime))
 

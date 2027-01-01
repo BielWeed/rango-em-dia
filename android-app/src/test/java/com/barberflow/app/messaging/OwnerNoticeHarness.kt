@@ -83,6 +83,8 @@ abstract class OwnerNoticeHarness {
         now: () -> Long = { clock },
         adapter: MessagingAdapter = fake,
         snapshotCurrent: suspend () -> Boolean = { true },
+        pacing: ReplyPacing = ReplyPacing.None,
+        antesDeGravarAvisos: suspend (List<OwnerNotice>) -> Unit = {},
         sink: suspend (OwnerNotice) -> Unit = { notice ->
             delivered++
             OwnerNoticeDelivery.deliver(context, db, notice)
@@ -93,6 +95,8 @@ abstract class OwnerNoticeHarness {
         enabled = { true },
         now = now,
         snapshotCurrent = snapshotCurrent,
+        replyPacing = pacing,
+        antesDeGravarAvisos = antesDeGravarAvisos,
         conversationEngine = orderEngine(),
         onOwnerNotice = sink,
     )

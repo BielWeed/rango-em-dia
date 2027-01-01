@@ -36,6 +36,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -134,6 +135,7 @@ class ErroNaConversaTest {
     private fun proc(
         enabled: suspend () -> Boolean = { !settings.paused },
         snapshotCurrent: suspend () -> Boolean = { true },
+        antesDeGravarAvisos: suspend (List<OwnerNotice>) -> Unit = {},
     ) = OperationalMessageProcessor(
         db = db,
         adapter = porta,
@@ -142,6 +144,7 @@ class ErroNaConversaTest {
         onDispatch = { expected = it },
         settings = settings,
         snapshotCurrent = snapshotCurrent,
+        antesDeGravarAvisos = antesDeGravarAvisos,
         conversationEngine = motor,
         onOwnerNotice = { aviso ->
             avisos += aviso
@@ -456,6 +459,28 @@ class ErroNaConversaTest {
         proc().process(mesmo)
         assertEquals(1, enviadas(ana).size)
         assertEquals(1, avisosDeErro().size)
+    }
+
+    /** O Room devolve o cancelamento na hora e a transação grava depois: a pausa segura o fio para garantir essa ordem. */
+    @Test(timeout = 30_000)
+    fun `servico encerrado enquanto entrega a conversa ainda avisa a casa`() = runBlocking<Unit> {
+        erraCom(ana)
+        t += 20_000L
+        val servico = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        var dentro = false
+        val robo = proc(antesDeGravarAvisos = {
+            dentro = db.inTransaction()
+            servico.cancel()
+            Thread.sleep(300)
+        })
+        servico.launch { robo.process(lote(ana, evento("cortada", "Oi"))) }.join()
+        assertTrue("o cancelamento precisa cair dentro da gravação", dentro)
+        // Espera a transação solta (sem o conserto ela termina depois).
+        db.runCommittedTransaction<Unit>({ false }, {}) { }
+        assertTrue(visto("cortada"))
+        assertTrue(esperando(ana))
+        assertEquals("a casa precisa do aviso, uma vez", 1, avisosDeErro().size)
+        assertNotNull(aviso(ana))
     }
 
     @Test fun `releitura sem mensagem nova e sem resposta pendente nao manda nada`() = runBlocking<Unit> {

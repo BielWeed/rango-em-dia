@@ -8,6 +8,7 @@ import com.barberflow.app.messaging.MessagingAdapter
 import com.barberflow.app.messaging.MessagingSettings
 import com.barberflow.app.messaging.SendResult
 import com.barberflow.app.messaging.addSuppressedToSameClassRoot
+import com.barberflow.app.messaging.runCommittedTransaction
 import com.barberflow.app.messaging.isLegacyHumanStep
 import com.barberflow.app.messaging.isWaitingForStoreNow
 import com.barberflow.app.messaging.truncateOutboundBody
@@ -88,38 +89,60 @@ class OutboxDispatcher(
         var remainingConfirmations = withConfirmations
         var bodyChangeRetries = 0
         while (true) {
-            val claim = db.withTransaction {
-                val dao = db.dao()
-                if (DataMaintenanceLock.isMaintenanceActive) return@withTransaction null
-                val item = dao.outboxMessage(id) ?: return@withTransaction null
-                if (pauseGate(item.conversationId) || deferGate(item.conversationId) || waitingBlocks(item.deduplicationKey, item.conversationId)) {
-                    return@withTransaction null
+            // Cancelado durante a reivindicação, a transação ainda pode gravar UNCERTAIN: nada saiu, então a linha volta para a fila.
+            var committedClaim: Claim? = null
+            val claim = try {
+                db.runCommittedTransaction<Claim?>(
+                    needsPostCommit = { it != null },
+                    postCommit = { committedClaim = it },
+                ) {
+                    val dao = db.dao()
+                    if (DataMaintenanceLock.isMaintenanceActive) return@runCommittedTransaction null
+                    val item = dao.outboxMessage(id) ?: return@runCommittedTransaction null
+                    if (pauseGate(item.conversationId) || deferGate(item.conversationId) || waitingBlocks(item.deduplicationKey, item.conversationId)) {
+                        return@runCommittedTransaction null
+                    }
+                    val claimedAt = now()
+                    val wanted = remainingConfirmations.distinct().filter { it != id }
+                    val partnerRows = wanted.mapNotNull { partnerId ->
+                        dao.outboxMessage(partnerId)?.takeIf {
+                            it.conversationId == item.conversationId &&
+                                HumanWaiting.isCommittedOrderConfirmation(it.deduplicationKey) &&
+                                it.state == "PENDING" &&
+                                it.attempts < 3
+                        }
+                    }
+                    // Não separa o aviso de uma confirmação parceira que ainda aguarda backoff.
+                    if (partnerRows.any { it.nextAttemptAt > claimedAt }) return@runCommittedTransaction null
+                    if (dao.claimOutbox(id, claimedAt) != 1) return@runCommittedTransaction null
+                    // Aviso/lembrete adiado: a janela de 10 min conta de quando a linha SAI, não de quando foi criada.
+                    HumanWaiting.rekeyedAt(item.conversationId, item.deduplicationKey, claimedAt)?.let { dao.rekeyClaimedOutbox(id, it) }
+                    // Se o texto combinado passar do limite seguro (4000), envia SÓ a linha principal e mantém a confirmação como linha própria.
+                    val partners = if (
+                        partnerRows.isNotEmpty() &&
+                        combinedFitsLimit(partnerRows.map { it.body }, item.body)
+                    ) {
+                        partnerRows.filter { partner -> dao.claimOutbox(partner.id, claimedAt) == 1 }
+                    } else {
+                        emptyList()
+                    }
+                    Claim(item, partners)
                 }
-                val claimedAt = now()
-                val wanted = remainingConfirmations.distinct().filter { it != id }
-                val partnerRows = wanted.mapNotNull { partnerId ->
-                    dao.outboxMessage(partnerId)?.takeIf {
-                        it.conversationId == item.conversationId &&
-                            HumanWaiting.isCommittedOrderConfirmation(it.deduplicationKey) &&
-                            it.state == "PENDING" &&
-                            it.attempts < 3
+            } catch (cancelled: CancellationException) {
+                committedClaim?.let { lost ->
+                    withContext(NonCancellable) {
+                        try {
+                            db.withTransaction {
+                                val dao = db.dao()
+                                dao.unclaimOutbox(id)
+                                for (partner in lost.partners) dao.unclaimOutbox(partner.id)
+                            }
+                        } catch (unclaimError: Exception) {
+                            addSuppressedToSameClassRoot(cancelled, unclaimError)
+                        }
                     }
                 }
-                // Não separa o aviso de uma confirmação parceira que ainda aguarda backoff.
-                if (partnerRows.any { it.nextAttemptAt > claimedAt }) return@withTransaction null
-                if (dao.claimOutbox(id, claimedAt) != 1) return@withTransaction null
-                // Aviso/lembrete adiado: a janela de 10 min conta de quando a linha SAI, não de quando foi criada.
-                HumanWaiting.rekeyedAt(item.conversationId, item.deduplicationKey, claimedAt)?.let { dao.rekeyClaimedOutbox(id, it) }
-                // Se o texto combinado passar do limite seguro (4000), envia SÓ a linha principal e mantém a confirmação como linha própria.
-                val partners = if (
-                    partnerRows.isNotEmpty() &&
-                    combinedFitsLimit(partnerRows.map { it.body }, item.body)
-                ) {
-                    partnerRows.filter { partner -> dao.claimOutbox(partner.id, claimedAt) == 1 }
-                } else {
-                    emptyList()
-                }
-                Claim(item, partners)
+                throw cancelled
             } ?: return null
             val message = claim.message
             val claimedPartners = claim.partners
@@ -201,8 +224,11 @@ class OutboxDispatcher(
                     expectedPartnerBodies = partners.associate { it.id to it.body },
                 )
                 activeSend = outboxSend
-                enteredAdapter = true
-                withContext(outboxSend) { adapter.send(message.conversationId, body).also { delivered = it } }
+                withContext(outboxSend) {
+                    // Aqui dentro: se o cancelamento barrar a entrada, o adaptador não rodou e a linha volta para a fila.
+                    enteredAdapter = true
+                    adapter.send(message.conversationId, body).also { delivered = it }
+                }
             } catch (cancelled: CancellationException) {
                 cancelledAfterResult = cancelled
                 val sendStarted = activeSend?.sendStarted?.get() == true
