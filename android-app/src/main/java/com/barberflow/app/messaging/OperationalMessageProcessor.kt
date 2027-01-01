@@ -337,9 +337,7 @@ class OperationalMessageProcessor(
                 blindFrom = blindFrom,
                 blindUntil = blindUntil,
             )
-            if (expiredClientId != null) {
-                recordUnsentConfirmationWarning(expiredClientId.takeIf { it.isNotBlank() })
-            } else if (!collectedBlindOverdue && settings != null && batch.events.any { !it.own && routable(it) && !isEventSeen(it.eventKey) }) {
+            if (expiredClientId == null && !collectedBlindOverdue && settings != null && batch.events.any { !it.own && routable(it) && !isEventSeen(it.eventKey) }) {
                 recordSilence(batch, "Mensagem com mais de 5 minutos; o robô não responde mensagens antigas")
             }
             return@withLock null
@@ -2276,9 +2274,15 @@ class OperationalMessageProcessor(
             val dao = db.dao()
             val stuck = dao.pendingConfirmations(conversationId).filter { outboxIds == null || it.id in outboxIds }
             if (stuck.isEmpty() || !unsendable()) return@withProcessingIfIdle
-            val closed = db.withTransaction { stuck.filter { dao.cancelOutboxById(it.id) == 1 } }
-            val clientId = dao.messagingBinding(conversationId)?.clientId ?: dao.conversation(conversationId)?.clientId
-            warnUnsentConfirmations(clientId, closed.filterNot { isOfOldOrder(it.deduplicationKey) }.map { it.id })
+            // O aviso sai logo depois da gravação, mesmo com o serviço encerrado no meio: cancelada, ninguém mais a procura.
+            db.runCommittedTransaction<List<OutboxEntity>>(
+                needsPostCommit = { it.isNotEmpty() },
+                postCommit = { closed ->
+                    val clientId = dao.messagingBinding(conversationId)?.clientId ?: dao.conversation(conversationId)?.clientId
+                    warnUnsentConfirmations(clientId, closed.filterNot { isOfOldOrder(it.deduplicationKey) }.map { it.id })
+                },
+            ) { stuck.filter { dao.cancelOutboxById(it.id) == 1 } }
+            Unit
         }
     }
 
@@ -2341,13 +2345,17 @@ class OperationalMessageProcessor(
         }
     }
 
+    /** Cancela as confirmações vencidas e avisa a casa. Devolve o cliente avisado ("" = sem cliente), ou nulo se não havia o que avisar. */
     private suspend fun cancelExpiredPendingConfirmations(
         conversationId: String,
         expiredOutboxIds: Set<String>,
-    ): String? = db.withTransaction {
+    ): String? = db.runCommittedTransaction<String?>(
+        needsPostCommit = { it != null },
+        postCommit = { clientId -> recordUnsentConfirmationWarning(clientId?.takeIf { it.isNotBlank() }) },
+    ) {
         val dao = db.dao()
         val binding = dao.messagingBinding(conversationId)
-        if (binding?.blocked == true) return@withTransaction null
+        if (binding?.blocked == true) return@runCommittedTransaction null
         var cancelledAny = false
         for (row in dao.pendingConfirmations(conversationId)) {
             if (row.id in expiredOutboxIds &&
@@ -2357,7 +2365,7 @@ class OperationalMessageProcessor(
                 cancelledAny = true
             }
         }
-        if (!cancelledAny) return@withTransaction null
+        if (!cancelledAny) return@runCommittedTransaction null
         binding?.clientId ?: dao.conversation(conversationId)?.clientId ?: ""
     }
 
