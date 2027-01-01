@@ -380,13 +380,6 @@ class OrderTurnRunner(
         return recado || !lista && (!leu || ehPergunta(texto) || avisoDeOutroPrato(texto, state.pedido, loja) != null)
     }
 
-    /** O pedido com o recado de [texto], ou `null` se não há recado novo nele. */
-    internal suspend fun pedidoComORecado(clientId: String, state: OrderConversationState, texto: String, now: Long): Pedido? {
-        if (!falaNaPressa(clientId, state, texto, leu = true, now = now)) return null
-        val loja = restaurante?.loja(clientId, now) ?: return null
-        return recadoDoMenu(state.pedido, texto, loja)?.first?.takeIf { it != state.pedido }
-    }
-
     /** "Aceita cartão?" mandado logo depois do endereço ou da observação: é pergunta que a casa responde, não pedaço do que ele escreveu. */
     internal suspend fun perguntaDaCasa(clientId: String, texto: String, now: Long): Boolean {
         if (!ehPergunta(texto) || texto.any { it.isDigit() }) return false

@@ -412,11 +412,24 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         c.rapido("Fazer pedido", "0").let { assertTrue(it, outro !in it && "Fazer pedido" in it) }
     }
 
+    /** A resposta ao que ele perguntou não some quando ele volta ao menu logo atrás. */
+    @Test
+    fun aRespostaDaPerguntaAcompanhaQuemVoltaAoMenu() = runBlocking<Unit> {
+        casa(); val c = freguesa()
+        for (pergunta in listOf("posso pagar depois?", "tem promoção?")) {
+            c.rapido("Fazer pedido"); val calma = c.escreve(pergunta).lines().first()
+            c.rapido("Fazer pedido"); temTudo(c.escreve(pergunta, "0"), calma, "Fazer pedido")
+        }
+    }
+
     /** Pediu a chave do pedido que está na casa e logo escreveu um recado: a chave sai sozinha, para copiar, e o recado entra no pedido novo. */
     @Test
     fun recadoLogoDepoisDaChavePixEntraNoPedido() = runBlocking<Unit> {
         casa(); val c = freguesa(); c.pede(); c.rapido("Fazer pedido")
         assertEquals("pix@bistrodapraca.exemplo", c.escreve("manda a chave", "sem cebola"))
+        assertEquals("sem cebola", RoomOrderSessionStore(db).load(c.quem)!!.state.pedido.observacao)
+        // "Vou buscar" não é recado: com calma não entra no pedido, e atrás da chave também não.
+        assertEquals("pix@bistrodapraca.exemplo", c.escreve("manda a chave", "vou buscar"))
         assertEquals("sem cebola", RoomOrderSessionStore(db).load(c.quem)!!.state.pedido.observacao)
         // A lista que ele já leu continua valendo.
         temTudo(c.escreve("3"), "Seu pedido até agora", "Coca-Cola lata")
@@ -429,6 +442,7 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         val mudou = "mudou de R$ 6,00 para R$ 9,00"
         temTudo(c.rapido("Repetir o último", "sem feijão"), mudou, "\"sem feijão\"")
         temTudo(c.rapido("Repetir o último", "feijoada sem cebola"), mudou, "É esse?")
+        c.rapido("Repetir o último", "cancela").let { assertTrue(it, "cancelei" in it && mudou !in it) }
     }
 
     /** O que não é recado continua como era: a tela que já ia sair, uma vez só, sem anotar nada. */
