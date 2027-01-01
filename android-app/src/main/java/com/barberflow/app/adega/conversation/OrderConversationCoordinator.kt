@@ -459,8 +459,13 @@ class OrderConversationCoordinator(
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val espera = !juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)
-            // A chave Pix que está para sair vai sozinha, para ele copiar: nada toma o lugar dela.
-            naPressa = espera && restaurante && pendingPrompt.body.let { b -> b.any(Char::isWhitespace) && b.any(Char::isLetter) } && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
+            // A chave Pix que está para sair vai sozinha, para ele copiar. Na lista e no carrinho o recado não toma o lugar dela: entra calado no
+            // pedido, e ele lê no resumo.
+            val soAChaveNaFila = ondeSoORecadoVale(state.pedido) && pendingPrompt.body.let { b -> b.none(Char::isWhitespace) || b.none(Char::isLetter) }
+            if (espera && restaurante && soAChaveNaFila) runner.pedidoComORecado(turn.clientId, state, turn.body, turn.now)?.let {
+                runner.saveSession(conversationId = turn.conversationId, clientId = turn.clientId, state = state.copy(pedido = it), now = turn.now)
+            }
+            naPressa = espera && restaurante && !soAChaveNaFila && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
             if (espera && !naPressa) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -611,7 +616,7 @@ class OrderConversationCoordinator(
             // "Ele não muda os itens nem o preço..." do recado anterior não vai duas vezes.
             val linhas = recado.lines().map(Estilo::semEnfeite).filter { it.isNotEmpty() }.toSet()
             val presa = pendingPrompt!!.body.lines().filter { Estilo.semEnfeite(it) !in linhas || it.isBlank() }.joinToString("\n").trim()
-            saida.copy(reply = "$recado\n\n$presa".trim(), aviso = listOfNotNull(avisoPreso, saida.aviso).joinToString("\n").ifEmpty { null })
+            saida.copy(reply = "$recado\n\n$presa".trim(), aviso = (avisoPreso?.lines().orEmpty().filter { Estilo.semEnfeite(it) !in linhas } + listOfNotNull(saida.aviso)).joinToString("\n").ifEmpty { null })
         }
         val outcome = when {
             ficaOMenu -> saida.copy(reply = pendingPrompt?.body, state = stored!!.state, aviso = avisoPreso)
@@ -631,6 +636,8 @@ class OrderConversationCoordinator(
                         outcome.state.pedido.montagem.tela == antes.pedido.montagem.tela && outcome.state.pedido.montagem.mostrados == antes.pedido.montagem.mostrados)) aviso
                 else semNumeroDeOutraTela(aviso, deLista = antes.pedido.parte == Parte.MONTANDO && antes.pedido.montagem.tela in TELAS_SEM_ITEM).ifBlank { null }
             }
+            // "Este será outro pedido" vale enquanto ele monta: no menu e em cima de "cancelei" não há outro nenhum.
+            ?.let { aviso -> if (outcome.step == OrderStep.PEDIDO) aviso else aviso.lines().filterNot(TextosDaCasa::soDoPedidoNovo).joinToString("\n").ifBlank { null } }
         // Linha que a resposta de agora já traz não vai duas vezes.
         val jaDito = Estilo.semEnfeite(outcome.reply.orEmpty().replace(TextosDaCasa.VEJA_O_QUE_TEMOS, ""))
         val leva = aindaVale?.lines()?.filter { it.isBlank() || Estilo.semEnfeite(it) !in jaDito }?.joinToString("\n")?.trim()?.ifEmpty { null }?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou }

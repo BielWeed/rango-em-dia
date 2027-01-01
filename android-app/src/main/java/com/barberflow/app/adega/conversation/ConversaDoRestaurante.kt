@@ -1301,14 +1301,17 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val guardado = if (livre && escolha == 1 && palavras != null && !ehPergunta(escrito) && (if (escreveu != null) pedidoComRecado(escrito, loja) else contaAlgoAlem(escrito, loja))) recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first != s.pedido } else null
         val naoAnotei = guardado?.second ?: escreveu
         if (escolha == 1) return aplicar(s, fazerPedido(guardado?.first ?: s.pedido, ctx.habitual, loja).avisando(outro).avisando(outraHora).avisando(depois).avisando(promocao).avisando(naoAnotei).let { if (ola == null) it else it.saudando(ola) }, ctx, loja, chegou = true)
-            .let { r -> if (naoAnotei == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = naoAnotei) }
+            .let { r -> if (r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = listOfNotNull(outro, outraHora, depois, promocao, naoAnotei).joinToString("\n").ifEmpty { null }) }
         val ultimo = ctx.ultimo ?: return menu(s, ctx, loja, listOf(TextosDaCasa.SEM_ULTIMO))
         val saude = if (livre && palavras == EmPalavras.REPETIR && !ehPergunta(escrito) && contaSaudeOuRestricao(dito)) recadoDoMenu(s.pedido, escrito, loja)?.takeIf { it.first != s.pedido } else null
         val repetido = repetirUltimo(ultimo.linhas, ultimo.perdidas, saude?.first ?: s.pedido, ctx.habitual, loja, ultimo.observacao)
         val aviso = saude?.second ?: TextosDaCasa.REPETIR_SEM_MUDANCA.takeIf {
             palavras == EmPalavras.REPETIR && REPETIR_COM_MUDANCA.containsMatchIn(dito) && repetido is Andamento.Falar && repetido.pedido.parte == Parte.IGUAL
         }
-        return aplicar(s, repetido.avisando(aviso).avisando(outro), ctx, loja, chegou = true).let { r -> if (aviso == null || r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = aviso) }
+        // "Mudou de preço" e "saiu do pedido" só são ditos aqui: se ele escrever antes de ler, a resposta seguinte leva isso junto.
+        val mudou = (repetido as? Andamento.Falar)?.takeIf { it.pedido.parte == Parte.MONTANDO }?.fala?.avisos.orEmpty().mapNotNull(::foraDestaTela)
+        val levar = (mudou + listOfNotNull(outro, aviso)).joinToString("\n").ifEmpty { null }
+        return aplicar(s, repetido.avisando(aviso).avisando(outro), ctx, loja, chegou = true).let { r -> if (r.next.step == OrderStep.HANDOFF) r else r.copy(aviso = levar) }
     }
 
     /** Primeira mensagem limpa da conversa: "Oi, vocês estão aí?" abre as boas-vindas ou o menu em vez de chamar a casa. */
