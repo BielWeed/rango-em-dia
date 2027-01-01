@@ -346,6 +346,8 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         val lista = listOf("Oi", "1")
         // O número que não valeu na lista continua explicado. Corrigido logo depois, a explicação velha não aparece.
         naPressa(lista to "3,4", "sem cebola").tem("Aqui é um número só.", "Vai como recado")
+        naPressa(lista to "3,4", "sem cebola", "sem cebola").tem("Aqui é um número só.", "Vai como recado")
+        naPressa(lista to "3,4", "vou buscar").tem("Aqui é um número só.")
         for (frase in listOf("e uma coca", "coca", "0", "cancela")) naPressa(lista to "3,4", frase).semTer("Aqui é um número só.")
         naPressa(lista to "9", "3").semTer("Não achei esse número", "Vai como recado")
         naPressa(lista to "3", "frango", "sem cebola").tem("Já no pedido: 1x Coca-Cola lata.", "É esse?", "\"sem cebola\"")
