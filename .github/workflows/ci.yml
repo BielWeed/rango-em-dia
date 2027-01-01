@@ -15,7 +15,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: hoje, base: 'b716be3828adbe7f3d1b632e4f76b26d3eeb786d' }
+          - { nome: hoje, base: '31bab4090293a908345cbd07a9a5e7b6e0563c49' }
           - { nome: novo, base: '' }
     name: ${{ matrix.nome }}
     steps:
@@ -57,7 +57,7 @@ jobs:
           CONV_ENTRADA: ${{ github.workspace }}/ensaio-conversas.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.CanceladoDuranteAGravacaoTest' --tests 'com.barberflow.app.messaging.RespostaPresaNoEnvioTest' --tests 'com.barberflow.app.messaging.ErroNaConversaTest' --tests 'com.barberflow.app.messaging.OutboxOmpCancelLote5Test' --tests 'com.barberflow.app.messaging.ConversationBindingsVme05116Test' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.RespostaRepetidaNoEncerramentoTest' --tests 'com.barberflow.app.messaging.RespostaPresaNoEnvioTest' --tests 'com.barberflow.app.messaging.OperationalAndroidAdapterTest' --tests 'com.barberflow.app.messaging.OutboxOmpCancelLote5Test' --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:

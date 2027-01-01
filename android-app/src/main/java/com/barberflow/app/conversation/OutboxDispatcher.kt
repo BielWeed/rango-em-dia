@@ -151,6 +151,7 @@ class OutboxDispatcher(
                 action(id)
                 for (partner in claimedPartners) action(partner.id)
             }
+            var activeSend: OutboxSend? = null
             suspend fun unclaimGroup(
                 targetPartners: List<OutboxEntity>,
                 onError: ((Exception) -> Unit)?,
@@ -158,6 +159,9 @@ class OutboxDispatcher(
                 withContext(NonCancellable) {
                     try {
                         db.withTransaction {
+                            // Lido AQUI: cancelado no meio da entrega, a transação dela segue sozinha e ainda pode enviar. Esta só roda
+                            // depois daquela; se o envio começou, a linha não volta para a fila (o cliente receberia duas vezes).
+                            if (activeSend?.sendStarted?.get() == true) return@withTransaction
                             val dao = db.dao()
                             dao.unclaimOutbox(id)
                             for (partner in targetPartners) dao.unclaimOutbox(partner.id)
@@ -176,7 +180,6 @@ class OutboxDispatcher(
             // desfaz o claim em NonCancellable para evitar UNCERTAIN eterno; depois de iniciado, mantém UNCERTAIN.
             var delivered: SendResult? = null
             var cancelledAfterResult: CancellationException? = null
-            var activeSend: OutboxSend? = null
             var enteredAdapter = false
             var finishDecisionStarted = false
             var unclaimStarted = false
