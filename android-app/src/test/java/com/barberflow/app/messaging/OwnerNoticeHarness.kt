@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import androidx.room.Room
+import androidx.room.RoomDatabase
 import androidx.test.core.app.ApplicationProvider
 import com.barberflow.app.adega.conversation.DefaultStoreStatusProvider
 import com.barberflow.app.adega.conversation.OrderInboundEngine
@@ -55,7 +56,10 @@ abstract class OwnerNoticeHarness {
     private var orderKeySeq = 0
     private val originalListenerBackground = WhatsAppNotificationService.background
 
-    private fun open(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).build()
+    /** Para o teste que precisa ver o SQL enquanto ele roda. */
+    protected open fun prepara(builder: RoomDatabase.Builder<AppDatabase>) = Unit
+
+    private fun open(): AppDatabase = Room.databaseBuilder(context, AppDatabase::class.java, DB_NAME).also { prepara(it) }.build()
 
     protected fun orderEngine(): OrderInboundEngine = OrderInboundEngine { database ->
         OrderTurnRunner(
@@ -84,6 +88,7 @@ abstract class OwnerNoticeHarness {
         adapter: MessagingAdapter = fake,
         snapshotCurrent: suspend () -> Boolean = { true },
         pacing: ReplyPacing = ReplyPacing.None,
+        settings: MessagingSettings? = null,
         antesDeGravarAvisos: suspend (List<OwnerNotice>) -> Unit = {},
         sink: suspend (OwnerNotice) -> Unit = { notice ->
             delivered++
@@ -96,6 +101,7 @@ abstract class OwnerNoticeHarness {
         now = now,
         snapshotCurrent = snapshotCurrent,
         replyPacing = pacing,
+        settings = settings,
         antesDeGravarAvisos = antesDeGravarAvisos,
         conversationEngine = orderEngine(),
         onOwnerNotice = sink,

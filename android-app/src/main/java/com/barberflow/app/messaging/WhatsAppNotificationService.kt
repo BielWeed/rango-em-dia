@@ -1184,15 +1184,11 @@ internal suspend fun deliverOperationalReply(
     )
     return when (quotaOutcome) {
         OperationalQuotaResult.CONVERSATION_MINUTE_LIMIT -> {
-            if (bindings.pauseIfCurrent(expected, needsAttention = true, now = now())) {
-                onQuotaPaused()
-            }
+            bindings.pauseIfCurrent(expected, needsAttention = true, now = now(), aoPausar = onQuotaPaused)
             SendResult.Unavailable(MessagingSettings.CONVERSATION_MINUTE_PAUSE_REASON)
         }
         OperationalQuotaResult.CONVERSATION_HOURLY_LIMIT -> {
-            if (bindings.pauseIfCurrent(expected, needsAttention = true, now = now())) {
-                onQuotaPaused()
-            }
+            bindings.pauseIfCurrent(expected, needsAttention = true, now = now(), aoPausar = onQuotaPaused)
             SendResult.Unavailable(MessagingSettings.CONVERSATION_HOURLY_PAUSE_REASON)
         }
         OperationalQuotaResult.GLOBAL_HOURLY_LIMIT ->
