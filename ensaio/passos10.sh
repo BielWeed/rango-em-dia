@@ -2,7 +2,7 @@
 # Teste-9: teste-9 com dados -> hamburguer com adicional no meio -> atualiza -> fecha com voltar escrito e agradecimentos.
 S=/tmp/ens; . $S/conv.sh; P=com.robopedidos.app; L=$P/com.barberflow.app.messaging.WhatsAppNotificationService; BANCO=$D/databases/rango-em-dia.db
 bash $S/liga1.sh | tail -2; a root > /dev/null 2>&1; sleep 5; timeout 60 "$A" -s emulator-5580 wait-for-device; sleep 2
-q() { sh "sqlite3 $BANCO \"$1\""; }
+q() { sh "sqlite3 -cmd '.timeout 15000' $BANCO \"$1\""; }
 abre() { sh am force-stop $P; sleep 2; sh monkey -p $P -c android.intent.category.LAUNCHER 1 > /dev/null 2>&1; espera "Novos" 30; sleep 2; }
 conta() { echo "$1: versao $(q 'pragma user_version') pedidos $(q 'select group_concat(orderNumber||status) from orders') clientes $(q 'select count(*) from clients') bloqueados $(q 'select count(*) from messaging_bindings where blocked=1') itens $(q 'select count(*) from order_items')"; }
 sh cmd notification disallow_listener $L; sh am force-stop $P; sleep 3; U=$(sh stat -c %U $D); sh rm -f $BANCO-wal $BANCO-shm

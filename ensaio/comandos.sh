@@ -1,4 +1,4 @@
-S=/tmp/ens; . $S/conv.sh; P=com.robopedidos.app; BANCO=$D/databases/rango-em-dia.db; q() { sh "sqlite3 $BANCO \"$1\""; }
+S=/tmp/ens; . $S/conv.sh; P=com.robopedidos.app; BANCO=$D/databases/rango-em-dia.db; q() { sh "sqlite3 -cmd '.timeout 15000' $BANCO \"$1\""; }
 quem() { n=$1; G="$2"; }; e() { esc $n "$G" "$@"; }; d() { sleep 3; echo "  > $1"; diz $n "$G" "$1" | cut -c10-1100; }
 ult() { falas $n | grep ROBO | tail -1 | cut -c10-1100; }
 tem() { if ult | grep -qiF -- "$1"; then echo "  [OK] $2"; else echo "  [FALHOU] $2 (faltou: $1)"; fi; }
