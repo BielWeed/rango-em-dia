@@ -68,7 +68,7 @@ class MedirMontagemTest : RestauranteWhatsAppHarness() {
     )
 
     private val frases = listOf("", "e uma coca", "coca", "tem coca?", "quero uma feijoada também", "feijoada", "tem opção vegana?", "tem lasanha?", "frango", "calabresa", "sem cebola", "obrigado",
-        "e duas cocas", "pizza grande", "duas", "grande", "pix", "sim", "voltar", "sin", "confima", "pixx", "capricha no feijão", "troca a coca", "tira a coca", "asdfg", "só isso", "pode fechar", "mais nada", "quero pagar no pix", "vou buscar", "manda talher", "bem passado", "sem gelo e com limão", "frango bem passado", "não quero cebola", "troco pra 50", "é pra viagem", "deixa na portaria", "fecha", "quero mais uma", "cancela", "uma feijoada pra minha vó que tem gastrite")
+        "e duas cocas", "pizza grande", "duas", "grande", "pix", "sim", "voltar", "sin", "confima", "pixx", "capricha no feijão", "troca a coca", "tira a coca", "asdfg", "só isso", "pode fechar", "mais nada", "quero pagar no pix", "vou buscar", "manda talher", "bem passado", "sem gelo e com limão", "frango bem passado", "não quero cebola", "troco pra 50", "é pra viagem", "deixa na portaria", "fecha", "quero mais uma", "cancela", "feijoada sem cebola", "uma coca sem gelo", "uma feijoada pra minha vó que tem gastrite")
 
     private suspend fun outroCliente(): String { val quem = "wa:" + (++clientes).toString().padStart(64, '0'); seedClient(quem, "c-$clientes", "Lucas"); return quem }
     private suspend fun manda(quem: String, vararg e: OperationalEvent) = processor().process(batch(*e, conversationId = quem))

@@ -114,6 +114,9 @@ object TextosDaCasa {
     fun outroAberto(numero: Int?) = if (numero == null) "Você já tem pedidos em andamento. Este será outro pedido, separado. Para acrescentar algo em um deles, mande *falar com a casa*."
         else "Você já tem o pedido #$numero em andamento. Este será outro pedido, separado. Para acrescentar algo no #$numero, mande *falar com a casa*."
 
+    /** O que só se diz ao abrir um pedido novo: depois que ele sai da montagem, não acompanha a resposta seguinte. */
+    fun soDoPedidoNovo(linha: String) = "Este será outro pedido, separado." in linha || linha == OUTRA_HORA || linha == PAGAR_DEPOIS || linha == PROMOCAO
+
     fun limite(numero: Int) = "Seu pedido #$numero ainda está em andamento. Como é o primeiro com a gente, o próximo fica liberado quando este terminar. " +
         "Para acrescentar algo neste, mande *falar com a casa*."
 
