@@ -359,53 +359,73 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         assertTrue(menu, Regex("Ele não muda os itens").findAll(menu).count() <= 1)
     }
 
-    /** Pedido em andamento e repetir com o preço mudado: o aviso da primeira resposta continua, com o recado junto. */
-    @Test
-    fun recadoNaPressaNaoApagaOAvisoDoOutroPedidoNemOPrecoQueMudou() = runBlocking<Unit> {
-        casa(); val quem = outroCliente()
+    private val outro = "Este será outro pedido, separado."
+
+    /** Cliente que já recebeu um pedido: só ele pode ter outro em andamento. Paga no Pix, e o robô repete essa forma nos seguintes. */
+    private inner class Freguesa(val quem: String) {
         fun numero(nome: String) = fake.sent.last { it.first == quem }.second.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
-        // Pelo texto da opção: no segundo pedido o robô já sabe o endereço, e as perguntas mudam.
-        suspend fun pede(pagamento: PaymentMethod) {
+
+        /** Escolhe pelo texto da opção: no segundo pedido o robô já sabe o endereço, e as perguntas mudam. */
+        suspend fun pede() {
             val antes = allOrders().map { it.order.id }.toSet(); say("0", conversationId = quem)
-            val opcoes = listOf("Confirmar", if (pagamento == PaymentMethod.PIX) "Pix" else "Dinheiro, sem troco", "Está certo", "Centro", "Fechar pedido", "Coca-Cola lata", "Fazer pedido")
             repeat(14) {
                 val tela = fake.sent.last { it.first == quem }.second
-                val escolha = opcoes.firstNotNullOfOrNull { Regex("\\*(\\d+)\\*[^\n]*" + Regex.escape(it)).find(tela)?.groupValues?.get(1) }
+                val escolha = listOf("Confirmar", "Pix", "Está certo", "Centro", "Fechar pedido", "Coca-Cola lata", "Fazer pedido")
+                    .firstNotNullOfOrNull { Regex("\\*(\\d+)\\*[^\n]*" + Regex.escape(it)).find(tela)?.groupValues?.get(1) }
                 say(escolha ?: if ("Rua, número" in tela) "Rua das Flores, 120" else "1", conversationId = quem)
-                allOrders().firstOrNull { it.order.id !in antes }?.let { assertEquals(pagamento, it.order.paymentMethod); return }
+                allOrders().firstOrNull { it.order.id !in antes }?.let { assertEquals(tela, PaymentMethod.PIX, it.order.paymentMethod); return }
             }
             error("o pedido não fechou: ${fake.sent.last { it.first == quem }.second}")
         }
-        suspend fun entrega() { val p = OrderStore(db).openOrdersForClient("c-$clientes").single(); for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(p.id, st, now) is StatusChangeResult.Moved) }
+
+        suspend fun recebe() {
+            val p = allOrders().map { it.order }.maxBy { it.orderNumber }
+            for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(p.id, st, now) is StatusChangeResult.Moved)
+        }
+
+        /** Abre o menu com calma, escolhe [abre] e manda [frases] antes de a resposta sair. */
         suspend fun rapido(abre: String, vararg frases: String): String {
-            val escolha = numero(abre); val n = fake.sent.size; now += 10_000L
-            manda(quem, event(escolha, time = now - 2_000L), *frases.mapIndexed { i, f -> event(f, time = now - 300L * (frases.size - i)) }.toTypedArray())
+            say("0", conversationId = quem)
+            return escreve(numero(abre), *frases)
+        }
+
+        suspend fun escreve(vararg falas: String): String {
+            val n = fake.sent.size; now += 10_000L
+            manda(quem, *falas.mapIndexed { i, f -> event(f, time = now - 300L * (falas.size - i)) }.toTypedArray())
             return fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }.replace('\u00a0', ' ')
         }
-        say("Oi", conversationId = quem); pede(PaymentMethod.CASH); entrega()
-        // Só quem já recebeu um pedido pode ter outro em andamento.
-        pede(PaymentMethod.PIX); say("0", conversationId = quem)
-        val outro = "Este será outro pedido, separado."
-        // A chave do Pix sai sozinha, e o recado mandado logo atrás dela entra no pedido.
-        rapido("Fazer pedido").let { assertTrue(it, outro in it) }
-        now += 10_000L; val n = fake.sent.size
-        manda(quem, event("manda a chave", time = now - 900L), event("sem cebola", time = now - 300L))
-        val chave = fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }
-        println("@@CHAVE $chave")
-        assertEquals("sem cebola", RoomOrderSessionStore(db).load(quem)!!.state.pedido.observacao)
-        assertEquals("pix@bistrodapraca.exemplo", chave)
-        say("0", conversationId = quem)
-        rapido("Fazer pedido", "capricha no feijão").let { assertTrue(it, outro in it && "\"capricha no feijão\"" in it) }
-        say("0", conversationId = quem)
-        rapido("Fazer pedido", "feijoada sem cebola").let { assertTrue(it, outro in it && "Feijoada" in it) }
-        say("0", conversationId = quem)
-        rapido("Fazer pedido", "0").let { assertTrue(it, outro !in it) }
-        entrega()
-        RoomCasaRepository(db).mudar { c, t -> c.copy(itens = c.itens.map { if (it.id == "coca") it.copy(precoCents = 900L) else it }) to t }
-        say("0", conversationId = quem)
-        rapido("Repetir o último", "sem feijão").let { assertTrue(it, "mudou de R$ 6,00 para R$ 9,00" in it && "\"sem feijão\"" in it) }
-        say("0", conversationId = quem)
-        rapido("Repetir o último", "feijoada sem cebola").let { assertTrue(it, "mudou de R$ 6,00 para R$ 9,00" in it) }
+    }
+
+    private suspend fun freguesa(): Freguesa = Freguesa(outroCliente()).also { say("Oi", conversationId = it.quem); it.pede(); it.recebe() }
+
+    private fun temTudo(veio: String, vararg partes: String) { for (p in partes) assertTrue("faltou <$p> em: $veio", p in veio) }
+
+    @Test
+    fun recadoNaPressaNaoApagaOAvisoDoOutroPedido() = runBlocking<Unit> {
+        casa(); val c = freguesa(); c.pede()
+        temTudo(c.rapido("Fazer pedido", "sem cebola"), outro, "\"sem cebola\"")
+        temTudo(c.rapido("Fazer pedido", "feijoada sem cebola"), outro, "É esse?", "Feijoada")
+        // No menu não há outro pedido nenhum.
+        c.rapido("Fazer pedido", "0").let { assertTrue(it, outro !in it && "Fazer pedido" in it) }
+    }
+
+    /** Pediu a chave do pedido que está na casa e logo escreveu um recado: a chave sai sozinha, para copiar, e o recado entra no pedido novo. */
+    @Test
+    fun recadoLogoDepoisDaChavePixEntraNoPedido() = runBlocking<Unit> {
+        casa(); val c = freguesa(); c.pede(); c.rapido("Fazer pedido")
+        assertEquals("pix@bistrodapraca.exemplo", c.escreve("manda a chave", "sem cebola"))
+        assertEquals("sem cebola", RoomOrderSessionStore(db).load(c.quem)!!.state.pedido.observacao)
+        // A lista que ele já leu continua valendo.
+        temTudo(c.escreve("3"), "Seu pedido até agora", "Coca-Cola lata")
+    }
+
+    @Test
+    fun recadoNaPressaNaoApagaOPrecoQueMudou() = runBlocking<Unit> {
+        casa(); val c = freguesa()
+        RoomCasaRepository(db).mudar { casa, t -> casa.copy(itens = casa.itens.map { if (it.id == "coca") it.copy(precoCents = 900L) else it }) to t }
+        val mudou = "mudou de R$ 6,00 para R$ 9,00"
+        temTudo(c.rapido("Repetir o último", "sem feijão"), mudou, "\"sem feijão\"")
+        temTudo(c.rapido("Repetir o último", "feijoada sem cebola"), mudou, "É esse?")
     }
 
     /** O que não é recado continua como era: a tela que já ia sair, uma vez só, sem anotar nada. */
