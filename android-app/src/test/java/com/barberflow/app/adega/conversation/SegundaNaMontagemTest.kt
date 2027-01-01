@@ -354,7 +354,7 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
         // Dois recados: a explicação que é igual nos dois sai uma vez só.
         val dois = naPressa(ateOCarrinho, "sem cebola", "capricha no feijão").leu
         assertEquals(dois, 1, Regex("Ele não muda os itens").findAll(dois).count())
-        val menu = naPressa(lista, "sem cebola", "capricha no feijão", "0").leu
+        val menu = naPressa(ateALista, "sem cebola", "capricha no feijão", "0").leu
         assertTrue(menu, Regex("Ele não muda os itens").findAll(menu).count() <= 1)
     }
 
