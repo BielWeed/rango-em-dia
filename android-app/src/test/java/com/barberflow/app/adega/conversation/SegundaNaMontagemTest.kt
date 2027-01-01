@@ -404,7 +404,10 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     fun recadoNaPressaNaoApagaOAvisoDoOutroPedido() = runBlocking<Unit> {
         casa(); val c = freguesa(); c.pede()
         temTudo(c.rapido("Fazer pedido", "sem cebola"), outro, "\"sem cebola\"")
-        temTudo(c.rapido("Fazer pedido", "feijoada sem cebola"), outro, "É esse?", "Feijoada")
+        // Com outro pedido na casa, a frase com prato vai como recado, igual a quem escreve com calma.
+        val recado = "Vai como recado junto com o seu pedido: \"feijoada sem cebola\""
+        temTudo(c.rapido("Fazer pedido", "feijoada sem cebola"), outro, recado)
+        c.rapido("Fazer pedido"); temTudo(c.escreve("feijoada sem cebola"), recado)
         // No menu não há outro pedido nenhum.
         c.rapido("Fazer pedido", "0").let { assertTrue(it, outro !in it && "Fazer pedido" in it) }
     }
