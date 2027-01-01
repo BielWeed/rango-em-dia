@@ -363,25 +363,25 @@ class SegundaNaMontagemTest : RestauranteWhatsAppHarness() {
     fun recadoNaPressaNaoApagaOAvisoDoOutroPedidoNemOPrecoQueMudou() = runBlocking<Unit> {
         casa(); val quem = outroCliente()
         fun numero(nome: String) = fake.sent.last { it.first == quem }.second.lines().first { nome in it }.let { Regex("\\d+").find(it)!!.value }
-        suspend fun pede() { say("0", conversationId = quem); say(numero("Fazer pedido"), conversationId = quem); for (f in listOf("3", "1", "1", "Rua das Flores, 120", "1", "3", "1")) say(f, conversationId = quem) }
+        suspend fun pede(pagamento: String) { say("0", conversationId = quem); say(numero("Fazer pedido"), conversationId = quem); for (f in listOf("3", "1", "1", "Rua das Flores, 120", "1", pagamento, "1")) say(f, conversationId = quem) }
         suspend fun entrega() { val p = OrderStore(db).openOrdersForClient("c-$clientes").single(); for (st in listOf(OrderStatus.ACCEPTED, OrderStatus.OUT_FOR_DELIVERY, OrderStatus.DELIVERED)) assertTrue("$st", OrderStore(db).moveStatus(p.id, st, now) is StatusChangeResult.Moved) }
         suspend fun rapido(abre: String, vararg frases: String): String {
             val escolha = numero(abre); val n = fake.sent.size; now += 10_000L
             manda(quem, event(escolha, time = now - 2_000L), *frases.mapIndexed { i, f -> event(f, time = now - 300L * (frases.size - i)) }.toTypedArray())
             return fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }.replace('\u00a0', ' ')
         }
-        say("Oi", conversationId = quem); pede(); entrega()
+        say("Oi", conversationId = quem); pede("3"); entrega()
         // Só quem já recebeu um pedido pode ter outro em andamento.
-        pede(); say("0", conversationId = quem)
+        pede("1"); say("0", conversationId = quem)
         val outro = "Este será outro pedido, separado."
         // A chave do Pix sai sozinha, e o recado mandado logo atrás dela entra no pedido.
         rapido("Fazer pedido").let { assertTrue(it, outro in it) }
-        now += 10_000L; var n = fake.sent.size
+        now += 10_000L; val n = fake.sent.size
         manda(quem, event("manda a chave", time = now - 900L), event("sem cebola", time = now - 300L))
         val chave = fake.sent.drop(n).filter { it.first == quem }.joinToString("\n") { it.second }
         println("@@CHAVE $chave")
         assertEquals("sem cebola", RoomOrderSessionStore(db).load(quem)!!.state.pedido.observacao)
-        assertTrue(chave, "Pix" in chave || ' ' !in chave)
+        assertEquals("pix@bistrodapraca.exemplo", chave)
         say("0", conversationId = quem)
         rapido("Fazer pedido", "capricha no feijão").let { assertTrue(it, outro in it && "\"capricha no feijão\"" in it) }
         say("0", conversationId = quem)
