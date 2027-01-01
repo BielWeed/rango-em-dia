@@ -459,13 +459,7 @@ class OrderConversationCoordinator(
             // ASK_AGE_18 e REVIEW enquanto o prompt ainda não saiu): mantém o prompt pendente sem contar erro.
             // Lista refeita ainda na fila: número NÃO escolhe item (vem da tela velha), então também é engolido aqui.
             val espera = !juntou && !foraDoEndereco && !temPixAberto && !isEffectiveInputForStep(turn, state, turn.body, normalized, !perguntaPresa, pendingPrompt, leuQueDeixei)
-            // A chave Pix que está para sair vai sozinha, para ele copiar. Na lista e no carrinho o recado não toma o lugar dela: entra calado no
-            // pedido, e ele lê no resumo.
-            val soAChaveNaFila = ondeSoORecadoVale(state.pedido) && pendingPrompt.body.let { b -> b.none(Char::isWhitespace) || b.none(Char::isLetter) }
-            if (espera && restaurante && soAChaveNaFila) runner.pedidoComORecado(turn.clientId, state, turn.body, turn.now)?.let {
-                runner.saveSession(conversationId = turn.conversationId, clientId = turn.clientId, state = state.copy(pedido = it), now = turn.now)
-            }
-            naPressa = espera && restaurante && !soAChaveNaFila && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
+            naPressa = espera && restaurante && runner.falaNaPressa(turn.clientId, state, turn.body, leu = !perguntaPresa, now = turn.now)
             if (espera && !naPressa) {
                 return@withTransaction InboundTurnResult(
                     duplicate = false,
@@ -557,6 +551,20 @@ class OrderConversationCoordinator(
             menuPorLer = menu != null && !menuLido(menu, chegouEm),
             leuQueDeixei = leuQueDeixei,
         )
+        // Nada além do recado mudou no pedido.
+        val soORecado = stored != null && saida.step == stored.state.step &&
+            saida.state.pedido.copy(observacao = stored.state.pedido.observacao, observacaoTrazida = stored.state.pedido.observacaoTrazida, comoVeio = stored.state.pedido.comoVeio) == stored.state.pedido
+        // A chave Pix que está para sair vai sozinha, para ele copiar. Na lista e no carrinho o recado não toma o lugar dela: entra calado no pedido, se
+        // entraria com calma, e ele lê no resumo.
+        if (naPressa && soORecado && stored != null && pendingPrompt != null && ondeSoORecadoVale(stored.state.pedido) &&
+            pendingPrompt.body.let { b -> b.none(Char::isWhitespace) || b.none(Char::isLetter) } && !saida.teveEfeito && !saida.humanRequested && !saida.apagou && saida.olharPor == null
+        ) {
+            for (loteIds in superseded.map { it.id }.chunked(500)) dao.restoreCancelledOutbox(turn.conversationId, loteIds)
+            if (saida.state.pedido != stored.state.pedido) {
+                runner.saveSession(conversationId = turn.conversationId, clientId = turn.clientId, state = stored.state.copy(pedido = saida.state.pedido), now = turn.now)
+            }
+            return@withTransaction InboundTurnResult(duplicate = false, reply = null, outboxId = pendingPrompt.id, unrecognizedInput = false)
+        }
         // O menu que ele ainda vai ler, ou que chegou logo depois do "2", já é a resposta: dois menus seguidos parecem defeito. Hora de envio no
         // futuro é relógio corrigido: ali sai outro menu, para ele nunca ficar sem resposta.
         val ficaOMenu = saida.antesDoMenu && stored != null && menu != null &&
@@ -608,9 +616,8 @@ class OrderConversationCoordinator(
         // "1" e logo "sem cebola", na lista ou no carrinho: a resposta que ia sair continua inteira ("mudou de preço", "este será outro pedido", "já no
         // pedido"), e o recado, se houver, vai em cima dela. Só quando nada além do recado mudou: aí a tela que está na fila é a de agora.
         val recadoEmCima = saida.takeIf {
-            naPressa && stored != null && pendingPrompt != null && ondeSoORecadoVale(stored.state.pedido) && saida.step == stored.state.step && saida.menuRebuilt &&
-                (!perguntaPresa || stored.state.screenOutboxId == pendingPrompt.id) &&
-                saida.state.pedido.copy(observacao = stored.state.pedido.observacao, observacaoTrazida = stored.state.pedido.observacaoTrazida, comoVeio = stored.state.pedido.comoVeio) == stored.state.pedido
+            naPressa && stored != null && pendingPrompt != null && ondeSoORecadoVale(stored.state.pedido) && soORecado && saida.menuRebuilt &&
+                (!perguntaPresa || stored.state.screenOutboxId == pendingPrompt.id)
         }?.let {
             val recado = saida.aviso.orEmpty()
             // "Ele não muda os itens nem o preço..." do recado anterior não vai duas vezes.
@@ -636,8 +643,8 @@ class OrderConversationCoordinator(
                         outcome.state.pedido.montagem.tela == antes.pedido.montagem.tela && outcome.state.pedido.montagem.mostrados == antes.pedido.montagem.mostrados)) aviso
                 else semNumeroDeOutraTela(aviso, deLista = antes.pedido.parte == Parte.MONTANDO && antes.pedido.montagem.tela in TELAS_SEM_ITEM).ifBlank { null }
             }
-            // "Este será outro pedido" vale enquanto ele monta: no menu e em cima de "cancelei" não há outro nenhum.
-            ?.let { aviso -> if (outcome.step == OrderStep.PEDIDO) aviso else aviso.lines().filterNot(TextosDaCasa::soDoPedidoNovo).joinToString("\n").ifBlank { null } }
+            // "Este será outro pedido" vale enquanto ele monta, e "mudou de preço" enquanto há carrinho: em cima de "cancelei" não há nenhum dos dois.
+            ?.let { aviso -> if (outcome.step == OrderStep.PEDIDO) aviso else aviso.lines().filterNot { TextosDaCasa.soDoPedidoNovo(it, temCarrinho = outcome.state.pedido.montagem.carrinho.isNotEmpty()) }.joinToString("\n").ifBlank { null } }
         // Linha que a resposta de agora já traz não vai duas vezes.
         val jaDito = Estilo.semEnfeite(outcome.reply.orEmpty().replace(TextosDaCasa.VEJA_O_QUE_TEMOS, ""))
         val leva = aindaVale?.lines()?.filter { it.isBlank() || Estilo.semEnfeite(it) !in jaDito }?.joinToString("\n")?.trim()?.ifEmpty { null }?.takeIf { !soAChave && outcome.step != OrderStep.HANDOFF && !outcome.apagou }
