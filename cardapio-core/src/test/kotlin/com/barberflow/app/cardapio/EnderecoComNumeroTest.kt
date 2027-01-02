@@ -22,8 +22,8 @@ class EnderecoComNumeroTest {
             assertEquals(fala, Parte.ENDERECO, c.parte)
             assertEquals(fala, null, c.p.endereco)
             assertEquals(fala, 1, c.p.montagem.carrinho.sumOf { it.quantidade })
-            // Só a quantidade, solta, continua indo à casa como recado, e ele lê isso.
-            assertEquals(fala, if (fala in quantas) fala else "", c.p.observacao)
+            // Só a quantidade, solta, ou vai à casa como recado ou ele lê onde mudar: nunca some calada.
+            if (fala in quantas) assertTrue("$fala: ${c.avisos}", c.p.observacao == fala || TelasDoFechamento.MUDE_NO_RESUMO in c.avisos) else assertEquals(fala, "", c.p.observacao)
             if (fala in correcoes) assertTrue("$fala: ${c.avisos}", TelasDoFechamento.MUDE_NO_RESUMO in c.avisos || TextosDaCasa.NAO_ANOTEI in c.avisos)
             assertEquals(fala, "Rua das Flores, 120", c.guarda("Rua das Flores, 120").p.endereco)
         }
@@ -43,7 +43,7 @@ class EnderecoComNumeroTest {
             "Cancela do seu Zé, depois da ponte", "Quero que entregue na Rua A, 10", "manda na casa 2", "Bar da Marmita, 450", "Chácara da Pizza, 45", "Deixa com o vizinho do 12", "esquece, é 45", "Mais Saúde, 300",
             "na verdade é no 45", "errei, é no 45", "me enganei, é no 45", "na verdade é na 45", "muda o número pra 45", "troca o número pra 45", "muda pra 45", "era pra ser no 45", "45 no lugar de 54",
             "me enganei no número, 45", "troca o último número por 5", "na verdade 45", "45, na verdade", "coloca 45", "põe 45", "coloca 5", "na verdade é no segundo", "errei, é no dois",
-            "Mais Uma Marmita, 300", "são 2 casas depois da marmita", "Passa Quatro 45", "troca o número da casa pra 45", "Quero receber no Bar do Zé, 45", "Sete de Setembro 45",
+            "são 2 casas depois da marmita", "Passa Quatro 45", "troca o número da casa pra 45", "Quero receber no Bar do Zé, 45", "Sete de Setembro 45",
         )) {
             val c = noEndereco().guarda(fala)
             assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)

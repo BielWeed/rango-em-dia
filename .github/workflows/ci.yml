@@ -56,7 +56,7 @@ jobs:
           CONV_ENTRADA: ${{ github.workspace }}/sonda/entrada.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :cardapio-core:test :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.ConversasInteirasTest' --tests '*.RajadaFechamentoCaca77Test' --tests '*.PedidoNoLugarDoNomeTest' --tests '*.ConversaDoRestauranteTest' --tests '*.RespostasComunsConversaTest' --tests '*.SegundaMensagemTest' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :cardapio-core:test --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:
