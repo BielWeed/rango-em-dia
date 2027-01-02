@@ -63,7 +63,8 @@ class GuardarAFraseTest {
             val c = noEndereco().guarda(fala); assertEquals(fala, "", c.p.observacao); assertFalse(c.texto, "recado" in c.texto)
         }
         // Dinheiro e troca de item não vão ao papel nem por aqui: fica a linha de sempre.
-        for (fala in listOf("ja paguei o outro", "troca a coca por suco")) { val c = noEndereco().guarda(fala); assertEquals(fala, "", c.p.observacao); assertTrue(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto) }
+        noEndereco().guarda("ja paguei o outro").let { c -> assertEquals("", c.p.observacao); assertTrue(c.texto, TextosDaCasa.NAO_PARECE_ENDERECO in c.texto) }
+        noEndereco().guarda("troca a coca por suco").let { c -> assertEquals("", c.p.observacao); assertEquals("nem vira a rua", null, c.p.endereco); assertTrue(c.texto, TelasDoFechamento.MUDE_NO_RESUMO in c.texto) }
     }
 
     @Test fun oQueTemOutroCaminhoNaoVaiAoPapel() {

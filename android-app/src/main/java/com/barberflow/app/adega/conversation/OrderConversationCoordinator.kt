@@ -421,6 +421,8 @@ class OrderConversationCoordinator(
                     enderecoJunto = when {
                         pedaco.isEmpty() || ehCortesia(normalized) || runner.perguntaDaCasa(turn.clientId, pedaco, turn.now) -> null
                         runner.mandaNoEndereco(turn.clientId, pedaco, turn.now) -> pedaco
+                        // "Av 7" e logo "na verdade são 2": a correção do pedido é respondida sozinha.
+                        runner.ehForaDoEndereco(turn.clientId, balao.pedido, pedaco, turn.now) -> null
                         else -> (balao.textos + pedaco).joinToString(", ")
                     }
                 } else if (balao.pedido.parte == Parte.OBSERVACAO && pedeParaBuscar(pedaco)) {
