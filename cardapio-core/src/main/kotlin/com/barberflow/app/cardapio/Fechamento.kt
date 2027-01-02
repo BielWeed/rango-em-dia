@@ -763,6 +763,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val dito = nomeSimples(escrito)
         if (pedeCuidado(dito)) return null
         if (trocaItem(dito, p)) return if (soTroca(dito)) ensinaATrocar(p, escrito) else null
+        // "Deixa quieto" logo depois da rua não é recado para a cozinha.
+        if ((p.parte == Parte.ENDERECO || p.parte == Parte.CONFERE_ENDERECO) && LARGOU_O_PEDIDO.matches(dito)) return TextosDaCasa.PARA_CANCELAR
         return TextosDaCasa.PARA_CANCELAR.takeIf { QUER_PARAR.containsMatchIn(dito) && !citaAlimento(dito) }
     }
 
@@ -1125,8 +1127,10 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val muda = "${TelasDoFechamento.MUDE_NO_RESUMO} ${TextosDaCasa.SE_FOR_ALERGIA}"
         // Antes do lugar: "são 2" tem a forma de "Tiradentes 2".
         if (SO_QUANTAS.matches(dito)) return muda
-        if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito) || CORRIGE_O_NUMERO.containsMatchIn(dito) || pedeCuidado(dito)) return null
-        return muda.takeIf { trocaItem(dito, p) && soTroca(dito) }
+        if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito) || CORRIGE_O_LUGAR.containsMatchIn(dito) || pedeCuidado(dito)) return null
+        // "Errei, é no 45" e "muda pra 45" são o número da casa: sem comida nem tamanho na frase, vale o endereço.
+        val comida = citaPrato(dito, loja) || citaComida(dito, loja) || citaAlimento(dito) || TAMANHO_OU_ORDEM.containsMatchIn(dito) || TAMANHO_DITO.containsMatchIn(dito)
+        return muda.takeIf { comida && soTroca(dito) && (trocaItem(dito, p) || SO_QUANTAS.matchAt(dito, 0) != null) }
     }
 
     private fun troco(p: Pedido, escrito: String): Andamento {
@@ -1202,8 +1206,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
 
     /** Logo após um endereço completo com número: o segundo balão é claramente recado de cozinha, troco, pagamento ou item extra, e não complemento da rua. */
     fun foraDoEndereco(p: Pedido, escrito: String): Boolean {
-        val endereco = p.endereco ?: return false
         if (naoEOLugar(p, escrito) != null) return true
+        val endereco = p.endereco ?: return false
         if (endereco.none(Char::isDigit) || !TelasDoFechamento.pareceEndereco(endereco)) return false
         val dito = nomeSimples(escrito)
         if (dito.none(Char::isLetter)) return false
@@ -1699,10 +1703,10 @@ private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar|daqui a po
 private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO, SEM_RECADO_NO_PAGAMENTO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 /** A frase inteira só diz quantas: "são duas", "não, são 2", "me vê mais uma". */
-private val SO_QUANTAS = Regex("(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram|(?:eu )?(?:quero|queria)|me ve|manda|coloca|poe|bota|mais)(?: mais)? (?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2})(?: (?:mais|por favor|pf|pfv))*")
-/** "Na verdade é 45": na hora da rua, é o número da casa. */
-private val CORRIGE_O_NUMERO = Regex("\\b(?:numero|n|nº|e|eh|era) (?:o )?\\d")
-private val LARGOU_O_PEDIDO = Regex("(?:(?:ah|nao|entao|ok)\\W+)*(?:(?:nao|n) quero mais(?: nada| pedir| (?:o )?pedido)?|deixa (?:pra|para) la|deixa quieto|esquece(?: isso| tudo)?)(?: (?:nao|por favor|obrigad[oa]))*")
+private val SO_QUANTAS = Regex("(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram?|(?:eu )?(?:quero|queria)|me ve|manda|coloca|poe|bota|mais)(?: (?:mais|so))? (?:uma?|dois|duas|tres|quatro|cinco|seis)(?: (?:mais|por favor|pf|pfv))*|(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram?|(?:eu )?(?:quero|queria)|me ve|mais)(?: (?:mais|so))? \\d(?!\\d)(?: (?:mais|por favor|pf|pfv))*")
+/** "Troca o número pra 45", "na verdade é no segundo": na hora da rua, é o número ou o andar da casa. */
+private val CORRIGE_O_LUGAR = Regex("\\bnumero\\b|\\b(?:n|nº|e|eh|era) (?:o )?\\d|\\bn[oa] (?:\\d|(?:primeir|segund|terceir|ultim)[oa]\\b)")
+private val LARGOU_O_PEDIDO = Regex("(?:(?:ah|nao|entao|ok)\\W+)*(?:(?:nao|n) quero mais(?: nada| pedir| (?:o )?pedido)?|deixa (?:pra|para) la|deixa quieto|esquece(?: isso| tudo)?|(?:nao|n) vou querer mais)(?:\\W+(?:nao|por favor|obrigad[oa]))*")
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
 private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acrescent\\w+|adicion\\w+|inclu\\w+|som[ae]|aument\\w+|mand[ae]|traz|traga|quero|queria|vou querer|mais|faltou)(?: (?:mais|tambem|ai))* $QUANTAS_PEDE (?:(?:mais|outr[oa]) )?")

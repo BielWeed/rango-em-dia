@@ -67,14 +67,25 @@ class RajadaFechamentoCaca77Test : RestauranteWhatsAppHarness() {
         seedCasaDaPraca()
         for (falas in listOf(
             listOf("Rua das Flores, 120", "na verdade são dois"), listOf("Rua das Flores, 120", "na verdade são 2"), listOf("Rua das Flores", "são 2"),
-            listOf("na verdade são 2", "Rua das Flores, 120"), listOf("Rua das Flores, 120", "não quero mais"), listOf("esquece", "Rua das Flores, 120"),
+            listOf("na verdade são 2", "Rua das Flores, 120"), listOf("Rua das Flores, 120", "não quero mais"), listOf("esquece", "Rua das Flores, 120"), listOf("Rua das Flores, 120", "deixa quieto"),
         )) {
             reachAddressPrompt()
             baloes(*falas.toTypedArray())
             assertEquals("$falas: ${fake.sent.last().second}", Parte.CONFERE_ENDERECO, pedido().parte)
             assertEquals("$falas", falas.first { "Rua" in it }, pedido().endereco)
+            assertEquals("$falas: nada vira recado", "", pedido().observacao)
             assertEquals(SendResult.Sent, say("cancelar"))
         }
+        reachAddressPrompt()
+        baloes("Av 7", "na verdade são 2")
+        assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte)
+        assertNull(pedido().endereco)
+        assertEquals(SendResult.Sent, say("cancelar"))
+        // O número da casa corrigido continua chegando ao entregador.
+        reachAddressPrompt()
+        baloes("Rua das Flores, 54", "na verdade é no 45")
+        assertEquals("Rua das Flores, 54, na verdade é no 45", pedido().endereco)
+        assertEquals(SendResult.Sent, say("cancelar"))
         reachAddressPrompt()
         baloes("Rua das Flores", "120")
         assertEquals("Rua das Flores, 120", pedido().endereco)
