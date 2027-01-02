@@ -494,7 +494,7 @@ internal fun CardapioDaCasaTela(
     cardapiosAtivos.firstOrNull { it.id == fechandoHojeId }?.let { alvo ->
         DialogoOpcoesCasa(
             titulo = "Não vender ${alvo.nome} hoje?",
-            descricao = "O robô para de oferecer ${alvo.nome}. Amanhã volta sozinho.",
+            descricao = "O robô para de oferecer ${alvo.nome}. ${if (voltaHoje(agora, fuso, dia)) "Hoje às 6h" else "Amanhã"} volta sozinho.",
             opcoes = listOf(
                 OpcaoDialogoCasa("Hoje não vou vender", preenchido = true) {
                     if (!ocupado && fechandoHojeId != null) {
@@ -700,9 +700,11 @@ private fun itensComOpcoes(c: CardapioDaCasa): Set<String> {
 }
 
 /** De madrugada o dia da casa ainda é o de ontem, e a volta das 6h já é hoje. */
+internal fun voltaHoje(agora: Instant, fuso: ZoneId, dia: LocalDate): Boolean = agora.atZone(fuso).toLocalDate().isAfter(dia)
+
 private fun textoDoAcabou(acabou: Acabou?, agora: Instant, fuso: ZoneId, dia: LocalDate): String = when {
     acabou?.soNoDia == null -> "Acabou até você tocar em Voltou"
-    agora.atZone(fuso).toLocalDate().isAfter(dia) -> "Acabou. Volta hoje às 6h"
+    voltaHoje(agora, fuso, dia) -> "Acabou. Volta hoje às 6h"
     else -> "Acabou. Volta amanhã às 6h"
 }
 

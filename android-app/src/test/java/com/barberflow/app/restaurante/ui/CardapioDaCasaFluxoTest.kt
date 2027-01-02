@@ -83,6 +83,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
     private val fuso: ZoneId = ZoneId.of("America/Sao_Paulo")
     private val sextaMeioDia: Instant = LocalDateTime.parse("2026-12-25T12:00:00").atZone(fuso).toInstant()
     private val sexta: LocalDate = LocalDate.of(2026, 12, 25)
+    private var relogio: Instant = sextaMeioDia
 
     private lateinit var db: AppDatabase
     private lateinit var repo: RoomCasaRepository
@@ -131,7 +132,7 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
             CardapioDaCasaFluxo(
                 db = db,
                 host = host,
-                agora = { sextaMeioDia },
+                agora = { relogio },
                 novoId = ::gerarId,
                 decodificarRascunho = { texto ->
                     if (simularRascunhoEstragado) null else CardapioCodec.decode(texto)
@@ -357,6 +358,25 @@ class CardapioDaCasaFluxoTest : ClientesHarness() {
         assertEquals("um toque só não tira do ar", TipoCardapio.ACOMPANHANTE, prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo)
         clicar("Dar horário próprio")
         esperar("voltou") { prontoDoBanco().cardapio.cardapios.first { it.id == junta.id }.tipo == TipoCardapio.PRINCIPAL }
+    }
+
+    /** Às 2h de sábado o dia da casa ainda é sexta, e tudo volta às 6h do próprio sábado: "amanhã" faria a casa contar com o domingo. */
+    @Test
+    fun deMadrugadaOsAvisosDizemQueVoltaHoje() {
+        relogio = LocalDateTime.parse("2026-12-26T02:00:00").atZone(fuso).toInstant()
+        semear("marmita")
+        abrirFluxo()
+        esperar("cardápio carregou") { "Hoje não vou vender" in texts() }
+
+        clicar("Hoje não vou vender")
+        esperar("diálogo abriu") { "Não vender Marmitas hoje?" in textosDaJanelaDoTopo() }
+        assertTrue(textosDaJanelaDoTopo().toString(), "O robô para de oferecer Marmitas. Hoje às 6h volta sozinho." in textosDaJanelaDoTopo())
+        clicar("Cancelar")
+        esperar("diálogo fechou") { "Não vender Marmitas hoje?" !in texts() }
+
+        tocar(nodeWithDescription("O que acabou? Marmita"), "O que acabou? Marmita")
+        esperar("abriu o que acabou") { "O que acabou hoje?" in textosDaJanelaDoTopo() }
+        assertTrue(textosDaJanelaDoTopo().toString(), "Hoje às 6h tudo volta a vender sozinho." in textosDaJanelaDoTopo())
     }
 
     /** Desligou o refrigerante em Bebidas ou no Combo, e o mesmo nome no outro lugar é perguntado. */
