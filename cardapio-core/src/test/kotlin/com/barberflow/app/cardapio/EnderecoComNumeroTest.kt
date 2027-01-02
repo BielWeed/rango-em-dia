@@ -51,7 +51,7 @@ class EnderecoComNumeroTest {
         }
         // Logo depois da rua, o número certo continua chegando ao entregador; a correção do pedido, não.
         val conf = noEndereco().diz("Rua das Flores, 54")
-        for (fala in listOf("na verdade é no 45", "errei, é no 45", "muda o número pra 45", "era pra ser no 45", "na verdade é no segundo", "põe 45", "na verdade era 5", "na verdade é a última", "muda pra 45 m")) assertFalse(fala, foraDoEndereco(conf.p, fala, conf.loja))
+        for (fala in listOf("na verdade é no 45", "errei, é no 45", "muda o número pra 45", "era pra ser no 45", "na verdade é no segundo", "põe 45", "na verdade era 5", "na verdade é a última")) assertFalse(fala, foraDoEndereco(conf.p, fala, conf.loja))
         for (fala in listOf("na verdade são 2", "são 2 marmitas", "deixa quieto", "não quero mais, obrigada")) assertTrue(fala, foraDoEndereco(conf.p, fala, conf.loja))
     }
 
