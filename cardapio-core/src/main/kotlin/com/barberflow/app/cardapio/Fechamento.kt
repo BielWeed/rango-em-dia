@@ -1127,10 +1127,13 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val muda = "${TelasDoFechamento.MUDE_NO_RESUMO} ${TextosDaCasa.SE_FOR_ALERGIA}"
         // Antes do lugar: "são 2" tem a forma de "Tiradentes 2".
         if (SO_QUANTAS.matches(dito)) return muda
+        // "São 2 marmitas": a quantidade, e depois só o prato da casa.
+        val prato = SO_QUANTAS.matchAt(dito, 0)?.let { dito.substring(it.range.last + 1).trim() }.orEmpty()
+        if (prato.none(Char::isDigit) && citaPrato(prato, loja) && soTroca(prato) && !pedeCuidado(dito)) return muda
         if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito) || CORRIGE_O_LUGAR.containsMatchIn(dito) || pedeCuidado(dito)) return null
         // "Errei, é no 45" e "muda pra 45" são o número da casa: sem comida nem tamanho na frase, vale o endereço.
         val comida = citaPrato(dito, loja) || citaComida(dito, loja) || citaAlimento(dito) || TAMANHO_OU_ORDEM.containsMatchIn(dito) || TAMANHO_DITO.containsMatchIn(dito)
-        return muda.takeIf { comida && soTroca(dito) && (trocaItem(dito, p) || SO_QUANTAS.matchAt(dito, 0) != null) }
+        return muda.takeIf { comida && soTroca(dito) && trocaItem(dito, p) }
     }
 
     private fun troco(p: Pedido, escrito: String): Andamento {
