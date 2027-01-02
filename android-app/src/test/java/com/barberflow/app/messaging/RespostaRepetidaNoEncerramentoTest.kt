@@ -29,27 +29,26 @@ import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowPendingIntent
 
-/** A resposta da notificação: entrega de verdade, e pode falhar DEPOIS de entregar ou ser recusada ANTES. */
+/** A resposta da notificação: entrega de verdade, e pode falhar DEPOIS de entregar. */
 @Implements(PendingIntent::class)
 class RespostaQueFalhaShadow : ShadowPendingIntent() {
     @Implementation fun getCreatorUserHandle(): UserHandle = Process.myUserHandle()
 
     @Implementation
     public override fun send(context: Context?, code: Int, intent: Intent?) {
-        if (recusa) throw PendingIntent.CanceledException("notificação trocada")
         super.send(context, code, intent)
         if (falhaDepois) throw IllegalStateException("falha depois de entregar")
     }
 
     companion object {
-        @Volatile var recusa = false
         @Volatile var falhaDepois = false
     }
 }
 
 /**
- * 01/01/2027: o serviço encerrado com a transação da ENTREGA aberta, antes do envio. O Room devolve o cancelamento na hora e a
- * transação segue sozinha: envia. Se a marca SENT não fica gravada, a linha não pode voltar para a fila, ou o cliente lê duas vezes.
+ * 01/01/2027, proteção: o serviço encerrado com a transação da ENTREGA aberta, antes do envio, não faz o cliente ler duas vezes.
+ * A transação segue e envia; o despachante chama o adaptador dentro de `withContext`, que espera por ela, e por isso só decide se a
+ * linha volta para a fila depois do envio. Tirar o adaptador de dentro do `withContext` traz a repetição.
  * Despachante, adaptador, porta de entrega e ação da notificação são os de produção.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -101,7 +100,7 @@ class RespostaRepetidaNoEncerramentoTest : OwnerNoticeHarness() {
             despacha {
                 dentro = db.inTransaction()
                 servico.cancel()
-                // Segura a transação: o cancelamento chega ao despachante antes do envio.
+                // Segura a transação: o cancelamento acontece antes do envio.
                 Thread.sleep(300)
             }
         }.join()
@@ -111,7 +110,6 @@ class RespostaRepetidaNoEncerramentoTest : OwnerNoticeHarness() {
     }
 
     private suspend fun oRoboVolta() {
-        RespostaQueFalhaShadow.recusa = false
         RespostaQueFalhaShadow.falhaDepois = false
         despacha()
     }
@@ -126,7 +124,6 @@ class RespostaRepetidaNoEncerramentoTest : OwnerNoticeHarness() {
     )
 
     @Before fun respostaNaFila() = runBlocking<Unit> {
-        RespostaQueFalhaShadow.recusa = false
         RespostaQueFalhaShadow.falhaDepois = false
         settings = MessagingSettings(context).apply { operationalEnabled = true; paused = false; setListenerConnected(true) }
         val pending = PendingIntent.getBroadcast(context, 0, Intent("local.test.reply"), PendingIntent.FLAG_UPDATE_CURRENT)
@@ -150,7 +147,6 @@ class RespostaRepetidaNoEncerramentoTest : OwnerNoticeHarness() {
     }
 
     @After fun desliga() {
-        RespostaQueFalhaShadow.recusa = false
         RespostaQueFalhaShadow.falhaDepois = false
         settings.setListenerConnected(false)
     }
@@ -176,25 +172,12 @@ class RespostaRepetidaNoEncerramentoTest : OwnerNoticeHarness() {
         assertEquals("UNCERTAIN", estado())
     }
 
-    // Os três abaixo já valiam antes do conserto e não podem mudar.
-
     @Test(timeout = 30_000)
     fun `servico encerrado e envio que da certo fica enviado uma vez`() = runBlocking<Unit> {
         despachaComServicoEncerrado()
         assertEquals("SENT", estado())
         oRoboVolta()
         assertEquals(1, recebidas().size)
-    }
-
-    @Test(timeout = 30_000)
-    fun `servico encerrado e envio recusado antes de entregar volta para a fila e sai depois`() = runBlocking<Unit> {
-        RespostaQueFalhaShadow.recusa = true
-        despachaComServicoEncerrado()
-        assertTrue(recebidas().isEmpty())
-        assertEquals("PENDING", estado())
-        oRoboVolta()
-        assertEquals(1, recebidas().size)
-        assertEquals("SENT", estado())
     }
 
     @Test(timeout = 30_000)

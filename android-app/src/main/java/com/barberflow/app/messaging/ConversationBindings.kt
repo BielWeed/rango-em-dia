@@ -370,16 +370,19 @@ class ConversationBindings(
     /**
      * Pausa a conversa somente se ela ainda pertence à mesma geração/vínculo observado antes do estouro de cota
      * e não foi bloqueada concorrentemente (evita sobrescrever block/resume/relink/separate/unlink).
+     * [aoPausar] roda depois da gravação, mesmo com o serviço encerrado no meio dela.
      */
     internal suspend fun pauseIfCurrent(
         expected: ConversationBinding,
         needsAttention: Boolean = false,
         now: Long = System.currentTimeMillis(),
+        aoPausar: suspend () -> Unit = {},
     ): Boolean = pauseInTransaction(
         id = expected.conversationId,
         needsAttention = needsAttention,
         now = now,
         expected = expected,
+        aoPausar = aoPausar,
     )
 
     private suspend fun pauseInTransaction(
@@ -387,16 +390,17 @@ class ConversationBindings(
         needsAttention: Boolean,
         now: Long,
         expected: ConversationBinding?,
-    ): Boolean = db.withTransaction {
+        aoPausar: suspend () -> Unit = {},
+    ): Boolean = db.runCommittedTransaction<Boolean>(needsPostCommit = { it }, postCommit = { aoPausar() }) {
         require(now >= 0)
-        val current = get(id) ?: return@withTransaction false
+        val current = get(id) ?: return@runCommittedTransaction false
         if (expected != null && (
                 current.blocked ||
                     current.automationSince != expected.automationSince ||
                     current.clientId != expected.clientId
                 )
         ) {
-            return@withTransaction false
+            return@runCommittedTransaction false
         }
         val nextStreak = if (needsAttention) {
             maxOf(current.invalidStreak, OperationalMessageProcessor.LOOP_BREAKER_LIMIT)
