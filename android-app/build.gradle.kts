@@ -247,9 +247,9 @@ android {
         targetSdk = if (playBuild) 36 else 35
         // Um número por entrega (teste-17 = 17): o Android recusa voltar a uma versão mais velha, que leria errado o dia da volta,
         // e a atualização não conta como "o celular parou o robô".
-        val entrega = 40
+        val entrega = 41
         versionCode = entrega
-        versionName = "1.0.13"
+        versionName = "1.0.14"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "LICENSE_KEYS_JSON", javaLiteral(publicLicenseKeys))
         // Modo "robô ligado" (serviço em primeiro plano, ADR-0011): reforço removível. A versão da Play Store
