@@ -15,7 +15,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { nome: novo, base: '' }
+          - { nome: novo, base: 'aac7b84e29335e73b6680f7e2352ef2192164957', t: 'com.barberflow.app.messaging.ConversasInteirasTest' }
+          - { nome: vermelho, base: 'aac7b84e29335e73b6680f7e2352ef2192164957', t: 'com.barberflow.app.restaurante.ui.CardapioDaCasaFluxoTest' }
+          - { nome: verde, base: '', t: 'com.barberflow.app.restaurante.ui.CardapioDaCasaFluxoTest' }
     name: ${{ matrix.nome }}
     steps:
       - uses: actions/checkout@v4
@@ -56,7 +58,7 @@ jobs:
           CONV_ENTRADA: ${{ github.workspace }}/sonda/entrada.jsonl
           CONV_SAIDA: ${{ github.workspace }}/saida.txt
         run: |
-          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests 'com.barberflow.app.messaging.ConversasInteirasTest' --continue
+          ./gradlew --console=plain -Pkotlin.daemon.jvmargs="-Xmx4g" :android-app:testDebugUnitTest --tests '${{ matrix.t }}' --continue
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -26,32 +26,31 @@
 {"nome": "ENDERECO: tem coca?", "modelo": "marmita", "falas": ["oi", "@ate ENDERECO", "tem coca?", "Rua das Flores, 120"]}
 {"nome": "ENDERECO: não, são dois", "modelo": "marmita", "falas": ["oi", "@ate ENDERECO", "não, são dois", "Rua das Flores, 120"]}
 {"nome": "ENDERECO: troca a marmita por outra", "modelo": "marmita", "falas": ["oi", "@ate ENDERECO", "troca a marmita por outra", "Rua das Flores, 120"]}
+{"nome": "BAIRRO: na verdade é a grande", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "na verdade é a grande"]}
+{"nome": "BAIRRO: desisto", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "desisto"]}
 {"nome": "BAIRRO: na verdade são dois", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "na verdade são dois"]}
 {"nome": "BAIRRO: quanto fica a entrega?", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "quanto fica a entrega?"]}
 {"nome": "BAIRRO: cancelar", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "cancelar"]}
 {"nome": "BAIRRO: tem coca?", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "tem coca?"]}
 {"nome": "BAIRRO: quero 2 marmitas", "modelo": "marmita", "falas": ["oi", "@ate BAIRRO", "quero 2 marmitas"]}
+{"nome": "CONFERE_ENDERECO: na verdade é a grande", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "na verdade é a grande"]}
+{"nome": "CONFERE_ENDERECO: desisto", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "desisto"]}
 {"nome": "CONFERE_ENDERECO: na verdade são dois", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "na verdade são dois"]}
 {"nome": "CONFERE_ENDERECO: quanto fica a entrega?", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "quanto fica a entrega?"]}
 {"nome": "CONFERE_ENDERECO: cancelar", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "cancelar"]}
 {"nome": "CONFERE_ENDERECO: tem coca?", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "tem coca?"]}
 {"nome": "CONFERE_ENDERECO: quero 2 marmitas", "modelo": "marmita", "falas": ["oi", "@ate CONFERE_ENDERECO", "quero 2 marmitas"]}
+{"nome": "PAGAMENTO: na verdade é a grande", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "na verdade é a grande"]}
+{"nome": "PAGAMENTO: desisto", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "desisto"]}
 {"nome": "PAGAMENTO: na verdade são dois", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "na verdade são dois"]}
 {"nome": "PAGAMENTO: quanto fica a entrega?", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "quanto fica a entrega?"]}
 {"nome": "PAGAMENTO: cancelar", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "cancelar"]}
 {"nome": "PAGAMENTO: tem coca?", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "tem coca?"]}
 {"nome": "PAGAMENTO: quero 2 marmitas", "modelo": "marmita", "falas": ["oi", "@ate PAGAMENTO", "quero 2 marmitas"]}
+{"nome": "RESUMO: na verdade é a grande", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "na verdade é a grande"]}
+{"nome": "RESUMO: desisto", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "desisto"]}
 {"nome": "RESUMO: na verdade são dois", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "na verdade são dois"]}
 {"nome": "RESUMO: quanto fica a entrega?", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "quanto fica a entrega?"]}
 {"nome": "RESUMO: cancelar", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "cancelar"]}
 {"nome": "RESUMO: tem coca?", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "tem coca?"]}
 {"nome": "RESUMO: quero 2 marmitas", "modelo": "marmita", "falas": ["oi", "@ate RESUMO", "quero 2 marmitas"]}
-{"nome": "NOME: beleza", "modelo": "marmita", "novo": true, "falas": ["oi", "beleza", "beleza"]}
-{"nome": "NOME: ok", "modelo": "marmita", "novo": true, "falas": ["oi", "ok", "ok"]}
-{"nome": "NOME: tá bom", "modelo": "marmita", "novo": true, "falas": ["oi", "tá bom", "tá bom"]}
-{"nome": "NOME: certo", "modelo": "marmita", "novo": true, "falas": ["oi", "certo", "certo"]}
-{"nome": "NOME: na verdade são dois", "modelo": "marmita", "novo": true, "falas": ["oi", "na verdade são dois", "na verdade são dois"]}
-{"nome": "LISTA: pix integral", "modelo": "marmita", "falas": ["oi", "1", "pix integral"]}
-{"nome": "LISTA: coca pra gente", "modelo": "marmita", "falas": ["oi", "1", "coca pra gente"]}
-{"nome": "LISTA: coca tbm", "modelo": "marmita", "falas": ["oi", "1", "coca tbm"]}
-{"nome": "LISTA: uma grande e uma broto", "modelo": "marmita", "falas": ["oi", "1", "uma grande e uma broto"]}

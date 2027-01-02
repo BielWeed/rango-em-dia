@@ -972,6 +972,7 @@ internal fun CardapioDaCasaFluxo(
                             cardapio = guardado.cardapio,
                             itemId = idAtual,
                             dia = dia,
+                            voltaHoje = voltaHoje(instanteAgora, fuso, dia),
                             ocupado = ocupado,
                             onOpcao = { opcaoId, acabou ->
                                 val nome = guardado.cardapio.lista.firstOrNull { it.id == opcaoId }?.nome.orEmpty()

@@ -46,7 +46,10 @@ class ConversasInteirasTest : OwnerNoticeHarness() {
                 if (f.startsWith("@ate ")) {
                     val alvo = f.drop(5); val p = estado()?.pedido
                     if (p?.parte?.name == alvo || voltas > 25) { voltas = 0; continue }
-                    voltas++; fila.addFirst(f); f = if (estado()?.step?.name == "PEDIDO" && p?.parte?.name == "ENDERECO") "Rua das Flores, 120" else "1"
+                    voltas++; fila.addFirst(f); f = if (estado()?.step?.name == "PEDIDO" && p?.parte?.name == "ENDERECO") "Rua das Flores, 120" else {
+                        val ls = fake.sent.lastOrNull { it.first == chatId }?.second.orEmpty().lines()
+                        listOf("pronto", "fechar", "entregar", "sem troco").firstNotNullOfOrNull { q -> ls.firstNotNullOfOrNull { l -> Regex("^\\W*(\\d+)\\W+(.*)$").find(l.trim())?.takeIf { q in it.groupValues[2].lowercase() }?.groupValues?.get(1) } } ?: "1"
+                    }
                 }
                 // "#texto": o cliente responde com o numero da opcao que tem esse texto na ultima mensagem. Varias: "#a|b", a primeira que houver.
                 if (f.startsWith("#")) {
