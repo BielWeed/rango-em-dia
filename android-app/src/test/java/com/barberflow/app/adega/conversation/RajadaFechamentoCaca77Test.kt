@@ -80,6 +80,7 @@ class RajadaFechamentoCaca77Test : RestauranteWhatsAppHarness() {
         baloes("Av 7", "na verdade são 2")
         assertEquals(fake.sent.last().second, Parte.ENDERECO, pedido().parte)
         assertNull(pedido().endereco)
+        assertTrue(fake.sent.last().second, "faça isso no resumo" in fake.sent.last().second)
         assertEquals(SendResult.Sent, say("cancelar"))
         // O número da casa corrigido continua chegando ao entregador.
         reachAddressPrompt()

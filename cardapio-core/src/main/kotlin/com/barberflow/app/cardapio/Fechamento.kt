@@ -1131,8 +1131,8 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val prato = SO_QUANTAS.matchAt(dito, 0)?.let { dito.substring(it.range.last + 1).trim() }.orEmpty()
         if (prato.none(Char::isDigit) && citaPrato(prato, loja) && soTroca(prato) && !pedeCuidado(dito)) return muda
         if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito) || CORRIGE_O_LUGAR.containsMatchIn(dito) || pedeCuidado(dito)) return null
-        // "Errei, é no 45" e "muda pra 45" são o número da casa: sem comida nem tamanho na frase, vale o endereço.
-        val comida = citaPrato(dito, loja) || citaComida(dito, loja) || citaAlimento(dito) || TAMANHO_OU_ORDEM.containsMatchIn(dito) || TAMANHO_DITO.containsMatchIn(dito)
+        // "Errei, é no 45", "muda pra 45 g" e "é a última" são a casa dele: sem comida nem tamanho na frase, vale o endereço.
+        val comida = citaPrato(dito, loja) || citaComida(dito, loja) || citaAlimento(dito) || SO_TAMANHO.containsMatchIn(dito) || (dito.none(Char::isDigit) && TAMANHO_DITO.containsMatchIn(dito))
         return muda.takeIf { comida && soTroca(dito) && trocaItem(dito, p) }
     }
 
@@ -1706,13 +1706,14 @@ private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar|daqui a po
 private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO, SEM_RECADO_NO_PAGAMENTO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
 /** A frase inteira só diz quantas: "são duas", "não, são 2", "me vê mais uma". */
-private val SO_QUANTAS = Regex("(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram?|(?:eu )?(?:quero|queria)|me ve|manda|coloca|poe|bota|mais)(?: (?:mais|so))? (?:uma?|dois|duas|tres|quatro|cinco|seis)(?: (?:mais|por favor|pf|pfv))*|(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram?|(?:eu )?(?:quero|queria)|me ve|mais)(?: (?:mais|so))? \\d(?!\\d)(?: (?:mais|por favor|pf|pfv))*")
+private val SO_QUANTAS = Regex("(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram?|(?:eu )?(?:quero|queria)|me ve|manda|coloca|poe|bota|mais)(?: (?:mais|so))? (?:uma?|dois|duas|tres|quatro|cinco|seis)(?: (?:mais|por favor|pf|pfv))*|(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram|(?:eu )?(?:quero|queria)|me ve|mais)(?: (?:mais|so))? \\d(?!\\d)(?: (?:mais|por favor|pf|pfv))*")
 /** "Troca o número pra 45", "na verdade é no segundo": na hora da rua, é o número ou o andar da casa. */
 private val CORRIGE_O_LUGAR = Regex("\\bnumero\\b|\\b(?:n|nº|e|eh|era) (?:o )?\\d|\\bn[oa] (?:\\d|(?:primeir|segund|terceir|ultim)[oa]\\b)")
 private val LARGOU_O_PEDIDO = Regex("(?:(?:ah|nao|entao|ok)\\W+)*(?:(?:nao|n) quero mais(?: nada| pedir| (?:o )?pedido)?|deixa (?:pra|para) la|deixa quieto|esquece(?: isso| tudo)?|(?:nao|n) vou querer mais)(?:\\W+(?:nao|por favor|obrigad[oa]))*")
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
 private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acrescent\\w+|adicion\\w+|inclu\\w+|som[ae]|aument\\w+|mand[ae]|traz|traga|quero|queria|vou querer|mais|faltou)(?: (?:mais|tambem|ai))* $QUANTAS_PEDE (?:(?:mais|outr[oa]) )?")
+private val SO_TAMANHO = Regex("\\b(?:grandes?|pequen[oa]s?|medi[oa]s?)\\b")
 private val MEDIDA_DE_COZINHA = Regex("\\b(pouc[oa]|pouquinho|colher\\w*|pedac\\w*|fatia\\w*|pitada|sache\\w*|copos?|copinhos?|pratinhos?|guardanap\\w*|garfinhos?|faquinhas?|descartave(?:l|is)|talher\\w*)\\b")
 private val TIRA_UM = Regex("\\b(?:(?:re)?tir(?:a|ar|e|em)|remov(?:e|er|a|am)|esquec(?:e|er|a)|cancel(?:a|ar|e|em)|apag(?:a|ar|ue)|exclu(?:i|ir|a)|nao quero(?: mais)?|menos|deixa so|fica so|so quero|quero so) (?:mais )?(?:os?|as?|uma?|ess[ae]s?|aquel[ae]s?|\\d{1,2}) ")
 private val TROCA_UM = Regex("\\b(?:troc(?:a|ar|ando|aria|ue|uem)|substitu\\w+|mud(?:a|ar|e|em) (?:pra|para|por)|em vez d[eao]|ao inves d[eao]|no lugar d[eao]|na verdade (?:eu )?(?:quero|queria|era|e)|me enganei|errei|escolhi errado|era pra ser)\\b")

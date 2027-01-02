@@ -42,7 +42,7 @@ class EnderecoComNumeroTest {
             "Rua Dois Irmãos, 30", "São João, 45", "São 2 Irmãos 30", "na verdade é Rua B, 30", "na verdade é 45", "na verdade o número é 45", "Rua do Cancelo, 45", "Perto da cancela, casa 3",
             "Cancela do seu Zé, depois da ponte", "Quero que entregue na Rua A, 10", "manda na casa 2", "Bar da Marmita, 450", "Chácara da Pizza, 45", "Deixa com o vizinho do 12", "esquece, é 45", "Mais Saúde, 300",
             "na verdade é no 45", "errei, é no 45", "me enganei, é no 45", "na verdade é na 45", "muda o número pra 45", "troca o número pra 45", "muda pra 45", "era pra ser no 45", "45 no lugar de 54",
-            "me enganei no número, 45", "troca o último número por 5", "na verdade 45", "45, na verdade", "coloca 45", "põe 45", "coloca 5", "na verdade é no segundo", "errei, é no dois",
+            "me enganei no número, 45", "troca o último número por 5", "na verdade 45", "45, na verdade", "coloca 45", "põe 45", "coloca 5", "na verdade é no segundo", "errei, é no dois", "na verdade era 5", "era 5", "na verdade é a última", "errei, é a segunda", "na verdade 45 g", "muda pra 45 m",
             "são 2 casas depois da marmita", "Passa Quatro 45", "troca o número da casa pra 45", "Quero receber no Bar do Zé, 45", "Sete de Setembro 45",
         )) {
             val c = noEndereco().guarda(fala)
@@ -51,7 +51,7 @@ class EnderecoComNumeroTest {
         }
         // Logo depois da rua, o número certo continua chegando ao entregador; a correção do pedido, não.
         val conf = noEndereco().diz("Rua das Flores, 54")
-        for (fala in listOf("na verdade é no 45", "errei, é no 45", "muda o número pra 45", "era pra ser no 45", "na verdade é no segundo", "põe 45")) assertFalse(fala, foraDoEndereco(conf.p, fala, conf.loja))
+        for (fala in listOf("na verdade é no 45", "errei, é no 45", "muda o número pra 45", "era pra ser no 45", "na verdade é no segundo", "põe 45", "na verdade era 5", "na verdade é a última", "muda pra 45 m")) assertFalse(fala, foraDoEndereco(conf.p, fala, conf.loja))
         for (fala in listOf("na verdade são 2", "são 2 marmitas", "deixa quieto", "não quero mais, obrigada")) assertTrue(fala, foraDoEndereco(conf.p, fala, conf.loja))
     }
 
