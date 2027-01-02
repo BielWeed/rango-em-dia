@@ -446,6 +446,7 @@ internal fun OQueAcabou(
     onTudo: () -> Unit,
     onPronto: () -> Unit,
     modifier: Modifier = Modifier,
+    voltaHoje: Boolean = false,
 ) {
     val cores = MaterialTheme.colorScheme
     val item = remember(cardapio.itens, itemId) { cardapio.itens.firstOrNull { it.id == itemId } }
@@ -470,7 +471,7 @@ internal fun OQueAcabou(
     val opcoes = remember(cardapio, itemId, dia) { oQueAcabaNoItem(cardapio, itemId, dia) }
     val listaPorId = remember(cardapio.lista) { cardapio.lista.associateBy { it.id } }
     val itemAcabou = remember(item.acabou, dia) { item.acabou?.takeIf { it.valeEm(dia) } }
-    val avisoVirada = remember { "Amanhã às ${horaDaVirada()} tudo volta a vender sozinho." }
+    val avisoVirada = remember(voltaHoje) { "${if (voltaHoje) "Hoje" else "Amanhã"} às ${horaDaVirada()} tudo volta a vender sozinho." }
 
     fun fechar() {
         if (!ocupado) onPronto()
