@@ -112,6 +112,7 @@ import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Tela
+import com.barberflow.app.cardapio.naoEraPedacoDaRua
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
@@ -1083,7 +1084,7 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         if (espera && s.invalidCount == 0 && ' ' in escrito.trim() && parseOrderClientName(escrito)?.let { !ehNomeDoCardapio(it, loja) } == true && citaPratoDaCasa(escrito.trim().substringAfter(' '), loja.casa.cardapio))
             return naoEntendeu(guardada, ctx) { it.diz(TextosDaCasa.nomePrimeiro(comoEscreveu(escrito), podeSerNome = true)) }
         // O prato com nome de gente só é recusado na primeira vez: quem repete se chama assim mesmo.
-        val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
+        val nome = parseOrderClientName(escrito)?.takeUnless { ehPedidoNoLugarDoNome(it) || ehCortesia(dito) || (s.invalidCount == 0 && (ehNomeDoCardapio(it, loja) || soConcorda(escrito))) }
             ?: return if (!atende || !falaDaComidaOuDaSaude(escrito, dito, loja)) naoEntendeu(s, ctx) { it.diz(TextosDaCasa.NOME_RUIM) }
             // Repetida, continua guardada; a que não coube nunca some calada.
             else naoEntendeu(guardada, ctx) { it.diz(if (guardada.frasesAntesDoNome.any { f -> normalizeCommand(f) == dito }) TextosDaCasa.JA_VEJO else "${TextosDaCasa.NAO_ANOTEI_CURTO} ${TextosDaCasa.QUAL_NOME}") }
@@ -1486,8 +1487,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.mapNotNull(::foraDestaTela).joinToString("\n").ifEmpty { null }) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
-        // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
-        val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
+        // Pergunta, correção do pedido e "não quero mais" não são pedaço da rua: o balão seguinte não se junta a eles.
+        val pergunteiDeVolta = a is Andamento.Falar && naoEraPedacoDaRua(a.fala.avisos)
         val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !soSaudacao(it) } && conversaCurta(escrito) == null
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
             // O troco escrito ali também: o recado ou correção de troco que vem no balão seguinte se junta a ele.

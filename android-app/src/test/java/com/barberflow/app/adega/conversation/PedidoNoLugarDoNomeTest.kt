@@ -437,6 +437,20 @@ class PedidoNoLugarDoNomeTest {
     }
 
     /** "Tem marmita" e "Vocês entregam" ainda recebem resposta quando o robô sabe; o que não pode é virar o nome. */
+    /** "Certo" virava "Prazer, Certo!", e a casa ficava com o cliente "Na Verdade São Dois". Repetir não muda: ninguém se chama assim. */
+    @Test fun concordarOuCorrigirOPedidoNuncaViraNome() {
+        for ((rotulo, casa) in casas) {
+            for (frase in listOf("certo", "Perfeito", "ótimo", "combinado", "certo, obrigada", "na verdade são dois", "Na verdade é a grande", "são duas", "são dois", "era uma")) {
+                val p = perguntaNome(casa)
+                repeat(2) { vez ->
+                    p.diz(frase)
+                    assertTrue("$rotulo / '$frase', vez ${vez + 1}: ${p.fala}", p.s.step == OrderStep.ASK_NAME && p.d.effects.none { it is OrderEffect.ConfirmName })
+                }
+            }
+            for (nome in listOf("São Pedro", "Ana Certo", "Vera", "Sara Duarte", "Era Maria", "Benta", "Maria Perfeito")) assertAceitoComoNome(rotulo, casa, nome)
+        }
+    }
+
     @Test fun perguntaOuPedidoSemInterrogacaoNuncaViraNome() {
         for ((rotulo, casa) in casas) {
             for (frase in listOf(

@@ -13,6 +13,42 @@ class EnderecoComNumeroTest {
 
     private fun noEndereco() = marmitaPronta().faz("Fechar", "Entregar", "Centro")
 
+    /** "Na verdade são 2" aparecia em "Confira o endereço. Está certo?", e com "1" ia para o papel do entregador. */
+    @Test fun correcaoDoPedidoEDesistenciaNuncaViramEndereco() {
+        val correcoes = listOf("na verdade são dois", "na verdade são 2", "na verdade quero 3", "na verdade é a grande", "quero 2 marmitas", "não, são 2", "são 2", "coloca mais uma marmita", "troca a marmita por outra")
+        val quantas = listOf("são duas", "não, são dois", "me vê mais duas")
+        for (fala in correcoes + quantas) {
+            val c = noEndereco().guarda(fala)
+            assertEquals(fala, Parte.ENDERECO, c.parte)
+            assertEquals(fala, null, c.p.endereco)
+            assertEquals(fala, 1, c.p.montagem.carrinho.sumOf { it.quantidade })
+            // Só a quantidade, solta, continua indo à casa como recado, e ele lê isso.
+            assertEquals(fala, if (fala in quantas) fala else "", c.p.observacao)
+            if (fala in correcoes) assertTrue("$fala: ${c.avisos}", TelasDoFechamento.MUDE_NO_RESUMO in c.avisos || TextosDaCasa.NAO_ANOTEI in c.avisos)
+            assertEquals(fala, "Rua das Flores, 120", c.guarda("Rua das Flores, 120").p.endereco)
+        }
+        for (fala in listOf("não quero mais", "não quero mais nada", "deixa pra lá", "esquece", "ah, esquece isso")) {
+            val c = noEndereco().guarda(fala)
+            assertEquals(fala, Parte.ENDERECO, c.parte)
+            assertEquals(fala, null, c.p.endereco)
+            assertEquals(fala, TextosDaCasa.PARA_CANCELAR, c.avisos)
+            assertEquals(fala, "", c.p.observacao)
+        }
+    }
+
+    /** Lugar de verdade com palavra parecida continua sendo o endereço. */
+    @Test fun lugarComPalavraDeCorrecaoContinuaSendoEndereco() {
+        for (fala in listOf(
+            "Rua Dois Irmãos, 30", "São João, 45", "São 2 Irmãos 30", "na verdade é Rua B, 30", "na verdade é 45", "na verdade o número é 45", "Rua do Cancelo, 45", "Perto da cancela, casa 3",
+            "Cancela do seu Zé, depois da ponte", "Quero que entregue na Rua A, 10", "manda na casa 2", "Bar da Marmita, 450", "Chácara da Pizza, 45", "Deixa com o vizinho do 12", "esquece, é 45", "Mais Saúde, 300",
+            "Passa Quatro 45", "troca o número da casa pra 45", "Quero receber no Bar do Zé, 45", "Sete de Setembro 45",
+        )) {
+            val c = noEndereco().guarda(fala)
+            assertEquals(fala, Parte.CONFERE_ENDERECO, c.parte)
+            assertEquals(fala, fala, c.p.endereco)
+        }
+    }
+
     @Test fun saudeComNumeroSemPronomeVaiAoPapel() {
         val frases = listOf(
             "o doutor liberou só 2 colher de sal por dia, capricha no sem",

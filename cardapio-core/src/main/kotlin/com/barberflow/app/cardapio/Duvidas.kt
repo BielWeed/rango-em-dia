@@ -682,7 +682,7 @@ private const val COMIDA_QUE_NAO_E_GENTE = "marmitas?|marmitex|quentinhas?|pizza
     "frango|carnes?|bifes?|picanha|costela|linguica|arroz|feijao|salada|farofa|batatas? fritas?|bordas?|grande|media|pequen[oa]|broto|bebidas?|refris?|refrigerantes?|cocas?( cola)?|" +
     "guarana|sucos?|agua|cervejas?|x ?(tudo|bacon|salada|egg|burguer|frango|calabresa)"
 private val NAO_E_NOME = Regex(
-    "^(e )?(so )?([oa] )?((uma?|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|mei[ao]|mais|outr[oa]s?) \\S|(clientes?|mesm[oa]|de sempre|$COMIDA_QUE_NAO_E_GENTE)\\b)|" +
+    "^(e )?(so )?([oa] )?((uma?|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|mei[ao]|mais|outr[oa]s?) \\S|na verdade\\b|(sao|era|eram) (uma?|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez)\\b|(clientes?|mesm[oa]|de sempre|$COMIDA_QUE_NAO_E_GENTE)\\b)|" +
         "^(eu|me|vou|por favor|moc[ao]|(estou|to) com|delivery|pf|ja|pode|da (pra|para)|hoje|amanha|agora|(segunda|terca|quarta|quinta|sexta) feira|(na|no) (segunda|terca|quarta|quinta|sexta|sabado|domingo)|mais tarde|(de|a|pela) (manha|tarde|noite)|" +
         "quando|onde|que|como|aceitam?|precos?|valor|endereco|fala (ai|mano|irmao|chefe|parceiro|amigo|meu)|salve|tudo|beleza|blz|vlw|o+i+e*|k{2,}|ta)\\b",
 )
