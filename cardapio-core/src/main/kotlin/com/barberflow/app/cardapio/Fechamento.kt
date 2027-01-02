@@ -1108,10 +1108,22 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
         val curto = !p.temLocalizacao && (escrito.length < 5 || escrito.none { it.isLetter() })
         return when {
             perguntaNoEndereco(escrito) -> naoEntendi(p, TextosDaCasa.NAO_SEI_ENDERECO)
+            naoEOLugar(p, escrito) != null -> naoEntendi(p, naoEOLugar(p, escrito))
             escrito.none { it.isLetterOrDigit() } || curto -> naoEntendi(p, TelasDoFechamento.ENDERECO_CURTO)
             escrito.length > MAX_TEXTO -> naoEntendi(p, TelasDoFechamento.TEXTO_LONGO)
             else -> seguir(p.copy(endereco = escrito, enderecoConferido = false))
         }
+    }
+
+    /**
+     * "Na verdade são 2" e "não quero mais" na hora da rua: o entregador leria isso como endereço. Devolve o que ele lê no lugar. Só quando a
+     * frase inteira é isso: qualquer palavra de lugar, ou desconhecida ("quero que deixe no Zé"), continua sendo o endereço dele.
+     */
+    private fun naoEOLugar(p: Pedido, escrito: String): String? {
+        val dito = nomeSimples(escrito)
+        if (temIndicioDeEndereco(dito) || COMPLEMENTO_DE_ENDERECO.containsMatchIn(dito) || CORRIGE_O_NUMERO.containsMatchIn(dito) || pedeCuidado(dito)) return null
+        if (LARGOU_O_PEDIDO.matches(dito)) return TextosDaCasa.PARA_CANCELAR
+        return "${TelasDoFechamento.MUDE_NO_RESUMO} ${TextosDaCasa.SE_FOR_ALERGIA}".takeIf { SO_QUANTAS.matches(dito) || (trocaItem(dito, p) && soTroca(dito)) }
     }
 
     private fun troco(p: Pedido, escrito: String): Andamento {
@@ -1188,6 +1200,7 @@ internal class Fechador(private val loja: LojaNoTurno, private val habitual: Hab
     /** Logo após um endereço completo com número: o segundo balão é claramente recado de cozinha, troco, pagamento ou item extra, e não complemento da rua. */
     fun foraDoEndereco(p: Pedido, escrito: String): Boolean {
         val endereco = p.endereco ?: return false
+        if (naoEOLugar(p, escrito) != null) return true
         if (endereco.none(Char::isDigit) || !TelasDoFechamento.pareceEndereco(endereco)) return false
         val dito = nomeSimples(escrito)
         if (dito.none(Char::isLetter)) return false
@@ -1317,6 +1330,10 @@ fun ordemNoEndereco(escrito: String, loja: LojaNoTurno): Boolean =
 fun acaoNaObservacao(p: Pedido, escrito: String, loja: LojaNoTurno): Boolean = Fechador(loja, null).acaoNaObservacao(p, escrito)
 
 /** Em rajada logo após um endereço completo com número: o segundo balão é claramente recado de cozinha, troco, pagamento ou item extra, e não complemento da rua. */
+/** O que ele escreveu na hora da rua foi pergunta, correção do pedido ou desistência: a rua que vier depois começa do zero. */
+fun naoEraPedacoDaRua(avisos: List<String>): Boolean =
+    avisos.any { it == TextosDaCasa.NAO_SEI_ENDERECO || it == TextosDaCasa.PARA_CANCELAR || it.startsWith(TelasDoFechamento.MUDE_NO_RESUMO) }
+
 fun foraDoEndereco(p: Pedido, escrito: String, loja: LojaNoTurno): Boolean = Fechador(loja, null).foraDoEndereco(p, escrito)
 
 /** Na casa sem retirada, "Retiro" sozinho é nome de bairro. */
@@ -1678,6 +1695,11 @@ private fun falaSoDeDinheiro(escrito: String, dito: String): Boolean = FALA_DO_D
 private val SEM_RECADO_NO_PAGAMENTO = Regex("\\b(?:de novo|fui buscar|daqui a pouco)\\b")
 private fun semOPagamento(dito: String): String = listOf(FALA_DO_DINHEIRO, FALA_DE_PAGAR, REPARTE_A_CONTA, FALA_EM_PAGAR, VALOR_POR_EXTENSO, SEM_RECADO_NO_PAGAMENTO).fold(PARENTE.replace(dito, " ")) { resto, fala -> fala.replace(resto, " ") }
 private const val QUANTAS_PEDE = "(?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2}|outr[oa])"
+/** A frase inteira só diz quantas: "são duas", "não, são 2", "me vê mais uma". */
+private val SO_QUANTAS = Regex("(?:(?:nao|opa|alias|errei|na verdade)\\W+)*(?:sao|eram|(?:eu )?(?:quero|queria)|me ve|manda|coloca|poe|bota|mais)(?: mais)? (?:uma?|dois|duas|tres|quatro|cinco|\\d{1,2})(?: (?:mais|por favor|pf|pfv))*")
+/** "Na verdade é 45": na hora da rua, é o número da casa. */
+private val CORRIGE_O_NUMERO = Regex("\\b(?:numero|n|nº|e|eh|era) (?:o )?\\d")
+private val LARGOU_O_PEDIDO = Regex("(?:(?:ah|nao|entao|ok)\\W+)*(?:(?:nao|n) quero mais(?: nada| pedir| (?:o )?pedido)?|deixa (?:pra|para) la|deixa quieto|esquece(?: isso| tudo)?)(?: (?:nao|por favor|obrigad[oa]))*")
 private val UMAS_QUANTAS = Regex("\\b(?:dois|duas|tres|quatro|cinco|\\d{1,2})\\b")
 private val TAMANHO_OU_ORDEM = Regex("\\b(grandes?|pequen[oa]s?|medi[oa]s?|primeir[oa]|segund[oa]|terceir[oa]|ultim[oa]|outr[oa])\\b")
 private val PEDE_MAIS_UM = Regex("\\b(?:poe|ponha|bota|bote|coloca|coloque|acrescent\\w+|adicion\\w+|inclu\\w+|som[ae]|aument\\w+|mand[ae]|traz|traga|quero|queria|vou querer|mais|faltou)(?: (?:mais|tambem|ai))* $QUANTAS_PEDE (?:(?:mais|outr[oa]) )?")

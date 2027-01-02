@@ -112,6 +112,7 @@ import com.barberflow.app.cardapio.Parte
 import com.barberflow.app.cardapio.Recebimento
 import com.barberflow.app.cardapio.Pedido
 import com.barberflow.app.cardapio.Tela
+import com.barberflow.app.cardapio.naoEraPedacoDaRua
 import com.barberflow.app.cardapio.TextosDaCasa
 import com.barberflow.app.cardapio.acabou
 import com.barberflow.app.cardapio.aindaFecha
@@ -1486,8 +1487,8 @@ internal class ConversaDoRestaurante(private val novaChave: () -> String) {
         val r = aplicar(s, a, ctx, loja).let { r -> if (a is Andamento.Falar && a.entendeu && r.next.step == OrderStep.PEDIDO) r.copy(aviso = a.fala.avisos.mapNotNull(::foraDestaTela).joinToString("\n").ifEmpty { null }) else r }
         // "1" e logo "3", ou "Av 7" e logo "120": se o próximo balão chegar antes desta resposta sair, os dois são uma resposta só.
         val entendeu = a !is Andamento.Falar || a.entendeu
-        // Pergunta não é pedaço da rua: o balão seguinte não se junta a ela.
-        val pergunteiDeVolta = a is Andamento.Falar && TextosDaCasa.NAO_SEI_ENDERECO in a.fala.avisos
+        // Pergunta, correção do pedido e "não quero mais" não são pedaço da rua: o balão seguinte não se junta a eles.
+        val pergunteiDeVolta = a is Andamento.Falar && naoEraPedacoDaRua(a.fala.avisos)
         val continua = if (parte == Parte.ENDERECO) !entendeu && !semRetirada && !pergunteiDeVolta && escrito.length < MAX_TEXTO && normalizeCommand(escrito).let { !ehCortesia(it) && !soSaudacao(it) } && conversaCurta(escrito) == null
             // "Sem cebola" e logo "e manda talher": o resumo ainda está saindo, e o segundo é da mesma observação.
             // O troco escrito ali também: o recado ou correção de troco que vem no balão seguinte se junta a ele.

@@ -61,6 +61,25 @@ class RajadaFechamentoCaca77Test : RestauranteWhatsAppHarness() {
         assertEquals(Parte.ENDERECO, pedido().parte)
     }
 
+    /** A correção do pedido, antes ou depois da rua e na mesma rajada, não entra no endereço que o entregador lê. */
+    @Test
+    fun `order correction sent together with the street never joins the address`() = runBlocking<Unit> {
+        seedCasaDaPraca()
+        for (falas in listOf(
+            listOf("Rua das Flores, 120", "na verdade são dois"), listOf("Rua das Flores, 120", "na verdade são 2"), listOf("Rua das Flores", "são 2"),
+            listOf("na verdade são 2", "Rua das Flores, 120"), listOf("Rua das Flores, 120", "não quero mais"), listOf("esquece", "Rua das Flores, 120"),
+        )) {
+            reachAddressPrompt()
+            baloes(*falas.toTypedArray())
+            assertEquals("$falas: ${fake.sent.last().second}", Parte.CONFERE_ENDERECO, pedido().parte)
+            assertEquals("$falas", falas.first { "Rua" in it }, pedido().endereco)
+            assertEquals(SendResult.Sent, say("cancelar"))
+        }
+        reachAddressPrompt()
+        baloes("Rua das Flores", "120")
+        assertEquals("Rua das Flores, 120", pedido().endereco)
+    }
+
     // ---- 1. "vou pagar no dinheiro" na Parte.OBSERVACAO
 
     @Test
